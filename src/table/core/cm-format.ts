@@ -151,6 +151,10 @@ function build(state: EditorState): { deco: DecorationSet; atomic: DecorationSet
   return { deco: Decoration.set(deco, true), atomic: Decoration.set(atomic, true) };
 }
 
+/** 输入法上屏后要重画的范围（见 onCompositionEnd） */
+const redrawRange = StateEffect.define<{ from: number; to: number }>();
+const REDRAW = Decoration.mark({ attributes: { "data-redraw": "" } });
+
 /** 松开鼠标后按最后的选区重新决定标记的显隐 */
 const dragEnded = StateEffect.define<null>();
 
@@ -172,16 +176,41 @@ const livePreview = ViewPlugin.fromClass(
       // 松手这一下不在 CodeMirror 的更新流程里：另起一次空的更新，让显隐跟上最后的选区
       queueMicrotask(() => this.view.dom.isConnected && this.view.dispatch({ effects: dragEnded.of(null) }));
     };
+    /**
+     * 输入法上屏后重画光标所在的链接（B 站 FORMORE：[[ 后用输入法打汉字，字是灰的，要多打几个才变链接色）。
+     * Chrome 把上屏的字塞进紧挨着的那个 DOM 节点，常常是灰色的 [[ 记号那层；CodeMirror 为了不打断组字不重画这个节点，
+     * 装饰对了、样子还是旧的，要等后面装饰变了才顺带重画。组字结束后给这段链接临时多套一层装饰，逼它重画。
+     * 不改文字：原样替换一次虽然也能重画，但不进历史的替换会把历史里这段的输入吞掉，撤销就撤不了
+     */
+    readonly onCompositionEnd = () => {
+      setTimeout(() => {
+        const view = this.view;
+        if (!view.dom.isConnected || view.composing) return;
+        const sel = view.state.selection.main;
+        if (!sel.empty) return;
+        const end = (l: LinkRange) => Math.max(l.textTo, l.syntax[l.syntax.length - 1][1]);
+        const hit = linkRanges(view.state.doc.toString(), sel.head).find((l) => l.syntax[0][0] <= sel.head && sel.head <= end(l));
+        if (hit) view.dispatch({ effects: redrawRange.of({ from: hit.syntax[0][0], to: end(hit) }) });
+      });
+    };
     constructor(readonly view: EditorView) {
       ({ deco: this.deco, atomic: this.atomic } = build(view.state));
+      view.contentDOM.addEventListener("compositionend", this.onCompositionEnd);
       view.contentDOM.addEventListener("mousedown", this.onDown);
       view.dom.ownerDocument.addEventListener("mouseup", this.onUp, true);
     }
     update(update: ViewUpdate) {
       const ended = update.transactions.some((tr) => tr.effects.some((e) => e.is(dragEnded)));
-      if (update.docChanged || ended || (update.selectionSet && !this.dragging)) ({ deco: this.deco, atomic: this.atomic } = build(update.state));
+      let redraw: { from: number; to: number } | null = null;
+      for (const tr of update.transactions) for (const e of tr.effects) if (e.is(redrawRange)) redraw = e.value;
+      if (update.docChanged || ended || redraw || (update.selectionSet && !this.dragging)) ({ deco: this.deco, atomic: this.atomic } = build(update.state));
+      if (redraw && redraw.to > redraw.from && redraw.to <= update.state.doc.length) {
+        // 多套的这层下次重算装饰时就没了（又重画一次，不碍事）
+        this.deco = this.deco.update({ add: [REDRAW.range(redraw.from, redraw.to)] });
+      }
     }
     destroy() {
+      this.view.contentDOM.removeEventListener("compositionend", this.onCompositionEnd);
       this.view.contentDOM.removeEventListener("mousedown", this.onDown);
       this.view.dom.ownerDocument.removeEventListener("mouseup", this.onUp, true);
     }

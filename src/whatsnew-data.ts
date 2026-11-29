@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.1.6",
+  "date": "2026-11-29",
+  "zh": "### 修复\n- 编辑节点、节点里的表格时，输入法一上屏就刷新链接的颜色，避免 `[[` 后面打的字还是灰的（B 站反馈）。",
+  "en": "### Fixed\n- While editing a topic or a cell of a table in a topic, link colors are now refreshed as soon as an input method (such as Chinese pinyin) commits text, so that text typed after `[[` doesn't stay gray (reported on Bilibili)."
+ },
+ {
   "version": "1.1.5",
   "date": "2026-11-29",
   "zh": "### 修复\n- 节点里的表格：打开 Obsidian 的「从右到左」后，方向键、拖列宽、行手柄、填充柄、冻结首列、横向滚动、菜单里的左右都按屏幕上的方向来，不再是反的（随 gogoga Table 同步）。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-11-25",
   "zh": "### 新增\n- 诊断记录（只在电脑端，设置 →「诊断」）：笔记突然变空、被大量删减或疑似被拼坏时，自动在本机保存变化前后的副本和最近的读写事件，看起来不是你自己改的会弹提示，可以一键恢复为新笔记。平时只在内存里记事件，不含笔记内容；全部存在库外的 Obsidian 应用数据目录，不上传、不被 git 或网盘同步。另有「详细诊断」和「导出诊断包」，方便把问题发给开发者排查（群友反馈笔记被写坏、清空）。\n- 更新后提示更新内容：插件更新后右下角提示一下更新到了哪个版本，点「查看更新内容」看这次改了什么；隔了几版才打开也只提示一次，列出这期间的全部版本。不想看可以在设置里关掉，命令面板的「查看更新内容」随时能看。\n- 右键菜单「拉成一行」：选中的节点里折了行的一起拉成一行，不用一个个双击宽度手柄（B 站反馈）。全选（⌘A / Ctrl+A）后右键就是整张图。选中的节点里有设过宽度的时候，它和「恢复自动宽度」放在「节点宽度」二级菜单里。一步就能撤销。\n- 选中多个节点时双击其中一个的宽度手柄：有折行的一起拉成一行，都已经是一行时一起恢复自动宽度。\n\n### 修复\n- 查看备注的窗口靠近画布右下角时，右下角会被 Obsidian 的状态栏盖住，拖不动、双击恢复不了；现在会避开状态栏，放不下时这次显示先压矮一点。\n- 选中多个节点时，在宽度手柄上只点一下不拖，会把选中的节点都改成这个节点的宽度。",
   "en": "### Added\n- Diagnostics (desktop only, Settings → \"Diagnostics\"): if a note suddenly becomes empty, loses a large part or looks garbled, copies from before and after plus recent read/write events are saved on this computer; if it doesn't look like your own edit, a notice offers to restore it as a new note. Day to day only events are kept in memory, never note content; everything stays in Obsidian's app data folder outside the vault, never uploaded and untouched by git or cloud sync. \"Detailed diagnostics\" and \"Export diagnostics\" help send a problem to the developer (reports of notes being garbled or emptied).\n- What's new after updating: after the plugin updates, a notice in the bottom right says which version it is now; click \"What's new\" to see what changed. If you skipped a few versions it shows once, listing all of them. Turn it off in settings, or run \"Show what's new\" from the command palette any time.\n- \"Fit on one line\" in the context menu: every selected node that wraps is widened to fit on one line, instead of double-clicking each width handle (reported on Bilibili). Select all (⌘A / Ctrl+A) and right-click to do the whole map. When some selected nodes have a set width, it sits with \"Reset to automatic width\" under a \"Node width\" submenu. One undo step reverts it.\n- With several nodes selected, double-clicking one node's width handle fits all wrapped ones on one line; if they're all on one line already, it resets them all to automatic width.\n\n### Fixed\n- A viewed note near the bottom right of the canvas had its corner hidden under Obsidian's status bar, so it couldn't be resized or double-clicked to reset; it now stays clear of the status bar, and is shown a little shorter when there's no room.\n- With several nodes selected, a single click on a width handle without dragging set every selected node to that node's width."
- },
- {
-  "version": "0.97.0",
-  "date": "2026-11-24",
-  "zh": "### 新增\n- 设置「备注」页新增「查看备注窗口的默认大小」：填宽和高，查看备注时按这个大小打开；留空就按内容自动。\n- 双击查看备注窗口的右下角，恢复默认大小（群友反馈）。\n\n### 改进\n- 拖查看备注窗口的右下角改大小，现在只记这一条备注的尺寸，不再改掉所有备注（群友反馈）；别的备注还是默认大小。\n\n### 修复\n- 节点里的表格：用 Minimal 主题并关掉「表格样式优先于主题」时，竖着合并格子后后面一列不再错开；点表格外面后右下角的填充小方块不再留着；手机上拖表格把手不会再带出侧栏（和 gogoga Table 一起修的）。",
-  "en": "### Added\n- \"Default size of the note window\" setting on the Notes page: set the width and height that viewed notes open at, or leave empty for automatic sizing.\n- Double-click the bottom-right corner of a viewed note to reset it to the default size (feedback from the user group).\n\n### Changed\n- Resizing a viewed note by dragging its corner now remembers the size for that note only, instead of changing it for every note (feedback from the user group). Other notes keep the default size.\n\n### Fixed\n- Node tables: with the Minimal theme and \"Table style over theme\" off, the next column no longer misaligns after merging cells down a column; the small fill handle no longer stays behind after clicking outside the table, and dragging table handles on mobile no longer opens the sidebar (fixed together with gogoga Table)."
  }
 ];
