@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.1.7] - 2026-11-29
+
+### Fixed
+- Tables in topics: with Obsidian's "Strict line breaks" setting on, lines in a cell no longer run together into one line (synced from gogoga Table).
+
 ## [1.1.6] - 2026-11-29
 
 ### Fixed
@@ -1377,7 +1382,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.6...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.7...HEAD
+[1.1.7]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.6...1.1.7
 [1.1.6]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.5...1.1.6
 [1.1.5]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.4...1.1.5
 [1.1.4]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.3...1.1.4

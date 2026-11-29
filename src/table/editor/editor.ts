@@ -226,6 +226,26 @@ export function keepBlankLines(md: string): string {
     .join("\n");
 }
 
+/**
+ * 格子里的换行（文件里是 <br>）渲染时都要分行，和官方表格一样。Obsidian 开着「严格换行」时，单个换行渲染出来不分行，
+ * 几行会连在一起（B 站 银色优雅kxkx）。渲染前在行尾加两个空格，变成 Markdown 的强制换行：开没开这个设置都只分一行
+ * （只改显示，不改文件）。代码块里的不动；行尾是单个反斜杠的本来就是强制换行，加了空格反而会把反斜杠显示出来
+ */
+export function hardBreaks(md: string): string {
+  if (!md.includes("\n")) return md;
+  const lines = md.split("\n");
+  let fence = false;
+  return lines
+    .map((l, i) => {
+      const mark = /^\s*(```|~~~)/.test(l);
+      if (mark) fence = !fence;
+      if (mark || fence || i === lines.length - 1 || !l.trim()) return l;
+      const slashes = /\\*$/.exec(l)?.[0].length ?? 0;
+      return slashes % 2 === 1 ? l : `${l.replace(/[ \t]+$/, "")}  `;
+    })
+    .join("\n");
+}
+
 /** 列宽按比例缩放时每列最窄多少（再窄就宁可横向滚动） */
 const MIN_FIT_COL = 56;
 
@@ -1139,12 +1159,12 @@ export class TableEditor {
       if (!rest) return;
       const span = el.appendChild(el.ownerDocument.createElement("span"));
       span.className = "ggt-check-text";
-      if (this.host.renderMarkdown) this.host.renderMarkdown(span, keepBlankLines(rest));
+      if (this.host.renderMarkdown) this.host.renderMarkdown(span, hardBreaks(keepBlankLines(rest)));
       else span.textContent = rest;
       return;
     }
     // 纯文字、数字直接放进去：渲染出来和走 Markdown 一样，大表格里能省掉几万次渲染
-    if (this.host.renderMarkdown && !isPlainText(md)) this.host.renderMarkdown(el, keepBlankLines(md));
+    if (this.host.renderMarkdown && !isPlainText(md)) this.host.renderMarkdown(el, hardBreaks(keepBlankLines(md)));
     else {
       el.textContent = md;
       // 渲染出来的段落带 dir="auto"（阿拉伯文、希伯来文靠右），直接放的文字也一样
