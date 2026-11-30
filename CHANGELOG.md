@@ -2,6 +2,15 @@
 
 All notable changes to gogoga Mind Map are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). 中文版见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md).
 
+## [1.2.1] - 2026-11-30
+
+### Fixed
+- Pasting in a note could add topics to a mind map instead (#64):
+  - While editing a topic, a single click in a note's text, title or properties let the mind map take the focus back, so the next paste added topics. Callouts, summaries, boundary titles and relationship labels did the same. Your text is still saved, and the focus now stays where you clicked.
+  - After selecting a topic and then clicking a checkbox in a note, keys still went to the mind map: pasting added topics, and Backspace or ⌘ / Ctrl+X deleted the selected topic. When you switch to another tab in the same window, the mind map no longer receives keys or pastes. The topic stays selected, and you can use the keyboard again when you switch back.
+  - After selecting a topic in a mind map embedded in a note and then clicking a checkbox in the same note, pasting no longer adds to the mind map.
+  - After moving a mind map to a new window, pasting in Reading view in the original window no longer adds topics.
+
 ## [1.2.0] - 2026-11-30
 
 ### Added
@@ -1394,7 +1403,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.1...HEAD
+[1.2.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.7...1.2.0
 [1.1.7]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.6...1.1.7
 [1.1.6]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.5...1.1.6

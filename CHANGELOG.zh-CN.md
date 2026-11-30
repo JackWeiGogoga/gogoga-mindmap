@@ -2,6 +2,15 @@
 
 gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。English: [CHANGELOG.md](CHANGELOG.md).
 
+## [1.2.1] - 2026-11-30
+
+### 修复
+- 在笔记里粘贴，内容却变成了脑图节点（#64）：
+  - 编辑节点时，单击一下笔记正文、标题或属性，焦点会被脑图抢回去，接着粘贴就会多出节点。标注、概要、外框标题和关联线文字也一样。现在文字照常保存，焦点留在你点的地方。
+  - 点过节点，再点笔记里的复选框，按键还是会落到脑图上：粘贴会多出节点，按退格或 ⌘ / Ctrl+X 会删掉选中的节点。现在同一窗口里切到别的标签页后，脑图不再接收按键和粘贴，选中的节点不变；切回来可以接着用键盘操作。
+  - 在笔记里嵌入的脑图中点过节点，再点同一篇笔记里的复选框，粘贴的内容也会进到脑图里，现在不会了。
+  - 脑图移到新窗口后，在原来窗口的阅读视图里粘贴，脑图也会多出节点，现在不会了。
+
 ## [1.2.0] - 2026-11-30
 
 ### 新增
@@ -1394,7 +1403,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.1...HEAD
+[1.2.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.7...1.2.0
 [1.1.7]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.6...1.1.7
 [1.1.6]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.5...1.1.6

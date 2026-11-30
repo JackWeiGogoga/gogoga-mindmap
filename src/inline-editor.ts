@@ -38,8 +38,8 @@ export interface InlineEditorOptions {
   onChange?: () => void;
   /** 文字或选区变了；同样在更新结束后调用 */
   onSelect?: () => void;
-  /** 焦点离开编辑框（窗口失焦也算，和原来一样就此提交） */
-  onBlur?: () => void;
+  /** 焦点离开编辑框（窗口失焦也算，和原来一样就此提交）。to 是焦点要去的元素，点在不能获得焦点的地方时是 null */
+  onBlur?: (to: Element | null) => void;
   /** 光标挨着格式时也不露出 ** == 这些标记（设置里的开关，默认关） */
   hideSyntax?: boolean;
 }
@@ -102,12 +102,13 @@ export class InlineEditor {
               later(opts.onChange);
               return false;
             },
-            blur: () => {
+            blur: (ev) => {
+              const to = ev.relatedTarget as Element | null;
               // 焦点挪到编辑框里的别处（CodeMirror 自己的元素）不算；挪到外面或者整个窗口失焦才算
               queueMicrotask(() => {
                 const doc = host.ownerDocument;
                 if (this.destroyed) return;
-                if (!doc.hasFocus() || !host.contains(doc.activeElement)) opts.onBlur?.();
+                if (!doc.hasFocus() || !host.contains(doc.activeElement)) opts.onBlur?.(to);
               });
               return false;
             },

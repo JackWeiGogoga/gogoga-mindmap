@@ -1,4 +1,4 @@
-import { HoverPopover, Menu, normalizePath, Notice, Platform, Scope, TextFileView, TFile, WorkspaceLeaf } from "obsidian";
+import { HoverPopover, Menu, normalizePath, Notice, Platform, Scope, TextFileView, TFile, View, WorkspaceLeaf } from "obsidian";
 import { mergeLayout, nodebarDefault, TOOLBAR_DEFAULT } from "./bar-layout";
 import { buildSvg, svgToPdf, svgToPng } from "./export";
 import { mergeExternal, preserveFormat } from "./merge";
@@ -283,6 +283,15 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     this.zenUndo = () => undo.reverse().forEach((f) => f());
   }
 
+  /**
+   * 现在是不是在操作这张脑图。活动页在别的窗口也算：各窗口的焦点分开，按键只会发到正在用的窗口，
+   * 切回脑图那个窗口要接着能用
+   */
+  private isActiveHere(): boolean {
+    const active = this.app.workspace.getActiveViewOfType(View);
+    return !active || active === this || active.containerEl.win !== this.containerEl.win;
+  }
+
   toggleRecite(): void {
     this.canvas?.setRecite(!this.canvas.isRecite());
   }
@@ -391,7 +400,15 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     this.outlineHost = this.contentEl.createDiv({ cls: "mm-outline-host" });
     const host = this.contentEl.createDiv({ cls: "mm-canvas-host" });
     this.buildInlineTitle(host);
+    // 换到别的标签页：画布放开焦点；换回来再拿回来
+    this.registerEvent(
+      this.app.workspace.on("active-leaf-change", (leaf) => {
+        if (leaf === this.leaf) this.canvas?.regainFocus();
+        else if (!this.isActiveHere()) this.canvas?.releaseFocus();
+      }),
+    );
     this.canvas = new MindMapCanvas(host, {
+      isActive: () => this.isActiveHere(),
       structure: this.plugin.settings.defaultStructure,
       theme: this.plugin.settings.defaultTheme,
       editable: true,

@@ -299,7 +299,12 @@ export interface DroppedFile {
   isImage: boolean;
 }
 
+/** 手机键盘上方的工具条：在主界面里，但点它不算离开脑图 */
+const MOBILE_BARS = ".mobile-toolbar, .mobile-navbar";
+
 export interface CanvasOptions {
+  /** 现在是不是在操作这张脑图：同一个窗口里别的标签页是活动页时返回 false，按键和粘贴就不归画布。不给就总是归画布 */
+  isActive?: () => boolean;
   structure: Structure;
   theme: ThemeId;
   editable: boolean;
@@ -966,6 +971,12 @@ export class MindMapCanvas {
   private retryTimer: number | null = null;
   private retries = 0;
   private disposers: (() => void)[] = [];
+  /** 最近一次按下的位置：编辑框失焦时，用它判断用户是不是点到了脑图外面 */
+  private lastDown: { target: Element; time: number } | null = null;
+  /** 正在因为用户去了外面而提交编辑：提交完不把焦点拿回来 */
+  private leaving = false;
+  /** 用户去了别的页面，画布放开了焦点；焦点回到画布里就清掉 */
+  private away = false;
   private opts: CanvasOptions;
   private formatBar: HTMLElement | null = null;
   /** 正在编辑备注时：格式命令、快捷键改的是备注里选中的字，不是节点 */
@@ -1644,6 +1655,55 @@ export class MindMapCanvas {
 
   focus(): void {
     this.el.focus({ preventScroll: true });
+  }
+
+  /**
+   * 用户在操作别的地方了，焦点却还在画布里（点笔记里的复选框，Obsidian 换了活动页、不给焦点）：放开焦点，
+   * 不然接着按的 ⌘V、退格都落到脑图上（#64）。正在编辑的文字随失焦提交，选中的节点不变（分屏联动要用）
+   */
+  releaseFocus(): void {
+    const active = this.el.ownerDocument.activeElement as HTMLElement | null;
+    if (!active || !this.el.contains(active)) return;
+    this.away = true;
+    active.blur();
+  }
+
+  /** 切回这张脑图：上次是自己放开的、现在焦点也没有在别处，就拿回来，键盘接着能用 */
+  regainFocus(): void {
+    if (!this.away) return;
+    this.away = false;
+    const doc = this.el.ownerDocument;
+    if (!doc.activeElement || doc.activeElement === doc.body) this.focus();
+  }
+
+  /** 编辑完把焦点收回画布；用户已经去了外面就不收，不然会抢走别处的输入 */
+  private refocus(): void {
+    if (!this.leaving && !this.away) this.focus();
+  }
+
+  /**
+   * 编辑框失焦后提交。失焦时新的焦点还没落定，这时把焦点收回画布，浏览器就不再给用户点的地方了：
+   * 编辑节点时单击一下笔记，焦点、活动页都留在脑图，接着粘贴就多出节点（#64）
+   */
+  private commitOnBlur(to: Element | null, commit: () => void): void {
+    this.leaving = this.isOutside(to ?? (this.lastDown && performance.now() - this.lastDown.time < 1000 ? this.lastDown.target : null));
+    try {
+      commit();
+    } finally {
+      this.leaving = false;
+    }
+  }
+
+  /** 在 Obsidian 主界面里、又不在画布里。菜单、弹窗、格式栏、取色板挂在主界面外面，不算 */
+  private isOutside(target: Element | null): boolean {
+    return !!target && !this.el.contains(target) && !!target.closest(".app-container") && !target.closest(MOBILE_BARS);
+  }
+
+  /** 画布归不归现在的按键、粘贴；不归就顺便放开焦点 */
+  private ownsInput(): boolean {
+    if (!this.opts.isActive || this.opts.isActive()) return true;
+    this.releaseFocus();
+    return false;
   }
 
   destroy(): void {
@@ -2910,7 +2970,7 @@ export class MindMapCanvas {
         rel.label = commit ? markerText(text) : before;
         this.drawRels();
         if (rel.label !== before) this.notify();
-        this.el.focus({ preventScroll: true });
+        this.refocus();
       },
     });
   }
@@ -4018,7 +4078,7 @@ export class MindMapCanvas {
         if (this.calloutsHidden && node.callout) this.peekCallout = node;
         this.render();
         if ((node.callout ?? "") !== before || (isNew && node.callout)) this.notify();
-        this.el.focus({ preventScroll: true });
+        this.refocus();
       },
     });
   }
@@ -4294,7 +4354,7 @@ export class MindMapCanvas {
         else start.summary.text = text;
         this.render();
         if (isNew || text !== before) this.notify();
-        this.el.focus({ preventScroll: true });
+        this.refocus();
       },
     });
   }
@@ -4353,7 +4413,7 @@ export class MindMapCanvas {
         el.textContent = text;
         this.render();
         if (changed) this.notify();
-        this.el.focus({ preventScroll: true });
+        this.refocus();
       },
     });
   }
@@ -4406,7 +4466,7 @@ export class MindMapCanvas {
       },
       onChange: opts.onChange,
       onSelect: opts.format ? () => this.updateFormatBar() : undefined,
-      onBlur: () => finish(true),
+      onBlur: (to) => this.commitOnBlur(to, () => finish(true)),
     });
     return editor;
   }
@@ -6095,6 +6155,23 @@ export class MindMapCanvas {
     this.disposers.push(() => target.removeEventListener(type, handler as EventListener, options));
   }
 
+  /** 挂在 document 上的监听：脑图移到别的窗口时跟着换过去，不留在原来的窗口 */
+  private onDoc<K extends keyof HTMLElementEventMap>(type: K, handler: (ev: HTMLElementEventMap[K]) => void, options?: AddEventListenerOptions): void {
+    let doc = this.el.ownerDocument;
+    const bind = () => doc.addEventListener(type, handler as EventListener, options);
+    const unbind = () => doc.removeEventListener(type, handler as EventListener, options);
+    bind();
+    const off = this.el.onWindowMigrated(() => {
+      unbind();
+      doc = this.el.ownerDocument;
+      bind();
+    });
+    this.disposers.push(() => {
+      off();
+      unbind();
+    });
+  }
+
   /** 右键菜单：点在节点上弹节点菜单（顺带选中它），否则弹空白处的菜单 */
   private contextMenuAt(ev: MouseEvent, pressed?: MindNode): void {
     const nodeEl = (ev.target as HTMLElement | null)?.closest?.<HTMLElement>(".gg-mm-node");
@@ -6113,6 +6190,8 @@ export class MindMapCanvas {
   private bindEvents(): void {
     const el = this.el;
 
+    this.onDoc("pointerdown", (ev) => (this.lastDown = { target: ev.target as Element, time: performance.now() }), { capture: true });
+    this.on(el, "focusin", () => (this.away = false));
     this.on(el, "pointerdown", (ev) => {
       if (this.opts.embedded) ev.stopPropagation();
       const target = ev.target as HTMLElement;
@@ -6386,8 +6465,7 @@ export class MindMapCanvas {
       // 嵌入的图点到外面（正文、白板空白处）就取消选中，节点浮动栏跟着收起来。
       // 画布自己的菜单、弹层和 Obsidian 的菜单、弹窗、悬停预览可能挂在 body 上，不算外面；
       // 正在编辑的标签先由它自己的 blur 提交，等它提交完再取消选中
-      this.on(
-        this.el.doc,
+      this.onDoc(
         "pointerdown",
         (ev) => {
           const target = ev.target as HTMLElement;
@@ -6398,10 +6476,17 @@ export class MindMapCanvas {
           }
           if (target.closest?.(".mm-menu, .mm-popover, .menu, .modal-container, .suggestion-container, .popover")) return;
           this.wheelActive = false;
-          if (!this.selected.size) return;
+          const leave = this.isOutside(target);
+          if (!leave && !this.selected.size) return;
           window.setTimeout(() => {
-            if (!el.isConnected || this.editing || !this.selected.size) return;
-            this.select(null);
+            if (!el.isConnected) return;
+            // 点同一篇笔记里的复选框时，焦点还留在图里：放开，后面的粘贴、按键才不会落到图上
+            if (leave) this.releaseFocus();
+            // 编辑框失焦后在微任务里提交，排在它后面
+            queueMicrotask(() => {
+              if (this.editing || !this.selected.size) return;
+              this.select(null);
+            });
           });
         },
         { capture: true },
@@ -6409,8 +6494,7 @@ export class MindMapCanvas {
     }
 
     // 激活着的脑图预览：点到它外面（画布上、页面别处）就退出
-    this.on(
-      el.ownerDocument,
+    this.onDoc(
       "pointerdown",
       (ev) => {
         const live = this.livePreview ? this.mapPreviews.get(this.livePreview) : null;
@@ -6536,6 +6620,7 @@ export class MindMapCanvas {
       if (!this.opts.editable || this.editing) return;
       const t = ev.target as HTMLElement;
       if (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable) return;
+      if (!this.ownsInput()) return;
       const files = [...(ev.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
       const text = ev.clipboardData?.getData("text/plain") ?? "";
       if (!files.length && !text.trim()) return;
@@ -6548,7 +6633,7 @@ export class MindMapCanvas {
 
     // 浏览器把粘贴事件发给页面上选区所在的元素，不看焦点：PDF 里刚选过文字（PDF++ 选中即复制）、
     // 选区还留在 PDF 上时，点节点再 ⌘V，事件落在 PDF 的文字层，画布收不到。焦点在画布上就接过来
-    this.on(el.ownerDocument, "paste", (ev) => {
+    this.onDoc("paste", (ev) => {
       if (el.contains(ev.target as Node) || el.ownerDocument.activeElement !== el) return;
       onPaste(ev);
     });
@@ -6558,6 +6643,7 @@ export class MindMapCanvas {
     // 被 claimKeys 截下来处理过的按键，冒泡到画布时不再处理第二遍
     if (this.keysHandled.has(ev)) return;
     this.keysHandled.add(ev);
+    if (!this.ownsInput()) return;
     if (this.opts.embedded) {
       this.handleKeyEmbedded(ev);
       return;
@@ -8239,8 +8325,8 @@ export class MindMapCanvas {
         this.reflow(node);
       },
       onSelect: () => this.updateFormatBar(),
-      onBlur: () => {
-        if (this.editing === node) this.commitEdit();
+      onBlur: (to) => {
+        if (this.editing === node) this.commitOnBlur(to, () => this.commitEdit());
       },
     });
     if (caret && this.nodeEditor) this.nodeEditor.select(caret === "start" ? 0 : this.nodeEditor.text.length);
@@ -8292,7 +8378,7 @@ export class MindMapCanvas {
       removeNode(node);
       this.select(parent);
       this.render();
-      if (refocus) this.el.focus({ preventScroll: true });
+      if (refocus) this.refocus();
       return;
     }
     // 新节点留下来了（自带名字的按 Esc 也留着）就得存
@@ -8316,7 +8402,7 @@ export class MindMapCanvas {
       this.elContent.delete(el);
     }
     this.render();
-    if (refocus) this.el.focus({ preventScroll: true });
+    if (refocus) this.refocus();
     if (changed) this.notify();
   }
 
@@ -10110,7 +10196,7 @@ export class MindMapCanvas {
     this.render();
     this.notify();
     const active = this.el.ownerDocument.activeElement;
-    if (!active || active === this.el.ownerDocument.body || this.el.contains(active)) this.el.focus({ preventScroll: true });
+    if (!active || active === this.el.ownerDocument.body || this.el.contains(active)) this.refocus();
   }
 
   /** 把图片文件存成附件并作为子节点插入 */
@@ -10139,7 +10225,7 @@ export class MindMapCanvas {
     // 存附件要等一会儿，期间点过的按钮、菜单可能已经没了，焦点落到 body 上，⌘Z 就到不了画布。
     // 焦点还在画布里或者已经丢了，就收回来；用户点去了别处则不抢
     const active = this.el.ownerDocument.activeElement;
-    if (!active || active === this.el.ownerDocument.body || this.el.contains(active)) this.el.focus({ preventScroll: true });
+    if (!active || active === this.el.ownerDocument.body || this.el.contains(active)) this.refocus();
   }
 
   // ---------- 复制节点链接 ----------
