@@ -2,6 +2,11 @@
 
 All notable changes to gogoga Mind Map are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). 中文版见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md).
 
+## [1.2.3] - 2026-11-30
+
+### Changed
+- With **Hide format tags in notes** on, `<br>` always shows as a line break in the Live Preview of Markdown notes (user feedback). Before, the tag appeared when the cursor was next to it, and the lines joined into one. Arrow keys now move past it in one step, and Backspace or Delete removes it in one go; the note still stores `<br>`. Code, math, comments, tables and Source mode are unchanged.
+
 ## [1.2.2] - 2026-11-30
 
 ### Added
@@ -1412,7 +1417,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.2...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.3...HEAD
+[1.2.3]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.2...1.2.3
 [1.2.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.1...1.2.2
 [1.2.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.7...1.2.0

@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.2.3",
+  "date": "2026-11-30",
+  "zh": "### 改进\n- 打开「在笔记里隐藏格式标签」后，Markdown 笔记实时预览里的 `<br>` 会一直显示成换行（群友反馈）。以前光标挨着 `<br>` 时，它会露出来，几行文字变成一行。现在方向键能一步跳过它，退格或 Delete 能一次删掉；笔记里存的还是 `<br>`。代码、公式、注释、表格和源码模式不变。",
+  "en": "### Changed\n- With **Hide format tags in notes** on, `<br>` always shows as a line break in the Live Preview of Markdown notes (user feedback). Before, the tag appeared when the cursor was next to it, and the lines joined into one. Arrow keys now move past it in one step, and Backspace or Delete removes it in one go; the note still stores `<br>`. Code, math, comments, tables and Source mode are unchanged."
+ },
+ {
   "version": "1.2.2",
   "date": "2026-11-30",
   "zh": "### 新增\n- 编辑节点时，输入 `[[#` 会列出当前笔记的标题，输入 `[[笔记#` 会列出那篇笔记的标题；继续打字可以筛选，↑↓ 选、回车插入。节点里的表格也一样（随 gogoga Table 同步，表格 #25）。\n\n### 修复\n- 在脑图里打开指向标题的链接时，如果标题里有 `|`、`#`、`:` 等符号，或者标题行末尾有脑图标记（旧写法），现在也能跳到对应的节点。\n- 节点里的表格：链接还没写完时，输入空格和 `#`，不再弹出标签列表；补全列表比较长时，用 ↑↓ 选，列表会跟着滚动（随 gogoga Table 同步）。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-11-27",
   "zh": "### 修复\n- 编辑外框标题、概要文字时一个字占一行，提交后才恢复成一行（B 站用户反馈）。现在打字时编辑框跟着文字变宽，保持一行。",
   "en": "### Fixed\n- Editing a boundary title or summary text put one character on each line until you finished editing (reported on Bilibili). The edit box now grows with the text and stays on one line."
- },
- {
-  "version": "1.1.1",
-  "date": "2026-11-27",
-  "zh": "### 新增\n- 命令「插入脑图（代码块）」：在 Markdown 笔记的光标处插入一个 `mindmap` 代码块，带好中心主题，插完直接显示成脑图（光标所在行有字时另起一行）。打开 Obsidian 的「斜杠命令」核心插件后，在笔记里打 `/插入脑图` 就能调出来（#54）。\n- 设置「编辑与操作 ▸ 自动配对引号、括号」（默认关）：编辑节点时打左引号、左括号、左书名号自动补上右边的，光标停在中间，支持 “” ‘’ \"\" '' （） () 《》 「」；选中文字时把它包起来；接着打右边那个直接跳过去，在空的一对中间按退格两边一起删。中文输入法打的标点也一样（#55）。\n- 工具栏可以加一个「浮动工具栏开 / 关」按钮，一键开关「选中节点时显示浮动工具栏」，亮着是开。默认不显示，在「设置 ▸ 工具栏与颜色 ▸ 主工具栏的按钮」里打开（#56）。\n\n### 改进\n- 跟随当前笔记：开了几个窗口（比如另一块屏幕上单独开了一个窗口）时，脑图只跟同一个窗口里的笔记，两个窗口各开一套笔记和脑图不会再交叉跟随；窗口里没有脑图时，才跟别的窗口里的脑图（#56）。",
-  "en": "### Added\n- \"Insert mind map (code block)\" command: inserts a `mindmap` code block with a central topic at the cursor in a Markdown note, shown as a mind map right away (if the line has text, the block goes on its own line). With Obsidian's Slash commands core plugin on, type `/Insert mind map` in a note (#54).\n- Setting \"Editing and interaction ▸ Auto-pair quotes and brackets\" (off by default): while editing a node, typing an opening quote, bracket or guillemet adds the closing one and puts the cursor in between: “” ‘’ \"\" '' （） () 《》 「」. With text selected, it wraps the text; typing the closing one right after steps over it, and Backspace between an empty pair removes both. Works with punctuation typed through a Chinese input method too (#55).\n- A \"Floating toolbar on / off\" toolbar button turns \"Floating toolbar on selected nodes\" on or off in one click; it's highlighted while on. It's hidden by default: turn it on under Settings ▸ Toolbars and colors ▸ Main toolbar buttons (#56).\n\n### Changed\n- Follow the active note: with more than one window open (say, a separate window on another screen), a map follows only notes in its own window, so two windows that each have a note and a map no longer follow each other's notes. If a window has no map, notes there still drive a map in another window (#56)."
  }
 ];

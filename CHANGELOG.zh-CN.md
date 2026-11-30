@@ -2,6 +2,11 @@
 
 gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。English: [CHANGELOG.md](CHANGELOG.md).
 
+## [1.2.3] - 2026-11-30
+
+### 改进
+- 打开「在笔记里隐藏格式标签」后，Markdown 笔记实时预览里的 `<br>` 会一直显示成换行（群友反馈）。以前光标挨着 `<br>` 时，它会露出来，几行文字变成一行。现在方向键能一步跳过它，退格或 Delete 能一次删掉；笔记里存的还是 `<br>`。代码、公式、注释、表格和源码模式不变。
+
 ## [1.2.2] - 2026-11-30
 
 ### 新增
@@ -1412,7 +1417,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.2...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.3...HEAD
+[1.2.3]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.2...1.2.3
 [1.2.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.1...1.2.2
 [1.2.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.7...1.2.0

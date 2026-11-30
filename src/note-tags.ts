@@ -7,6 +7,9 @@
  * 光标不在这段标签里时：Obsidian 自己会把整段行内 HTML 换成一块原样显示的 HTML（cm-html-embed），里面的 **加粗**、==高亮== 不解析，
  * 星号原样露出来。这里用最高优先级、和它同一范围的部件盖过去，按脑图节点的渲染（renderInline）画出来，标签里的 Markdown 也显示成效果。
  * 光标碰到这段（和 Obsidian 一样）就不画部件，露出源码，标签照旧藏着、只显示文字
+ *
+ * <br>（脑图节点里的换行存成它）：光标一进到这一行，Obsidian 就露出源码，几行连成一行。这里不管光标在不在都显示成换行，
+ * 整个当成一个字（群友反馈）
  */
 
 import { EditorSelection, EditorState, type Extension, Prec, type Range, Transaction, findClusterBreak } from "@codemirror/state";
@@ -15,6 +18,7 @@ import { editorLivePreviewField, finishRenderMath, renderMath } from "obsidian";
 import { renderInline } from "./inline";
 import { fencedLines } from "./fence";
 import { formatSpans, guardHiddenMarks, type FormatSpan, type TextEdit } from "./live-preview";
+import { noteBreaks } from "./note-breaks";
 
 const HIDE = Decoration.replace({});
 const U = Decoration.mark({ class: "mm-note-u" });
@@ -68,6 +72,38 @@ class TagsWidget extends WidgetType {
   }
 }
 
+/** <br>：显示成真的换行 */
+class BreakWidget extends WidgetType {
+  eq(): boolean {
+    return true;
+  }
+  toDOM(): HTMLElement {
+    const el = createSpan({ cls: "mm-note-br" });
+    el.createEl("br");
+    // 零宽空格占住下一行的开头：光标在换行后面时要画在那里；换行后面没有字时，那一行也有高度
+    el.appendText("\u200b");
+    return el;
+  }
+  /** 光标画在哪：换行前面是上一行末尾，后面是下一行开头。不管的话，按 → 过来光标还画在上一行末尾 */
+  coordsAt(dom: HTMLElement, pos: number): { left: number; right: number; top: number; bottom: number } | null {
+    const range = dom.ownerDocument.createRange();
+    const text = dom.lastChild;
+    if (pos > 0 && text) {
+      range.selectNodeContents(text);
+      const r = range.getClientRects();
+      const at = r[r.length - 1];
+      return at ? { left: at.right, right: at.right, top: at.top, bottom: at.bottom } : null;
+    }
+    const at = dom.getClientRects()[0];
+    return at ? { left: at.left, right: at.left, top: at.top, bottom: at.bottom } : null;
+  }
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
+const BREAK = Decoration.replace({ widget: new BreakWidget() });
+
 /** 选区碰到 [from, to]（含两头）：和 Obsidian 露出行内 HTML 源码的条件一样 */
 function touched(view: EditorView, from: number, to: number): boolean {
   return view.state.selection.ranges.some((r) => r.from <= to && r.to >= from);
@@ -102,6 +138,13 @@ function build(view: EditorView): { deco: DecorationSet; atomic: DecorationSet }
           const marks = [HIDE.range(span.from, span.innerFrom), HIDE.range(span.innerTo, span.to)];
           deco.push(...marks);
           atomic.push(...marks);
+        }
+        for (const b of noteBreaks(line.text)) {
+          const at = BREAK.range(line.from + b.from, line.from + b.to);
+          // 整段画成部件的，里面的换行已经画好了
+          if (drawn.some((d) => d.from <= at.from && d.to >= at.to)) continue;
+          deco.push(at);
+          atomic.push(at);
         }
         pos = line.to + 1;
       }
