@@ -1,4 +1,4 @@
-import { HoverPopover, Menu, normalizePath, Notice, Platform, Scope, TextFileView, TFile, View, WorkspaceLeaf } from "obsidian";
+import { HoverPopover, Menu, normalizePath, Notice, Platform, resolveSubpath, Scope, TextFileView, TFile, View, WorkspaceLeaf } from "obsidian";
 import { mergeLayout, nodebarDefault, TOOLBAR_DEFAULT } from "./bar-layout";
 import { buildSvg, svgToPdf, svgToPng } from "./export";
 import { mergeExternal, preserveFormat } from "./merge";
@@ -534,7 +534,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     const st = state as { subpath?: unknown; line?: unknown } | null;
     const sub = st?.subpath;
     if (typeof sub === "string" && sub.replace(/^#/, "")) {
-      if (this.doc && this.canvas) this.canvas.revealSubpath(sub);
+      if (this.doc && this.canvas) this.revealLink(sub);
       else this.pendingSubpath = sub;
       return;
     }
@@ -545,6 +545,17 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       if (this.doc && this.canvas) this.revealLine(line);
       else this.pendingLine = line;
     }
+  }
+
+  /**
+   * 链接的 #… 指向的节点。按节点文字找不到时，用 Obsidian 的方法找标题在哪一行：它补全出来的链接
+   * 去掉了标题里的 | # : 这些符号、带着末尾标记里的字（「甲乙 %%box=2%%」是 #甲乙 box=2），和节点文字对不上
+   */
+  private revealLink(sub: string): boolean {
+    if (this.canvas?.revealSubpath(sub)) return true;
+    const cache = this.file && this.app.metadataCache.getFileCache(this.file);
+    const target = cache && resolveSubpath(cache, sub.startsWith("#") ? sub : `#${sub}`);
+    return target?.type === "heading" && this.revealLine(target.start.line);
   }
 
   private pendingLine: number | null = null;
@@ -912,7 +923,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     const line = this.pendingLine;
     this.pendingLine = null;
     // 从链接点进来的，定位到链接指的节点；不然恢复上次的选中
-    if (sub && this.canvas?.revealSubpath(sub)) return;
+    if (sub && this.revealLink(sub)) return;
     if (line !== null && this.revealLine(line)) return;
     if (saved?.sel != null) this.canvas?.selectPath(saved.sel);
   }

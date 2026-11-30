@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { linkRanges } from "../../src/cm-format";
-import { rankLinkTargets } from "../../src/link-rank";
+import { headingCandidates, linkInput, rankHeadings, rankLinkTargets } from "../../src/link-rank";
 
 // B 站 FORMORE（2026-11-28）：编辑框里输入 [[ 后的字是白的，官方是链接色；表格里 [[ 补全图片排在笔记前面
 
@@ -50,4 +50,53 @@ test("[[ 补全：同一档里笔记排在图片前面", () => {
   assert.deepEqual(rankLinkTargets(files, "年度计划", 12).map((x) => x.name), ["年度计划"]);
   assert.deepEqual(rankLinkTargets(files, "项目", 12).map((x) => x.name), ["年度计划"]);
   assert.equal(rankLinkTargets(files, "", 1).length, 1);
+});
+
+// 表格 #25：格子里输入 [[# 不补全标题
+
+test("光标前正在写的链接：文件、标题，别名、块、多级标题不补全", () => {
+  assert.deepEqual(linkInput("看 [[周会"), { kind: "file", start: 4, query: "周会" });
+  assert.deepEqual(linkInput("[["), { kind: "file", start: 2, query: "" });
+  assert.deepEqual(linkInput("[[#"), { kind: "heading", start: 2, path: "", query: "" });
+  assert.deepEqual(linkInput("![[周会#第一"), { kind: "heading", start: 3, path: "周会", query: "第一" });
+  // # 前多打了空格：还是这篇笔记的标题，不是标签
+  assert.deepEqual(linkInput("[[周会 #第"), { kind: "heading", start: 2, path: "周会", query: "第" });
+  for (const s of ["[[周会|", "[[周会|别 #", "[[#^", "[[周会^", "[[周会#甲#", "[[周会\\|别"]) assert.deepEqual(linkInput(s), { kind: "other" }, s);
+});
+
+test("不在链接里：写完了、换了行、没开始都返回 null", () => {
+  for (const s of ["", "#标签", "[单个 #标签", "[[周会]] #标签", "[[周会]", "[[周会\n#标签", "文字 #"]) assert.equal(linkInput(s), null, s);
+});
+
+const strip = (h: string) => h.replace(/[:#|^\\\r\n]|%%|\[\[|\]\]/g, " ").replace(/\s+/g, " ").trim();
+const heads = headingCandidates(
+  [
+    { heading: "总标题", level: 1 },
+    { heading: "甲乙 %%box=2%%", level: 2 },
+    { heading: "隐藏\u2060字符", level: 2 },
+    { heading: "带 | 竖线 # 井号: 冒号", level: 3 },
+    { heading: "标题", level: 2 },
+    { heading: "###", level: 2 },
+  ],
+  strip,
+);
+
+test("标题候选：显示时去掉注释，链接照 Obsidian 的来，看不见的字符留着", () => {
+  assert.deepEqual(heads.map((h) => [h.name, h.link, h.level]), [
+    ["总标题", "总标题", 1],
+    ["甲乙", "甲乙 box=2", 2],
+    ["隐藏\u2060字符", "隐藏\u2060字符", 2],
+    ["带 | 竖线 # 井号: 冒号", "带 竖线 井号 冒号", 3],
+    ["标题", "标题", 2],
+  ]);
+});
+
+test("筛标题：没打字按笔记里的先后，开头匹配的在前，打不出来的字符不影响", () => {
+  const names = (q: string, max = 50) => rankHeadings(heads, q, max).map((h) => h.link);
+  assert.deepEqual(names(""), heads.map((h) => h.link));
+  assert.deepEqual(names("", 2), ["总标题", "甲乙 box=2"]);
+  assert.deepEqual(names("标题"), ["标题", "总标题"]);
+  assert.deepEqual(names("隐藏字"), ["隐藏\u2060字符"]);
+  assert.deepEqual(names("带 竖线"), ["带 竖线 井号 冒号"]);
+  assert.deepEqual(names("没有"), []);
 });

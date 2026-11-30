@@ -2,6 +2,15 @@
 
 gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。English: [CHANGELOG.md](CHANGELOG.md).
 
+## [1.2.2] - 2026-11-30
+
+### 新增
+- 编辑节点时，输入 `[[#` 会列出当前笔记的标题，输入 `[[笔记#` 会列出那篇笔记的标题；继续打字可以筛选，↑↓ 选、回车插入。节点里的表格也一样（随 gogoga Table 同步，表格 #25）。
+
+### 修复
+- 在脑图里打开指向标题的链接时，如果标题里有 `|`、`#`、`:` 等符号，或者标题行末尾有脑图标记（旧写法），现在也能跳到对应的节点。
+- 节点里的表格：链接还没写完时，输入空格和 `#`，不再弹出标签列表；补全列表比较长时，用 ↑↓ 选，列表会跟着滚动（随 gogoga Table 同步）。
+
 ## [1.2.1] - 2026-11-30
 
 ### 修复
@@ -1403,7 +1412,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.2...HEAD
+[1.2.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.1...1.2.2
 [1.2.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.7...1.2.0
 [1.1.7]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.6...1.1.7

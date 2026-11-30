@@ -3,7 +3,7 @@
  * 内联编辑、备注编辑、键盘操作。不依赖 obsidian 模块，浏览器调试页和代码块渲染器共用。
  */
 
-import { rankLinkTargets } from "./link-rank";
+import { type HeadingCandidate, linkInput, rankHeadings, rankLinkTargets } from "./link-rank";
 import { progressLabel, taskProgress, type TaskProgressMode } from "./task-progress";
 import { type ImageViewer, openImageViewer } from "./image-viewer";
 import { FREE_GAP, freeOffset, splitLayout } from "./free-space";
@@ -182,6 +182,8 @@ export interface CanvasHost {
   saveBinary?: (name: string, data: ArrayBuffer) => Promise<string>;
   /** 编辑节点时输入 [[ 弹出的候选：vault 里的文件，按最近修改排序 */
   listLinkTargets?: () => LinkTarget[];
+  /** 输入 [[笔记# 时的候选：这篇笔记的标题，path 是空串就是当前笔记 */
+  listHeadings?: (path: string) => HeadingCandidate[];
   /** 当前文件名（不含扩展名），复制节点链接用 */
   fileBasename?: () => string;
   notice?: (message: string) => void;
@@ -8483,10 +8485,14 @@ export class MindMapCanvas {
     if (text.slice(0, caret).endsWith("】】")) text = text.slice(0, caret - 2) + "]]" + text.slice(caret);
     if (text !== ed.text) ed.setText(text, caret);
     const before = text.slice(0, caret);
-    const open = before.lastIndexOf("[[");
-    const query = open < 0 ? "" : before.slice(open + 2);
-    if (open < 0 || query.includes("]]") || /[\n|#^]/.test(query)) return this.closeLinkSuggest();
-    const items = rankLinkTargets(host.listLinkTargets(), query, LINK_SUGGEST_MAX);
+    const link = linkInput(before);
+    if (!link || link.kind === "other") return this.closeLinkSuggest();
+    const open = link.start - 2;
+    const items: LinkTarget[] =
+      link.kind === "file"
+        ? rankLinkTargets(host.listLinkTargets(), link.query, LINK_SUGGEST_MAX)
+        : // 写到 # 了：那篇笔记的标题（#25），级别显示在下面
+          rankHeadings(host.listHeadings?.(link.path) ?? [], link.query, LINK_SUGGEST_MAX).map((h) => ({ name: h.name, folder: `H${h.level}`, linktext: `${link.path}#${h.link}`, isNote: true }));
     if (!items.length) return this.closeLinkSuggest();
     if (!this.linkSuggest) {
       const el = createDiv();
@@ -10865,6 +10871,7 @@ export class MindMapCanvas {
             return rankLinkTargets(host.listLinkTargets!(), query, 12).map((x) => x.linktext);
           }
         : undefined,
+      suggestHeadings: host?.listHeadings,
       suggestTags: host?.listTags
         ? (query) => {
             const q = query.toLowerCase();

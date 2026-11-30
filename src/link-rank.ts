@@ -36,3 +36,64 @@ export function rankLinkTargets<T extends LinkCandidate>(list: Iterable<T>, quer
     .slice(0, max)
     .map((x) => x.t);
 }
+
+/** 光标前正在写的 [[链接]]。start 是 [[ 后面那个位置 */
+export type LinkInput =
+  | { kind: "file"; start: number; query: string }
+  /** 写到了 #：path 是 # 前的笔记名，空串是当前笔记 */
+  | { kind: "heading"; start: number; path: string; query: string }
+  /** 在没写完的链接里，但没有补全：别名（|）、块（^）、多级标题（#甲#乙） */
+  | { kind: "other" };
+
+/** 看光标前是不是没写完的 [[链接]]；不是就返回 null。在链接里时 # 不是标签，不能弹标签列表 */
+export function linkInput(before: string): LinkInput | null {
+  const m = /\[\[([^[\]\n]*)$/.exec(before);
+  if (!m) return null;
+  const body = m[1];
+  const start = before.length - body.length;
+  if (/[|^]/.test(body)) return { kind: "other" };
+  const hash = body.indexOf("#");
+  if (hash < 0) return { kind: "file", start, query: body };
+  const query = body.slice(hash + 1);
+  return query.includes("#") ? { kind: "other" } : { kind: "heading", start, path: body.slice(0, hash).trim(), query };
+}
+
+export interface HeadingCandidate {
+  /** 列表里显示的标题：去掉 %%注释%%（脑图的标记也写在里面） */
+  name: string;
+  level: number;
+  /** 写在 # 后面的文字，和 Obsidian 自己补全的一样 */
+  link: string;
+}
+
+/**
+ * Obsidian 缓存里的标题 → 候选。toLink 是 Obsidian 的 stripHeadingForLink：链接要从标题原文来，
+ * 注释、看不见的字符（U+2060）都得留着，少了 Obsidian 就找不到这个标题（#25）
+ */
+export function headingCandidates(headings: Iterable<{ heading: string; level: number }>, toLink: (heading: string) => string): HeadingCandidate[] {
+  const out: HeadingCandidate[] = [];
+  for (const h of headings) {
+    const link = toLink(h.heading);
+    if (link.trim()) out.push({ name: h.heading.replace(/%%.*?%%/g, "").trim() || h.heading, level: h.level, link });
+  }
+  return out;
+}
+
+/** 按打的字筛标题：以它开头的在前，同档按在笔记里的先后。看不见的字符打不出来，比较时去掉 */
+export function rankHeadings(list: HeadingCandidate[], query: string, max: number): HeadingCandidate[] {
+  const norm = (s: string) =>
+    s
+      .replace(/\u200b|\u200c|\u200d|\u2060|\ufeff/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+  const q = norm(query);
+  const starts: HeadingCandidate[] = [];
+  const has: HeadingCandidate[] = [];
+  for (const h of list) {
+    const texts = [norm(h.name), norm(h.link)];
+    if (texts.some((x) => x.startsWith(q))) starts.push(h);
+    else if (texts.some((x) => x.includes(q))) has.push(h);
+  }
+  return [...starts, ...has].slice(0, max);
+}

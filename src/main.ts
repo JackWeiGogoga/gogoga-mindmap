@@ -26,6 +26,7 @@ import {
   Notice,
   Platform,
   setIcon,
+  stripHeadingForLink,
   setTooltip,
   Keymap,
   parseLinktext,
@@ -44,6 +45,7 @@ import {
   editorInfoField,
   editorLivePreviewField,
 } from "obsidian";
+import { headingCandidates } from "./link-rank";
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"]);
 import { mergeLayout, nodebarDefault, TOOLBAR_DEFAULT } from "./bar-layout";
@@ -3130,6 +3132,10 @@ export default class MindMapPlugin extends Plugin {
             linktext: this.app.metadataCache.fileToLinktext(f, sourcePath(), true),
             isNote: f.extension === "md",
           })),
+      listHeadings: (path) => {
+        const file = this.app.metadataCache.getFirstLinkpathDest(path, sourcePath());
+        return headingCandidates((file && this.app.metadataCache.getFileCache(file)?.headings) ?? [], stripHeadingForLink);
+      },
       pickNote: (suggested) =>
         new Promise<string | null>((resolve) => {
           new NotePickerModal(this.app, suggested, (item) => {

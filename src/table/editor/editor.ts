@@ -21,6 +21,7 @@ import { isoDate, parseLooseDate, readDate, readProgress, splitTags, writeDate, 
 import { checkFormula, columnNames, formulaError, formulaOf, fxCellNote, fxPlacesOf, isFxCell, setFormula, totalsAllSum } from "../core/ops";
 import { formatFx, type FxEmpty, type FxError, nameOk, prettyOps } from "../core/formula";
 import { openImageViewer } from "../core/image-viewer";
+import { type HeadingCandidate, linkInput, rankHeadings } from "../core/link-rank";
 import { fromTSV, sourceAttr, toHTML, toTSV } from "../core/clipboard";
 import { type InlineFormat } from "../core/format";
 import { applyFormat } from "../core/format-apply";
@@ -83,6 +84,8 @@ export interface MenuItem {
   chipText?: string;
 }
 
+type SuggestKind = "link" | "tag" | "option";
+
 export interface EditorHost {
   /** 把格子里的 Markdown 渲染进 el；不给就按纯文本显示 */
   renderMarkdown?(el: HTMLElement, markdown: string): void;
@@ -96,6 +99,8 @@ export interface EditorHost {
   onLeave?(where: "above" | "below" | "escape"): void;
   /** 编辑格子时输入 [[ 补全笔记链接：返回要插进去的链接文字（最多十几个） */
   suggestLinks?(query: string): string[];
+  /** 编辑格子时输入 [[笔记# 补全标题：返回这篇笔记的标题，path 是空串就是当前笔记 */
+  suggestHeadings?(path: string): HeadingCandidate[];
   /** 编辑格子时输入 # 补全标签：返回不带 # 的标签 */
   suggestTags?(query: string): string[];
   /** 删掉整张表（连同下面的注释）：给了才在表格菜单里出现「删除表格」 */
@@ -351,7 +356,7 @@ export class TableEditor {
   /** 上次提示「计算列不能改」的时间（一直打字时别一直弹） */
   private fxNoticeAt = 0;
   /** 编辑时的补全列表（[[ 链接、# 标签） */
-  private suggest: { kind: "link" | "tag" | "option"; start: number; items: string[]; index: number; el: HTMLElement; multi?: { before: string[]; after: string[] } } | null = null;
+  private suggest: { kind: SuggestKind; start: number; items: string[]; index: number; el: HTMLElement; multi?: { before: string[]; after: string[] } } | null = null;
   /** 日期列编辑时的日历：view 是正在看的月份，picked 是格子里现在的日期 */
   private cal: { el: HTMLElement; y: number; m: number; key: string } | null = null;
   /** 这次编辑里打过字（日期列「自动识别日期写法」只换打过字的格子） */
@@ -2882,16 +2887,24 @@ export class TableEditor {
       }
     }
     const before = el.value.slice(0, el.selectionStart);
-    const link = /\[\[([^[\]|#^\n]*)$/.exec(before);
+    const link = linkInput(before);
+    // 写到标题了：列出那篇笔记的标题，插进去的是整个「笔记#标题」。别名、块没有补全，也不弹标签、日历、选项（#25）
+    if (link && link.kind !== "file") {
+      this.closeSuggest();
+      if (link.kind !== "heading" || !this.host.suggestHeadings) return;
+      const heads = rankHeadings(this.host.suggestHeadings(link.path), link.query, 50);
+      if (heads.length) this.openSuggestList("link", link.start, heads.map((h) => `${link.path}#${h.link}`), undefined, heads);
+      return;
+    }
     const tag = /(?:^|\s)#([^\s#[\]|,.;:!?，。；：！？]*)$/.exec(before);
-    let kind: "link" | "tag" | "option" | null = null;
+    let kind: SuggestKind | null = null;
     let query = "";
     let start = 0;
     if (link && this.host.suggestLinks) {
       kind = "link";
-      query = link[1];
-      start = before.length - link[1].length;
-    } else if (tag && this.host.suggestTags) {
+      query = link.query;
+      start = link.start;
+    } else if (!link && tag && this.host.suggestTags) {
       kind = "tag";
       query = tag[1];
       start = before.length - tag[1].length;
@@ -2944,8 +2957,11 @@ export class TableEditor {
     this.openSuggestList(kind, start, items);
   }
 
-  /** 补全列表：multi（多选列）时默认不选中任何一项，Enter 照常完成编辑，按 ↓ 才挑 */
-  private openSuggestList(kind: "link" | "tag" | "option", start: number, items: string[], multi?: { before: string[]; after: string[] }): void {
+  /**
+   * 补全列表：multi（多选列）时默认不选中任何一项，Enter 照常完成编辑，按 ↓ 才挑；
+   * heads 是标题补全时每一项显示的标题和级别
+   */
+  private openSuggestList(kind: SuggestKind, start: number, items: string[], multi?: { before: string[]; after: string[] }, heads?: HeadingCandidate[]): void {
     const doc = this.root.ownerDocument;
     const box = this.suggest?.el ?? doc.body.appendChild(doc.createElement("div"));
     box.className = "ggt-suggest";
@@ -2954,7 +2970,9 @@ export class TableEditor {
     items.forEach((it, i) => {
       const row = box.appendChild(doc.createElement("div"));
       row.className = "ggt-suggest-item" + (i === first ? " is-active" : "");
-      row.textContent = kind === "tag" ? `#${it}` : it;
+      row.textContent = heads ? heads[i].name : kind === "tag" ? `#${it}` : it;
+      // 级别由样式显示在后面
+      if (heads) row.dataset.level = `H${heads[i].level}`;
       row.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         if (this.suggest) this.suggest.index = i;
@@ -2974,6 +2992,12 @@ export class TableEditor {
     if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
       sg.index = sg.index < 0 && ev.key === "ArrowUp" ? sg.items.length - 1 : (sg.index + (ev.key === "ArrowDown" ? 1 : -1) + sg.items.length) % sg.items.length;
       Array.from(sg.el.children).forEach((c, i) => c.classList.toggle("is-active", i === sg.index));
+      // 列表长了能滚动：选到哪儿滚到哪儿。只滚列表自己，scrollIntoView 会连页面一起滚
+      const active = sg.el.children[sg.index] as HTMLElement | undefined;
+      if (active) {
+        if (active.offsetTop < sg.el.scrollTop) sg.el.scrollTop = active.offsetTop;
+        else if (active.offsetTop + active.offsetHeight > sg.el.scrollTop + sg.el.clientHeight) sg.el.scrollTop = active.offsetTop + active.offsetHeight - sg.el.clientHeight;
+      }
       return true;
     }
     if (ev.key === "Enter" || ev.key === "Tab") {
