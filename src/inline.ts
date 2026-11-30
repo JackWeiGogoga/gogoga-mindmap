@@ -207,6 +207,22 @@ export function taskState(text: string): "done" | "todo" | null {
   return m ? (m[1] === " " ? "todo" : "done") : null;
 }
 
+/**
+ * 命令「添加任务」「移除任务」「标记任务为完成 / 未完成」：传进选中的每个节点的文字，返回改好的。
+ * 添加只管还不是任务的（已经勾上的不动）；移除只管是任务的；
+ * 完成只管是任务的：还有没完成的就都勾上，全完成了就都取消（和点复选框一样能点回来）
+ */
+export function applyTask(texts: string[], op: "add" | "remove" | "done"): string[] {
+  const states = texts.map(taskState);
+  const target = states.includes("todo") ? "todo" : "done";
+  return texts.map((text, i) => {
+    const st = states[i];
+    if (op === "add") return st ? text : toggleTask(text, "add-remove");
+    if (op === "remove") return st ? toggleTask(text, "add-remove") : text;
+    return st === target ? toggleTask(text) : text;
+  });
+}
+
 const WIKILINK_ONLY = /^\s*\[\[([^\]|]+)(?:\|([^\]]+))?\]\]\s*$/;
 
 /** 格式记号：颜色、荧光笔、下划线的标签，换行，加粗、斜体、高亮、删除线的符号 */

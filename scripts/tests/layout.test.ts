@@ -125,7 +125,7 @@ test("改写图片宽度参数：wiki 与 Markdown 两种写法，去参数时�
   assert.equal(setImageWidth("没有图片", 100), "没有图片");
 });
 
-import { MARKER_GROUPS, splitMarkers, toggleMarker, toggleTask } from "../../src/inline";
+import { applyTask, MARKER_GROUPS, splitMarkers, toggleMarker, toggleTask } from "../../src/inline";
 
 test("标记 emoji：同组互斥、再点移除、顺序固定", () => {
   assert.equal(toggleMarker("任务", "2️⃣"), "2️⃣ 任务");
@@ -145,6 +145,17 @@ test("任务复选框切换：点复选框只在空和勾之间来回，不会�
   assert.equal(toggleTask("🚩 [ ] 事项"), "🚩 [x] 事项");
   assert.equal(toggleTask("[ ] 事项", "add-remove"), "事项");
   assert.equal(toggleTask("[x] 事项", "add-remove"), "事项");
+});
+
+test("分开的任务命令：添加不碰已有的任务，移除只去掉任务框，完成能再按一次取消", () => {
+  assert.deepEqual(applyTask(["甲", "[x] 乙", "⭐ 丙", "⭐ [ ] 丁"], "add"), ["[ ] 甲", "[x] 乙", "[ ] ⭐ 丙", "⭐ [ ] 丁"]);
+  assert.deepEqual(applyTask(["甲", "[x] 乙", "[ ] ⭐ 丙"], "remove"), ["甲", "乙", "⭐ 丙"]);
+  // 有没完成的：都勾上，已经勾上的不动，不是任务的不动
+  assert.deepEqual(applyTask(["甲", "[x] 乙", "[ ] 丙", "⭐ [ ] 丁"], "done"), ["甲", "[x] 乙", "[x] 丙", "⭐ [x] 丁"]);
+  // 全完成了：都取消
+  assert.deepEqual(applyTask(["甲", "[x] 乙", "[X] 丙"], "done"), ["甲", "[ ] 乙", "[ ] 丙"]);
+  assert.deepEqual(applyTask(["甲"], "done"), ["甲"]);
+  assert.deepEqual(applyTask([], "add"), []);
 });
 
 test("#46 节点开头有标记时加任务框：加在标记前面（Obsidian 才认得出是任务），两种写法都认", () => {

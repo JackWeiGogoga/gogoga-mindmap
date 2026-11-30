@@ -5,6 +5,8 @@
 
 import { rankLinkTargets } from "./link-rank";
 import { progressLabel, taskProgress, type TaskProgressMode } from "./task-progress";
+import { type ImageViewer, openImageViewer } from "./image-viewer";
+import { FREE_GAP, freeOffset, splitLayout } from "./free-space";
 import { centerAt, minimapScale, minimapShown, toMini, viewRect, type MinimapMode } from "./minimap-core";
 import { clickNode, frameView, presentKey, presentLook, presentProgress, presentRoute, presentSwipe, reanchor, startState, step as presentStep, type PresentAction, type PresentState } from "./present-core";
 import { noteCardParts, type NoteCardFilter } from "./note-filter";
@@ -110,6 +112,7 @@ import {
   taskState,
   toEditableText,
   toggleMarker,
+  applyTask,
   toggleTask,
   wikilinkOf,
   linkRange,
@@ -474,7 +477,12 @@ export type NodeCommand =
   | "expand-level"
   | "collapse-level"
   | "callout"
-  | "note";
+  | "note"
+  | "task-add"
+  | "task-remove"
+  | "task-done"
+  | "number-on"
+  | "number-off";
 
 /** label 用 getter：模块加载时界面语言还没定，用到时再查字典 */
 const TOOLBAR_POSITION_LABELS: { id: ToolbarPosition; readonly label: string }[] = [
@@ -894,13 +902,15 @@ export class MindMapCanvas {
   private pinch: { dist: number; k: number } | null = null;
   private pendingDrag: { node: MindNode; x: number; y: number } | null = null;
   private lastTap: { node: MindNode; time: number } | null = null;
+  /** 这次触摸按下时点到的元素：松手的 touchend 总是发给它，哪怕它已经从页面上拿掉了 */
+  private touchTarget: EventTarget | null = null;
   /** 这次按下是不是落在播放器挡板上；双击挡板是「激活播放器」，不是「编辑文字」 */
   private downOnShield = false;
   /** 这次按下点在节点里的脑图预览上（双击它是激活，不是编辑） */
   private downOnPreview: string | null = null;
   /** 按下时落在图片上：双击 / 连点两下就看大图，不进编辑 */
   private downOnImage: HTMLImageElement | null = null;
-  private lightbox: HTMLElement | null = null;
+  private lightbox: ImageViewer | null = null;
   private keysHandled = new WeakSet<KeyboardEvent>();
   private pendingSelectPath: string | null = null;
   /** 触屏：按住节点不动一段时间才进入拖拽，期间手指移动视为平移 */
@@ -1668,8 +1678,7 @@ export class MindMapCanvas {
     this.themeButton = null;
     this.edgeMenu = null;
     this.edgeButton = null;
-    this.lightbox?.remove();
-    this.lightbox = null;
+    this.lightbox?.close();
     this.markerPicker = null;
     this.markerPickerCleanup = null;
     this.edgePaths = [];
@@ -4538,7 +4547,7 @@ export class MindMapCanvas {
 
   private buildToolbar(): void {
     const bar = createDiv();
-    bar.className = "mm-toolbar";
+    bar.className = "gg-mm-toolbar";
     bar.dataset.pos = this.toolbarPos;
     this.toolbar = bar;
     if (this.opts.onToolbarPositionChange) {
@@ -4709,7 +4718,7 @@ export class MindMapCanvas {
       hide.dataset.tool = "hideToolbar";
       bar.append(hide);
       const handle = createDiv();
-      handle.className = "mm-toolbar mm-toolbar-handle";
+      handle.className = "gg-mm-toolbar gg-mm-toolbar-handle";
       handle.dataset.pos = this.toolbarPos;
       const show = createEl("button");
       show.type = "button";
@@ -5060,7 +5069,7 @@ export class MindMapCanvas {
     const clampX = (x: number) => Math.max(4, Math.min(x, host.width - menu.offsetWidth - 4));
     const clampY = (y: number) => Math.max(4, Math.min(y, host.height - menu.offsetHeight - 4));
     const r = anchor.getBoundingClientRect();
-    const pos: ToolbarPosition = anchor.closest(".mm-toolbar") ? this.toolbarPos : "bottom";
+    const pos: ToolbarPosition = anchor.closest(".gg-mm-toolbar") ? this.toolbarPos : "bottom";
     if (pos === "left" || pos === "right") {
       menu.style.left = `${clampX(pos === "left" ? r.right - host.left + 8 : r.left - host.left - menu.offsetWidth - 8)}px`;
       menu.style.top = `${clampY(r.top - host.top + r.height / 2 - menu.offsetHeight / 2)}px`;
@@ -6107,7 +6116,7 @@ export class MindMapCanvas {
     this.on(el, "pointerdown", (ev) => {
       if (this.opts.embedded) ev.stopPropagation();
       const target = ev.target as HTMLElement;
-      if (target.closest(".mm-toolbar, .mm-popover, .mm-nodebar")) return;
+      if (target.closest(".gg-mm-toolbar, .mm-popover, .mm-nodebar")) return;
       // 双击有两条路（原生 dblclick 和 pointerup 自判定），两条都得知道有没有落在挡板上
       this.downOnShield = !!target.closest(".mm-frame-shield");
       this.downOnPreview = target.closest<HTMLElement>(".mm-map-preview")?.dataset.key ?? null;
@@ -6269,8 +6278,13 @@ export class MindMapCanvas {
           this.lastTap = null;
           if (this.downOnShield) this.setLiveFrame(tapped.id);
           else if (this.downOnPreview) this.setLivePreview(this.downOnPreview);
-          else if (this.downOnImage) this.openLightbox(this.downOnImage);
-          else this.editOnDoubleTap(tapped);
+          else if (this.downOnImage) {
+            this.openLightbox(this.downOnImage);
+            if (ev.pointerType !== "mouse") this.skipTapMouse();
+          } else {
+            this.editOnDoubleTap(tapped);
+            if (ev.pointerType !== "mouse" && this.editing === tapped) this.skipTapMouse();
+          }
         } else {
           this.lastTap = { node: tapped, time: now };
           // 单击选中后居中：等过了双击的间隔再挪，免得第二下点空；按着 Shift/⌘ 多选时不挪
@@ -6299,6 +6313,7 @@ export class MindMapCanvas {
     };
     this.on(el, "pointerup", endPointer);
     this.on(el, "pointercancel", endPointer);
+    this.on(el, "touchstart", (ev) => (this.touchTarget = ev.target), { capture: true, passive: true });
 
     this.on(
       el,
@@ -6409,7 +6424,7 @@ export class MindMapCanvas {
       const node = nodeEl && this.nodeFromEl(nodeEl);
       if (!node) {
         // 双击外框里的空白处：直接编辑外框标题（没有标题就加一个）
-        const box = this.opts.editable && !(ev.target as HTMLElement).closest(".mm-toolbar, .mm-nodebar, .mm-popover, .mm-menu, .mm-box-title")
+        const box = this.opts.editable && !(ev.target as HTMLElement).closest(".gg-mm-toolbar, .mm-nodebar, .mm-popover, .mm-menu, .mm-box-title")
           ? this.boxAt(ev.clientX, ev.clientY)
           : null;
         if (box) {
@@ -6418,7 +6433,7 @@ export class MindMapCanvas {
           return;
         }
         // 双击空白处：在这里新建一个自由主题（和 XMind 一样）
-        const blank = !(ev.target as HTMLElement).closest(".mm-toolbar, .mm-nodebar, .mm-popover, .mm-menu, .mm-box-title, .mm-summary, .mm-range-handle, .mm-crumbs, .gg-mm-search, .mm-outline");
+        const blank = !(ev.target as HTMLElement).closest(".gg-mm-toolbar, .mm-nodebar, .mm-popover, .mm-menu, .mm-box-title, .mm-summary, .mm-range-handle, .mm-crumbs, .gg-mm-search, .mm-outline");
         if (blank && this.canFloat()) {
           ev.preventDefault();
           this.createFloatAt(this.toWorld(ev.clientX, ev.clientY));
@@ -6464,7 +6479,7 @@ export class MindMapCanvas {
 
     this.on(el, "contextmenu", (ev) => {
       const target = ev.target as HTMLElement;
-      if (target.closest(".mm-toolbar, .mm-popover, .mm-nodebar, .gg-mm-search, .mm-menu, .mm-crumbs")) return;
+      if (target.closest(".gg-mm-toolbar, .mm-popover, .mm-nodebar, .gg-mm-search, .mm-menu, .mm-crumbs")) return;
       ev.preventDefault();
       if (this.opts.embedded) ev.stopPropagation();
       // 右键正按着、可能要拖动平移（macOS 按下就发 contextmenu）：等松开再决定弹不弹
@@ -6573,27 +6588,34 @@ export class MindMapCanvas {
     return null;
   }
 
-  /** 全窗口看原图：暗底、按窗口大小居中，点任意处或 Esc 关 */
+  /** 看大图：缩放、拖动，点空白处或按 Esc 关（见 image-viewer.ts） */
   private openLightbox(img: HTMLImageElement): void {
     if (this.lightbox) return;
-    const doc = this.el.ownerDocument;
-    const box = doc.body.createDiv({ cls: "mm-lightbox" });
-    box.createEl("img", { attr: { src: img.currentSrc || img.src, alt: img.alt } });
-    const close = () => {
-      box.remove();
-      doc.removeEventListener("keydown", onKey, true);
+    this.lightbox = openImageViewer(img, "mm-lightbox", t("canvas.closeImage"), () => {
       this.lightbox = null;
-      this.el.focus({ preventScroll: true });
-    };
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key !== "Escape") return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      close();
-    };
-    box.addEventListener("click", close);
-    doc.addEventListener("keydown", onKey, true);
-    this.lightbox = box;
+      // 画布正在销毁时（类名已经去掉）不抢焦点
+      if (this.el.classList.contains("gg-mm-root")) this.el.focus({ preventScroll: true });
+    });
+  }
+
+  /**
+   * 触屏双击在 pointerup 时就进了编辑，系统随后还会补发鼠标事件，落在刚出现的编辑框上当成「双击选词」，
+   * 把放好的光标（或全选）换成只选中点到的那个词（#60）。双击图片也一样：补发的点击落在刚打开的大图上，
+   * 马上又把它关掉。取消这一次 touchend，就不会再补发。
+   * 直接挂在按下的元素上：文字带格式时点到的是里面的元素，进编辑后它已经不在页面上，事件传不到画布。
+   * iOS 不动：那边没有测过，弹键盘可能要靠补发的点击
+   */
+  private skipTapMouse(): void {
+    const target = this.touchTarget;
+    if (!target || this.el.ownerDocument.body.classList.contains("is-ios")) return;
+    const at = performance.now();
+    target.addEventListener(
+      "touchend",
+      (ev) => {
+        if (performance.now() - at < 500 && ev.cancelable) ev.preventDefault();
+      },
+      { once: true, passive: false },
+    );
   }
 
   private editOnDoubleTap(node: MindNode): void {
@@ -7719,9 +7741,10 @@ export class MindMapCanvas {
 
   /**
    * 把节点（连同子树）变成自由主题：挪到中心主题下最后，放在 center（多个时保持彼此的相对位置）。
-   * 原来罩着它的外框 / 概要少括一个，免得范围顺延到别的兄弟上
+   * 原来罩着它的外框 / 概要少括一个，免得范围顺延到别的兄弟上。
+   * avoid：放下后压着别的东西就挪到最近的空位，画布跟过去（拖到哪就放哪的不用）
    */
-  private floatMany(nodes: MindNode[], primary: MindNode, center: { x: number; y: number }): void {
+  private floatMany(nodes: MindNode[], primary: MindNode, center: { x: number; y: number }, avoid = false): void {
     if (!this.doc) return;
     const root = this.doc.root;
     const c0 = this.centerOf(primary) ?? center;
@@ -7743,14 +7766,33 @@ export class MindMapCanvas {
     for (const n of nodes) this.select(n, "add");
     this.setPrimary(primary);
     this.render();
+    const moved = avoid && this.moveToFreeSpace(nodes);
     this.notify();
+    if (moved) this.followSelection(primary);
   }
 
-  /** 节点原地变成自由主题（右键「转为自由主题」） */
+  /**
+   * 刚变成自由主题的这几个压着别的东西时，一起挪到最近的空位（#64）：它们离开后别的节点会补上来，
+   * 排版也不避开自由主题，所以要等排完版再看。挪了返回 true
+   */
+  private moveToFreeSpace(nodes: MindNode[]): boolean {
+    if (!this.layout) return false;
+    const floats = nodes.filter((n) => n.float);
+    const { moving, obstacles } = splitLayout(this.layout, new Set(floats));
+    // 左右分布：中线左边的向左展开，不能挪过中线
+    const sides = this.baseStructure() === "mindmap" ? floats.map((n) => n.float!.x) : [];
+    const { dx, dy } = freeOffset(moving, obstacles, FREE_GAP, (d) => sides.every((x) => x < 0 === x + d < 0));
+    if (!dx && !dy) return false;
+    for (const n of floats) n.float = { x: n.float!.x + dx, y: n.float!.y + dy };
+    this.render();
+    return true;
+  }
+
+  /** 右键「转为自由主题」：留在原地，会压着别的东西就挪到最近的空位 */
   convertToFloat(node: MindNode): void {
     if (!this.canFloat() || !node.parent || this.isFloating(node) || isSummaryTopic(node)) return;
     const c = this.centerOf(node);
-    if (c) this.floatMany([node], node, c);
+    if (c) this.floatMany([node], node, c, true);
   }
 
   /** 自由主题挂回中心主题，排在主主题最后 */
@@ -8071,6 +8113,16 @@ export class MindMapCanvas {
         return this.deleteOnlySelected();
       case "add-rel":
         return this.startRel(sel);
+      case "task-add":
+        return this.applyTaskToSelected("add");
+      case "task-remove":
+        return this.applyTaskToSelected("remove");
+      case "task-done":
+        return this.applyTaskToSelected("done");
+      case "number-on":
+        return this.toggleNumbering(true);
+      case "number-off":
+        return this.toggleNumbering(false);
       case "move-up":
         this.moveSelection("up");
         break;
@@ -9571,6 +9623,20 @@ export class MindMapCanvas {
       const has = /^\[( |x|X)\]\s/.test(splitMarkers(n.text).rest);
       if (has === primaryHas) n.text = toggleTask(n.text, "add-remove");
     }
+    this.render();
+    this.notify();
+  }
+
+  /** 分开的任务命令（添加 / 移除 / 完成），规则见 applyTask；没有要改的就什么都不做，不多一步撤销 */
+  private applyTaskToSelected(op: "add" | "remove" | "done"): void {
+    // 背诵模式下勾选框是题目的答案，和点复选框一样不能改
+    if (!this.doc || !this.opts.editable || this.recite) return;
+    // 用文件名当中心主题时，改它就是给文件改名，文件名里不能有 [ ]
+    const fileRoot = this.doc.rootFromHeading ? null : this.doc.root;
+    const nodes = [...this.selected].filter((n) => n !== fileRoot);
+    const texts = applyTask(nodes.map((n) => n.text), op);
+    if (nodes.every((n, i) => n.text === texts[i])) return;
+    nodes.forEach((n, i) => (n.text = texts[i]));
     this.render();
     this.notify();
   }

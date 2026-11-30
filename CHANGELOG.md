@@ -2,7 +2,19 @@
 
 All notable changes to gogoga Mind Map are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). 中文版见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md).
 
-## [Unreleased]
+## [1.2.0] - 2026-11-30
+
+### Added
+- Five new commands: make the selected nodes tasks, remove their task checkboxes, mark the selected tasks done / not done, and turn numbering on or off for the selected nodes and their siblings. Each can have its own key in Settings → Hotkeys, and they work on several selected nodes at once. They have no default hotkeys; ⌘ / Ctrl+L and "Number the selected nodes and their siblings (on / off)" work as before (Bilibili feedback).
+
+### Fixed
+- The toolbar no longer shows up as an empty bar whose "Show toolbar" button does nothing (#63). Other plugins, such as Mindmap NextGen, also use the class name `.mm-toolbar`, and their styles kept the small handle for the collapsed toolbar visible and could stretch it over the whole toolbar. The toolbar now uses `gg-mm-toolbar`, so the plugins' styles no longer affect each other. If your CSS snippets use `.mm-toolbar` or `.mm-toolbar-handle`, change them to `.gg-mm-toolbar` and `.gg-mm-toolbar-handle`.
+- On Android phones and tablets, double-tapping a topic to edit it selected only the word you tapped, whatever "When editing a node" was set to, so typing replaced that word (#60). It now follows the setting: the cursor goes to the end, or all the text is selected.
+- On Android phones and tablets, tapping elsewhere in the text while editing a topic didn't move the cursor. It now goes where you tap.
+- On Android phones and tablets, double-tapping an image in a topic opened the full view and closed it again right away, so nothing seemed to happen. The image now stays open.
+- Tables in topics: line breaks at the start or end of a cell are no longer lost, and on Android you can tap to move the cursor while editing a cell (synced from gogoga Table).
+- After right-clicking a topic and choosing **Make floating topic**, it stayed where it was and overlapped the topics and notes that moved into its place (#64). If it would overlap, its whole branch now moves to the nearest free space, also avoiding callouts, summaries, boundaries, lines and other floating topics, and the canvas follows. One undo restores everything. Topics that don't overlap anything, and topics you drag out yourself, stay where they are.
+- When viewing an image large, long and narrow or very wide images shrank to almost nothing and couldn't be zoomed (#63). They now open at a readable size, long ones from the top and wide ones from the left; other images still show in full. Zoom with the wheel or two fingers, drag to move, and double-click to switch between the whole image and its original size. Click empty space or the × in the top-right corner, or press Esc, to close; clicking the image no longer closes it. This includes images in notes.
 
 ## [1.1.7] - 2026-11-29
 
@@ -1382,7 +1394,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.7...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.0...HEAD
+[1.2.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.7...1.2.0
 [1.1.7]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.6...1.1.7
 [1.1.6]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.5...1.1.6
 [1.1.5]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.4...1.1.5

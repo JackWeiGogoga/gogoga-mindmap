@@ -2208,6 +2208,12 @@ export default class MindMapPlugin extends Plugin {
       ["collapse-branch", "collapse-branch", "command.collapseBranch"],
       ["expand-level", "expand-level", "command.expandLevel"],
       ["collapse-level", "collapse-level", "command.collapseLevel"],
+      // 添加、移除分成两个命令，习惯 XMind 的可以各绑一个键；⌘L 和 toggle-numbering 照旧
+      ["add-task", "task-add", "command.addTask"],
+      ["remove-task", "task-remove", "command.removeTask"],
+      ["toggle-task-done", "task-done", "command.toggleTaskDone"],
+      ["add-numbering", "number-on", "command.addNumbering"],
+      ["remove-numbering", "number-off", "command.removeNumbering"],
     ];
     for (const [id, cmd, name] of nodeCommands) exportCommand(id, t(name), async (v) => v.runNodeCommand(cmd));
     exportCommand("format-bold", t("command.formatBold"), async (v) => v.formatText({ kind: "bold" }));

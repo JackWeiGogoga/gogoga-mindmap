@@ -14,12 +14,13 @@
  */
 
 import { type ColorMemory, colorFormat, createColorSplit, createPalette, paintColor, refreshColorSplit, THEME_HIGHLIGHT } from "../core/color-palette";
-import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, type ColType, CURRENCIES, FONT_SIZES, isDelimiterRow, parseTable, type Rect, serializeTable, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
+import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, type ColType, CURRENCIES, FONT_SIZES, finishCellText, isDelimiterRow, parseTable, type Rect, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
 import { headRows, setFolded, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
 import { isoDate, parseLooseDate, readDate, readProgress, splitTags, writeDate, type Ymd } from "../core/coltype";
 import { checkFormula, columnNames, formulaError, formulaOf, fxCellNote, fxPlacesOf, isFxCell, setFormula, totalsAllSum } from "../core/ops";
 import { formatFx, type FxEmpty, type FxError, nameOk, prettyOps } from "../core/formula";
+import { openImageViewer } from "../core/image-viewer";
 import { fromTSV, sourceAttr, toHTML, toTSV } from "../core/clipboard";
 import { type InlineFormat } from "../core/format";
 import { applyFormat } from "../core/format-apply";
@@ -211,17 +212,18 @@ const V_ICONS = { top: "align-vertical-justify-start", middle: "align-vertical-j
 
 /**
  * 格子里 Shift+Enter 空出来的行（#13）：交给 Markdown 渲染时连着的空行会折成一处段落分隔，格子里段落没有间距，空行就看不见了。
- * 渲染前把夹在中间的空行换成一个不换行空格，让它真的占一行（只改显示，文件里还是原来的换行）。代码块里的不动
+ * 开头、末尾的换行同样会被去掉。渲染前把空行换成一个不换行空格，让它真的占一行；
+ * 最后一行的不换行空格会被 Obsidian 去掉，用零宽空格（只改显示，文件里还是原来的换行）。代码块里的不动
  */
 export function keepBlankLines(md: string): string {
-  if (!/\n[ \t]*\n/.test(md)) return md;
+  if (!md.includes("\n")) return md;
   const lines = md.split("\n");
   let fence = false;
   return lines
     .map((l, i) => {
       if (/^\s*(```|~~~)/.test(l)) fence = !fence;
-      const inner = i > 0 && i < lines.length - 1;
-      return !fence && inner && !l.trim() ? "&nbsp;" : l;
+      if (fence || l.trim()) return l;
+      return i === lines.length - 1 ? "&#8203;" : "&nbsp;";
     })
     .join("\n");
 }
@@ -503,8 +505,7 @@ export class TableEditor {
    */
   draft(): Table | null {
     if (!this.editing || !this.sel) return null;
-    const text = this.input.value.replace(/\r\n?/g, "\n").replace(/^\s+|\s+$/g, "");
-    const edited = editCell(this.table, this.sel.r, this.sel.c, text);
+    const edited = editCell(this.table, this.sel.r, this.sel.c, this.finishedText(this.sel));
     return edited === this.table ? null : normalize(edited);
   }
 
@@ -1155,7 +1156,7 @@ export class TableEditor {
       box.className = "ggt-check task-list-item-checkbox";
       box.checked = check[1] !== " ";
       box.tabIndex = -1;
-      const rest = md.slice(3).trim();
+      const rest = trimCell(md.slice(3).trimStart());
       if (!rest) return;
       const span = el.appendChild(el.ownerDocument.createElement("span"));
       span.className = "ggt-check-text";
@@ -1756,6 +1757,16 @@ export class TableEditor {
     this.refreshCross();
   }
 
+  /** 编辑框里的文字存进这一格时的样子（首尾换行、空白怎么处理见 finishCellText） */
+  private finishedText(p: Pos): string {
+    const shown = shownText(this.table, p.r, p.c);
+    const secret = this.isSecretCell(p);
+    const before = secret && isSealed(shown) ? (this.host.secrets?.()?.peek(shown) ?? shown) : shown;
+    // 普通列里单独加密的格子也去掉：不然复制密码会带上换行
+    const keepBreaks = !secret && (p.r < headRows(this.table) || colKindOf(this.table, p.c) === "text");
+    return finishCellText(this.input.value, before, keepBreaks);
+  }
+
   /** 编辑完：内容变了就交给宿主 */
   private commit(): void {
     this.closeSuggest();
@@ -1765,7 +1776,7 @@ export class TableEditor {
     const p = this.sel;
     this.editing = false;
     this.cellEl(p)?.classList.remove("is-editing");
-    const text = this.smartDate(p, this.input.value.replace(/\r\n?/g, "\n").replace(/^\s+|\s+$/g, ""));
+    const text = this.smartDate(p, this.finishedText(p));
     this.input.reset("");
     // 加密列：明文没变就不写；变了先加密（异步），加密好了再写回。文件里不出现明文
     const secret = this.isSecretCell(p) ? this.secretCommit(p, text) : "plain";
@@ -3497,27 +3508,9 @@ export class TableEditor {
     if (next !== cur) this.apply(editCell(this.table, p.r, p.c, next), p);
   }
 
-  /** 双击格子里的图片：盖住整个窗口看原图，点一下或按 Esc 关掉 */
+  /** 双击格子里的图片：看大图，能缩放、拖动，点空白处或按 Esc 关掉（见 core/image-viewer.ts） */
   private openLightbox(img: HTMLImageElement): void {
-    const doc = this.root.ownerDocument;
-    if (doc.querySelector(".ggt-lightbox")) return;
-    const box = doc.body.appendChild(doc.createElement("div"));
-    box.className = "ggt-lightbox";
-    const big = box.appendChild(doc.createElement("img"));
-    big.src = img.currentSrc || img.src;
-    big.alt = img.alt;
-    const close = () => {
-      box.remove();
-      doc.removeEventListener("keydown", onKey, true);
-    };
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key !== "Escape") return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      close();
-    };
-    box.addEventListener("click", close);
-    doc.addEventListener("keydown", onKey, true);
+    if (!this.root.ownerDocument.querySelector(".ggt-lightbox")) openImageViewer(img, "ggt-lightbox", t("closeImage"));
   }
 
   /** 图片存好以后插进格子：编辑中插在光标处；只是选中就接在格子原有内容后面（不覆盖） */

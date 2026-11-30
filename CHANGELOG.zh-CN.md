@@ -2,7 +2,19 @@
 
 gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。English: [CHANGELOG.md](CHANGELOG.md).
 
-## [Unreleased]
+## [1.2.0] - 2026-11-30
+
+### 新增
+- 新增 5 个命令：给选中的节点添加任务、移除任务、标记任务为完成 / 未完成，设置、移除同级编号。都可以在「设置 ▸ 快捷键」里各绑一个键，选中多个节点时一起生效。没有默认快捷键，⌘ / Ctrl+L 和「选中节点的同级编号（开 / 关）」照旧（B 站反馈）。
+
+### 修复
+- 底部的工具栏变成一条空框，点「展开工具栏」没反应（#63）：别的插件（比如 Mindmap NextGen）也在用 `.mm-toolbar` 这个类名，它们的样式让收起用的小把手一直显示，还可能盖住整条工具栏。工具栏的类名改成 `gg-mm-toolbar`，和它们互不影响。自己写的 CSS 片段里用了 `.mm-toolbar` 或 `.mm-toolbar-handle` 的，要改成 `.gg-mm-toolbar`、`.gg-mm-toolbar-handle`。
+- 安卓手机、平板上双击节点编辑时，不管「进入编辑节点时」选的是什么，都会变成只选中点到的那个词，打字就会替换掉它（#60）。现在按设置来：光标放在末尾，或者全选文字。
+- 安卓手机、平板上编辑节点时，点一下别处，光标挪不过去。现在点哪里光标就到哪里。
+- 安卓手机、平板上双击节点里的图片，大图刚打开就关掉了，看起来像没反应。现在能正常查看。
+- 节点里的表格：格子开头、末尾的换行不再丢失；安卓上编辑格子时也能点一下移动光标（随 gogoga Table 同步）。
+- 右键「转为自由主题」后，节点留在原地，会和补上来的节点、备注重叠（#64）。现在原地会重叠时，整个分支移到最近的空白处，也避开标注、概要、外框、连线和其他自由主题，画布跟过去；撤销一次就还原。原地不重叠的、自己拖出来的位置不变。
+- 双击图片看大图时，细长或很宽的图会缩得很小，也不能缩放（#63）。现在这类图先按能看清的大小显示，长图从顶部、宽图从左边看起，其他图片照旧完整显示。可以用滚轮或双指缩放、按住拖动，双击在完整显示和原始大小之间切换；点空白处、右上角的 × 或按 Esc 关闭，点图片不再关闭。备注里的图片也一样。
 
 ## [1.1.7] - 2026-11-29
 
@@ -1382,7 +1394,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.7...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.0...HEAD
+[1.2.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.7...1.2.0
 [1.1.7]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.6...1.1.7
 [1.1.6]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.5...1.1.6
 [1.1.5]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.1.4...1.1.5

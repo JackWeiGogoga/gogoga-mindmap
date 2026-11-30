@@ -768,8 +768,9 @@ body { --gg-mm-styles-loaded: 1; }
 }
 
 /* ---------- 工具栏 ---------- */
+/* 类名带 gg-：.mm-toolbar 和 markmap（Mindmap NextGen 等插件）撞名，两边样式会互相影响（#63） */
 
-.mm-toolbar {
+.gg-mm-toolbar {
   position: absolute;
   right: 12px;
   bottom: 12px;
@@ -1594,34 +1595,34 @@ body.gg-mm-outline-wrap .mm-outline-row > :not(.mm-outline-text) { margin-top: 0
 /* ---------- 工具栏位置 ---------- */
 
 /* 主视图里底部工具栏抬高，避开 Obsidian 右下角的状态栏 */
-.gg-mm-root:not(.is-embedded) .mm-toolbar[data-pos="bottom"] { bottom: var(--mm-bottom-inset, 44px); }
+.gg-mm-root:not(.is-embedded) .gg-mm-toolbar[data-pos="bottom"] { bottom: var(--mm-bottom-inset, 44px); }
 /* 窗格放不下所有按钮时自动折行（分屏、侧边栏），别藏在横向滚动里被截掉 */
-.mm-toolbar[data-pos="bottom"],
-.mm-toolbar[data-pos="top"] { max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; }
-.mm-toolbar[data-pos="left"],
-.mm-toolbar[data-pos="right"] { max-height: calc(100% - 24px); overflow-y: auto; scrollbar-width: none; }
-.mm-toolbar::-webkit-scrollbar { display: none; }
+.gg-mm-toolbar[data-pos="bottom"],
+.gg-mm-toolbar[data-pos="top"] { max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; }
+.gg-mm-toolbar[data-pos="left"],
+.gg-mm-toolbar[data-pos="right"] { max-height: calc(100% - 24px); overflow-y: auto; scrollbar-width: none; }
+.gg-mm-toolbar::-webkit-scrollbar { display: none; }
 /* 收起工具栏（#61）：整条藏起来，同一个角落只留一个小把手，点它展开 */
-.mm-toolbar-handle { display: none; padding: 2px; }
-.gg-mm-root.is-toolbar-hidden > .mm-toolbar:not(.mm-toolbar-handle) { display: none; }
-.gg-mm-root.is-toolbar-hidden > .mm-toolbar-handle { display: flex; }
-.mm-toolbar-handle .mm-tool { width: 22px; height: 22px; }
-.mm-toolbar > * { flex-shrink: 0; }
-.mm-toolbar[data-pos="top"] { top: 12px; bottom: auto; }
-.mm-toolbar[data-pos="left"],
-.mm-toolbar[data-pos="right"] {
+.gg-mm-toolbar-handle { display: none; padding: 2px; }
+.gg-mm-root.is-toolbar-hidden > .gg-mm-toolbar:not(.gg-mm-toolbar-handle) { display: none; }
+.gg-mm-root.is-toolbar-hidden > .gg-mm-toolbar-handle { display: flex; }
+.gg-mm-toolbar-handle .mm-tool { width: 22px; height: 22px; }
+.gg-mm-toolbar > * { flex-shrink: 0; }
+.gg-mm-toolbar[data-pos="top"] { top: 12px; bottom: auto; }
+.gg-mm-toolbar[data-pos="left"],
+.gg-mm-toolbar[data-pos="right"] {
   top: 50%;
   bottom: auto;
   transform: translateY(-50%);
   flex-direction: column;
   padding: 5px 4px;
 }
-.mm-toolbar[data-pos="left"] { left: 12px; right: auto; }
-.mm-toolbar[data-pos="right"] { right: 12px; }
-.mm-toolbar[data-pos="left"] .mm-tool-sep,
-.mm-toolbar[data-pos="right"] .mm-tool-sep { width: 18px; height: 1px; margin: 4px 0; }
-.mm-toolbar[data-pos="left"] .mm-zoom-label,
-.mm-toolbar[data-pos="right"] .mm-zoom-label { min-width: 0; width: 34px; padding: 0; font-size: 11px; }
+.gg-mm-toolbar[data-pos="left"] { left: 12px; right: auto; }
+.gg-mm-toolbar[data-pos="right"] { right: 12px; }
+.gg-mm-toolbar[data-pos="left"] .mm-tool-sep,
+.gg-mm-toolbar[data-pos="right"] .mm-tool-sep { width: 18px; height: 1px; margin: 4px 0; }
+.gg-mm-toolbar[data-pos="left"] .mm-zoom-label,
+.gg-mm-toolbar[data-pos="right"] .mm-zoom-label { min-width: 0; width: 34px; padding: 0; font-size: 11px; }
 /* 工具栏在上方时，搜索栏让到下方 */
 .gg-mm-root[data-toolbar="top"] .gg-mm-search { top: auto; bottom: 12px; }
 .gg-mm-root:not(.is-embedded)[data-toolbar="top"] .gg-mm-search { bottom: var(--mm-bottom-inset, 44px); }
@@ -1676,9 +1677,16 @@ body.gg-mm-outline-wrap .mm-outline-row > :not(.mm-outline-text) { margin-top: 0
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   background: rgba(0, 0, 0, 0.78);
   cursor: zoom-out;
+  /* 缩放、拖动自己处理，不让浏览器滚动、放大页面 */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
+/* 还没读到图片尺寸（或者读不到，比如没写尺寸的 SVG）时的样子：完整显示 */
 .mm-lightbox img {
   max-width: 92vw;
   max-height: 92vh;
@@ -1686,6 +1694,42 @@ body.gg-mm-outline-wrap .mm-outline-row > :not(.mm-outline-text) { margin-top: 0
   border-radius: 6px;
   box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
 }
+/* 读到尺寸后按算好的位置、大小放（image-viewer.ts）。有的主题给所有图片设了最大宽度，要压过去 */
+.mm-lightbox.is-ready img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--iv-w) !important;
+  height: var(--iv-h) !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  transform: translate(var(--iv-x), var(--iv-y));
+  cursor: zoom-in;
+}
+.mm-lightbox.is-pannable img { cursor: grab; }
+.mm-lightbox.is-dragging, .mm-lightbox.is-dragging img { cursor: grabbing; }
+/* Obsidian（尤其手机上）、主题给所有按钮设了底色、字号，多写一遍类名压过去 */
+.mm-lightbox > button.mm-lightbox-close.mm-lightbox-close {
+  position: absolute;
+  top: calc(12px + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)));
+  right: calc(12px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px)));
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: none;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 24px;
+  line-height: 36px;
+  text-align: center;
+  cursor: pointer;
+}
+.mm-lightbox > button.mm-lightbox-close.mm-lightbox-close:hover { background: rgba(0, 0, 0, 0.8); }
+.is-mobile .mm-lightbox > button.mm-lightbox-close.mm-lightbox-close { width: 44px; height: 44px; line-height: 44px; }
 
 .mm-img-handle {
   position: absolute;
@@ -2096,8 +2140,8 @@ body.gg-mm-outline-wrap .mm-outline-row > :not(.mm-outline-text) { margin-top: 0
   .mm-theme-controls { max-height: 45vh; }
   .mm-theme-preview-canvas { height: 280px; flex: none; }
 }
-.mm-theme-preview .mm-toolbar { display: none; }
-.mm-toolbar.is-empty { display: none; }
+.mm-theme-preview .gg-mm-toolbar { display: none; }
+.gg-mm-toolbar.is-empty { display: none; }
 
 /* 右键菜单开着时藏起节点浮动工具栏，关掉菜单再回来 */
 .gg-mm-root.is-menu-open .mm-nodebar { visibility: hidden; }
@@ -2161,9 +2205,9 @@ body.gg-mm-outline-wrap .mm-outline-row > :not(.mm-outline-text) { margin-top: 0
 
 /* 设置「嵌入的脑图隐藏工具栏」：阅读模式不显示；编辑模式和白板卡片里鼠标移上来或焦点在图里时才显示。
    改图的时候（is-editable）也一样，鼠标移开、点到外面就收起来 */
-body.gg-mm-embed-toolbar-autohide .markdown-preview-view .gg-mm-root.is-embedded:not(.is-editable):not(.canvas-node *) .mm-toolbar { display: none; }
-body.gg-mm-embed-toolbar-autohide :is(.markdown-source-view, .canvas-node) .gg-mm-root.is-embedded .mm-toolbar { transition: opacity 0.15s; }
-body.gg-mm-embed-toolbar-autohide :is(.markdown-source-view, .canvas-node) .gg-mm-root.is-embedded:not(:hover):not(:focus-within) .mm-toolbar { opacity: 0; pointer-events: none; }
+body.gg-mm-embed-toolbar-autohide .markdown-preview-view .gg-mm-root.is-embedded:not(.is-editable):not(.canvas-node *) .gg-mm-toolbar { display: none; }
+body.gg-mm-embed-toolbar-autohide :is(.markdown-source-view, .canvas-node) .gg-mm-root.is-embedded .gg-mm-toolbar { transition: opacity 0.15s; }
+body.gg-mm-embed-toolbar-autohide :is(.markdown-source-view, .canvas-node) .gg-mm-root.is-embedded:not(:hover):not(:focus-within) .gg-mm-toolbar { opacity: 0; pointer-events: none; }
 
 /* 白板卡片里的嵌入脑图：铺满卡片 */
 .mm-file-embed.mm-in-canvas { height: 100%; }
@@ -3235,9 +3279,16 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   background: rgba(0, 0, 0, 0.78);
   cursor: zoom-out;
+  /* 缩放、拖动自己处理，不让浏览器滚动、放大页面 */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
+/* 还没读到图片尺寸（或者读不到，比如没写尺寸的 SVG）时的样子：完整显示 */
 .ggt-lightbox img {
   max-width: 92vw;
   max-height: 92vh;
@@ -3245,6 +3296,42 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
   border-radius: 6px;
   box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
 }
+/* 读到尺寸后按算好的位置、大小放（image-viewer.ts）。有的主题给所有图片设了最大宽度，要压过去 */
+.ggt-lightbox.is-ready img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--iv-w) !important;
+  height: var(--iv-h) !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  transform: translate(var(--iv-x), var(--iv-y));
+  cursor: zoom-in;
+}
+.ggt-lightbox.is-pannable img { cursor: grab; }
+.ggt-lightbox.is-dragging, .ggt-lightbox.is-dragging img { cursor: grabbing; }
+/* Obsidian（尤其手机上）、主题给所有按钮设了底色、字号，多写一遍类名压过去 */
+.ggt-lightbox > button.ggt-lightbox-close.ggt-lightbox-close {
+  position: absolute;
+  top: calc(12px + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)));
+  right: calc(12px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px)));
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: none;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 24px;
+  line-height: 36px;
+  text-align: center;
+  cursor: pointer;
+}
+.ggt-lightbox > button.ggt-lightbox-close.ggt-lightbox-close:hover { background: rgba(0, 0, 0, 0.8); }
+.is-mobile .ggt-lightbox > button.ggt-lightbox-close.ggt-lightbox-close { width: 44px; height: 44px; line-height: 44px; }
 .ggt-content img { cursor: zoom-in; }
 
 /* 实时预览里格子不在 .markdown-rendered 下面，Obsidian 给行内代码的样式套不上：照它的写法补一份（阅读视图里本来就有） */
@@ -3611,14 +3698,14 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .mm-map-preview-body { position: absolute; inset: 0; pointer-events: none; }
 .mm-map-preview.is-live .mm-map-preview-body { pointer-events: auto; }
 .mm-map-preview-body > .mm-codeblock { margin: 0; border: 0; border-radius: 0; }
-.mm-map-preview .mm-toolbar, .mm-map-preview .mm-crumbs, .mm-map-preview .mm-xmind-lost { display: none !important; }
+.mm-map-preview .gg-mm-toolbar, .mm-map-preview .mm-crumbs, .mm-map-preview .mm-xmind-lost { display: none !important; }
 .mm-map-preview-bar { position: absolute; top: 6px; right: 6px; z-index: 2; display: flex; gap: 4px; opacity: 0; transition: opacity 0.12s; }
 .gg-mm-node:hover .mm-map-preview-bar, .gg-mm-node.is-selected .mm-map-preview-bar, .mm-map-preview.is-live .mm-map-preview-bar { opacity: 1; }
 .mm-map-preview-bar button { height: auto; padding: 2px 8px; border: 1px solid var(--background-modifier-border, #e3e3e3); border-radius: 5px; background: var(--background-primary, #fff); box-shadow: none; color: var(--text-muted); font-size: 12px; line-height: 1.5; cursor: pointer; }
 .mm-map-preview-bar button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 
 /* ---------- 禅模式（#43）：只留脑图本身 ---------- */
-.gg-mm-root.is-zen .mm-toolbar,
+.gg-mm-root.is-zen .gg-mm-toolbar,
 .gg-mm-root.is-zen .mm-nodebar,
 .gg-mm-root.is-zen .mm-wheel-hint,
 .gg-mm-zen .mm-outline,
@@ -3736,4 +3823,4 @@ body.gg-mm-zen-app.is-hidden-frameless:not(.is-fullscreen) .workspace-tabs.mod-t
 .gg-mm-root .mm-minimap-frame { position: absolute; box-sizing: border-box; border: 1.5px solid var(--interactive-accent); border-radius: 3px; background: color-mix(in srgb, var(--interactive-accent) 8%, transparent); pointer-events: none; }
 /* 禅模式、演示时不显示；工具栏放在左边时让开它 */
 .gg-mm-root.is-zen .mm-minimap { display: none; }
-.gg-mm-root:has(> .mm-toolbar[data-pos="left"]) .mm-minimap { left: 64px; }
+.gg-mm-root:has(> .gg-mm-toolbar[data-pos="left"]) .mm-minimap { left: 64px; }

@@ -167,8 +167,16 @@ const livePreview = ViewPlugin.fromClass(
      * 后面的字往左挪，CodeMirror 按鼠标位置重算选区又没包住、标记露出来、字又挪回去……一直来回闪。松手再更新
      */
     dragging = false;
+    /**
+     * 最近一次碰触屏的时间。触屏点一下，系统会补发挨在一起的 mousedown、mouseup，这不是拖选：
+     * 当成拖选的话，松手那次空的更新抢在 CodeMirror 读到新光标之前，又把光标放回原处，怎么点都挪不动（查 #60 时发现）
+     */
+    touchedAt = -Infinity;
+    readonly onTouch = () => {
+      this.touchedAt = performance.now();
+    };
     readonly onDown = (ev: MouseEvent) => {
-      if (ev.button === 0) this.dragging = true;
+      if (ev.button === 0 && performance.now() - this.touchedAt > 2000) this.dragging = true;
     };
     readonly onUp = () => {
       if (!this.dragging) return;
@@ -196,6 +204,8 @@ const livePreview = ViewPlugin.fromClass(
     constructor(readonly view: EditorView) {
       ({ deco: this.deco, atomic: this.atomic } = build(view.state));
       view.contentDOM.addEventListener("compositionend", this.onCompositionEnd);
+      view.contentDOM.addEventListener("touchstart", this.onTouch, { passive: true });
+      view.contentDOM.addEventListener("touchend", this.onTouch, { passive: true });
       view.contentDOM.addEventListener("mousedown", this.onDown);
       view.dom.ownerDocument.addEventListener("mouseup", this.onUp, true);
     }
@@ -211,6 +221,8 @@ const livePreview = ViewPlugin.fromClass(
     }
     destroy() {
       this.view.contentDOM.removeEventListener("compositionend", this.onCompositionEnd);
+      this.view.contentDOM.removeEventListener("touchstart", this.onTouch);
+      this.view.contentDOM.removeEventListener("touchend", this.onTouch);
       this.view.contentDOM.removeEventListener("mousedown", this.onDown);
       this.view.dom.ownerDocument.removeEventListener("mouseup", this.onUp, true);
     }

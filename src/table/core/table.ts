@@ -311,11 +311,25 @@ export function cellFromSource(s: string): string {
   return s.replace(BR_RE, "\n");
 }
 
-/** 编辑用的文字 → 格子源码：换行变 <br>，竖线转义，去掉两头空白 */
+/** 去掉两头的空格，首尾的换行留着（#13：那是格子里的空行，去掉就是改了内容） */
+export function trimCell(s: string): string {
+  return s.replace(/\r\n?/g, "\n").replace(/^[^\S\n]+|[^\S\n]+$/g, "");
+}
+
+/**
+ * 编辑完的一格要存成什么。before 是进编辑时的文字：没改就原样留着，连空白也不动。
+ * 普通文字留着首尾的换行；keepBreaks 为 false（日期、数字、选项、加密……）时两头都去干净。只剩空白的算空格子
+ */
+export function finishCellText(raw: string, before: string, keepBreaks: boolean): string {
+  const text = raw.replace(/\r\n?/g, "\n");
+  if (text === before) return before;
+  if (!text.trim()) return "";
+  return keepBreaks ? trimCell(text) : text.trim();
+}
+
+/** 编辑用的文字 → 格子源码：换行变 <br>（首尾的也留着），竖线转义，去掉两头空格 */
 export function cellToSource(s: string): string {
-  return s
-    .replace(/\r\n?/g, "\n")
-    .trim()
+  return trimCell(s)
     .replace(/\n/g, "<br>")
     .replace(/\|/g, "\\|");
 }
