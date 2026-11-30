@@ -81,26 +81,45 @@ export function addTable(note: string, inList: boolean, rows = 3, cols = 3): str
   return normalizeNote(rest.trim() ? [...block, "", rest].join("\n") : block.join("\n"), inList);
 }
 
-/** 备注拆成几段：表格那段交给脑图的表格组件画（合并、底色、列宽才显示得出来），其余照常当 Markdown 渲染 */
-export type NotePart = { md: string } | { table: Table };
+/**
+ * 备注拆成几段：表格那段交给脑图的表格组件画（合并、底色、列宽才显示得出来），其余照常当 Markdown 渲染。
+ * slots：md 里换成了占位的表格（列表里的），raw 是没换之前的原文
+ */
+export type NotePart = { md: string; raw?: string; slots?: { mark: string; table: Table }[] } | { table: Table };
 
 /**
- * 备注（已去掉标注块包装）里顶格的表格单独拿出来，和节点表格一样用 gogoga 表格的样子画；
- * 列表里的表格留在 Markdown 里交给 Obsidian（拆出来会把列表断开）。没有要拿的就返回一整段
+ * 备注（已去掉标注块包装）里顶格的表格单独拿出来，和节点表格一样用 gogoga 表格的样子画。
+ * 列表里的表格不能拆出来（列表会断开）：给了 slot 就在原来的位置换成它返回的占位，同样缩进、
+ * 还在那个列表项里，渲染完再换成表格；没给就留在 Markdown 里。没有要处理的就返回一整段
  */
-export function splitNoteTables(md: string): NotePart[] {
+export function splitNoteTables(md: string, slot?: (n: number) => string): NotePart[] {
   if (!md.includes("|")) return [{ md }];
   const lines = md.split("\n");
   const out: NotePart[] = [];
   let from = 0;
+  let n = 0;
+  let nested: { start: number; stop: number; line: string; mark: string; table: Table }[] = [];
   const pushMd = (to: number) => {
-    const text = lines.slice(from, to).join("\n");
-    if (text.trim()) out.push({ md: text });
+    const raw = lines.slice(from, to).join("\n");
+    const text: string[] = [];
+    let at = from;
+    for (const t of nested) {
+      text.push(...lines.slice(at, t.start), t.line);
+      at = t.stop;
+    }
+    text.push(...lines.slice(at, to));
+    if (raw.trim()) out.push(nested.length ? { md: text.join("\n"), raw, slots: nested.map(({ mark, table }) => ({ mark, table })) } : { md: raw });
+    nested = [];
   };
   for (const b of findTables(lines)) {
-    if (b.indent) continue;
+    if (b.indent && !slot) continue;
     const table = blockTable(lines, b);
     if (!table) continue;
+    if (b.indent) {
+      const mark = slot!(n++);
+      nested.push({ start: b.start, stop: b.stop, line: b.indent + mark, mark, table });
+      continue;
+    }
     pushMd(b.start);
     out.push({ table });
     from = b.stop;

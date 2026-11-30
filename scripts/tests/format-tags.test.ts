@@ -1,0 +1,71 @@
+/** 加格式、清除格式都不能把 <span style=…> 这类标签拆成两半：样式没了，里面的颜色代码还会变成 Obsidian 的标签 */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { tagScraps, type InlineFormat } from "../../src/format";
+import { applyFormat } from "../../src/format-apply";
+
+const K = '<mark style="background:#ffd43b99">';
+const FORMATS: InlineFormat[] = [
+  { kind: "color", color: "#e03e3e" },
+  { kind: "bg", color: "#69db7c99" },
+  { kind: "bold" },
+  { kind: "italic" },
+  { kind: "highlight" },
+  { kind: "underline" },
+  { kind: "strike" },
+  { kind: "nocolor" },
+  { kind: "nobg" },
+  { kind: "clear" },
+];
+
+test("选区从标签中间开始：只给选中的字加格式", () => {
+  const text = `前${K}荧光字</mark>后`;
+  const at = text.indexOf("#ffd43b99");
+  const end = text.indexOf("光") + 1;
+  assert.equal(applyFormat(text, at, end, { kind: "bold" }).text, `前${K}**荧光**字</mark>后`);
+  assert.equal(applyFormat(text, at, end, { kind: "color", color: "#e03e3e" }).text, `前${K}<span style="color:#e03e3e">荧光</span>字</mark>后`);
+});
+
+test("选区在收尾标签、<u>、<br> 中间结束：标签还是完整的", () => {
+  const text = `${K}荧光</mark>后`;
+  assert.equal(applyFormat(text, text.indexOf("光"), text.indexOf("</mark>") + 3, { kind: "bold" }).text, `${K}荧**光**</mark>后`);
+  assert.equal(applyFormat("甲乙<br>丙", 1, 4, { kind: "bold" }).text, "甲**乙**<br>丙");
+  assert.equal(applyFormat("甲<u>乙丙</u>", 2, 5, { kind: "bold" }).text, "甲<u>**乙**丙</u>");
+});
+
+test("只选了标签里的字：什么都不改", () => {
+  const text = `前${K}荧光</mark>后`;
+  const at = text.indexOf("#ffd43b99");
+  for (const fmt of FORMATS.filter((f) => f.kind !== "clear")) assert.deepEqual(applyFormat(text, at, at + 9, fmt), { text, start: at, end: at + 9 }, fmt.kind);
+});
+
+test("普通文字里的 color:、style= 照样能加减格式", () => {
+  const text = "写 color: red 和 style=x";
+  const bold = applyFormat(text, 4, 6, { kind: "bold" });
+  assert.equal(bold.text, "写 co**lo**r: red 和 style=x");
+  assert.equal(applyFormat(bold.text, bold.start, bold.end, { kind: "bold" }).text, text);
+});
+
+test("tagScraps：残缺的、不成对的才算", () => {
+  assert.equal(tagScraps(`${K}字</mark><u>字</u><br>color: #ffffff style=x`), 0);
+  for (const bad of ['#ffd43b99">字</mark>', '<mark style="background: | #ffd43b99">字</mark>', `${K}字</ma**rk>`, "<u>字", '<sp**an style="color:#e03e3e">字</span>']) assert.ok(tagScraps(bad) > 0, bad);
+});
+
+test("随便选、反复加减格式（选区可以落在标签中间）：标签始终完整、成对", () => {
+  let seed = 7;
+  const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+  const bases = ["甲乙丙丁戊己庚辛", "甲乙\n丙丁\n\n戊己", "甲 **乙丙** 丁 [[链接]] 戊", "甲`代码`乙==亮==丙", `${K}甲乙</mark>丙<u>丁</u>`];
+  let changed = 0;
+  for (let i = 0; i < 4000; i++) {
+    let text = bases[rnd(bases.length)];
+    for (let k = 0; k < 6; k++) {
+      const a = rnd(text.length + 1);
+      const b = rnd(text.length + 1);
+      const r = applyFormat(text, Math.min(a, b), Math.max(a, b), FORMATS[rnd(FORMATS.length)]);
+      assert.equal(tagScraps(r.text), 0, `${JSON.stringify(text)} [${a},${b}] → ${JSON.stringify(r.text)}`);
+      if (r.text !== text) changed++;
+      text = r.text;
+    }
+  }
+  assert.ok(changed > 8000, `只改了 ${changed} 次，这组测试没测到东西`);
+});

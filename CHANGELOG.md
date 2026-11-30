@@ -4,6 +4,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-01
+
+### Fixed
+- If one end of the selection was inside a tag, such as a text color or highlight, formatting the text broke the tag: the style was lost, and color codes such as `#ffd43b99` could become Obsidian tags (user feedback). This was easy to run into when editing the source, or when tags were shown next to the cursor. Formatting now applies only to the selected text, and selecting only the code inside a tag changes nothing. Clearing formatting no longer breaks tags either. If the existing formatting is too tangled to change without breaking a tag, the note is left as it is. Tables in topics do the same (synced from gogoga Table).
+- Tables in notes that are indented under a list item now show merged cells, background colors and column widths (user feedback). A table right after its list item, with no blank line between them, used to show as source text and now shows as a table. Tables stay in their list items.
+
 ## [1.2.4] - 2026-11-30
 
 ### Changed
@@ -1430,7 +1436,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.4...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.5...HEAD
+[1.2.5]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.4...1.2.5
 [1.2.4]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.3...1.2.4
 [1.2.3]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.2...1.2.3
 [1.2.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.1...1.2.2

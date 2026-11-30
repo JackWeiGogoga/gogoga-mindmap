@@ -3149,6 +3149,22 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 /* 列表项下面的表格（实时预览）：按缩进层数往右挪，和列表项的文字对齐 */
 .markdown-source-view.mod-cm6 .cm-content > .ggt-lp.is-in-list { padding-inline-start: calc(var(--list-indent, 2.25em) * var(--ggt-depth, 1)); }
 
+/* 引用里的表格（实时预览）：和上下的引用行对齐。Obsidian 每层引用让出「> 」的宽度（约 0.92em），竖线从最左边画起，
+   列表里的引用也是；几层引用画几条 */
+.markdown-source-view.mod-cm6 .cm-content > .ggt-lp.is-in-quote {
+  position: relative;
+  margin: 0 !important;
+  padding-block: 4px;
+  padding-inline-start: calc(var(--list-indent, 2.25em) * var(--ggt-depth, 0) + 0.92em * var(--ggt-quote, 1));
+}
+.ggt-lp > .ggt-quote-bar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(0.92em * var(--ggt-bar, 0));
+  border-inline-start: var(--blockquote-border-thickness, 2px) solid var(--blockquote-border-color, var(--interactive-accent));
+  pointer-events: none;
+}
+
 /*
  * 格子自己的底色压过一切默认底色：表头的浅灰、标题列、斑马纹、极简线和三线表的透明表头。
  * 表头吸顶时底下要不透明：先铺页面底色，再叠一层格子的颜色

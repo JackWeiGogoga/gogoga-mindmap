@@ -46,6 +46,8 @@ function unitFor(lines: readonly string[], item: string): string {
 
 /** 这张表现在能不能往里缩（挂到上面最近的列表项下）、往外移（移出列表） */
 export function canIndent(lines: readonly string[], block: TableBlock, dir: 1 | -1): boolean {
+  // 引用里的：移动要连引用一起动，不做
+  if (block.quote) return false;
   if (dir < 0) return block.owner !== null;
   const item = itemAbove(lines, block.start);
   return item !== null && item !== block.owner;
@@ -97,6 +99,6 @@ export function indentTable(lines: readonly string[], block: TableBlock, dir: 1 
 
 /** 文件里第 line 行所在（或从这一行开始）的表格 */
 export function tableBlockAt(lines: readonly string[], line: number): TableBlock | null {
-  const all = findTables(lines);
+  const all = findTables(lines, { quotes: true });
   return all.find((b) => b.start <= line && line < b.stop) ?? null;
 }

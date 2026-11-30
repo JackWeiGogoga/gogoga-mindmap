@@ -4,6 +4,12 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-01
+
+### 修复
+- 给文字加格式时，如果选区的一头落在颜色、荧光笔等标签里，标签会被拆坏：原来的样式没了，`#ffd43b99` 这样的颜色代码还可能变成 Obsidian 的标签（群友反馈）。直接编辑源码，或者光标旁露出了标签时容易遇到。现在只给选中的文字加格式；只选了标签里的代码时，笔记不变。清除格式也不会再拆坏标签；遇到原本就很乱、处理后会拆坏标签的格式，这次操作不会改动笔记。节点里的表格也一样（随 gogoga Table 同步）。
+- 备注里的表格缩进在列表项下面时，现在也能显示合并单元格、底色和列宽（群友反馈）。表格紧跟在列表项后面、中间没有空行时，以前只显示源码，现在也能正常显示。表格仍在原来的列表项里。
+
 ## [1.2.4] - 2026-11-30
 
 ### 改进
@@ -1430,7 +1436,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.4...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.5...HEAD
+[1.2.5]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.4...1.2.5
 [1.2.4]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.3...1.2.4
 [1.2.3]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.2...1.2.3
 [1.2.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.1...1.2.2

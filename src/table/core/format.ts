@@ -275,6 +275,35 @@ const ANY_TAG = `${COLOR_OPEN_SRC}|${BG_OPEN_SRC}|</span>|</mark>`;
 const LEADING_TAG = new RegExp(`^(?:${ANY_TAG})`);
 const TRAILING_TAG = new RegExp(`(?:${ANY_TAG})$`);
 
+/** 会写进文字里的标签，完整的一个 */
+const WHOLE_TAG = new RegExp(`${ANY_TAG}|</?u>|<mark>|<br\\s*/?>`, "g");
+
+/** 文字里有几处残缺的标签：去掉完整的标签以后还剩下的半截，加上开头和收尾对不上的个数 */
+export function tagScraps(text: string): number {
+  let n = text.replace(WHOLE_TAG, "").match(/<\/?(?:span|mark)\b|style="|#[0-9a-fA-F]{3,8}\s*;?\s*">/g)?.length ?? 0;
+  const open: Record<string, number> = {};
+  for (const [tag] of text.matchAll(WHOLE_TAG)) {
+    const name = /[a-z]+/.exec(tag)![0];
+    if (name !== "br") open[name] = (open[name] ?? 0) + (tag.startsWith("</") ? -1 : 1);
+  }
+  for (const v of Object.values(open)) n += Math.abs(v);
+  return n;
+}
+
+/**
+ * 选区的头尾切在标签中间时挪到标签外面，只留选中的文字。标签露着的时候（源码模式、光标碰到的那段）很容易多选、少选几个字符，
+ * 照着加格式会把标签拆成两半：样式没了，里面的 #ffd43b99 还可能被 Obsidian 当成标签。只选了标签里的字就是空选区
+ */
+function leaveTags(text: string, s: number, e: number): [number, number] {
+  for (const m of text.matchAll(WHOLE_TAG)) {
+    const from = m.index;
+    const to = from + m[0].length;
+    if (s > from && s < to) s = to;
+    if (e > from && e < to) e = from;
+  }
+  return [s, Math.max(s, e)];
+}
+
 /**
  * 让选区和颜色标签的结构对齐，格式化后标签不会交错（<span><mark></span></mark> 这种渲染不出来）：
  * 两头是完整的标签就剥掉（编辑框里标签藏着，选的时候很容易带上看不见的 </span>）；
@@ -358,6 +387,8 @@ function applyColor(text: string, s: number, e: number, kind: ColorKind, color: 
  */
 export function applyInlineFormat(text: string, start: number, end: number, fmt: InlineFormat): FormatResult {
   let [s, e] = start === end ? [0, text.length] : [Math.min(start, end), Math.max(start, end)];
+  [s, e] = leaveTags(text, s, e);
+  if (s === e) return { text, start, end };
   [s, e] = trimRange(text, s, e);
   [s, e] = alignToTags(text, s, e);
   if (s === e) return { text, start, end };

@@ -141,7 +141,7 @@ export interface CanvasHost {
   /** 嵌入的图拿到焦点时，截下会和画布按键撞车的 Obsidian 全局热键交给 onKey；返回注销函数 */
   claimKeys?: (el: HTMLElement, onKey: (ev: KeyboardEvent) => void) => () => void;
   /** 渲染节点备注（Obsidian 里用 MarkdownRenderer），缺省为纯文本 */
-  renderNote?: (el: HTMLElement, markdown: string) => void;
+  renderNote?: (el: HTMLElement, markdown: string) => void | Promise<void>;
   /**
    * 分栏预览用：一个单独的渲染作用域，反复 render 时前一次的渲染随即释放，弹窗关掉时 dispose。
    * 不给就没有分栏预览
@@ -11024,7 +11024,7 @@ export class MindMapCanvas {
     });
     const host = this.opts.host;
     const tableHost: EditorHost = {
-      renderMarkdown: host?.renderNote ? (cell, md) => host.renderNote!(cell, md) : undefined,
+      renderMarkdown: host?.renderNote ? (cell, md) => void host.renderNote!(cell, md) : undefined,
       setIcon: host?.setIcon,
       onChange: (next) => this.onTableEdit(live(), next),
       undo: () => this.opts.onUndo?.(),
@@ -12053,37 +12053,80 @@ export class MindMapCanvas {
     const host = this.opts.host;
     if (host?.renderNote) {
       body.classList.add("markdown-rendered");
-      const parts = splitNoteTables(unescapeNote(note));
-      if (parts.length === 1 && "md" in parts[0]) {
-        host.renderNote(body, parts[0].md);
+      // 占位每次都不一样：笔记里碰巧写了一样的、上一次还没渲染完的，都不会认错
+      const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      const parts = splitNoteTables(unescapeNote(note), (n) => `<span class="mm-note-slot mm-slot-${id}-${n}"></span>`);
+      if (parts.length === 1 && "md" in parts[0] && !parts[0].slots) {
+        void host.renderNote(body, parts[0].md);
         return;
       }
-      // 带 gogoga-table 注释的表格用脑图的表格组件画（只读）：合并单元格、底色、列宽和节点表格一样显示
+      // 表格用脑图的表格组件画（只读）：合并单元格、底色、列宽和节点表格一样显示
       for (const part of parts) {
-        if ("md" in part) {
-          host.renderNote(body.createDiv({ cls: "mm-note-part" }), part.md);
+        if ("table" in part) {
+          this.mountNoteTable(body.createDiv({ cls: "mm-node-table mm-note-table" }), part.table);
           continue;
         }
-        const wrap = body.createDiv({ cls: "mm-node-table mm-note-table" });
-        // 格子里的链接由表格自己打开，不再冒到备注上再开一次
-        wrap.addEventListener("click", (ev) => {
-          if ((ev.target as HTMLElement).closest("a")) ev.stopPropagation();
-        });
-        const ed = new TableEditor(wrap, part.table, {
-          readonly: true,
-          onChange: () => {},
-          renderMarkdown: (cell, md) => host.renderNote!(cell, md),
-          setIcon: host.setIcon,
-          openLink: host.openLink ? (href, ev) => host.openLink!(href, true, ev) : undefined,
-          hoverLink: host.hoverLink,
-          notice: host.notice,
-        });
-        this.noteTableEds.add({ el: wrap, ed });
+        const box = body.createDiv({ cls: "mm-note-part" });
+        const done = host.renderNote(box, part.md);
+        if (part.slots) void Promise.resolve(done).then(() => this.fillNoteSlots(body, box, part, id));
       }
     } else {
       body.classList.add("is-plain");
       body.textContent = unescapeNote(note);
     }
+  }
+
+  /** 列表里的表格：渲染好以后，把占位换成表格，还在原来那个列表项里 */
+  private fillNoteSlots(body: HTMLElement, box: HTMLElement, part: { raw?: string; slots?: { table: Table }[] }, id: string): void {
+    // 渲染完之前又重新填过了
+    if (!body.contains(box) || !part.slots) return;
+    const all = [...box.querySelectorAll<HTMLElement>(`[class*="mm-slot-${id}-"]`)];
+    if (all.length !== part.slots.length) {
+      // 占位没有全部画出来（比如表格其实在一段 HTML 里）：照旧整段交给 Obsidian，不能让表格不见
+      box.replaceChildren();
+      void this.opts.host!.renderNote!(box, part.raw ?? "");
+      return;
+    }
+    all.forEach((slot, i) => {
+      // 紧跟在文字后面的占位，前后各带着一个换行，表格自己就占一行
+      for (const side of ["previousSibling", "nextSibling"] as const) {
+        for (let x = slot[side]; x && ((x.nodeType === Node.TEXT_NODE && !x.textContent?.trim()) || x.nodeName === "BR"); x = slot[side]) {
+          x.remove();
+          if (x.nodeName === "BR") break;
+        }
+      }
+      const wrap = createDiv({ cls: "mm-node-table mm-note-table" });
+      const p = slot.parentElement;
+      if (p?.nodeName === "P") {
+        // 表格不放在段落里：放到这一段后面，表格后面还有字就另起一段；段落空了就去掉，不留间距
+        const rest = createEl("p");
+        while (slot.nextSibling) rest.append(slot.nextSibling);
+        slot.remove();
+        p.after(wrap);
+        if (rest.childNodes.length) wrap.after(rest);
+        if (!p.childNodes.length) p.remove();
+      } else slot.replaceWith(wrap);
+      this.mountNoteTable(wrap, part.slots![i].table);
+    });
+  }
+
+  /** 备注里的一张表（只读） */
+  private mountNoteTable(wrap: HTMLElement, table: Table): void {
+    const host = this.opts.host;
+    // 格子里的链接由表格自己打开，不再冒到备注上再开一次
+    wrap.addEventListener("click", (ev) => {
+      if ((ev.target as HTMLElement).closest("a")) ev.stopPropagation();
+    });
+    const ed = new TableEditor(wrap, table, {
+      readonly: true,
+      onChange: () => {},
+      renderMarkdown: (cell, md) => void host?.renderNote?.(cell, md),
+      setIcon: host?.setIcon,
+      openLink: host?.openLink ? (href, ev) => host.openLink!(href, true, ev) : undefined,
+      hoverLink: host?.hoverLink,
+      notice: host?.notice,
+    });
+    this.noteTableEds.add({ el: wrap, ed });
   }
 
   /**

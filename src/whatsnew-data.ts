@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.2.5",
+  "date": "2026-12-01",
+  "zh": "### 修复\n- 给文字加格式时，如果选区的一头落在颜色、荧光笔等标签里，标签会被拆坏：原来的样式没了，`#ffd43b99` 这样的颜色代码还可能变成 Obsidian 的标签（群友反馈）。直接编辑源码，或者光标旁露出了标签时容易遇到。现在只给选中的文字加格式；只选了标签里的代码时，笔记不变。清除格式也不会再拆坏标签；遇到原本就很乱、处理后会拆坏标签的格式，这次操作不会改动笔记。节点里的表格也一样（随 gogoga Table 同步）。\n- 备注里的表格缩进在列表项下面时，现在也能显示合并单元格、底色和列宽（群友反馈）。表格紧跟在列表项后面、中间没有空行时，以前只显示源码，现在也能正常显示。表格仍在原来的列表项里。",
+  "en": "### Fixed\n- If one end of the selection was inside a tag, such as a text color or highlight, formatting the text broke the tag: the style was lost, and color codes such as `#ffd43b99` could become Obsidian tags (user feedback). This was easy to run into when editing the source, or when tags were shown next to the cursor. Formatting now applies only to the selected text, and selecting only the code inside a tag changes nothing. Clearing formatting no longer breaks tags either. If the existing formatting is too tangled to change without breaking a tag, the note is left as it is. Tables in topics do the same (synced from gogoga Table).\n- Tables in notes that are indented under a list item now show merged cells, background colors and column widths (user feedback). A table right after its list item, with no blank line between them, used to show as source text and now shows as a table. Tables stay in their list items."
+ },
+ {
   "version": "1.2.4",
   "date": "2026-11-30",
   "zh": "### 改进\n- 拖动自由主题时，子节点、连线、备注、外框等会实时跟着鼠标走，停在哪就放在哪（#64）。以前看到的影子和松手后的位置对不上，节点移动的距离也比鼠标短。在左右分布的思维导图里，拖过中心主题，子节点会立刻换边；拖到能挂上去的位置，分支会变淡，方便看清要挂到哪里。\n- 可以多选几个自由主题一起拖。\n- 打开「把节点拖到空白处变成自由主题」后，影子会对准按住的节点松手后所在的位置。\n- 拖节点时可以按 Esc 取消。拖着时滚动或缩放画布，拖着的节点仍会对准鼠标。\n\n### 修复\n- 同时打开「和 Markdown 分屏联动」和「跟随当前笔记」时，先点分屏里的另一篇笔记，再点回来，笔记会跳回上次所在的标题（#65）。脑图在另一个窗口，或者笔记在阅读模式时会这样。现在笔记会停在你点的位置，脑图也会跟过来；点脑图节点时，笔记照常跳过去。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-11-28",
   "zh": "### 新增\n- 主工具栏可以单独收起（#61）：点工具栏最后的箭头，工具栏收起，原来的角落只留一个小把手，点它展开。所有打开着的脑图一起收起，重新打开也记得。命令「隐藏 / 显示工具栏」可以在「设置 ▸ 快捷键」里绑一个键。不想像禅模式那样把所有东西都藏起来时用它。\n\n### 修复\n- 开着「用文件名作中心主题」时，在库里给别的文件改名或移动别的文件，正打开着的脑图的中心主题会被改成那个文件的名字，接着再编辑，脑图文件也会被改名（#59）。现在只有改这张图自己的文件名时，中心主题才跟着变。",
   "en": "### Added\n- The main toolbar can be collapsed on its own (#61): click the arrow at the end of the toolbar and it folds away, leaving a small handle in its corner that brings it back. It applies to every open map and is remembered. The command \"Hide / show toolbar\" can be given a hotkey under Settings ▸ Hotkeys. Use it when you don't want zen mode to hide everything.\n\n### Fixed\n- With \"Use the file name as the central topic\" on, renaming or moving another file in the vault changed the open map's central topic to that file's name, and editing the map afterwards renamed the map file too (#59). The central topic now only follows renames of the map's own file."
- },
- {
-  "version": "1.1.3",
-  "date": "2026-11-28",
-  "zh": "### 改进\n- 编辑节点时，`[[笔记]]`、`[文字](网址)` 这些链接显示成链接色，`[[`、`]]` 变淡，和 Obsidian 编辑器里一样；正在打的 `[[…` 也是链接色（B 站反馈）。中心主题这种深色底的节点保持原来的字色、加下划线。\n- 输入 `[[` 的补全里，名字差不多时笔记排在图片等附件前面；节点里的表格也一样（B 站反馈）。\n\n### 修复\n- 安卓平板上连线和节点对不上，越往外错得越多（华为、小米平板，B 站反馈，#62）。屏幕缩放倍率是小数（比如 1.75、2.25）的设备上，连线整层被缩放了，现在和节点对齐。\n- 开着「备注展开显示」时拖动节点：插入位置的提示线画在了上一个节点的备注框中间，拖到带备注的最后一个节点下方也放不下去（B 站反馈）。现在提示线画在备注框下面，备注框下方也能放。\n- 节点里的表格：编辑格子时选中文字再粘贴网址，会变成 `[文字](网址)`（随 gogoga Table 同步）。",
-  "en": "### Changed\n- While editing a topic, links such as `[[note]]` and `[text](url)` are shown in the link color with faded `[[` and `]]`, like in Obsidian's editor, including a `[[…` you're still typing (reported on Bilibili). On dark topics such as the central topic they keep the text color and get an underline.\n- In the `[[` suggestions, notes now come before images and other attachments with similar names, in tables inside topics too (reported on Bilibili).\n\n### Fixed\n- On Android tablets, branch lines didn't line up with topics and drifted further apart away from the center (Huawei and Xiaomi tablets, reported on Bilibili, #62). On screens with a fractional scale factor such as 1.75 or 2.25 the whole line layer was scaled; lines now line up with topics.\n- With \"Expand notes\" on, dragging a topic drew the insertion line through the middle of the previous topic's note, and you couldn't drop below the last topic when it had a note (reported on Bilibili). The line is now drawn below the note, and you can drop below it.\n- Tables in topics: selecting text in a cell and pasting a URL now turns it into `[text](url)` (synced from gogoga Table)."
  }
 ];

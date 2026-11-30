@@ -2961,7 +2961,7 @@ export default class MindMapPlugin extends Plugin {
         };
       },
       renderNote: (el, markdown) => {
-        void MarkdownRenderer.render(this.app, markdown, el, sourcePath(), component).then(() => {
+        return MarkdownRenderer.render(this.app, markdown, el, sourcePath(), component).then(() => {
           // 备注里的代码块：MarkdownRenderer 不一定跑高亮，补一次
           const prism = (window as unknown as { Prism?: { highlightAllUnder?: (el: Element) => void } }).Prism;
           if (el.querySelector("pre code[class*=language-]")) prism?.highlightAllUnder?.(el);

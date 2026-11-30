@@ -86,3 +86,33 @@ test("列表里缩进的表格不拆（拆了列表会断开）", () => {
   const md = ["- 项", "", ...TABLE.map((l) => "\t" + l)].join("\n");
   assert.deepEqual(splitNoteTables(md), [{ md }]);
 });
+
+test("列表里缩进的表格：原位换成占位，列表不断开，合并信息和原文都留着", () => {
+  const slot = (n: number) => `<${n}>`;
+  for (const [item, ind] of [["- 项", "\t"], ["1. 项", "   "], ["- [ ] 项", "  "]]) {
+    for (const gap of [[], [""]]) {
+      const raw = ["前", "", item, ...gap, ...TABLE.map((l) => ind + l), "- 后一项"].join("\n");
+      const parts = splitNoteTables(raw, slot);
+      assert.equal(parts.length, 1);
+      const p = parts[0];
+      assert.ok("md" in p && p.slots?.length === 1);
+      assert.equal(p.md, ["前", "", item, ...gap, `${ind}<0>`, "- 后一项"].join("\n"));
+      assert.equal(p.raw, raw);
+      assert.equal(p.slots[0].mark, "<0>");
+      assert.equal(JSON.stringify(p.slots[0].table.meta.merge), '["A2:B2"]');
+    }
+  }
+});
+
+test("顶格的和列表里的表格混着：各归各的，顺序不变", () => {
+  const nested = TABLE.map((l) => "\t" + l);
+  const raw = ["- 一", "", ...nested, "- 二", "", ...nested, "", "文字", "", ...TABLE, "", "- 三", "", ...nested].join("\n");
+  const parts = splitNoteTables(raw, (n) => `<${n}>`);
+  assert.deepEqual(parts.map((p) => ("table" in p ? "表" : p.slots?.map((x) => x.mark).join())), ["<0>,<1>", "表", "<2>"]);
+  assert.ok("md" in parts[2] && parts[2].md === "\n- 三\n\n\t<2>");
+});
+
+test("代码块里的不算表格，没有占位", () => {
+  const md = ["- 项", "", "\t```", ...TABLE.map((l) => "\t" + l), "\t```"].join("\n");
+  assert.deepEqual(splitNoteTables(md, () => "<x>"), [{ md }]);
+});

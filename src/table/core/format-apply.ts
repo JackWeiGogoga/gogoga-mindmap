@@ -4,11 +4,13 @@
  * 单独放一个文件：清除格式要用 live-preview.ts 的 formatSpans，而 live-preview 本身引用 format.ts，放进 format.ts 会循环引用。
  */
 
-import { applyInlineFormat, type FormatResult, type InlineFormat } from "./format";
+import { applyInlineFormat, type FormatResult, type InlineFormat, tagScraps } from "./format";
 import { formatSpans, type FormatSpan } from "./live-preview";
 
 export function applyFormat(text: string, start: number, end: number, fmt: InlineFormat): FormatResult {
-  return fmt.kind === "clear" ? clearFormat(text, start, end) : applyInlineFormat(text, start, end, fmt);
+  const r = fmt.kind === "clear" ? clearFormat(text, start, end) : applyInlineFormat(text, start, end, fmt);
+  // 格式本来就交错、嵌套乱了的文字，算位置可能切进标签里。会拆坏标签就不改：没反应也比改坏笔记好
+  return tagScraps(r.text) > tagScraps(text) ? { text, start, end } : r;
 }
 
 /**

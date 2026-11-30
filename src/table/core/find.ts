@@ -7,7 +7,9 @@
  * 顶格的表格，加上列表项下面缩进写的表格（脑图节点下的表格就是这样存的）：每行缩进一样，
  * 往上找到的第一行缩进更少的必须是列表项（它就是这张表的主人），表格紧跟在这一项后面或者隔一个空行。
  * Obsidian 自己在列表里：实时预览不显示表格（露出源码），阅读视图只认前面空一行的。
- * 代码块、frontmatter、引用和 callout（> 开头）里的跳过，不在列表里的缩进（缩进代码块）也跳过。
+ * 代码块、frontmatter、callout 里的跳过，不在列表里的缩进（缩进代码块）也跳过。
+ * 普通引用（> 开头）里的表格：给了 quotes 才找（脑图的备注不找）。Obsidian 的实时预览不显示它们，callout 会显示，所以只管普通引用。
+ * 每行前面的缩进和 > 必须一模一样，写回时原样补上。
  */
 
 import { isDelimiterRow, parseMetaLine, parseTable as parseTableRows, serializeBlock, splitRow, type Table, type TableMeta } from "./table";
@@ -24,8 +26,12 @@ export interface TableBlock {
   meta: TableMeta | null;
   /** 表格和我们的注释之间要原样留着的行（公式注释、块标识和它后面的空行），已去掉缩进 */
   tail: string[];
-  /** 每行前面的缩进（列表里的表格）；顶格的是空串 */
+  /** 每行前面原样留着的东西：缩进（列表里的表格）、引用的 >（「> 」「> > 」「\t> 」）；顶格的是空串 */
   indent: string;
+  /** 在几层引用里；不在引用里是 0 */
+  quote: number;
+  /** tail 里那些空行在文件里的原文（引用里是「>」），按顺序；写回时照着补 */
+  blanks: string[];
   /** 列表里的表格：它所属的列表项在第几行；顶格的是 null */
   owner: number | null;
 }
@@ -79,7 +85,70 @@ function blockBoundary(line: string): boolean {
   return t === "" || /^#{1,6}\s/.test(t) || (t.startsWith("<!--") && t.endsWith("-->"));
 }
 
-export function findTables(lines: readonly string[]): TableBlock[] {
+/** 引用里的行：前面的缩进和 >（每个 > 后面最多带一个空格） */
+const QUOTE_PREFIX = /^[ \t]*(?:> ?)+/;
+/** 这一行（去掉外层引用后）是引用，包括写在列表项那一行的（- > 文字） */
+const QUOTED_LINE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*>/;
+const CALLOUT_RE = /^\s*\[![^\]]+\]/;
+
+/** 一行前面的缩进和引用的 >；不在引用里就只有缩进 */
+export function linePrefix(line: string): string {
+  return QUOTE_PREFIX.exec(line)?.[0] ?? indentOf(line);
+}
+
+/** 空行；引用里只有 > 的也算 */
+export function blankLine(line: string): boolean {
+  return line.slice(linePrefix(line).length).trim() === "";
+}
+
+const quoteDepth = (prefix: string) => prefix.split(">").length - 1;
+
+/** 去掉 lead 缩进和 k 层引用以后的内容；没有这么多层就返回 null */
+function inner(line: string | undefined, lead: string, k: number): string | null {
+  if (line === undefined || !line.startsWith(lead)) return null;
+  let s = line.slice(lead.length);
+  for (let n = 0; n < k; n++) {
+    const m = /^ {0,3}> ?/.exec(s);
+    if (!m) return null;
+    s = s.slice(m[0].length);
+  }
+  return s;
+}
+
+/**
+ * 第 i 行开始的引用里的表格能不能接管：从最外层引用往里一层层看。
+ * callout、引用里的代码块、前面是文字（Obsidian 当成同一段）都不行。拿不准的一律不管，交给 Obsidian
+ */
+function quoteOk(lines: readonly string[], i: number, lead: string, depth: number): boolean {
+  for (let k = 1; k <= depth; k++) {
+    // 这一层引用从哪一行开始
+    let start = i;
+    while (start > 0 && inner(lines[start - 1], lead, k) !== null) start--;
+    if (CALLOUT_RE.test(inner(lines[start], lead, k)!)) return false;
+    let fence: string | null = null;
+    for (let j = start; j < i; j++) {
+      const c = inner(lines[j], lead, k)!;
+      const f = FENCE_RE.exec(c);
+      if (fence) {
+        if (f && f[1][0] === fence[0] && f[1].length >= fence.length && c.trim() === f[1]) fence = null;
+      } else if (f) fence = f[1];
+    }
+    if (fence) return false;
+    // 上面紧挨着的几行里还有引用：中间没带 > 的文字是那一段的续行，这一行也接在那一段后面；
+    // 写法（缩进）不一样的引用、写在列表项那一行的引用（- > 文字）也是同一个引用
+    for (let j = start - 1; j >= 0; j--) {
+      const c = k === 1 ? lines[j] : inner(lines[j], lead, k - 1);
+      if (c === null || !c.trim()) break;
+      if (QUOTED_LINE.test(c)) return false;
+      if (LIST_RE.test(c) || /^\s*#{1,6}\s/.test(c)) break;
+    }
+  }
+  // 最里面这一层：表格在引用开头，或者上一行是空行、标题、注释
+  const above = inner(lines[i - 1], lead, depth);
+  return above === null || blockBoundary(above);
+}
+
+export function findTables(lines: readonly string[], opts: { quotes?: boolean } = {}): TableBlock[] {
   const out: TableBlock[] = [];
   let i = 0;
   // frontmatter
@@ -99,13 +168,22 @@ export function findTables(lines: readonly string[]): TableBlock[] {
       fence = f[1];
       continue;
     }
-    const indent = indentOf(line);
+    const indent = opts.quotes ? linePrefix(line) : indentOf(line);
+    const quote = quoteDepth(indent);
     const head = line.slice(indent.length);
     const delim = strip(lines[i + 1], indent);
     if (!rowLike(head) || delim === null || !isDelimiterRow(delim)) continue;
     if (splitRow(head).length !== splitRow(delim).length) continue;
     let owner: number | null = null;
-    if (indent) {
+    if (quote) {
+      const lead = indentOf(line);
+      if (lead) {
+        // 列表项下面的引用
+        owner = ownerOf(lines, i, lead);
+        if (owner === null || indentWidth(lead) <= indentWidth(indentOf(lines[owner]))) continue;
+      }
+      if (!quoteOk(lines, i, lead, quote)) continue;
+    } else if (indent) {
       // 列表里的：紧跟在所属的列表项后面，或者隔一个空行；夹着别的文字时 Obsidian 当成那段文字，不动
       owner = ownerOf(lines, i, indent);
       if (owner === null || indentWidth(indent) <= indentWidth(indentOf(lines[owner]))) continue;
@@ -120,16 +198,26 @@ export function findTables(lines: readonly string[]): TableBlock[] {
       if (row === null || !rowLike(row)) break;
       end++;
     }
+    // 引用里后面还有前缀写法不一样的行（「>|」「>  |」）：Obsidian 当成同一张表，只管前半张会改坏，整张不管
+    const more = quote ? inner(lines[end], indentOf(line), quote) : null;
+    if (more !== null && rowLike(more.trim())) {
+      i = end;
+      continue;
+    }
     // 表格下面别人的行：公式注释（可以好几行），或者块标识（后面跟空行）
     const tail: string[] = [];
+    const blanks: string[] = [];
     let k = end;
     const at = (n: number) => strip(lines[n], indent);
+    // 引用里的空行得还在这一层引用里，真的空行是引用结束了
+    const isBlank = (n: number) => n < lines.length && (quote ? inner(lines[n], indentOf(line), quote)?.trim() === "" : lines[n].trim() === "");
+    const pushBlank = (n: number) => {
+      tail.push("");
+      blanks.push(quote ? lines[n] : "");
+    };
     if (k < lines.length && BLOCK_ID_RE.test(at(k) ?? "")) {
       tail.push(at(k++)!);
-      if (k < lines.length && lines[k].trim() === "") {
-        tail.push("");
-        k++;
-      }
+      if (isBlank(k)) pushBlank(k++);
     } else {
       while (k < lines.length && TBLFM_RE.test(at(k) ?? "")) tail.push(at(k++)!);
     }
@@ -139,29 +227,43 @@ export function findTables(lines: readonly string[]): TableBlock[] {
     // 中间隔着空行也认：空行原样留在 tail 里，写回时照样隔着，不和格式化插件来回改
     if (!blockIdNoBlank && !(k < lines.length && parseMetaLine(at(k) ?? ""))) {
       let j = k;
-      while (j < lines.length && lines[j].trim() === "") j++;
+      while (isBlank(j)) j++;
       if (j > k && j < lines.length && parseMetaLine(at(j) ?? "")) {
-        for (; k < j; k++) tail.push("");
+        for (; k < j; k++) pushBlank(k);
       }
     }
     const metaText = k < lines.length ? at(k) : null;
     const meta = !blockIdNoBlank && metaText !== null ? parseMetaLine(metaText) : null;
     const metaLine = meta ? k : null;
     const stop = meta ? k + 1 : k;
-    out.push({ start: i, end, metaLine, meta, stop, tail, indent, owner });
+    if (quote && !meta) {
+      // 注释的前缀写法和表格不一样：认不出来的话，改一下就会多写一条，整张不管
+      let j = k;
+      while (isBlank(j)) j++;
+      if (parseMetaLine(inner(lines[j], indentOf(line), quote)?.trim() ?? "")) {
+        i = end - 1;
+        continue;
+      }
+    }
+    out.push({ start: i, end, metaLine, meta, stop, tail, indent, quote, blanks, owner });
     i = stop - 1;
   }
   return out;
 }
 
-/** 表格那几行（去掉缩进），交给 parseTable */
+/** 表格那几行（去掉缩进和引用的 >），交给 parseTable */
 export function blockRows(lines: readonly string[], b: TableBlock): string[] {
   return lines.slice(b.start, b.end).map((l) => l.slice(b.indent.length));
 }
 
-/** 这张表的 Markdown（含表格下面的注释），换掉 [start, stop)；列表里的表格每行补回缩进（空行不补） */
-export function writeBlock(t: Table, b: Pick<TableBlock, "tail" | "indent">): string[] {
-  return serializeBlock(t, b.tail).map((l) => (l === "" ? l : b.indent + l));
+/**
+ * 这张表的 Markdown（含表格下面的注释），换掉 [start, stop)；每行补回原来的缩进和引用的 >。
+ * 空行：列表里的不补缩进；引用里的必须带 >（真的空行会把引用断开），照原来的写，新加的写成不带空格的 >
+ */
+export function writeBlock(t: Table, b: Pick<TableBlock, "tail" | "indent"> & { blanks?: string[] }): string[] {
+  const blank = b.indent.includes(">") ? b.indent.trimEnd() : "";
+  let n = 0;
+  return serializeBlock(t, b.tail).map((l) => (l === "" ? b.blanks?.[n++] ?? blank : b.indent + l));
 }
 
 /** 读出这一块的表 */
