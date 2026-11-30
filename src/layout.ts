@@ -13,7 +13,7 @@
  */
 
 import { t } from "./i18n";
-import { boxGroups, type BranchLayout, isSummaryTopic, MindNode, type RelShape, summaryGroups, visibleChildren } from "./model";
+import { boxGroups, type BranchLayout, isSummaryTopic, MindNode, type RelShape, summaryGroups, visibleChildren, walkMap } from "./model";
 
 export type Structure =
   | "logic-right"
@@ -79,6 +79,8 @@ export interface LayoutOptions {
   gapMain: number;
   /** 混合结构内部用：逻辑图整块朝左长（分支挂在父节点左边时） */
   leftward?: boolean;
+  /** 正在拖的自由主题临时排在这里（不改 node.float）；返回 undefined 就按 node.float 排 */
+  floatAt?: (node: MindNode) => { x: number; y: number } | undefined;
 }
 
 export const DEFAULT_LAYOUT: LayoutOptions = {
@@ -1218,18 +1220,42 @@ export function layoutMap(
   const floats = root.parent ? [] : visibleChildren(root).filter((c) => c.float);
   if (!floats.length) return layoutTree(root, measure, opts, measureSummary, undefined, measureCallout, measureNote);
   const main = layoutTree(root, measure, opts, measureSummary, new Set(floats), measureCallout, measureNote);
-  const floating = new Set<MindNode>(floats);
+  return addFloats({ ...main, floating: new Set<MindNode>(floats) }, floats, measure, opts, measureSummary, measureCallout, measureNote);
+}
+
+/** 只重排这几个自由主题的分支，别的照旧（拖着自由主题过中线时用）。范围只会变大，等下次整张图排版再算准 */
+export function relayoutFloats(prev: LayoutResult, floats: MindNode[], ...args: LayoutArgs): LayoutResult {
+  const mine = new Set<string>();
+  for (const f of floats) walkMap(f, (n) => mine.add(n.id));
+  const rest: LayoutResult = {
+    ...prev,
+    placed: new Map([...prev.placed].filter(([id]) => !mine.has(id))),
+    boxes: prev.boxes.filter((b) => !mine.has(b.start.id)),
+    summaries: prev.summaries.filter((s) => !mine.has(s.start.id)),
+    callouts: prev.callouts.filter((c) => !mine.has(c.node.id)),
+    notes: prev.notes.filter((c) => !mine.has(c.node.id)),
+    ...(prev.spines ? { spines: prev.spines.filter((sp) => ![...sp.segs.keys()].some((id) => mine.has(id))) } : {}),
+  };
+  return addFloats(rest, floats, ...args);
+}
+
+/** layoutMap 除了根节点以外的参数 */
+export type LayoutArgs = Parameters<typeof layoutMap> extends [MindNode, ...infer R] ? R : never;
+
+/** 每个自由主题单独排成一棵小树，加进 main */
+function addFloats(main: LayoutResult, floats: MindNode[], ...[measure, opts, measureSummary, measureCallout, measureNote]: LayoutArgs): LayoutResult {
   const structure: Structure = opts.structure === "org-down" || opts.structure === "tree-right" ? opts.structure : "logic-right";
   let bounds = main.bounds;
   for (const f of floats) {
+    const at = opts.floatAt?.(f) ?? f.float!;
     // 自由主题是主主题那一层：它和子节点之间按普通层级的间距，不用中心主题那么宽
     // 左右分布时摆在中心主题左边的：向左展开（镜像）；自由主题设了自己的结构就按它排（朝左的按它自己的朝左排法，不镜像）
-    const left = opts.structure === "mindmap" && f.float!.x < 0;
+    const left = opts.structure === "mindmap" && at.x < 0;
     const own = f.layout ? branchStructure(f.layout, left) : null;
     const sub = layoutTree(f, measure, own ? branchOptions(opts, own) : { ...opts, structure, gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
     const mirror = !own && left;
-    const dx = f.float!.x;
-    const dy = f.float!.y;
+    const dx = at.x;
+    const dy = at.y;
     const mx = (x: number, w: number) => (mirror ? -(x + w) : x) + dx;
     const flip = (side: Side): Side => (mirror && side === "right" ? "left" : side);
     const mapX = (x: number) => (mirror ? -x : x) + dx;
@@ -1254,7 +1280,7 @@ export function layoutMap(
     const y = Math.min(bounds.y, fb.y);
     bounds = { x, y, w: Math.max(bounds.x + bounds.w, fb.x + fb.w) - x, h: Math.max(bounds.y + bounds.h, fb.y + fb.h) - y };
   }
-  return { ...main, bounds, floating };
+  return { ...main, bounds };
 }
 
 export interface EdgeGeometry {

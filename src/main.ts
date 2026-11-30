@@ -1234,7 +1234,7 @@ export default class MindMapPlugin extends Plugin {
 
   /** 同一个标签页在 Markdown 和脑图之间来回切：每篇笔记记住 Markdown 那边的模式、滚动位置和光标（只在这次运行里） */
   /** 阅读模式里上次点的位置（每个 Markdown 视图一份） */
-  private previewPick = new WeakMap<MarkdownView, { el: HTMLElement; line: number; path: string }>();
+  private previewPick = new WeakMap<MarkdownView, { el: HTMLElement; line: number; path: string; time: number }>();
   private mdSpot = new Map<string, { mode: "source" | "preview"; scroll: number; cursor: EditorPosition | null }>();
 
   /**
@@ -1316,7 +1316,7 @@ export default class MindMapPlugin extends Plugin {
       const line = previewLineAt(view, target);
       if (line === null) return;
       // 记下点的位置：切到脑图时选中这里（不开分屏联动也记）
-      this.previewPick.set(view, { el: target, line, path: file.path });
+      this.previewPick.set(view, { el: target, line, path: file.path, time: performance.now() });
       if (!this.settings.syncSplit) return;
       const maps = this.visibleMapsOf(file.path);
       if (!maps.length) return;
@@ -1386,6 +1386,14 @@ export default class MindMapPlugin extends Plugin {
       const mapView = target.view as MindMapView;
       mapView.rememberViewportNow();
       await target.setViewState({ type: VIEW_TYPE_MINDMAP, state: { file: file.path }, active: false });
+      // 阅读模式没有光标：点的那一下脑图还没换过来，没跟上，换好后停在上次选中的节点。刚点过就补跟一次（#65）。
+      // 编辑模式的光标过一会儿会再看一次，不用补
+      const pick = this.previewPick.get(view);
+      if (this.settings.syncSplit && view.getMode() === "preview" && view.file === file && pick?.path === file.path && performance.now() - pick.time < 2000) {
+        this.lastFollowKey = `${file.path}\u0001${pick.line}`;
+        const text = view.editor.getValue();
+        for (const m of this.visibleMapsOf(file.path)) m.followLine(text, pick.line);
+      }
       return true;
     };
     // 一次只换一个：上一次还没换完（库外文件读得慢）又来一次时，Obsidian 可能把后一次丢掉，脑图停在上一篇，

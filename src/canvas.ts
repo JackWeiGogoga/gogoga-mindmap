@@ -68,6 +68,7 @@ import {
   isTimeline,
   isTimelineH,
   layoutMap,
+  type LayoutArgs,
   LayoutOptions,
   LayoutResult,
   Placed,
@@ -79,6 +80,7 @@ import {
   Size,
   Structure,
   STRUCTURES,
+  relayoutFloats,
 } from "./layout";
 import { type InlineFormat } from "./format";
 import { applyFormat } from "./format-apply";
@@ -515,6 +517,27 @@ const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 3;
 const FIT_PADDING = 48;
 
+/** 拖着自由主题走：整个分支实时跟着鼠标（#64）。位置都是画布坐标 */
+interface LiveDrag {
+  /** 按下的位置 */
+  press: { x: number; y: number };
+  /** 一起拖的自由主题原来的位置 */
+  start: Map<MindNode, { x: number; y: number }>;
+  /** 现在挪了多少（整数，松手后存的就是它） */
+  d: { x: number; y: number };
+  /** 当前排版里已经算进去多少，剩下的靠平移元素 */
+  drawn: { x: number; y: number };
+  parts: (HTMLElement | SVGElement)[];
+}
+
+/** 平移一个元素。有的元素自己用了 transform，所以用 translate；SVG 用属性，旧的 WebKit 也认 */
+function shiftPart(el: HTMLElement | SVGElement, x: number, y: number): void {
+  const none = !x && !y;
+  if (!("ownerSVGElement" in el)) el.style.translate = none ? "" : `${x}px ${y}px`;
+  else if (none) el.removeAttribute("transform");
+  else el.setAttribute("transform", `translate(${x} ${y})`);
+}
+
 const DRAG_THRESHOLD = 4;
 
 /** 设置里的「节点间距」：所有画布的间距按这个倍数放大缩小（1 = 主题原样） */
@@ -907,7 +930,8 @@ export class MindMapCanvas {
   /** Windows 上 contextmenu 在松开之后才来；刚拖完平移的那一下不弹菜单 */
   private suppressMenuUntil = 0;
   private pinch: { dist: number; k: number } | null = null;
-  private pendingDrag: { node: MindNode; x: number; y: number } | null = null;
+  /** world：按下那一刻的画布坐标。移动 4 像素才算拖动，落点从按下的位置算起，这一段才不会丢 */
+  private pendingDrag: { node: MindNode; x: number; y: number; world: { x: number; y: number } } | null = null;
   private lastTap: { node: MindNode; time: number } | null = null;
   /** 这次触摸按下时点到的元素：松手的 touchend 总是发给它，哪怕它已经从页面上拿掉了 */
   private touchTarget: EventTarget | null = null;
@@ -954,7 +978,9 @@ export class MindMapCanvas {
   private drag: {
     node: MindNode;
     movers: MindNode[];
-    ghost: HTMLElement;
+    /** 跟着鼠标的影子；拖的全是自由主题时没有，整个分支自己跟着走（live） */
+    ghost: HTMLElement | null;
+    live: LiveDrag | null;
     subtree: Set<MindNode>;
     target: DropTarget | null;
     indicator: HTMLElement;
@@ -962,7 +988,13 @@ export class MindMapCanvas {
     grab: { x: number; y: number };
     /** 最后一次指针位置（世界坐标） */
     last: { x: number; y: number } | null;
+    /** 最后一次指针位置（屏幕坐标）：拖着时滚动、缩放画布，按它重新对准 */
+    at: { clientX: number; clientY: number };
   } | null = null;
+  /** 上一次整张图排版用的参数：拖自由主题过中线时只重排那个分支，用同一套 */
+  private layoutArgs: LayoutArgs | null = null;
+  /** 按下标复用的线和框（连线、外框、概要括号、标注尖角、备注连线）现在属于哪个节点 */
+  private partOwner = new WeakMap<Element, string>();
   private marquee: { x: number; y: number; el: HTMLElement; base: Set<MindNode>; moved?: boolean } | null = null;
   private popover: HTMLElement | null = null;
   private popoverSave: (() => void) | null = null;
@@ -1091,6 +1123,8 @@ export class MindMapCanvas {
 
   setDoc(doc: MindDoc): void {
     this.flush();
+    // 拖到一半内容换了（撤销、别处改了笔记）：手里的是旧节点，放下也存不进去
+    if (this.drag) this.endDrag(false);
     const paths = [...this.selected].map(pathOf);
     const primaryPath = this.primary ? pathOf(this.primary) : null;
     const focusPath = this.focusRoot ? pathOf(this.focusRoot) : null;
@@ -1260,12 +1294,24 @@ export class MindMapCanvas {
     return this.primary ? pathOf(this.primary) : null;
   }
 
+  /** 正在恢复以前的选中，不是用户点的：分屏联动不让旁边的笔记跟着跳 */
+  get isRestoringSelection(): boolean {
+    return this.restoringSelection;
+  }
+  private restoringSelection = false;
+
+  /** 恢复以前的选中。节点还没画出来就先记着，画好了再来一次，所以「在恢复」记在这里，不记在调用的地方 */
   selectPath(path: string | null): void {
     if (!this.doc || path === null) return;
     const node = findByPath(this.doc.root, path);
     if (!node) return;
     if (this.els.has(node.id)) {
-      this.select(node);
+      this.restoringSelection = true;
+      try {
+        this.select(node);
+      } finally {
+        this.restoringSelection = false;
+      }
       this.quietSelect();
     } else this.pendingSelectPath = path;
   }
@@ -2394,12 +2440,11 @@ export class MindMapCanvas {
     this.alignWidths(base);
     const raw: LayoutOptions = { ...DEFAULT_LAYOUT, ...theme.layout, structure: this.baseStructure() };
     const sp = (v: number) => Math.round(v * spacingScale);
-    const layoutOpts: LayoutOptions = { ...raw, gapRoot: sp(raw.gapRoot), gapLevel: sp(raw.gapLevel), gapSibling: sp(raw.gapSibling), gapMain: sp(raw.gapMain) };
+    const layoutOpts: LayoutOptions = { ...raw, gapRoot: sp(raw.gapRoot), gapLevel: sp(raw.gapLevel), gapSibling: sp(raw.gapSibling), gapMain: sp(raw.gapMain), floatAt: (n) => this.liveFloatAt(n) };
     this.syncSummaryLabels(base);
     this.syncCallouts(base);
     this.syncNotes(base);
-    this.layout = layoutMap(
-      base,
+    this.layoutArgs = [
       (n) => this.sizes.get(n.id) ?? { w: 40, h: 24 },
       layoutOpts,
       (start) => {
@@ -2415,8 +2460,17 @@ export class MindMapCanvas {
         const el = this.noteEls.get(n.id);
         return el ? { w: el.offsetWidth, h: el.offsetHeight } : null;
       },
-    );
+    ];
+    this.layout = layoutMap(base, ...this.layoutArgs);
+    this.drawLayout();
+  }
 
+  /** 按排好的位置摆放节点、画线；不重新测量 */
+  private drawLayout(): void {
+    if (!this.layout) return;
+    const theme = resolveTheme(this.opts.theme);
+    const base = this.focusRoot ?? this.doc!.root;
+    this.resetLive();
     for (const p of this.layout.placed.values()) {
       const el = this.els.get(p.node.id);
       if (!el) continue;
@@ -2495,6 +2549,7 @@ export class MindMapCanvas {
       if (path.dataset.depth !== depth) path.dataset.depth = depth;
       // 演示模式按它判断这条线跟着哪个节点淡掉
       if (path.dataset.child !== child.node.id) path.dataset.child = child.node.id;
+      this.partOwner.set(path, child.node.id);
       const branch = this.els.get(child.node.id)?.dataset.branch;
       // 按层级着色开着时连线听层级（连到这一层的线用这一层的颜色），盖过「分支各一色」
       const levelStroke = nodeDecor.levelColor?.(child.node.depth) ?? null;
@@ -2525,6 +2580,7 @@ export class MindMapCanvas {
       if (path.getAttribute("d") !== d) path.setAttribute("d", d);
       if (path.dataset.depth !== "1") path.dataset.depth = "1";
       if (path.dataset.child) delete path.dataset.child;
+      this.partOwner.set(path, [...sp.segs.keys()].pop() ?? "");
       // 鱼骨图的主骨属于整张图，不跟哪个分支的颜色
       const last = sp.plain ? undefined : [...sp.segs.keys()].pop();
       const branch = last ? this.els.get(last)?.dataset.branch : undefined;
@@ -2541,6 +2597,7 @@ export class MindMapCanvas {
     this.drawNotes();
     this.drawRels();
     this.drawRangeHandles();
+    this.collectLive();
     this.updateZoomLabel();
     this.opts.onLayout?.(this.layout.bounds);
   }
@@ -2570,8 +2627,8 @@ export class MindMapCanvas {
     walkMap(this.doc!.root, (src) => {
       src.rels?.forEach((rel, i) => {
         const dst = anchors.get(rel.to);
-        const a = layout.placed.get(src.id);
-        const b = dst && layout.placed.get(dst.id);
+        const a = this.livePlaced(layout, src);
+        const b = dst && this.livePlaced(layout, dst);
         // 一头折叠、隐藏、不在聚焦的分支里，线就不画
         if (!a || !b || dst === src) return;
         const key = `${src.id}:${i}`;
@@ -3161,6 +3218,7 @@ export class MindMapCanvas {
       if (rect.style.getPropertyValue("--mm-box-color") !== color) rect.style.setProperty("--mm-box-color", color);
       if (rect.style.display) rect.setCssStyles({ display: "" });
       if (rect.dataset.start !== b.start.id) rect.dataset.start = b.start.id;
+      this.partOwner.set(rect, b.start.id);
 
       // 思维导图结构里一组兄弟可能被左右拆开，标题只挂第一段
       const title = b.start.box?.title ?? "";
@@ -3795,6 +3853,7 @@ export class MindMapCanvas {
         this.calloutTails.push(tail);
       }
       i++;
+      this.partOwner.set(tail, c.node.id);
       const d = MindMapCanvas.calloutTail(c, p);
       if (tail.getAttribute("d") !== d) tail.setAttribute("d", d);
       if (tail.style.getPropertyValue("--mm-callout-color") !== color) tail.style.setProperty("--mm-callout-color", color);
@@ -4114,6 +4173,7 @@ export class MindMapCanvas {
         this.summaryLayer.append(path);
         this.summaryPaths.push(path);
       }
+      this.partOwner.set(path, s.start.id);
       const d = MindMapCanvas.bracePath(s);
       if (path.getAttribute("d") !== d) path.setAttribute("d", d);
       if (path.style.display) path.setCssStyles({ display: "" });
@@ -6269,7 +6329,7 @@ export class MindMapCanvas {
           this.pan = { x: ev.clientX, y: ev.clientY, tx: this.tx, ty: this.ty, moved: false, onNode: true };
         } else if (ev.button === 0 && !isSummaryTopic(node)) {
           // 概要主题跟着括住的范围走，不能拖去排序（往它下面拖别的节点照常）
-          this.pendingDrag = { node, x: ev.clientX, y: ev.clientY };
+          this.pendingDrag = { node, x: ev.clientX, y: ev.clientY, world: this.toWorld(ev.clientX, ev.clientY) };
         }
         return;
       }
@@ -6322,10 +6382,10 @@ export class MindMapCanvas {
       }
       if (this.pendingDrag) {
         if (Math.hypot(ev.clientX - this.pendingDrag.x, ev.clientY - this.pendingDrag.y) >= DRAG_THRESHOLD) {
-          const node = this.pendingDrag.node;
+          const { node, world } = this.pendingDrag;
           this.pendingDrag = null;
           if (this.opts.editable && node.depth > 0) {
-            this.startDrag(node, ev);
+            this.startDrag(node, ev, world);
             if (this.drag) this.capture(ev);
           }
         }
@@ -6348,7 +6408,12 @@ export class MindMapCanvas {
         // 框选模式下没拖动的单击：和平移模式一样，点在外框空白处就选中外框
         if (tap && this.opts.editable && !this.selected.size) this.activateGroup(this.boxAt(ev.clientX, ev.clientY));
       }
-      if (this.drag) this.endDrag(ev.type === "pointerup");
+      if (this.drag) {
+        // 松手的位置可能比最后一次移动又多走了一点
+        const { at } = this.drag;
+        if (ev.type === "pointerup" && (at.clientX !== ev.clientX || at.clientY !== ev.clientY)) this.updateDrag(ev);
+        this.endDrag(ev.type === "pointerup");
+      }
       const touched = this.touchPress?.node ?? null;
       this.cancelTouchPress();
       const tapped = this.pendingDrag?.node ?? touched;
@@ -6449,6 +6514,8 @@ export class MindMapCanvas {
         } else {
           this.panTo(this.tx - ev.deltaX * scale, this.ty - ev.deltaY * scale);
         }
+        // 拖着节点时滚动、缩放：鼠标没动，画布动了，拖着的东西要重新对准鼠标
+        if (this.drag) this.updateDrag(this.drag.at);
       },
       { passive: false },
     );
@@ -6725,6 +6792,12 @@ export class MindMapCanvas {
     // 输入法组字中的回车、Esc、Tab 归输入法（回车上屏英文、Esc 取消组字）；
     // 这时提交编辑会把拼音里的分隔符（自带输入法的空格、搜狗的 '）一起存进去
     if (ev.isComposing || ev.keyCode === 229) return;
+    // 正拖着节点：Esc 取消，别的键先不管（免得把拖着的节点删了、改了）
+    if (this.drag) {
+      if (ev.key === "Escape") this.endDrag(false);
+      if (!mod) ev.preventDefault();
+      return;
+    }
     // 演示：翻页、全图、Esc 归演示，别的会改图的键都不处理
     if (this.present && this.onPresentKey(ev)) return;
     // 原地复习：空格、1–4、⌘Z、Esc 归复习
@@ -7379,7 +7452,7 @@ export class MindMapCanvas {
 
   // ---------- 拖拽 ----------
 
-  private startDrag(node: MindNode, ev: PointerEvent): void {
+  private startDrag(node: MindNode, ev: PointerEvent, press = this.toWorld(ev.clientX, ev.clientY)): void {
     const el = this.els.get(node.id);
     if (!el || !this.doc) return;
     // 按住的是多选里的一个：整组一起拖（父子都选中时只拖外层的，子节点跟着走）
@@ -7388,21 +7461,25 @@ export class MindMapCanvas {
     if (!movers.includes(node)) movers.splice(0, movers.length, node);
     const subtree = new Set<MindNode>();
     for (const m of movers) walkMap(m, (n) => subtree.add(n));
-    const ghost = el.cloneNode(true) as HTMLElement;
-    ghost.classList.add("mm-ghost");
-    ghost.classList.remove("is-selected");
-    ghost.querySelector(".mm-toggle")?.remove();
-    ghost.style.transform = `scale(${this.k})`;
-    if (movers.length > 1) ghost.createSpan({ cls: "mm-ghost-count", text: String(movers.length) });
-    this.el.append(ghost);
+    // 拖的全是自由主题：不用影子，整个分支跟着鼠标走，停在哪就放在哪（#64）
+    const floating = this.canFloat() && movers.every((m) => m.float && this.isFloating(m));
+    const live: LiveDrag | null = floating ? { press, start: new Map(movers.map((m) => [m, { ...m.float! }])), d: { x: 0, y: 0 }, drawn: { x: 0, y: 0 }, parts: [] } : null;
+    const ghost = live ? null : (el.cloneNode(true) as HTMLElement);
+    if (ghost) {
+      ghost.classList.add("mm-ghost");
+      ghost.classList.remove("is-selected");
+      ghost.querySelector(".mm-toggle")?.remove();
+      if (movers.length > 1) ghost.createSpan({ cls: "mm-ghost-count", text: String(movers.length) });
+      this.el.append(ghost);
+    }
     const indicator = createDiv();
     indicator.className = "mm-drop-indicator";
     this.overlay.append(indicator);
-    for (const n of subtree) this.els.get(n.id)?.classList.add("is-dragging");
-    const w0 = this.toWorld(ev.clientX, ev.clientY);
-    const p0 = this.layout?.placed.get(node.id);
-    const grab = p0 ? { x: w0.x - (p0.x + p0.w / 2), y: w0.y - (p0.y + p0.h / 2) } : { x: 0, y: 0 };
-    this.drag = { node, movers, ghost, subtree, target: null, indicator, grab, last: null };
+    if (ghost) for (const n of subtree) this.els.get(n.id)?.classList.add("is-dragging");
+    const c0 = this.centerOf(node);
+    const grab = c0 ? { x: press.x - c0.x, y: press.y - c0.y } : { x: 0, y: 0 };
+    this.drag = { node, movers, ghost, live, subtree, target: null, indicator, grab, last: null, at: { clientX: ev.clientX, clientY: ev.clientY } };
+    this.collectLive();
     this.el.classList.add("is-dragging-node");
     this.positionNodebar();
     this.updateDrag(ev);
@@ -7410,13 +7487,16 @@ export class MindMapCanvas {
 
   private updateDrag(ev: { clientX: number; clientY: number }): void {
     if (!this.drag) return;
-    const host = this.el.getBoundingClientRect();
-    this.drag.ghost.style.left = `${ev.clientX - host.left + 12}px`;
-    this.drag.ghost.style.top = `${ev.clientY - host.top + 12}px`;
+    this.drag.at = { clientX: ev.clientX, clientY: ev.clientY };
     const w = this.toWorld(ev.clientX, ev.clientY);
     this.drag.last = w;
+    const { ghost, live } = this.drag;
+    if (live) this.moveLive(live, { x: Math.round(w.x - live.press.x), y: Math.round(w.y - live.press.y) });
+    if (ghost) this.placeGhost(ghost, ev);
     const target = this.findDropTarget(w.x, w.y, this.drag.subtree);
     this.drag.target = target;
+    // 正对着能挂上去的地方：拖着的东西变淡，看得见底下的节点和插入线
+    this.el.classList.toggle("is-over-target", !!target);
     for (const el of this.els.values()) el.classList.remove("is-drop-target");
     for (const el of this.summaryLabels.values()) el.classList.remove("is-drop-target");
     const ind = this.drag.indicator;
@@ -7467,6 +7547,97 @@ export class MindMapCanvas {
     else y = (box(kids[pos - 1]).y + box(kids[pos - 1]).h + kids[pos].y) / 2;
     const x = side === "left" ? kids[0].x + kids[0].w - 48 : kids[0].x;
     ind.setCssStyles({ display: "block", left: `${x}px`, top: `${y - 2}px` });
+  }
+
+  /**
+   * 影子的位置。能拖成自由主题时按抓住的位置对准松手后节点在的地方，看到哪就放到哪；
+   * 不能时只用来排序、换父节点，放在鼠标右下方，不挡着要插的位置
+   */
+  private placeGhost(ghost: HTMLElement, ev: { clientX: number; clientY: number }): void {
+    if (!this.drag) return;
+    const host = this.el.getBoundingClientRect();
+    const p = this.layout?.placed.get(this.drag.node.id);
+    const aligned = !!p && this.canFloat() && !!this.opts.dragToFloat?.();
+    const { grab } = this.drag;
+    const dx = aligned ? -(grab.x + p.w / 2) * this.k : 12;
+    const dy = aligned ? -(grab.y + p.h / 2) * this.k : 12;
+    ghost.classList.toggle("is-aligned", aligned);
+    ghost.setCssStyles({ left: `${ev.clientX - host.left + dx}px`, top: `${ev.clientY - host.top + dy}px`, transform: `scale(${this.k})` });
+  }
+
+  /** 拖着的自由主题现在的位置（只用来排版，松手才写进 node.float） */
+  private liveFloatAt(node: MindNode): { x: number; y: number } | undefined {
+    const live = this.drag?.live;
+    const s = live?.start.get(node);
+    return live && s ? { x: s.x + live.d.x, y: s.y + live.d.y } : undefined;
+  }
+
+  /** 拖着的分支挪到 d。平时只平移这个分支的元素，大图也不卡；左右分布时过了中线，子节点换边，才重排这个分支 */
+  private moveLive(live: LiveDrag, d: { x: number; y: number }): void {
+    if (d.x === live.d.x && d.y === live.d.y) return;
+    live.d = d;
+    const flipped = this.layoutArgs?.[1].structure === "mindmap" && [...live.start.values()].some((s) => s.x + d.x < 0 !== s.x + live.drawn.x < 0);
+    if (flipped && this.layout && this.layoutArgs) {
+      this.layout = relayoutFloats(this.layout, [...live.start.keys()], ...this.layoutArgs);
+      this.drawLayout();
+      return;
+    }
+    const x = d.x - live.drawn.x;
+    const y = d.y - live.drawn.y;
+    for (const el of live.parts) shiftPart(el, x, y);
+    if (this.relEls.size) this.drawRels();
+  }
+
+  /** 重画之前：新的排版已经按拖到的位置算好，去掉之前的平移 */
+  private resetLive(): void {
+    const live = this.drag?.live;
+    if (!live) return;
+    this.releaseLive(live);
+    live.drawn = { ...live.d };
+  }
+
+  private releaseLive(live: LiveDrag): void {
+    for (const el of live.parts) {
+      shiftPart(el, 0, 0);
+      el.classList.remove("is-carried");
+    }
+    live.parts = [];
+  }
+
+  /** 找出拖着的分支画在画布上的所有东西：节点、连线、外框、概要、标注、备注、范围手柄（关联线另外按两头的位置重画） */
+  private collectLive(): void {
+    const live = this.drag?.live;
+    if (!live) return;
+    this.releaseLive(live);
+    const ids = new Set([...this.drag!.subtree].map((n) => n.id));
+    for (const map of [this.els, this.noteEls, this.calloutEls, this.boxTitles, this.summaryLabels]) {
+      for (const id of ids) {
+        const el = map.get(id);
+        if (el) live.parts.push(el);
+      }
+    }
+    for (const list of [this.edgePaths, this.boxRects, this.summaryPaths, this.calloutTails, this.noteLinks]) {
+      for (const el of list) if (ids.has(this.partOwner.get(el) ?? "")) live.parts.push(el);
+    }
+    for (const el of this.rangeHandles) if (ids.has(this.rangeHandleInfo.get(el)?.start.id ?? "")) live.parts.push(el);
+    for (const el of live.parts) el.classList.add("is-carried");
+  }
+
+  /** 节点现在画在哪：拖着的分支要加上平移 */
+  private livePlaced(layout: LayoutResult, node: MindNode): Placed | undefined {
+    const p = layout.placed.get(node.id);
+    const live = this.drag?.live;
+    if (!p || !live || !this.drag!.subtree.has(node)) return p;
+    return { ...p, x: p.x + live.d.x - live.drawn.x, y: p.y + live.d.y - live.drawn.y };
+  }
+
+  /** 拖完了（this.drag 已经清掉）：回到拖之前的样子，要挪到新位置的由后面的 render 来画 */
+  private endLive(live: LiveDrag): void {
+    this.releaseLive(live);
+    if (this.layout && this.layoutArgs && (live.drawn.x || live.drawn.y)) {
+      this.layout = relayoutFloats(this.layout, [...live.start.keys()], ...this.layoutArgs);
+      this.drawLayout();
+    } else if (this.relEls.size && this.layout) this.drawRels();
   }
 
   /**
@@ -7661,19 +7832,32 @@ export class MindMapCanvas {
   private endDrag(commit: boolean): void {
     this.stopAutoScroll();
     if (!this.drag) return;
-    const { node, movers, ghost, indicator, grab, last } = this.drag;
+    const { node, movers, ghost, live, indicator, grab, last } = this.drag;
     let target = this.drag.target;
-    ghost.remove();
+    ghost?.remove();
     indicator.remove();
     for (const el of this.els.values()) el.classList.remove("is-dragging", "is-drop-target");
     for (const el of this.summaryLabels.values()) el.classList.remove("is-drop-target");
     // 落在概要文字上：普通概要先变成概要主题，再当作落在概要主题上（成为它的末尾子节点）
     if (target?.kind === "summary") {
-      const topic = commit ? this.ensureSummaryTopic(target.parent) : null;
+      const topic = commit && (!live || live.d.x || live.d.y) ? this.ensureSummaryTopic(target.parent) : null;
       target = topic ? { parent: topic, index: topic.children.length, kind: "node" } : null;
     }
-    this.el.classList.remove("is-dragging-node");
+    this.el.classList.remove("is-dragging-node", "is-over-target");
     this.drag = null;
+    if (live) {
+      this.endLive(live);
+      // 没挪动（触屏长按后直接松手、拖出去又拖回来）：什么都不改，正好在能挂上去的位置也不挂
+      if (!live.d.x && !live.d.y) return this.positionNodebar();
+      // 自由主题放在空白处：看到在哪就放在哪
+      if (commit && !target && this.doc) {
+        for (const [n, s] of live.start) n.float = { x: s.x + live.d.x, y: s.y + live.d.y };
+        if (movers.length === 1) this.select(node);
+        this.render();
+        this.notify();
+        return;
+      }
+    }
     // 放到空白处的落点（按住的节点中心）
     const dropCenter = last && { x: last.x - grab.x, y: last.y - grab.y };
     if (movers.length > 1) {
@@ -7682,17 +7866,8 @@ export class MindMapCanvas {
       else this.positionNodebar();
       return;
     }
-    // 自由主题：落在节点 / 空隙上就挂回去，落在空白处就挪到那里
-    if (commit && this.doc && this.isFloating(node)) {
-      if (!target) {
-        if (dropCenter) {
-          node.float = this.floatPos(dropCenter);
-          this.select(node);
-          this.render();
-          this.notify();
-        }
-        return;
-      }
+    // 自由主题落在节点 / 空隙上就挂回去
+    if (commit && target && this.doc && this.isFloating(node)) {
       if (target.parent !== node && !isAncestor(node, target.parent)) {
         node.float = undefined;
         if (target.side) node.side = target.side;
@@ -11231,6 +11406,7 @@ export class MindMapCanvas {
         this.noteLinks.push(link);
       }
       i++;
+      this.partOwner.set(link, c.node.id);
       const k = Math.min(12, p.w / 2);
       const centered = Math.abs(c.x + c.w / 2 - (p.x + p.w / 2)) < 1;
       const x = centered ? p.x + p.w / 2 : p.side === "left" ? p.x + p.w - k : p.x + k;

@@ -2,6 +2,19 @@
 
 gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。English: [CHANGELOG.md](CHANGELOG.md).
 
+## [Unreleased]
+
+## [1.2.4] - 2026-11-30
+
+### 改进
+- 拖动自由主题时，子节点、连线、备注、外框等会实时跟着鼠标走，停在哪就放在哪（#64）。以前看到的影子和松手后的位置对不上，节点移动的距离也比鼠标短。在左右分布的思维导图里，拖过中心主题，子节点会立刻换边；拖到能挂上去的位置，分支会变淡，方便看清要挂到哪里。
+- 可以多选几个自由主题一起拖。
+- 打开「把节点拖到空白处变成自由主题」后，影子会对准按住的节点松手后所在的位置。
+- 拖节点时可以按 Esc 取消。拖着时滚动或缩放画布，拖着的节点仍会对准鼠标。
+
+### 修复
+- 同时打开「和 Markdown 分屏联动」和「跟随当前笔记」时，先点分屏里的另一篇笔记，再点回来，笔记会跳回上次所在的标题（#65）。脑图在另一个窗口，或者笔记在阅读模式时会这样。现在笔记会停在你点的位置，脑图也会跟过来；点脑图节点时，笔记照常跳过去。
+
 ## [1.2.3] - 2026-11-30
 
 ### 改进
@@ -1417,7 +1430,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.3...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.4...HEAD
+[1.2.4]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.3...1.2.4
 [1.2.3]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.2...1.2.3
 [1.2.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.1...1.2.2
 [1.2.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.0...1.2.1

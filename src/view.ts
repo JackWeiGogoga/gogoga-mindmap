@@ -424,8 +424,9 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       onSelectionChange: (primary) => {
         this.outline?.syncSelection(primary);
         this.rememberViewportSoon();
-        // 跟着 Markdown 光标选中的，不再推回去
-        if (!this.following) this.plugin.syncMarkdownToMap(this);
+        // 跟着 Markdown 光标选中的，不再推回去。恢复以前选中的也不推：跟随当前笔记时，点回这篇笔记，
+        // 脑图换回来、恢复上次的选中，会把笔记拉回那个标题（#65；阅读模式、脑图在别的窗口时编辑器的焦点挡不住）
+        if (!this.following && !this.canvas?.isRestoringSelection) this.plugin.syncMarkdownToMap(this);
       },
       initialView: () => this.plugin.settings.openView,
       onViewChange: () => this.rememberViewportSoon(),
