@@ -37,7 +37,7 @@ mindmap-theme: rainbow
 ---
 ```
 
-A `# comment` after a value is fine (as in YAML), but keep the values themselves plain: one word from the lists above, no quotes needed.
+A `# comment` after a value is fine (as in YAML), but keep the values themselves plain: one word from the table below, no quotes needed (except `mindmap-background`: without quotes, YAML reads `#…` as a comment).
 
 | Key | Values |
 |---|---|
@@ -47,9 +47,10 @@ A `# comment` after a value is fine (as in YAML), but keep the values themselves
 | `mindmap-edge` | Line shape: `curve`, `elbow`, `straight`. Leave out to follow the theme |
 | `mindmap-edge-dash` | `true` (dashed), `false` (solid). Leave out to follow the theme |
 | `mindmap-edge-corner` | Corners of elbow lines: `sharp`, `round`. Leave out to follow the theme |
+| `mindmap-background` | Canvas background for this map only, as a quoted hex color: `"#f7f5ef"`. Use a light color; dark mode gets a matching dark one. Leave out to follow the theme |
 | `mindmap-height` | Code blocks only: fixed height in pixels, e.g. `300` |
 
-Leave structure, theme and the edge keys out unless the user asks or the content clearly calls for one (`org-down` for hierarchies and org charts, `mindmap` for a balanced overview with many main topics, a timeline for events in order, a fishbone for cause analysis). Timelines string the main topics along an arrowed axis in order: `timeline-h` is horizontal with every branch on one side, `timeline-h-alt` alternates above and below, `timeline-v-right` / `timeline-v-left` run vertically with branches to the right / left, and `timeline-v-alt` alternates left and right. A fishbone (`fishbone-right`: head on the right, the classic layout; `fishbone-left`: head on the left) puts the problem in the central topic and the cause categories (for example the 6M: people, machines, materials, methods, measurement, environment) as main topics; their children are the concrete causes, and anything deeper is a sub-cause. Keep it to three levels below the head.
+Leave structure, theme, background and the edge keys out unless the user asks or the content clearly calls for one (`org-down` for hierarchies and org charts, `mindmap` for a balanced overview with many main topics, a timeline for events in order, a fishbone for cause analysis). Timelines string the main topics along an arrowed axis in order: `timeline-h` is horizontal with every branch on one side, `timeline-h-alt` alternates above and below, `timeline-v-right` / `timeline-v-left` run vertically with branches to the right / left, and `timeline-v-alt` alternates left and right. A fishbone (`fishbone-right`: head on the right, the classic layout; `fishbone-left`: head on the left) puts the problem in the central topic and the cause categories (for example the 6M: people, machines, materials, methods, measurement, environment) as main topics; their children are the concrete causes, and anything deeper is a sub-cause. Keep it to three levels below the head.
 
 ## Markers
 

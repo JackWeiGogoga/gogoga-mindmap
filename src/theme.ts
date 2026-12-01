@@ -9,6 +9,9 @@ export function isEdgeStyle(s: unknown): s is EdgeStyle {
   return EDGE_STYLES.includes(s as EdgeStyle);
 }
 
+/** frontmatter 里记这张图自己的画布背景（#rrggbb，要带引号，不然 YAML 当成注释） */
+export const BACKGROUND_KEY = "mindmap-background";
+
 /** frontmatter 里的 mindmap-edge / mindmap-edge-dash → EdgeOptions */
 export function edgeFromFrontmatter(get: (key: string) => string | null | undefined): EdgeOptions {
   const shape = get("mindmap-edge");

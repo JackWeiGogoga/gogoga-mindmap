@@ -6,6 +6,7 @@ import type { SecretBox } from "./table/core/secret-box";
 import { createLiveNoteEditor } from "./live-note-editor";
 import type { QuickSetting } from "./canvas";
 import {
+  debounce,
   Component,
   type Editor,
   type EditorPosition,
@@ -69,10 +70,10 @@ import { NotePickerModal } from "./note-picker";
 import { BlockEditorModal } from "./block-editor";
 import { isStructure } from "./layout";
 import { History } from "./history";
-import { CanvasHost, type CanvasOptions, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, redrawAllCanvases, refreshAllBars, refreshAllNodebars, setSpacingScale } from "./canvas";
+import { CanvasHost, type CanvasOptions, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, redrawAllCanvases, refreshAllBars, refreshAllNodebars, repositionAllNodebars, setSpacingScale, syncAllToolbarAuto } from "./canvas";
 import { fillTemplate, foldPlan, frontmatterValue, lineOfPath, parseMarkdown, parseNodeColors, pathAtLine, promoteRoot, RootRule, serializeMarkdown, setFrontmatterValue, withFrontmatter } from "./markdown";
 import { DEFAULT_LEVEL_COLORS, DEFAULT_SETTINGS, embedToolbarLayout, indentString, MindMapSettings, MindMapSettingTab, SavedViewport } from "./settings";
-import { edgeFromFrontmatter, isThemeId } from "./theme";
+import { BACKGROUND_KEY, edgeFromFrontmatter, isThemeId } from "./theme";
 import { customThemeCss, getCustomTheme, normalizeCustomTheme, PREVIEW_ID, setCustomThemes } from "./custom-theme";
 import { MindMapView, useFallbackViewType, VIEW_TYPE_MINDMAP, VIEW_TYPE_MINDMAP_FALLBACK } from "./view";
 import { ReviewService } from "./review/service";
@@ -468,7 +469,9 @@ export default class MindMapPlugin extends Plugin {
         void this.saveSettings();
       }
     }
-    this.addSettingTab(new MindMapSettingTab(this.app, this));
+    this.settingTab = new MindMapSettingTab(this.app, this);
+    this.addSettingTab(this.settingTab);
+    this.register(() => void this.saveSoon.run());
     this.patchSetViewState();
     // 记下用户最后在用的是不是 PDF（空标签页不算）：PDF++ 跳回笔记时先建好新标签页再打开，
     // 那一刻「最近的标签页」已经是那个空标签页了，看不出是从 PDF 跳过来的
@@ -788,7 +791,7 @@ export default class MindMapPlugin extends Plugin {
                 { value: "always", label: t("quick.touchToggles.always") },
                 { value: "selected", label: t("quick.touchToggles.selected") },
               ],
-              set: (v: boolean | string) => {
+              set: (v: boolean | string | number) => {
                 s.touchToggles = v === "selected" ? "selected" : "always";
                 save();
                 this.applyEmbedToolbar();
@@ -849,6 +852,126 @@ export default class MindMapPlugin extends Plugin {
         },
       },
     ];
+  }
+
+  private settingTab!: MindMapSettingTab;
+  private saveSoon = debounce(() => void this.saveSettings(), 400, true);
+
+  /** 打开 Obsidian 设置里的这个插件 */
+  openOwnSettings(): void {
+    const s = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+    s?.open();
+    s?.openTabById(this.manifest.id);
+  }
+
+  async setToolbarAutoHide(on: boolean): Promise<void> {
+    this.settings.toolbarAutoHide = on;
+    syncAllToolbarAuto();
+    await this.saveSettings();
+  }
+
+  /** 浮动工具栏拖到了新位置；null 是恢复。开着的脑图都跟着 */
+  async setNodebarPos(pos: { x: number; y: number } | null): Promise<void> {
+    if (!pos && !this.settings.nodebarPos) return;
+    this.settings.nodebarPos = pos;
+    repositionAllNodebars();
+    await this.saveSettings();
+  }
+
+  /** 右键工具栏按钮时列出来的设置：和设置页是同一份，改完走同一套「马上生效」 */
+  toolSettings(id: string): QuickSetting[] {
+    const s = this.settings as unknown as Record<string, boolean | string | number>;
+    const set = (key: string) => (v: boolean | string | number) => void this.settingTab.setControlValue(key, v);
+    const on = (key: string, name: Parameters<typeof t>[0]): QuickSetting => ({ label: t(name), value: !!s[key], set: set(key) });
+    const pick = (key: string, name: Parameters<typeof t>[0], options: [string, string][]): QuickSetting => ({
+      label: t(name),
+      value: String(s[key]),
+      options: options.map(([value, label]) => ({ value, label })),
+      set: set(key),
+    });
+    const num = (key: string, name: Parameters<typeof t>[0], min: number, max: number, step: number, unit: string): QuickSetting => ({
+      label: t(name),
+      value: Number(s[key]),
+      range: { min, max, step, unit },
+      // 拖滑块时马上看到效果，停手再存
+      set: (v) => {
+        s[key] = Number(v);
+        this.applyDisplayScale();
+        this.saveSoon();
+      },
+    });
+    switch (id) {
+      case "outline":
+        return [on("outlineWrap", "settings.outlineWrap.name"), on("outlineFoldSync", "settings.outlineFoldSync.name")];
+      case "splitSync":
+        return [
+          pick("splitMapSide", "settings.splitMapSide.name", [
+            ["left", t("toolbarPos.left.short")],
+            ["right", t("toolbarPos.right.short")],
+          ]),
+          on("followExpand", "settings.followExpand.name"),
+          on("foldFollow", "settings.foldFollow.name"),
+          on("followActiveNote", "settings.followActive.name"),
+        ];
+      case "structure":
+        return [num("spacingScale", "settings.spacing.name", 50, 200, 5, "%")];
+      case "palette":
+        return [num("fontScale", "settings.fontScale.name", 70, 150, 5, "%")];
+      case "zoomOut":
+      case "zoom":
+      case "zoomIn":
+        return [
+          pick("wheelAction", "settings.wheel.name", [
+            ["pan", t("settings.wheel.pan")],
+            ["zoom", t("settings.wheel.zoom")],
+          ]),
+        ];
+      case "fit":
+      case "center":
+        return [
+          pick("openView", "settings.openView.name", [
+            ["fit", t("settings.openView.fit")],
+            ["center", t("settings.openView.center")],
+          ]),
+          on("rememberViewport", "settings.rememberViewport.name"),
+          on("centerOnSelect", "settings.centerOnSelect.name"),
+        ];
+      case "rel":
+        return [
+          pick("relShape", "settings.relShape.name", [
+            ["curve", t("edge.curve")],
+            ["straight", t("edge.straight")],
+            ["elbow", t("edge.elbow")],
+          ]),
+        ];
+      case "notes":
+        return [
+          on("notesExpanded", "settings.notesExpanded.name"),
+          pick("noteCardShow", "settings.noteCardShow.name", [
+            ["all", t("settings.noteCardShow.all")],
+            ["list", t("settings.noteCardShow.list")],
+            ["ordered", t("settings.noteCardShow.ordered")],
+            ["unordered", t("settings.noteCardShow.unordered")],
+          ]),
+          num("noteFontSize", "settings.noteFontSize.name", 11, 22, 1, "px"),
+          num("noteMaxWidth", "settings.noteMaxWidth.name", 160, 960, 20, "px"),
+          num("noteMaxHeight", "settings.noteMaxHeight.name", 120, 800, 20, "px"),
+        ];
+      case "nodebar":
+        return [
+          pick("barPlacement", "settings.barPlacement.name", [
+            ["above", t("settings.barPlacement.above")],
+            ["below", t("settings.barPlacement.below")],
+            ["top", t("settings.barPlacement.top")],
+          ]),
+        ];
+      case "present":
+        return [on("presentLeaves", "settings.presentLeaves.name")];
+      case "review":
+        return [on("reviewDueDots", "settings.review.dueDots.name"), on("reviewCrumb", "settings.review.crumb.name"), on("reviewTimer", "settings.review.timer.name")];
+      default:
+        return [];
+    }
   }
 
   /** 拆成子节点的偏好（设置里的保留原文字、保留拆分符号、自定义拆分方式） */
@@ -1885,11 +2008,7 @@ export default class MindMapPlugin extends Plugin {
           service: this.review,
           settings: () => this.settings,
           openNode: (file, rv, path) => this.openReviewNode(file, rv, path),
-          openSettings: () => {
-            const s = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
-            s?.open();
-            s?.openTabById(this.manifest.id);
-          },
+          openSettings: () => this.openOwnSettings(),
         }),
     );
     this.addRibbonIcon("layers", t("command.openReview"), () => void this.openReview());
@@ -2453,6 +2572,7 @@ export default class MindMapPlugin extends Plugin {
         structure: isStructure(structure) ? structure : this.settings.defaultStructure,
         theme: isThemeId(theme) ? theme : this.settings.defaultTheme,
         edge: edgeFromFrontmatter((k) => frontmatterValue(doc.frontmatter, k)),
+        background: frontmatterValue(doc.frontmatter, BACKGROUND_KEY),
         editable: state.editable,
         embedded: true,
         autoRefit: true,
@@ -2488,6 +2608,12 @@ export default class MindMapPlugin extends Plugin {
           const d = canvas.getDoc();
           if (!d) return;
           d.frontmatter = setFrontmatterValue(d.frontmatter, "mindmap-structure", s === this.settings.defaultStructure ? null : s);
+          writeBack(keepFormat(serializeMarkdown(d)));
+        },
+        onBackgroundChange: (c) => {
+          const d = canvas.getDoc();
+          if (!d) return;
+          d.frontmatter = setFrontmatterValue(d.frontmatter, BACKGROUND_KEY, c && `"${c}"`);
           writeBack(keepFormat(serializeMarkdown(d)));
         },
         onEdgeChange: (e) => {
@@ -2646,6 +2772,7 @@ export default class MindMapPlugin extends Plugin {
           structure: isStructure(structure) ? structure : this.settings.defaultStructure,
           theme: isThemeId(theme) ? theme : this.settings.defaultTheme,
           edge: edgeFromFrontmatter((k) => frontmatterValue(doc.frontmatter, k)),
+          background: frontmatterValue(doc.frontmatter, BACKGROUND_KEY),
           editable: true,
           toolbarLayout: () => mergeLayout(this.settings.toolbarLayout, TOOLBAR_DEFAULT),
           host: this.canvasHost(() => ctx.sourcePath, component),
@@ -2677,6 +2804,12 @@ export default class MindMapPlugin extends Plugin {
             const d = canvas.getDoc();
             if (!d) return;
             d.frontmatter = setFrontmatterValue(d.frontmatter, "mindmap-structure", s === this.settings.defaultStructure ? null : s);
+            writeBack(keepFormat(serializeMarkdown(d)));
+          },
+          onBackgroundChange: (c) => {
+            const d = canvas.getDoc();
+            if (!d) return;
+            d.frontmatter = setFrontmatterValue(d.frontmatter, BACKGROUND_KEY, c && `"${c}"`);
             writeBack(keepFormat(serializeMarkdown(d)));
           },
           onEdgeChange: (e) => {

@@ -14,7 +14,7 @@ import { ConfirmModal, CustomThemeModal, themeFromBase } from "./custom-theme-mo
 import { THEME_LIST, themeShortLabel, type ThemeName } from "./theme";
 import type MindMapPlugin from "./main";
 import type { RelShape } from "./model";
-import { colorLabel, redrawAllCanvases, refreshAllBars, refreshAllMinimaps, syncNotesExpandedAll, toolIcon } from "./canvas";
+import { colorLabel, redrawAllCanvases, refreshAllBars, refreshAllMinimaps, syncAllToolbarAuto, syncNotesExpandedAll, toolIcon } from "./canvas";
 import { type ColorKind, createPalette, paintColor, THEME_HIGHLIGHT } from "./color-palette";
 import { colorTitle } from "./format-bar";
 import { cleanLayout, MENU_ITEMS, type MenuPlace, placeOf } from "./menu-layout";
@@ -136,6 +136,10 @@ export interface MindMapSettings {
   toolbarPosition: ToolbarPosition;
   /** 主工具栏收起着（#61），所有脑图一起 */
   toolbarHidden: boolean;
+  /** 主工具栏自动收起：平时只留小把手，鼠标靠近才出来 */
+  toolbarAutoHide: boolean;
+  /** 浮动工具栏拖到了哪（占画布的比例）；null 是没拖过，按 barPlacement */
+  nodebarPos: { x: number; y: number } | null;
   /** 画布左上角显示导图标题（文件名），点一下就能改名（默认关，B 站落尘-书生） */
   inlineTitle: boolean;
   /** 选中节点时显示浮动工具栏 */
@@ -285,6 +289,8 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   outlineFoldSync: false,
   toolbarPosition: "bottom",
   toolbarHidden: false,
+  toolbarAutoHide: false,
+  nodebarPos: null,
   inlineTitle: false,
   showNodebar: true,
   barPlacement: "above",
@@ -460,7 +466,11 @@ export class MindMapSettingTab extends PluginSettingTab {
         return p.applyToolbarPosition();
       case "inlineTitle":
         return p.applyInlineTitle();
+      case "toolbarAutoHide":
+        return syncAllToolbarAuto();
       case "barPlacement":
+        // 换了位置的设置：拖过的不再算数
+        void p.setNodebarPos(null);
         return redrawAllCanvases();
       case "minimap":
         return refreshAllMinimaps();
@@ -629,6 +639,7 @@ export class MindMapSettingTab extends PluginSettingTab {
         t("settings.page.toolbar"),
         [
           dropdown("toolbarPosition", t("settings.toolbar.name"), t("settings.toolbar.desc"), Object.fromEntries(TOOLBAR_POSITIONS.map((x) => [x.id, x.label]))),
+          toggle("toolbarAutoHide", t("settings.toolbarAutoHide.name"), t("settings.toolbarAutoHide.desc"), ["hide", "dock", "自动隐藏", "吸附", "收起"]),
           toggle("inlineTitle", t("settings.inlineTitle.name"), t("settings.inlineTitle.desc"), ["title", "标题", "改名", "rename", "文件名"]),
           toggle("showNodebar", t("settings.showNodebar.name"), t("settings.showNodebar.desc")),
           dropdown("barPlacement", t("settings.barPlacement.name"), t("settings.barPlacement.desc"), { above: t("settings.barPlacement.above"), below: t("settings.barPlacement.below"), top: t("settings.barPlacement.top") }, ["toolbar", "format", "工具栏", "格式栏", "位置", "挡住"]),

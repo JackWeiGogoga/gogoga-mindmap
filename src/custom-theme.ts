@@ -155,6 +155,15 @@ export function darkVariant(c: string, role: "fill" | "text" | "stroke"): string
   return l < 0.45 ? hsl(h, s * 0.7, 0.68) : c;
 }
 
+/** 「画布背景」色板里的浅色；深色模式按 darkVariant 换成对应的深色 */
+export const CANVAS_COLORS: readonly string[] = ["#ffffff", "#f7f5ef", "#fdf6e3", "#fff4e0", "#fdeeee", "#fbeef6", "#f3effc", "#edf3fd", "#e8f6f8", "#eaf7ee", "#f1f5e6", "#f2f3f5"];
+
+/** frontmatter 里的 mindmap-background：只认 #rgb / #rrggbb，别的当没写（不把任意内容塞进样式） */
+export function canvasColor(v: string | null | undefined): string | null {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((v ?? "").trim());
+  return m ? toHex(`#${m[1]}`).toLowerCase() : null;
+}
+
 // ---------- 样式表 ----------
 
 function tierRules(sel: string, t: TierStyle, depth: number, theme: CustomTheme, dark: boolean): string {

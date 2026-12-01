@@ -87,8 +87,8 @@ export interface MenuItem {
 type SuggestKind = "link" | "tag" | "option";
 
 export interface EditorHost {
-  /** 把格子里的 Markdown 渲染进 el；不给就按纯文本显示 */
-  renderMarkdown?(el: HTMLElement, markdown: string): void;
+  /** 把格子里的 Markdown 渲染进 el；不给就按纯文本显示。异步渲染的返回 Promise，画好以后还要处理（见 wrapCheckedLine） */
+  renderMarkdown?(el: HTMLElement, markdown: string): void | Promise<void>;
   /** 表改了：宿主负责写回文件。previous 是改之前显示的那张（宿主按它在文件里找到这张表） */
   onChange(table: Table, previous: Table): void;
   /** 在图标元素里放图标（Obsidian 的 setIcon）；不给就用文字符号 */
@@ -251,6 +251,49 @@ export function hardBreaks(md: string): string {
       return slashes % 2 === 1 ? l : `${l.replace(/[ \t]+$/, "")}  `;
     })
     .join("\n");
+}
+
+const LINE_BLOCKS = "ul, ol, li, p, pre, blockquote, table, div, hr, h1, h2, h3, h4, h5, h6";
+
+/**
+ * 打了勾的格子只划掉勾选框旁边那一行（群友反馈：整格都划掉了，连下面的列表也是）：渲染好以后把第一行单独包起来，
+ * 删除线加在它上面。按 DOM 切，不拆原文：第一行的粗体、颜色连着下一行时，extractContents 会把它分成完整的两段。
+ * below：勾选框后面就换行了。这时后面的列表、代码块画在勾选框下面，不算这一行；普通文字还是画在旁边，照样划
+ */
+export function wrapCheckedLine(box: HTMLElement, below: boolean): void {
+  const doc = box.ownerDocument;
+  const blank = (n: Node) => n.nodeType === 8 || (n.nodeType === 3 && !n.textContent?.trim());
+  let block: HTMLElement = box;
+  for (;;) {
+    // 列表前面的小圆点、待办的勾选框不算文字
+    const kids = [...block.childNodes];
+    const i = kids.findIndex((n) => !blank(n) && !(n as HTMLElement).matches?.(".list-bullet, .list-collapse-indicator, input"));
+    if (i < 0) return;
+    const first = kids[i] as HTMLElement;
+    if (first.matches?.(LINE_BLOCKS)) {
+      if (block === box && below && first.tagName !== "P") return;
+      // 往里找到真正放文字的那一块；代码块、表格这些整块算一行
+      if (first.matches("pre, table, hr")) {
+        first.classList.add("ggt-check-line");
+        return;
+      }
+      block = first;
+      continue;
+    }
+    const range = doc.createRange();
+    range.setStartBefore(first);
+    const stop = [...block.querySelectorAll(`br, ${LINE_BLOCKS}`)].find((e) => first === e || first.contains(e) || !!(first.compareDocumentPosition(e) & 4));
+    if (stop) range.setEndBefore(stop);
+    else range.setEndAfter(block.lastChild!);
+    if (range.collapsed) return;
+    const line = doc.createElement("span");
+    line.className = "ggt-check-line";
+    const before = first.previousSibling;
+    line.append(range.extractContents());
+    if (before) before.after(line);
+    else block.prepend(line);
+    return;
+  }
 }
 
 /** 列宽按比例缩放时每列最窄多少（再窄就宁可横向滚动） */
@@ -1165,12 +1208,25 @@ export class TableEditor {
       if (!rest) return;
       const span = el.appendChild(el.ownerDocument.createElement("span"));
       span.className = "ggt-check-text";
-      if (this.host.renderMarkdown) this.host.renderMarkdown(span, hardBreaks(keepBlankLines(rest)));
-      else span.textContent = rest;
+      const below = /^[^\S\n]*\n/.test(md.slice(3));
+      const done = () => {
+        if (box.checked) wrapCheckedLine(span, below);
+      };
+      if (this.host.renderMarkdown) {
+        const p = this.host.renderMarkdown(span, hardBreaks(keepBlankLines(rest)));
+        if (p) void p.then(done, done);
+        else done();
+      } else {
+        // 纯文本显示：换行就是换行
+        const nl = rest.indexOf("\n");
+        span.textContent = nl < 0 ? rest : rest.slice(0, nl);
+        done();
+        if (nl >= 0) span.append(rest.slice(nl));
+      }
       return;
     }
     // 纯文字、数字直接放进去：渲染出来和走 Markdown 一样，大表格里能省掉几万次渲染
-    if (this.host.renderMarkdown && !isPlainText(md)) this.host.renderMarkdown(el, hardBreaks(keepBlankLines(md)));
+    if (this.host.renderMarkdown && !isPlainText(md)) void this.host.renderMarkdown(el, hardBreaks(keepBlankLines(md)));
     else {
       el.textContent = md;
       // 渲染出来的段落带 dir="auto"（阿拉伯文、希伯来文靠右），直接放的文字也一样

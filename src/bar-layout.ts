@@ -36,6 +36,8 @@ export const TOOLBAR_DEFAULT = [
   "redo",
   "sep4",
   "search",
+  // 「添加关联线」：默认不显示
+  "!rel",
   "callout",
   "notes",
   // 「选中节点时显示浮动工具栏」的开关（#56）：默认不显示，要的人在设置的工具栏页打开

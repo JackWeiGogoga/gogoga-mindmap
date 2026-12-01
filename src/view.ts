@@ -21,7 +21,8 @@ import { isStructure, Structure } from "./layout";
 import { blankAfterQuotedNotes, frontmatterValue, parseMarkdown, parseNodeColors, matchLine, pathAtLine, serializeMarkdown, setFrontmatterValue, strippedMarkerRenames } from "./markdown";
 import { pathOf, walk, type MindDoc, adoptIds } from "./model";
 import type { EdgeOptions, ThemeId } from "./theme";
-import { edgeFromFrontmatter, isThemeId } from "./theme";
+import { validFraction } from "./bar-drag";
+import { BACKGROUND_KEY, edgeFromFrontmatter, isThemeId } from "./theme";
 import type MindMapPlugin from "./main";
 import type { ExcerptTarget } from "./pdf-excerpt";
 import { indentString, type SavedViewport, ToolbarPosition } from "./settings";
@@ -462,6 +463,13 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       },
       toolbarPosition: this.plugin.settings.toolbarPosition,
       toolbarHidden: () => this.plugin.settings.toolbarHidden,
+      toolbarAutoHide: () => this.plugin.settings.toolbarAutoHide,
+      onToolbarAutoHideChange: (on) => void this.plugin.setToolbarAutoHide(on),
+      toolSettings: (id) => this.plugin.toolSettings(id),
+      openSettings: () => this.plugin.openOwnSettings(),
+      nodebarPos: () => validFraction(this.plugin.settings.nodebarPos),
+      onNodebarPosChange: (pos) => void this.plugin.setNodebarPos(pos),
+      onBackgroundChange: (c) => this.persistBackground(c),
       onToolbarHiddenChange: (hidden) => {
         this.plugin.settings.toolbarHidden = hidden;
         void this.plugin.saveSettings();
@@ -1057,6 +1065,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     const theme = frontmatterValue(doc.frontmatter, "mindmap-theme");
     this.canvas.setTheme(isThemeId(theme) ? theme : this.plugin.settings.defaultTheme);
     this.canvas.setEdge(edgeFromFrontmatter((k) => frontmatterValue(doc.frontmatter, k)));
+    this.canvas.setBackground(frontmatterValue(doc.frontmatter, BACKGROUND_KEY));
   }
 
   /** 这张图上次清理以来用到过的图片附件（删除节点时清理不再使用的图片，见 attachment-cleanup.ts） */
@@ -1247,6 +1256,13 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     if (!this.doc) return;
     const value = theme === this.plugin.settings.defaultTheme ? null : theme;
     this.doc.frontmatter = setFrontmatterValue(this.doc.frontmatter, "mindmap-theme", value);
+    if (!this.doc.frontmatter) this.doc.frontmatter = setFrontmatterValue("", "mindmap", "true");
+    this.onDocChange(this.doc);
+  }
+
+  private persistBackground(color: string | null): void {
+    if (!this.doc) return;
+    this.doc.frontmatter = setFrontmatterValue(this.doc.frontmatter, BACKGROUND_KEY, color && `"${color}"`);
     if (!this.doc.frontmatter) this.doc.frontmatter = setFrontmatterValue("", "mindmap", "true");
     this.onDocChange(this.doc);
   }

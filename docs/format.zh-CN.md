@@ -104,6 +104,7 @@ gogoga Mind Map 在 Obsidian 插件市场的下载已经超过一万次。很多
 | `mindmap-edge` | `curve`、`elbow`、`straight` | 连线形状；不写就跟着主题 |
 | `mindmap-edge-dash` | `true`、`false` | 虚线 / 实线；不写就跟着主题 |
 | `mindmap-edge-corner` | `sharp`、`round` | 折线的拐角；不写就跟着主题 |
+| `mindmap-background` | `"#rrggbb"` 或 `"#rgb"`，要加引号 | 只给这张图设的画布背景，比自定义主题的优先；深色模式自动换成对应的深色。别的写法不认，不写就跟着主题 |
 | `mindmap-height` | 像素数，如 `300` | 只对代码块有用：固定这一块的高度 |
 | `mindmap-review` | 一串 id（插件生成），手写 `true` 也行 | 整张图加入了间隔复习，id 是复习进度的牌组 |
 | `icon` | 如 `lucide:mindmap-tree` | 不是脑图的设置：插件按设置写这个属性，让 Notebook Navigator、Iconize 等在文件列表里显示图标。设置里留空就不写 |

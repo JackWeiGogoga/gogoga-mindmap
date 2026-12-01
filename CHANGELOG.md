@@ -4,6 +4,26 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-01
+
+### Added
+- Set a canvas background for one mind map (user feedback): click **Theme** on the toolbar or right-click empty space, then choose **Canvas background…**. The color is stored in the note's `mindmap-background` property and takes priority over a custom theme's canvas background; dark mode uses a matching dark color. Embedded maps and exported images use it too. Choose **Follow the theme** to go back.
+- Drag the toolbar to the top, bottom, left or right of the canvas (user feedback). On touch screens, press and hold first. Press Esc while dragging to cancel.
+- Right-click a toolbar button (or press and hold, then release on touch screens) for its common settings (user feedback). For example, the notes button lets you change the size of note text and note boxes. Changes apply right away. You can also move the toolbar or open the plugin settings from there. Buttons with no related settings show only the toolbar settings.
+- New setting **Hide the toolbar automatically** (off by default, user feedback): only a small handle stays on the canvas. The toolbar appears when the pointer moves to the canvas edge next to it or near the handle, and hides when the pointer leaves, but not while you're using one of its menus. On touch screens, tap the handle to show it and tap elsewhere to hide it. Click the pin to always show it again.
+- Drag the floating toolbar (user feedback) by the handle on its left, or by any of its buttons (on touch screens, press and hold the button first). It stays where you drop it, even when you select another topic or reopen the map. To undo this, double-click the handle, or right-click the toolbar (press and hold, then release on touch screens) and choose **Restore the default position**. Phones don't show the handle; press and hold the toolbar to drag it.
+
+### Changed
+- Set the bend while adding a relationship (user feedback): before clicking the end topic, click empty space and the line will pass through that point; click somewhere else to move it. Clicking the end topic right away works as before. If the default line shape is straight or right-angled, lines with a bend are drawn as curves.
+- You can add a relationship without selecting a topic: run the **Add relationship** command, or right-click empty space and choose **Add relationship**, then click the start and end topics. You can also add an **Add relationship** button to the main toolbar (hidden by default).
+- Clicking empty space no longer cancels adding a relationship; press Esc, click × on the hint, or right-click to cancel. You can zoom with the toolbar while connecting, and moving the pointer over a topic shows what the finished line will look like.
+
+### Fixed
+- Pasting colored text into other colored text showed `<span …>` (user feedback). Highlighter colors and underlines had the same problem, and bold, italic, highlighted or struck-through text lost its formatting when pasted into text with the same formatting. Text with the same formatting is now merged, and text in different colors keeps its own color. A highlight pasted inside another highlight takes the outer color. Tables in topics do the same (synced from gogoga Table).
+- Text that already had these extra tags now displays correctly, so you don't need to fix it by hand. Copying from it no longer adds more tags.
+- Copying from the very end of formatted text into the plain text after it no longer copies an extra closing tag.
+- In tables in topics and notes (synced from gogoga Table), a checked `[x]` at the start of a cell now crosses out only the line next to the checkbox, and checkboxes in task lists (`- [ ]`) no longer sit too close to the cell border (user feedback).
+
 ## [1.2.5] - 2026-12-01
 
 ### Fixed
@@ -1436,7 +1456,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.5...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.0...HEAD
+[1.3.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.5...1.3.0
 [1.2.5]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.4...1.2.5
 [1.2.4]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.3...1.2.4
 [1.2.3]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.2...1.2.3

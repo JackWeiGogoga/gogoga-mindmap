@@ -25,6 +25,18 @@ const BARE_URL = String.raw`(https?:\/\/[^${URL_STOP}]*[^${URL_STOP},.;:!?])`;
  */
 const IFRAME = String.raw`<iframe\s([^>]*?)\/?>(?:\s*<\/iframe>)?`;
 
+/**
+ * 标签里面的文字：里面又套了同名的标签（红字里粘了红字，群友反馈），要数到和它配对的那个收尾，不能见到收尾就停，
+ * 不然里层的开头和最后多出来的收尾会露成源码。最多认里面再套三层；标签不成对就和以前一样，到最近的收尾为止。
+ * 不加捕获分组，TOKEN_RE 的分组号不变
+ */
+function tagBody(name: string): string {
+  const char = String.raw`(?!</?${name}\b).`;
+  let body = `(?:${char})`;
+  for (let i = 0; i < 3; i++) body = String.raw`(?:${char}|<${name}\b[^>]*>${body}*</${name}>)`;
+  return `(${body}+|.+?)</${name}>`;
+}
+
 export const TOKEN_RE = new RegExp(
   String.raw`!\[\[([^\]|]+)(?:\|([^\]]+))?\]\]` +
     String.raw`|!\[([^\]]*)\]\(([^)\s]+)\)` +
@@ -44,12 +56,12 @@ export const TOKEN_RE = new RegExp(
     // 最左优先保证它先于以那个符号开头的标记被匹配到
     String.raw`|\\([!-/:-@[-\x60{-~])` +
     // 局部颜色：<span style="color:…">文字</span>、<mark style="background:…">文字</mark>，里面还能有别的格式
-    `|${COLOR_OPEN_SRC}(.+?)</span>` +
-    `|${BG_OPEN_SRC}(.+?)</mark>` +
+    `|${COLOR_OPEN_SRC}${tagBody("span")}` +
+    `|${BG_OPEN_SRC}${tagBody("mark")}` +
     // 不带颜色的 <mark>文字</mark>：和 ==高亮== 一样
-    String.raw`|<mark>(.+?)</mark>` +
+    `|<mark>${tagBody("mark")}` +
     // 下划线：<u>文字</u>（Markdown 没有下划线语法，Obsidian 里通行这个 HTML 写法）
-    String.raw`|<u>(.+?)</u>`,
+    `|<u>${tagBody("u")}`,
   "gu",
 );
 

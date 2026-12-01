@@ -1507,6 +1507,11 @@ export function relGeometry(
   return { d, arrow, top, c: off, s, e, h1, h2 };
 }
 
+/** 让曲线的弧顶正好经过 p：换算成 relGeometry 的 c（相对两个节点中心连线中点的偏移） */
+export function relOffset(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, p: Pt): Pt {
+  return { x: p.x - (a.x + a.w / 2 + b.x + b.w / 2) / 2, y: p.y - (a.y + a.h / 2 + b.y + b.h / 2) / 2 };
+}
+
 /** 直线（#53）：两头从节点中心朝对方出发，文字在中点；没有弯曲，手柄不用 */
 function straightRel(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, ca: Pt, cb: Pt): RelGeometry {
   const s = rectExit(a, cb);

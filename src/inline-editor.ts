@@ -231,11 +231,11 @@ export class InlineEditor {
   }
 
   /** 把 [from, to) 换成 insert，换完选中 [selFrom, selTo)；进撤销历史，⌘Z 能撤回 */
-  replace(from: number, to: number, insert: string, selFrom: number, selTo = selFrom): void {
+  replace(from: number, to: number, insert: string, selFrom: number, selTo = selFrom, userEvent = "input"): void {
     this.view.dispatch({
       changes: { from, to, insert },
       selection: EditorSelection.single(selFrom, selTo),
-      userEvent: "input",
+      userEvent,
       scrollIntoView: false,
     });
   }

@@ -16,7 +16,7 @@ import { findSubpathNode, MindMapCanvas } from "./canvas";
 import { frontmatterValue, parseMarkdown, parseNodeColors } from "./markdown";
 import type { MindDoc } from "./model";
 import { embedToolbarLayout, indentString } from "./settings";
-import { edgeFromFrontmatter, isThemeId } from "./theme";
+import { BACKGROUND_KEY, edgeFromFrontmatter, isThemeId } from "./theme";
 import { isStructure } from "./layout";
 import { describeLost, parseXmind, sheetImageUrls, xmindSheetToDoc } from "./xmind";
 import type { MindNode } from "./model";
@@ -126,6 +126,7 @@ export class MindMapEmbed extends Component {
         structure: isStructure(structure) ? structure : settings.defaultStructure,
         theme: isThemeId(theme) ? theme : settings.defaultTheme,
         edge: edgeFromFrontmatter(fm),
+        background: fm(BACKGROUND_KEY),
         editable: false,
         embedded: true,
         // 节点里的预览激活了才接鼠标，激活后滚轮直接拿来缩放、平移，不用再点一下
@@ -187,6 +188,7 @@ export class MindMapEmbed extends Component {
       ro.observe(wrap);
       this.register(() => ro.disconnect());
     }
+    this.canvas.setBackground(fm(BACKGROUND_KEY));
     this.canvas.setDoc(doc);
     // 旧节点用的图片地址要等新图换上之后再释放
     this.releaseImages?.();

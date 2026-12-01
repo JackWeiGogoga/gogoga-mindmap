@@ -43,26 +43,38 @@ const GROUPS: { group: number; kind: SpanKind; close: number; nested: boolean; c
 /** 编辑框文字（换行是 \n）里所有带格式的段落，外层在前 */
 export function formatSpans(text: string): FormatSpan[] {
   const out: FormatSpan[] = [];
+  let lines = text;
+  // HTML 标签的颜色 / 荧光笔可以跨行（<span style="color:…">甲<br>乙</span>，表格格子里的 <br> 在编辑框里是换行）：
+  // 逐行认不出来，标签就露成源码。先把换行当成普通字符，找出跨行的这几种；它们的标签再盖掉，
+  // 免得逐行找的时候和行里别的标签配错对。里面的格式逐行去认
+  if (text.includes("\n")) {
+    scanAcross(text.replace(/\n/g, "\u0000"), 0, out);
+    for (const s of out) {
+      for (const [a, b] of [[s.from, s.innerFrom], [s.innerTo, s.to]]) lines = lines.slice(0, a) + "\u0001".repeat(b - a) + lines.slice(b);
+    }
+  }
+  const across = out.length > 0;
   let offset = 0;
-  for (const line of text.split("\n")) {
+  for (const line of lines.split("\n")) {
     scan(line, offset, out);
     offset += line.length + 1;
   }
-  // HTML 标签的颜色 / 荧光笔可以跨行（<span style="color:…">甲<br>乙</span>，表格格子里的 <br> 在编辑框里是换行）：
-  // 逐行认不出来，标签就露成源码。把换行当成普通字符再找一遍，只补跨行的这几种；里面的格式逐行已经认过了
-  if (text.includes("\n")) {
-    const flat = text.replace(/\n/g, "\u0000");
-    for (const m of flat.matchAll(TOKEN_RE)) {
-      const g = GROUPS.find((x) => m[x.group] !== undefined);
-      if (!g?.html || !m[0].includes("\u0000")) continue;
-      const from = m.index ?? 0;
-      const to = from + m[0].length;
-      const innerTo = to - g.close;
-      out.push({ kind: g.kind, from, to, innerFrom: innerTo - m[g.group].length, innerTo, ...(g.colorGroup ? { color: m[g.colorGroup] } : {}), html: true });
-    }
-    out.sort((x, y) => x.from - y.from || y.to - x.to);
-  }
+  if (across) out.sort((x, y) => x.from - y.from || y.to - x.to);
   return out;
+}
+
+/** 跨行的 HTML 标签（flat 里换行已经换成 \u0000），里面还套着跨行的也找出来 */
+function scanAcross(flat: string, offset: number, out: FormatSpan[]): void {
+  for (const m of flat.matchAll(TOKEN_RE)) {
+    const g = GROUPS.find((x) => m[x.group] !== undefined);
+    if (!g?.html || !m[0].includes("\u0000")) continue;
+    const from = offset + (m.index ?? 0);
+    const to = from + m[0].length;
+    const innerTo = to - g.close;
+    const innerFrom = innerTo - m[g.group].length;
+    out.push({ kind: g.kind, from, to, innerFrom, innerTo, ...(g.colorGroup ? { color: m[g.colorGroup] } : {}), html: true });
+    scanAcross(m[g.group], innerFrom, out);
+  }
 }
 
 function scan(text: string, offset: number, out: FormatSpan[]): void {
@@ -213,12 +225,19 @@ export function guardHiddenMarks(
 export function balancedSlice(text: string, from: number, to: number): string {
   if (from >= to) return "";
   const spans = formatSpans(text);
-  for (const s of spans) {
-    // 选区边缘切在标记符中间：开头的标记要么整个带上要么整个不带
-    if (from > s.from && from < s.innerFrom) from = s.from;
-    if (from > s.innerTo && from < s.to) from = s.to;
-    if (to > s.from && to < s.innerFrom) to = s.from;
-    if (to > s.innerTo && to < s.to) to = s.to;
+  // 选区边缘切在标记符中间、或紧贴着没选到字的那段格式的标记：挪到整个标记符外面。
+  // 几层标记挨在一起（</u></mark>）要一层层挪，所以挪到不再动为止（每轮至少过一段，轮数有上限）
+  for (let moved = true, n = 0; moved && n <= spans.length; n++) {
+    moved = false;
+    for (const s of spans) {
+      const was = from - to;
+      if (from > s.from && from < s.innerFrom) from = s.from;
+      if (from >= s.innerTo && from < s.to) from = s.to;
+      if (to > s.from && to <= s.innerFrom) to = s.from;
+      if (to > s.innerTo && to < s.to) to = s.to;
+      if (from >= to) return "";
+      if (from - to !== was) moved = true;
+    }
   }
   if (from >= to) return "";
   const pre: FormatSpan[] = [];
@@ -229,9 +248,86 @@ export function balancedSlice(text: string, from: number, to: number): string {
     if (from > s.from) pre.push(s);
     if (to < s.to) post.push(s);
   }
+  // 同类标签套了几层（旧笔记里红字套红字）：选中的字全在里层，就只补里层的，不然复制一次多套一层
+  const buried = (o: FormatSpan) =>
+    !!o.html && spans.some((s) => s !== o && slotOf(s) === slotOf(o) && s.from >= o.innerFrom && s.to <= o.innerTo && s.innerFrom <= from && s.innerTo >= to);
+  for (const list of [pre, post]) for (let i = list.length - 1; i >= 0; i--) if (buried(list[i])) list.splice(i, 1);
   pre.sort((a, b) => a.from - b.from);
   post.sort((a, b) => b.from - a.from);
   return pre.map((s) => text.slice(s.from, s.innerFrom)).join("") + text.slice(from, to) + post.map((s) => text.slice(s.innerTo, s.to)).join("");
+}
+
+/** 收尾写法一样、不能直接套在一起的算一类：<span>、<mark>（带不带颜色）、<u>、粗体、斜体…… */
+function slotOf(s: FormatSpan): string {
+  if (!s.html) return s.kind;
+  return s.kind === "color" ? "<span>" : s.kind === "u" ? "<u>" : "<mark>";
+}
+
+/** 两段同类的格式看起来一样 */
+function sameLook(a: FormatSpan, b: FormatSpan): boolean {
+  return a.kind === b.kind && (a.color ?? "").toLowerCase() === (b.color ?? "").toLowerCase();
+}
+
+/**
+ * 把带格式的文字粘进带同类格式的文字里（群友反馈：红字复制了再粘到红字里，露出 <span …>）。直接插进去就是同类套同类：
+ * 颜色标签会露成源码，粗体里再来一对 ** 会把原来的粗体从中间断开、粘进来的反而不粗。这里先合并：
+ * - 外面已经是一样的格式：粘进来的那层去掉。Markdown 的粗体、高亮这些一律去掉里层（== 不能套，颜色也跟着外面）
+ * - 颜色不一样：外面那层在粘贴的地方收尾，粘完再接上，各是各的颜色。外面那层里头、或粘进来的那段外头还套着别的格式时
+ *   拆开会让标签交错，就留着套在里面（tokens.ts 认得嵌套）
+ * text 是选区已经删掉的文字，pos 是粘贴的位置。返回把 [from, to) 换成 insert、光标放在 caret（换完以后的位置）；不用合并返回 null
+ */
+export function mergePaste(text: string, pos: number, insert: string): { from: number; to: number; insert: string; caret: number } | null {
+  const outer = formatSpans(text)
+    .filter((s) => s.innerFrom <= pos && pos <= s.innerTo)
+    .sort((a, b) => a.from - b.from || b.to - a.to);
+  // 行内代码里粘什么就是什么
+  if (!outer.length || outer.some((s) => s.kind === "code")) return null;
+  const innermost = outer[outer.length - 1];
+  const spans = formatSpans(insert);
+  const contains = (a: FormatSpan, b: FormatSpan) => a !== b && a.innerFrom <= b.from && b.to <= a.innerTo;
+  const drop = new Set<FormatSpan>();
+  const split = new Set<FormatSpan>();
+  for (const s of spans) {
+    const slot = slotOf(s);
+    // 先和粘进来的文字自己外面那层比，没有再和原来的比
+    const inside = spans.filter((x) => contains(x, s) && slotOf(x) === slot && !drop.has(x)).pop();
+    const around = inside ?? outer.filter((x) => slotOf(x) === slot).pop();
+    if (!around) continue;
+    if (!s.html || sameLook(around, s)) drop.add(s);
+    else if (!inside && around === innermost && !spans.some((x) => contains(x, s) && !drop.has(x))) split.add(s);
+  }
+  if (!drop.size && !split.size) return null;
+  const open = text.slice(innermost.from, innermost.innerFrom);
+  const close = text.slice(innermost.innerTo, innermost.to);
+  const before = new Map<number, string>();
+  const after = new Map<number, string>();
+  const gone: [number, number][] = [];
+  for (const s of drop) gone.push([s.from, s.innerFrom], [s.innerTo, s.to]);
+  for (const s of split) {
+    before.set(s.from, close);
+    after.set(s.to, open);
+  }
+  let merged = "";
+  for (let i = 0; i <= insert.length; i++) {
+    merged += (after.get(i) ?? "") + (before.get(i) ?? "");
+    if (i < insert.length && !gone.some(([a, b]) => i >= a && i < b)) merged += insert[i];
+  }
+  let from = pos;
+  let to = pos;
+  if (split.size) {
+    // 拆出来的空标签不留
+    merged = merged.split(open + close).join("");
+    if (pos === innermost.innerFrom && merged.startsWith(close)) {
+      from = innermost.from;
+      merged = merged.slice(close.length);
+    }
+    if (pos === innermost.innerTo && merged.endsWith(open)) {
+      to = innermost.to;
+      merged = merged.slice(0, -open.length);
+      return { from, to, insert: merged, caret: from + merged.length };
+    }
+  }
+  return { from, to, insert: merged, caret: from + merged.length - (split.size && merged.endsWith(open) ? open.length : 0) };
 }
 
 /**

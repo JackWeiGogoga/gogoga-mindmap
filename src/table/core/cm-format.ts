@@ -7,7 +7,7 @@
 
 import { EditorSelection, EditorState, Facet, findClusterBreak, StateEffect, Transaction, type Extension, type Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { balancedSlice, formatBreak, formatSpans, guardHiddenMarks, revealed, type FormatSpan, type TextEdit } from "./live-preview";
+import { balancedSlice, formatBreak, formatSpans, guardHiddenMarks, mergePaste, revealed, type FormatSpan, type TextEdit } from "./live-preview";
 
 /** 这个编辑框里格式标记始终藏着 */
 const hideAll = Facet.define<boolean, boolean>({ combine: (v) => v.some(Boolean) });
@@ -18,13 +18,44 @@ function hiddenSpans(state: EditorState): FormatSpan[] {
   return formatSpans(state.doc.toString()).filter((s) => all || !revealed(s, state.selection.ranges));
 }
 
-/** 删字、打字碰到藏着的标记时只动看得见的字（规则见 guardHiddenMarks） */
+/** 粘贴：带格式的文字粘进同类格式里先合并（规则见 mergePaste）。edits 是已经让开藏着的标记以后的改动 */
+function pasteMerged(tr: Transaction, text: string, edits: readonly TextEdit[]) {
+  const at = edits.findIndex((e) => e.insert);
+  if (at < 0 || edits.some((e, i) => i !== at && e.insert)) return null;
+  // 先去掉删的部分，再看粘在哪
+  let rest = "";
+  let last = 0;
+  let pos = 0;
+  edits.forEach((e, i) => {
+    rest += text.slice(last, e.from);
+    if (i === at) pos = rest.length;
+    last = e.to;
+  });
+  rest += text.slice(last);
+  const m = mergePaste(rest, pos, edits[at].insert);
+  if (!m) return null;
+  const next = rest.slice(0, m.from) + m.insert + rest.slice(m.to);
+  // 只换真正不一样的那一截
+  let a = 0;
+  while (a < text.length && a < next.length && text[a] === next[a]) a++;
+  let b = 0;
+  while (b < text.length - a && b < next.length - a && text[text.length - 1 - b] === next[next.length - 1 - b]) b++;
+  return {
+    changes: { from: a, to: text.length - b, insert: next.slice(a, next.length - b) },
+    selection: EditorSelection.cursor(m.caret),
+    userEvent: tr.annotation(Transaction.userEvent),
+    scrollIntoView: tr.scrollIntoView,
+  };
+}
+
+/** 删字、打字碰到藏着的标记时只动看得见的字（规则见 guardHiddenMarks）；粘贴时合并同类格式 */
 const keepMarksPaired = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || !(tr.isUserEvent("delete") || tr.isUserEvent("input.type") || tr.isUserEvent("input.paste"))) return tr;
   const st = tr.startState;
   if (st.selection.ranges.length > 1) return tr;
   const hidden = hiddenSpans(st);
-  if (!hidden.length) return tr;
+  const paste = tr.isUserEvent("input.paste");
+  if (!hidden.length && !paste) return tr;
   const edits: TextEdit[] = [];
   tr.changes.iterChanges((from, to, _a, _b, ins) => edits.push({ from, to, insert: ins.toString() }));
   const text = st.doc.toString();
@@ -37,6 +68,8 @@ const keepMarksPaired = EditorState.transactionFilter.of((tr) => {
     (p) => findClusterBreak(text, p, false),
     (p) => findClusterBreak(text, p, true),
   );
+  const merged = paste ? pasteMerged(tr, text, fixed ?? edits) : null;
+  if (merged) return merged;
   if (!fixed) return tr;
   if (!fixed.length) return [];
   const changes = st.changes(fixed);
