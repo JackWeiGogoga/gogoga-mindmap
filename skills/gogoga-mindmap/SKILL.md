@@ -65,6 +65,7 @@ One `%%…%%` comment per node holds all its markers, separated by spaces, for e
 | `fold` | Collapsed: children are hidden until clicked |
 | `num` | Number this node's children (1. 2. 3.). Only needed when the children are headings; list children are numbered by writing them as an ordered list |
 | `w=240` | Fixed node width in pixels (60–1200); the text wraps |
+| `fs=1.15` | Text size of this node only, as a multiple of the theme's size (0.5–3; the menu uses 0.75, 0.85, 1.15 and 1.3) |
 | `left` / `right` | In the `mindmap` structure, pin a main topic to that side |
 | `layout=org-down` | This branch uses its own structure, different from the map's: `logic-right`, `org-down`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone`. Use it for a mixed map, such as one main topic laid out as a timeline |
 | `table` | The node shows a table: the first Markdown table in its note (see below) |

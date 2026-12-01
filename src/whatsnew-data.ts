@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.4.0",
+  "date": "2026-12-02",
+  "zh": "### 新增\n- 可以单独设置节点的文字大小（B 站私信反馈）：选中一个或多个节点，右键 →「更多 ▸ 文字大小」，有五档可选。只改选中的节点，子节点不变；换主题、调「节点字号」时也跟着变。浮动工具栏上也可以加「文字大小」按钮（默认不显示，在设置的「浮动工具栏的按钮」里打开）。存成笔记里的 `%%fs=1.15%%` 这类标记；旧版插件不认识它，多台设备同步笔记时，要把插件都更新到这一版。\n\n### 改进\n- 拖动自由主题时，能看出会挂到哪里（B 站私信反馈）：会挂上去的话，那个节点会高亮，中间有空隙时还会画出连线；都没有的话，松手后就留在原地。\n\n### 修复\n- 手机上收起键盘后，底部的工具栏不再被 Obsidian 的导航栏挡住一部分。以前在搜索后点结果、编辑完节点时会这样。缩略图、演示控制条，以及工具栏在上方时的搜索框，也会让开导航栏。\n- 拖动自由主题时，离节点很远也会挂上去（B 站私信反馈）。在左右分布的脑图里拖到中心主题没有分支的一侧，或者在鱼骨图里沿主骨往鱼尾方向拖，原来都不限距离。现在两个方框之间的空隙不超过 24 像素才会挂上去（缩小画布时，这个距离跟着缩小），也可以直接拖到节点上。拖动普通节点换位置的范围不变。\n- 图里有其他自由主题时，它和正常分支之间的大片空白也会被当成能挂的位置，拖普通节点时也会这样，松手后节点会挂错或换了顺序。现在不会了。\n- 在左右分布的脑图里拖动主主题时，不再给自由主题加上多余的左右标记（`left` / `right`）。",
+  "en": "### Added\n- Set the text size of individual nodes (user feedback): select one or more nodes, right-click → **More ▸ Text size** and pick one of five sizes. Only those nodes change, not their children, and the size still follows the theme and the **Node text size** setting. You can also add a **Text size** button to the floating toolbar (hidden by default; turn it on under **Floating toolbar buttons** in the settings). Saved in the note as a marker such as `%%fs=1.15%%`; older versions of the plugin don't recognize it, so if you sync notes between devices, update the plugin on all of them.\n\n### Changed\n- See where a floating topic will attach while you drag it (user feedback): the topic it will attach to is highlighted, with a line between the two when there's a gap. If you see neither, it stays where you drop it.\n\n### Fixed\n- On phones, Obsidian's navigation bar no longer covers part of the bottom toolbar after the keyboard closes, such as when you tap a search result or finish editing a topic. The overview map, the presentation controls and the search box (when the toolbar is at the top) also stay clear of the navigation bar.\n- Floating topics could attach to a topic far away when you dropped them (user feedback). There was no distance limit on the empty side of the central topic in a balanced map, or along the spine toward the tail in a fishbone diagram. Now a floating topic attaches only when the gap between the two boxes is 24 pixels or less (the distance shrinks with the canvas when you zoom out), or when you drop it right on a topic. The drop areas for regular topics haven't changed.\n- If a map had other floating topics, the empty space between them and the regular branches also counted as a place to attach. This affected regular topics too, so a topic could attach to the wrong place or change order when dropped. This no longer happens.\n- Dragging a main topic in a balanced map no longer adds unneeded `left` / `right` markers to floating topics."
+ },
+ {
   "version": "1.3.1",
   "date": "2026-12-01",
   "zh": "### 修复\n- 搜索时，浮动工具栏不再挡住搜索结果（#66）。打字、切换结果或打开结果列表时，工具栏会先隐藏；点了一条结果，或点击脑图里的节点后再显示。电脑上点了结果后，列表还开着，这时搜索框会显示在工具栏上面；工具栏拖到搜索框的位置也不会挡住结果。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-11-29",
   "zh": "### 修复\n- 节点里的表格：打开 Obsidian 的「严格换行」后，格子里分的行不再连成一行（随 gogoga Table 同步）。",
   "en": "### Fixed\n- Tables in topics: with Obsidian's \"Strict line breaks\" setting on, lines in a cell no longer run together into one line (synced from gogoga Table)."
- },
- {
-  "version": "1.1.6",
-  "date": "2026-11-29",
-  "zh": "### 修复\n- 编辑节点、节点里的表格时，输入法一上屏就刷新链接的颜色，避免 `[[` 后面打的字还是灰的（B 站反馈）。",
-  "en": "### Fixed\n- While editing a topic or a cell of a table in a topic, link colors are now refreshed as soon as an input method (such as Chinese pinyin) commits text, so that text typed after `[[` doesn't stay gray (reported on Bilibili)."
  }
 ];

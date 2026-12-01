@@ -50,6 +50,7 @@ export const MENU_ITEMS: MenuItemDef[] = [
   { id: "nodeLink", place: "more", label: "menu.copyNodeLink" },
   { id: "reveal", place: "more", label: "menu.revealInMarkdown" },
   { id: "textColor", place: "more", label: "menu.textColor" },
+  { id: "fontSize", place: "more", label: "menu.fontSize" },
 ];
 
 const DEFS = new Map(MENU_ITEMS.map((d) => [d.id, d]));

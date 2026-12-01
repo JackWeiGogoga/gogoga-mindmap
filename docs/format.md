@@ -130,6 +130,7 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 | `a3e5a2` (6- or 3-digit hex, no `#`) | Fixed color. No `#`, because Obsidian indexes `#a3e5a2` inside a comment as a tag; `#` is still accepted when reading |
 | `fold` | Collapsed: children are hidden until opened |
 | `w=240` | Fixed width in pixels (60–4000); text wraps |
+| `fs=1.15` | Text size of this node, as a multiple of the theme's size (0.5–3, up to two decimals); its children aren't affected. The menu offers 0.75, 0.85, 1.15 and 1.3 |
 | `num` | Number the children. Not needed when the children are list items: write them as an ordered list |
 | `hide` | Kept in the note, not shown in the map |
 | `table` | The node shows a table (see [Tables in nodes](#tables-in-nodes)) |

@@ -3,7 +3,9 @@
  * 内联编辑、备注编辑、键盘操作。不依赖 obsidian 模块，浏览器调试页和代码块渲染器共用。
  */
 
+import { boxGap, dropLink, nearReach } from "./drop-near";
 import { BAR_MARGIN, dragBar, fromFraction, inBarZone, nearestEdge, toFraction } from "./bar-drag";
+import { SETTLE_STEP, settleWatch } from "./settle";
 import { type HeadingCandidate, linkInput, rankHeadings, rankLinkTargets } from "./link-rank";
 import { progressLabel, taskProgress, type TaskProgressMode } from "./task-progress";
 import { type ImageViewer, openImageViewer } from "./image-viewer";
@@ -129,7 +131,7 @@ import { alignedTiers, CANVAS_COLORS, canvasColor, darkVariant, tierOf } from ".
 import { clampCard, NOTE_CARD_MAX, type NoteCards, type NoteCardState } from "./state";
 import { TableEditor, type EditorHost } from "./table/editor/editor";
 import { assignReviewIds, deckIdOf, newReviewId, REVIEW_KEY, reviewBranches } from "./review/mindmap-cards";
-import type { Table } from "./table/core/table";
+import { FONT_SIZES, type Table } from "./table/core/table";
 import type { SecretBox } from "./table/core/secret-box";
 import { type BarItem, isSep, mergeLayout, NODEBAR_DEFAULT, TOOLBAR_DEFAULT, visibleSeps } from "./bar-layout";
 import { isWebUrl, linkDestination } from "./paste-link";
@@ -671,6 +673,8 @@ const ICONS: Record<string, string> = {
   callout: '<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg>',
   // 文字颜色：字母 A，下面一道颜色条（按钮上的条按当前颜色上色）
   textColor: '<svg viewBox="0 0 24 24"><path d="m6 16 6-12 6 12M8.5 11h7"/><path class="mm-tc-bar" d="M4 20h16" stroke-width="3"/></svg>',
+  // 文字大小：一大一小两个 A
+  fontSize: '<svg viewBox="0 0 24 24"><path d="m2 19 6-14 6 14M4.2 14h7.6"/><path d="m14.5 19 3.5-8 3.5 8M15.8 16.2h4.4"/></svg>',
   // 浮动工具栏的可选按钮：关联线（带箭头的虚线弧）、表格、折叠
   rel: '<svg viewBox="0 0 24 24"><path d="M4 18C4 9 11 5 19 6" stroke-dasharray="3 3"/><path d="m15 3 4 3-3 4"/></svg>',
   table: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>',
@@ -1022,6 +1026,8 @@ export class MindMapCanvas {
     subtree: Set<MindNode>;
     target: DropTarget | null;
     indicator: HTMLElement;
+    /** 拖自由主题时，从要挂上去的节点连到它的预览线 */
+    link: SVGPathElement | null;
     /** 按下点相对按住节点中心的偏移（世界坐标），放到空白处时用来算自由主题的位置 */
     grab: { x: number; y: number };
     /** 最后一次指针位置（世界坐标） */
@@ -1122,6 +1128,12 @@ export class MindMapCanvas {
       },
       { capture: true },
     );
+    // 底部的栏自己动了（动画开始得晚、画布大小没变）：动画一结束就再量一次
+    for (const type of ["transitionend", "animationend"] as const) {
+      this.onDoc(type, (ev) => {
+        if (!this.opts.embedded && (ev.target as Element | null)?.matches?.(MOBILE_BARS)) this.updateBottomInset();
+      });
+    }
     this.applyBackground();
     // 临时浮出的标注：点到别处就收起（捕获阶段，别的处理拦下事件也照样收）
     this.el.addEventListener(
@@ -1158,6 +1170,7 @@ export class MindMapCanvas {
         if (visible && !this.wasVisible) this.scheduleSizeCheck();
         this.wasVisible = visible;
         this.updateBottomInset();
+        this.settleBottomInset();
         this.positionNodebar();
         this.scheduleMinimap();
       });
@@ -1897,6 +1910,7 @@ export class MindMapCanvas {
     this.toolbarDragOff?.();
     this.nodebarDragOff?.();
     this.clearBarTimer();
+    this.stopInsetWatch();
     if (this.present) this.endPresent();
     if (this.minimapFrame) this.el.win.cancelAnimationFrame(this.minimapFrame);
     if (this.mapReview) this.endMapReview();
@@ -2159,6 +2173,7 @@ export class MindMapCanvas {
         contentSig,
         node.color ?? "",
         node.width ?? "",
+        node.textScale ?? "",
         isUnderlineAt(theme, rel) ? "u" : "",
         rel,
         branch ?? "",
@@ -2219,6 +2234,7 @@ export class MindMapCanvas {
         el.classList.add("has-width");
         el.style.width = `${node.width}px`;
       }
+      if (node.textScale) el.style.setProperty("--mm-text-scale", String(node.textScale));
       // 「显示隐藏的节点」开着时才会在树里遇到：半透明、虚线框，一眼看出它在脑图里是藏着的
       if (node.hidden) el.classList.add("is-hidden-node");
       if (isUnderlineAt(theme, rel) && !node.color) {
@@ -5661,6 +5677,7 @@ export class MindMapCanvas {
     };
     split("textColor", "text");
     split("highlight", "bg");
+    tool("fontSize", "fontSize", t("bar.fontSize"), () => this.toggleSizeMenu(tools.get("fontSize")!));
     tool("child", "child", t("canvas.addChildTip", { key: "Tab" }), () => this.addChildToSelected());
     tool("sibling", "sibling", t("canvas.addSiblingTip", { key: sc("Enter") }), () => this.addSiblingToSelected(false));
     tool("marker", "marker", t("canvas.markersTip"), () => this.toggleMarkerPicker());
@@ -5733,6 +5750,32 @@ export class MindMapCanvas {
       if (v) this.el.style.setProperty("--mm-bottom-inset", v);
       else this.el.style.removeProperty("--mm-bottom-inset");
     }
+  }
+
+  private insetTimer: number | null = null;
+
+  private stopInsetWatch(): void {
+    if (this.insetTimer !== null) window.clearInterval(this.insetTimer);
+    this.insetTimer = null;
+  }
+
+  /**
+   * 手机、平板上底部的栏是滑进来、滑出去的（收起键盘时），等它停稳再量一次。等的时候只看位置、不写：
+   * --mm-bottom-inset 挂在画布上，改一次所有节点都要重算样式，大图上跟着动画一帧帧改会卡
+   */
+  private settleBottomInset(): void {
+    this.stopInsetWatch();
+    if (this.opts.embedded || !this.el.ownerDocument.body.classList.contains("is-mobile")) return;
+    const cover = () => {
+      const r = this.el.getBoundingClientRect();
+      return this.bottomCover(r.left, r.right);
+    };
+    const settled = settleWatch(cover());
+    this.insetTimer = window.setInterval(() => {
+      if (!settled(cover())) return;
+      this.stopInsetWatch();
+      this.updateBottomInset();
+    }, SETTLE_STEP);
   }
 
   /**
@@ -7941,10 +7984,15 @@ export class MindMapCanvas {
     const indicator = createDiv();
     indicator.className = "mm-drop-indicator";
     this.overlay.append(indicator);
+    const link = live ? createSvg("path") : null;
+    if (link) {
+      link.setAttribute("class", "mm-drop-link");
+      this.svg.append(link);
+    }
     if (ghost) for (const n of subtree) this.els.get(n.id)?.classList.add("is-dragging");
     const c0 = this.centerOf(node);
     const grab = c0 ? { x: press.x - c0.x, y: press.y - c0.y } : { x: 0, y: 0 };
-    this.drag = { node, movers, ghost, live, subtree, target: null, indicator, grab, last: null, at: { clientX: ev.clientX, clientY: ev.clientY } };
+    this.drag = { node, movers, ghost, live, subtree, target: null, indicator, link, grab, last: null, at: { clientX: ev.clientX, clientY: ev.clientY } };
     this.collectLive();
     this.el.classList.add("is-dragging-node");
     this.positionNodebar();
@@ -7959,8 +8007,11 @@ export class MindMapCanvas {
     const { ghost, live } = this.drag;
     if (live) this.moveLive(live, { x: Math.round(w.x - live.press.x), y: Math.round(w.y - live.press.y) });
     if (ghost) this.placeGhost(ghost, ev);
-    const target = this.findDropTarget(w.x, w.y, this.drag.subtree);
+    const held = live && this.layout ? this.livePlaced(this.layout, this.drag.node) : undefined;
+    const reach = nearReach(this.k);
+    const target = this.findDropTarget(w.x, w.y, this.drag.subtree, held && ((...boxes) => boxes.some((b) => boxGap(held, b) <= reach)));
     this.drag.target = target;
+    this.drawDropLink(target, held);
     // 正对着能挂上去的地方：拖着的东西变淡，看得见底下的节点和插入线
     this.el.classList.toggle("is-over-target", !!target);
     for (const el of this.els.values()) el.classList.remove("is-drop-target");
@@ -7976,13 +8027,15 @@ export class MindMapCanvas {
       this.els.get(target.parent.id)?.classList.add("is-drop-target");
       return;
     }
+    // 自由主题：插到子节点之间也标出会挂到谁下面（空着的一侧没有插入线，只能看这个和预览线）
+    if (live) this.els.get(target.parent.id)?.classList.add("is-drop-target");
     if (target.at) {
       ind.classList.add("is-vertical");
       ind.setCssStyles({ display: "block", left: `${target.at.x - 2}px`, top: `${target.at.y - 20}px` });
       return;
     }
     const kids = visibleChildren(target.parent)
-      .filter((c) => !this.drag!.subtree.has(c))
+      .filter((c) => !this.drag!.subtree.has(c) && !this.isFloating(c))
       .map((c) => this.layout!.placed.get(c.id)!)
       .filter((k) => k && (!target.side || k.side === target.side))
       .sort((a, b) => (target.side ? a.y - b.y : 0));
@@ -8013,6 +8066,15 @@ export class MindMapCanvas {
     else y = (box(kids[pos - 1]).y + box(kids[pos - 1]).h + kids[pos].y) / 2;
     const x = side === "left" ? kids[0].x + kids[0].w - 48 : kids[0].x;
     ind.setCssStyles({ display: "block", left: `${x}px`, top: `${y - 2}px` });
+  }
+
+  /** 挂上去之前先画出连线：有线就会挂上去，没有线就留在原地（叠在节点上时没有空隙可画，看节点的高亮） */
+  private drawDropLink(target: DropTarget | null, held: Placed | undefined): void {
+    const link = this.drag?.link;
+    if (!link) return;
+    const p = target && target.kind !== "summary" ? this.layout?.placed.get(target.parent.id) : undefined;
+    const l = p && held ? dropLink(p, held) : null;
+    link.setAttribute("d", l ? `M ${round2(l.x1)} ${round2(l.y1)} L ${round2(l.x2)} ${round2(l.y2)}` : "");
   }
 
   /**
@@ -8115,8 +8177,10 @@ export class MindMapCanvas {
    * 第 4 步只看相邻两个兄弟本身的方框围出来的带子，多个命中取最窄的。以前用整列子节点的外接矩形，
    * 列里有一个很宽的节点、某个兄弟的分支又很高时，这个矩形会罩住大片深层节点，祖先先被查到，
    * 落点就被截走了 —— 子节点一多就「选不中」。
+   *
+   * 拖自由主题时传 near：第 2～4 步还要离要挂的节点（或要插在旁边的兄弟）足够近，不然就放在原地。
    */
-  private findDropTarget(wx: number, wy: number, exclude: Set<MindNode>): DropTarget | null {
+  private findDropTarget(wx: number, wy: number, exclude: Set<MindNode>, near: (...boxes: Bounds[]) => boolean = () => true): DropTarget | null {
     if (!this.layout) return null;
     const placed = [...this.layout.placed.values()].filter((p) => !exclude.has(p.node));
     // 概要文字上：挂到这个概要后面（还没有概要主题的先变成概要主题）。被括住的节点拖到自己的概要上不算
@@ -8134,16 +8198,17 @@ export class MindMapCanvas {
     // 混合结构里每个设成鱼骨图的分支都有自己的主骨
     const fishRoots = placed.filter((p) => this.isStructureRoot(p.node) && isFishbone(this.kidsStructure(p.node)));
     for (const fr of fishRoots) {
-      const t = this.fishboneDropTarget(fr.node, wx, wy, exclude, this.kidsStructure(fr.node));
+      const t = this.fishboneDropTarget(fr.node, wx, wy, exclude, this.kidsStructure(fr.node), near);
       if (t) return t;
     }
-    const behind = this.behindTarget(placed, wx, wy);
+    const behind = this.behindTarget(placed, wx, wy, near);
     if (behind) return behind;
 
     const base = this.focusRoot ?? this.doc?.root;
+    // 自由主题也是中心主题的子节点，但不在排好的那一列里：算进来的话，范围会一直撑到它那里，离多远都会挂上
     const kidsOf = (p: Placed) =>
       visibleChildren(p.node)
-        .filter((c) => !exclude.has(c))
+        .filter((c) => !exclude.has(c) && !this.isFloating(c))
         .map((c) => this.layout!.placed.get(c.id))
         .filter((k): k is Placed => !!k);
     if (this.baseStructure() === "mindmap" && base) {
@@ -8159,7 +8224,13 @@ export class MindMapCanvas {
         wy >= Math.min(...col.map((k) => k.y)) - pad &&
         wy <= Math.max(...col.map((k) => this.dropBox(k).y + this.dropBox(k).h)) + pad;
       const nearRoot = rp && !col.length && Math.abs(wy - (rp.y + rp.h / 2)) < 80 && (side === "left" ? wx < rp.x : wx > rp.x + rp.w);
-      if (rp && (inCol || nearRoot)) return this.sideDropTarget(rp, kids, wx, wy);
+      if (rp && (inCol || nearRoot)) {
+        const t = this.sideDropTarget(rp, kids, wx, wy);
+        const slot = t.slot ?? 0;
+        const list = [...col].sort((a, b) => a.y - b.y);
+        const beside = list.length ? list.slice(Math.max(0, slot - 1), slot + 1).map((k) => this.dropBox(k)) : [rp];
+        return near(...beside) ? t : null;
+      }
     }
 
     let best: { t: DropTarget; size: number } | null = null;
@@ -8195,7 +8266,7 @@ export class MindMapCanvas {
           inBand = wx >= left && wx <= right && wy >= top && wy <= bottom;
           size = right - left;
         }
-        if (!inBand || (best && size >= best.size)) continue;
+        if (!inBand || (best && size >= best.size) || !near(...two)) continue;
         const index = b ? p.node.children.indexOf(b.node) : p.node.children.indexOf(a.node) + 1;
         best = { t: { parent: p.node, index, kind: "gap" }, size };
       }
@@ -8209,11 +8280,11 @@ export class MindMapCanvas {
    * 再往外就是在子节点之间插入了。先于「兄弟之间的空隙」判断 —— 同一列里有很长的兄弟时，
    * 那一列的空隙范围会把短节点后面的空白也包进去。
    */
-  private behindTarget(placed: Placed[], wx: number, wy: number): DropTarget | null {
+  private behindTarget(placed: Placed[], wx: number, wy: number, near: (...boxes: Bounds[]) => boolean): DropTarget | null {
     const base = this.focusRoot ?? this.doc?.root;
     let best: { p: Placed; d: number } | null = null;
     for (const p of placed) {
-      if (p.node === base) continue;
+      if (p.node === base || !near(p)) continue;
       const kids = visibleChildren(p.node).map((c) => this.layout!.placed.get(c.id)).filter((k): k is Placed => !!k);
       let d = -1;
       if (p.side === "right" || p.side === "left") {
@@ -8243,12 +8314,15 @@ export class MindMapCanvas {
    * 鱼骨图：拖到主骨附近（鱼头的鱼尾那边）就插到主主题之间，位置按各斜骨在主骨上的起点算 ——
    * 第一个离鱼头最近，落点和鱼头之间有几根斜骨就排在第几个后面
    */
-  private fishboneDropTarget(base: MindNode, wx: number, wy: number, exclude: Set<MindNode>, structure: Structure): DropTarget | null {
+  private fishboneDropTarget(base: MindNode, wx: number, wy: number, exclude: Set<MindNode>, structure: Structure, isNear: (...boxes: Bounds[]) => boolean): DropTarget | null {
     const rp = this.layout?.placed.get(base.id);
     if (!rp || Math.abs(wy - (rp.y + rp.h / 2)) > 12) return null;
     const right = structure === "fishbone-right";
     const headX = right ? rp.x : rp.x + rp.w;
     if (right ? wx >= headX : wx <= headX) return null;
+    // 主骨一直画到鱼尾：离鱼头或者画出来的主骨近才算
+    const end = allSpines(this.layout!).find((s) => s.plain && s.end && Math.abs(s.end.x2 - headX) < 1 && Math.abs(s.end.y2 - (rp.y + rp.h / 2)) < 1)?.end;
+    if (!isNear(rp, ...(end ? [{ x: Math.min(end.x1, end.x2), y: end.y1, w: Math.abs(end.x2 - end.x1), h: 0 }] : []))) return null;
     const mains = visibleChildren(base)
       .filter((c) => !exclude.has(c) && !this.isFloating(c))
       .map((c) => this.layout!.placed.get(c.id))
@@ -8298,8 +8372,9 @@ export class MindMapCanvas {
   private endDrag(commit: boolean): void {
     this.stopAutoScroll();
     if (!this.drag) return;
-    const { node, movers, ghost, live, indicator, grab, last } = this.drag;
+    const { node, movers, ghost, live, indicator, link, grab, last } = this.drag;
     let target = this.drag.target;
+    link?.remove();
     ghost?.remove();
     indicator.remove();
     for (const el of this.els.values()) el.classList.remove("is-dragging", "is-drop-target");
@@ -8359,7 +8434,7 @@ export class MindMapCanvas {
           // 第一次在左右分布里拖主主题时，把所有主主题当前在哪边都记下来，免得别的分支被自动挤到另一边
           for (const c of parent.children) {
             const s = this.layout?.placed.get(c.id)?.side;
-            if (!c.side && (s === "left" || s === "right")) c.side = s;
+            if (!c.side && !c.float && (s === "left" || s === "right")) c.side = s;
           }
           node.side = target.side;
         } else if (parent !== (this.focusRoot ?? this.doc.root)) {
@@ -8399,7 +8474,7 @@ export class MindMapCanvas {
     if (target.side) {
       for (const c of parent.children) {
         const s = this.layout?.placed.get(c.id)?.side;
-        if (!c.side && (s === "left" || s === "right")) c.side = s;
+        if (!c.side && !c.float && (s === "left" || s === "right")) c.side = s;
       }
     }
     if (parent.folded) parent.folded = false;
@@ -9971,6 +10046,62 @@ export class MindMapCanvas {
     return this.colorMemory().last(kind) ?? common[0] ?? (kind === "bg" ? THEME_HIGHLIGHT : null);
   }
 
+  /** 能改文字大小的选中节点：用文件名当中心主题时，它在笔记里没有标题，标记没处写，存不下 */
+  private textScaleTargets(): MindNode[] {
+    const fileRoot = this.doc && !this.doc.rootFromHeading ? this.doc.root : null;
+    return [...this.selected].filter((n) => n !== fileRoot);
+  }
+
+  /** 选中节点的文字大小：都一样就返回它（没设过是 1），不一样返回 null */
+  private wholeTextScale(): number | null {
+    const sizes = new Set(this.textScaleTargets().map((n) => n.textScale ?? 1));
+    return sizes.size === 1 ? [...sizes][0] : null;
+  }
+
+  /** 选中节点的文字大小（相对主题字号的倍数，1 = 正常），子节点不变 */
+  private setTextScale(scale: number): void {
+    const nodes = this.textScaleTargets();
+    if (!this.opts.editable || !nodes.length || this.wholeTextScale() === scale) return;
+    for (const n of nodes) n.textScale = scale === 1 ? undefined : scale;
+    this.render();
+    this.notify();
+  }
+
+  /** 浮动工具栏的「文字大小」：一排大小不同的 A，点一个就换，再点按钮收起 */
+  private toggleSizeMenu(anchor: HTMLElement): void {
+    const was = this.textColorMenu?.dataset.kind;
+    this.textColorMenu?.remove();
+    this.textColorMenu = null;
+    if (was === "size" || !this.opts.editable || !this.selected.size) return;
+    if (!this.textScaleTargets().length) {
+      this.opts.host?.notice?.(t("why.fileRootSize"));
+      return;
+    }
+    const now = this.wholeTextScale();
+    const menu = createDiv({ cls: "mm-palette mm-node-palette mm-size-menu", attr: { role: "group", "aria-label": t("menu.fontSize") } });
+    menu.dataset.kind = "size";
+    // 按下时不抢焦点（和色板一样）；选完把焦点还给画布：面板一收，焦点会掉到 body 上，接着按 ⌘Z 就没反应
+    menu.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+    });
+    menu.addEventListener("mousedown", (ev) => ev.preventDefault());
+    for (const v of FONT_SIZES) {
+      const b = menu.createEl("button", { cls: "mm-size-chip", text: "A", attr: { type: "button", "aria-pressed": String(now === v) } });
+      b.setCssProps({ "--mm-chip": String(v) });
+      b.classList.toggle("is-current", now === v);
+      this.tip(b, t(`fontSize.${v}`));
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        close();
+        this.setTextScale(v);
+        this.el.focus({ preventScroll: true });
+      });
+    }
+    // 再点一下按钮由按钮自己收起
+    const close = this.showNodePanel(menu, anchor, anchor);
+  }
+
   /** 选中节点时的色板：文字颜色、荧光笔作用于整个节点的文字，节点颜色改节点的颜色 */
   private toggleColorPalette(kind: ColorKind, anchor: HTMLElement): void {
     const was = this.textColorMenu?.dataset.kind;
@@ -9979,11 +10110,6 @@ export class MindMapCanvas {
     if (was === kind || !this.opts.editable || !this.selected.size) return;
     const mem = this.colorMemory();
     const common = kind === "node" ? this.nodeColors() : ((kind === "text" ? this.opts.textColors?.() : this.opts.highlightColors?.()) ?? []);
-    const close = () => {
-      this.textColorMenu?.remove();
-      this.textColorMenu = null;
-      cleanup();
-    };
     const pick = (c: string | null) => {
       close();
       if (c !== null) mem.remember(kind, c);
@@ -10011,6 +10137,16 @@ export class MindMapCanvas {
     });
     pal.dataset.kind = kind;
     pal.classList.add("mm-node-palette");
+    const close = this.showNodePanel(pal, anchor);
+  }
+
+  /** 把面板摆在浮动工具栏的按钮旁边（上面放不下就放下面），点别处收起；返回收起它的函数 */
+  private showNodePanel(pal: HTMLElement, anchor: HTMLElement, except?: HTMLElement): () => void {
+    const close = () => {
+      pal.remove();
+      if (this.textColorMenu === pal) this.textColorMenu = null;
+      cleanup();
+    };
     this.el.append(pal);
     const host = this.el.getBoundingClientRect();
     const r = anchor.getBoundingClientRect();
@@ -10018,8 +10154,9 @@ export class MindMapCanvas {
     const above = r.top - host.top - pal.offsetHeight - 6;
     pal.style.left = `${Math.round(left)}px`;
     pal.style.top = `${Math.round(above >= 4 ? above : r.bottom - host.top + 6)}px`;
-    const cleanup = this.dismissOnOutside(pal, close);
+    const cleanup = this.dismissOnOutside(pal, close, except);
     this.textColorMenu = pal;
+    return close;
   }
 
   /**
@@ -10329,6 +10466,14 @@ export class MindMapCanvas {
           { title: t("canvas.defaultTextColor"), checked: now === "", run: () => this.setTextColorOnSelected("") },
           ...(this.opts.textColors?.() ?? []).map((c): MenuEntry => ({ title: colorLabel(c), checked: now === c, run: () => this.setTextColorOnSelected(c) })),
         ],
+      });
+      const size = this.wholeTextScale();
+      more.push({
+        id: "fontSize",
+        title: t("menu.fontSize"),
+        icon: "a-large-small",
+        ...(this.textScaleTargets().length ? {} : { disabled: true, why: t("why.fileRootSize") }),
+        submenu: !this.textScaleTargets().length ? undefined : FONT_SIZES.map((v): MenuEntry => ({ title: t(`fontSize.${v}`), checked: size === v, run: () => this.setTextScale(v) })),
       });
     }
     // 间隔复习放在「更多」最前面：第一层菜单不能再长了（矮窗口里放不下）；常用的「复习」在工具栏上

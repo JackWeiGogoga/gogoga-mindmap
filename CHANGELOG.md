@@ -4,6 +4,20 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-02
+
+### Added
+- Set the text size of individual nodes (user feedback): select one or more nodes, right-click → **More ▸ Text size** and pick one of five sizes. Only those nodes change, not their children, and the size still follows the theme and the **Node text size** setting. You can also add a **Text size** button to the floating toolbar (hidden by default; turn it on under **Floating toolbar buttons** in the settings). Saved in the note as a marker such as `%%fs=1.15%%`; older versions of the plugin don't recognize it, so if you sync notes between devices, update the plugin on all of them.
+
+### Changed
+- See where a floating topic will attach while you drag it (user feedback): the topic it will attach to is highlighted, with a line between the two when there's a gap. If you see neither, it stays where you drop it.
+
+### Fixed
+- On phones, Obsidian's navigation bar no longer covers part of the bottom toolbar after the keyboard closes, such as when you tap a search result or finish editing a topic. The overview map, the presentation controls and the search box (when the toolbar is at the top) also stay clear of the navigation bar.
+- Floating topics could attach to a topic far away when you dropped them (user feedback). There was no distance limit on the empty side of the central topic in a balanced map, or along the spine toward the tail in a fishbone diagram. Now a floating topic attaches only when the gap between the two boxes is 24 pixels or less (the distance shrinks with the canvas when you zoom out), or when you drop it right on a topic. The drop areas for regular topics haven't changed.
+- If a map had other floating topics, the empty space between them and the regular branches also counted as a place to attach. This affected regular topics too, so a topic could attach to the wrong place or change order when dropped. This no longer happens.
+- Dragging a main topic in a balanced map no longer adds unneeded `left` / `right` markers to floating topics.
+
 ## [1.3.1] - 2026-12-01
 
 ### Fixed
@@ -1461,7 +1475,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.4.0...HEAD
+[1.4.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.1...1.4.0
 [1.3.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.0...1.3.1
 [1.3.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.5...1.3.0
 [1.2.5]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.4...1.2.5

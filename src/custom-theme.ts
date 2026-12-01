@@ -173,7 +173,7 @@ function tierRules(sel: string, t: TierStyle, depth: number, theme: CustomTheme,
   if (!dark) {
     const border = t.borderStyle === "none" || t.underline ? "none" : `${t.borderWidth}px ${t.borderStyle} ${t.borderColor}`;
     out.push(
-      `${node} { font-size: calc(${t.fontSize}px * var(--mm-font-scale, 1)); font-weight: ${t.bold ? 600 : 400}; font-style: ${t.italic ? "italic" : "normal"}; }`,
+      `${node} { font-size: calc(${t.fontSize}px * var(--mm-font-scale, 1) * var(--mm-text-scale, 1)); font-weight: ${t.bold ? 600 : 400}; font-style: ${t.italic ? "italic" : "normal"}; }`,
       `${node}:not(.is-underline) { border-radius: ${t.radius}px; border: ${border}; }`,
     );
     // 最大宽度管的是文字在哪儿换行；节点里的表格有自己的「节点里表格的最大宽度」设置，不受它限制（群友反馈：表格大时被卡在这里）
