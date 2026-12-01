@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.3.1",
+  "date": "2026-12-01",
+  "zh": "### 修复\n- 搜索时，浮动工具栏不再挡住搜索结果（#66）。打字、切换结果或打开结果列表时，工具栏会先隐藏；点了一条结果，或点击脑图里的节点后再显示。电脑上点了结果后，列表还开着，这时搜索框会显示在工具栏上面；工具栏拖到搜索框的位置也不会挡住结果。",
+  "en": "### Fixed\n- The floating toolbar no longer covers search results (#66). It hides while you type, move between results or open the results list, and comes back when you click a result or a topic in the map. On desktop, the list stays open after you click a result, and the search box stays above the toolbar, even if you've dragged the toolbar there."
+ },
+ {
   "version": "1.3.0",
   "date": "2026-12-01",
   "zh": "### 新增\n- 可以给当前脑图单独设置画布背景（爱发电反馈）：点工具栏的「主题」按钮，或在空白处右键，选「画布背景…」。颜色存在这篇笔记的 `mindmap-background` 属性里，比自定义主题的画布背景优先；深色模式会自动换成对应的深色。嵌入的脑图和导出的图片也用这个颜色，选「跟随主题」就能恢复。\n- 工具栏可以直接拖到画布的上、下、左、右四边（爱发电反馈），触屏上先长按再拖。拖动时按 Esc 取消。\n- 右键工具栏上的按钮（触屏长按后松手），可以调整它的常用设置，比如右键备注按钮能调备注的字号和大小，改了马上生效；下面还可以换工具栏的位置，或打开插件设置（爱发电反馈）。没有相关设置的按钮只显示工具栏的设置。\n- 新设置「自动收起工具栏」（默认关，爱发电反馈）：平时只留一个小把手。鼠标移到工具栏那一侧的画布边缘，或靠近小把手时，工具栏就会出来，离开后自动收起；在用它的菜单时不会收起。触屏上点小把手展开，点别处收起。点图钉可以改回一直显示。\n- 浮动工具栏可以拖动（爱发电反馈）：拖左边的拖动柄，或按住按钮拖（触屏先长按），放手后就固定在那里，换节点、重新打开也不变。双击拖动柄，或右键（触屏长按后松手）选「恢复默认位置」，就能恢复。手机上不显示拖动柄，长按工具栏就能拖。\n\n### 改进\n- 添加关联线时可以定好弧度（爱发电反馈）：选终点前点一下空白处，线就会从那里经过；再点别的空白处可以换位置。直接点终点和以前一样。默认线形是直线或折线时，定过弧度的线会画成曲线。\n- 没选节点也能添加关联线：执行「添加关联线」命令，或在空白处右键选「添加关联线」，先点起点，再点终点。主工具栏也可以加上「添加关联线」按钮（默认不显示）。\n- 添加关联线时，点空白处不再取消；按 Esc、点提示上的 × 或按右键取消。连线时可以用工具栏缩放，鼠标移到节点上会显示连好后的样子。\n\n### 修复\n- 把带颜色的文字粘到另一段带颜色的文字里，会露出 `<span …>`（群友反馈）。荧光笔、下划线也会这样；加粗、斜体、高亮和删除线粘到同类格式里，粘进去的文字反而没有格式。现在格式一样就合并成一段，颜色不同就各自保留；高亮里面再粘高亮，颜色以外面的为准。节点里的表格也一样（随 gogoga Table 同步）。\n- 以前已经套了两层的文字，现在也能正常显示，不用手动改。从里面复制时，不会再越套越多。\n- 选区从带格式的文字末尾开始、选到后面的普通文字时，不再多复制一个收尾标签。\n- 节点和备注里的表格（随 gogoga Table 同步）：开头的 `[x]` 现在只划掉复选框旁边的那一行；待办列表（`- [ ]`）的复选框不再离边框太近（群友反馈）。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-11-29",
   "zh": "### 修复\n- 编辑节点、节点里的表格时，输入法一上屏就刷新链接的颜色，避免 `[[` 后面打的字还是灰的（B 站反馈）。",
   "en": "### Fixed\n- While editing a topic or a cell of a table in a topic, link colors are now refreshed as soon as an input method (such as Chinese pinyin) commits text, so that text typed after `[[` doesn't stay gray (reported on Bilibili)."
- },
- {
-  "version": "1.1.5",
-  "date": "2026-11-29",
-  "zh": "### 修复\n- 节点里的表格：打开 Obsidian 的「从右到左」后，方向键、拖列宽、行手柄、填充柄、冻结首列、横向滚动、菜单里的左右都按屏幕上的方向来，不再是反的（随 gogoga Table 同步）。",
-  "en": "### Fixed\n- Tables in topics: with Obsidian's \"Right-to-left (RTL)\" setting on, arrow keys, column resizing, the row handle, the fill handle, a frozen first column, sideways scrolling and the left / right menu items now follow the direction on screen instead of being reversed (synced from gogoga Table)."
  }
 ];

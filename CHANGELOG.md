@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-01
+
+### Fixed
+- The floating toolbar no longer covers search results (#66). It hides while you type, move between results or open the results list, and comes back when you click a result or a topic in the map. On desktop, the list stays open after you click a result, and the search box stays above the toolbar, even if you've dragged the toolbar there.
+
 ## [1.3.0] - 2026-12-01
 
 ### Added
@@ -1456,7 +1461,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.1...HEAD
+[1.3.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.0...1.3.1
 [1.3.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.5...1.3.0
 [1.2.5]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.4...1.2.5
 [1.2.4]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.3...1.2.4

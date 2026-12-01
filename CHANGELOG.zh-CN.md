@@ -4,6 +4,11 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-01
+
+### 修复
+- 搜索时，浮动工具栏不再挡住搜索结果（#66）。打字、切换结果或打开结果列表时，工具栏会先隐藏；点了一条结果，或点击脑图里的节点后再显示。电脑上点了结果后，列表还开着，这时搜索框会显示在工具栏上面；工具栏拖到搜索框的位置也不会挡住结果。
+
 ## [1.3.0] - 2026-12-01
 
 ### 新增
@@ -1456,7 +1461,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.1...HEAD
+[1.3.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.0...1.3.1
 [1.3.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.5...1.3.0
 [1.2.5]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.4...1.2.5
 [1.2.4]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.3...1.2.4

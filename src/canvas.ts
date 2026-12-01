@@ -6495,6 +6495,7 @@ export class MindMapCanvas {
       this.primary &&
       this.selected.size > 0 &&
       !this.quietSel &&
+      !this.searchQuiet &&
       !this.editing &&
       !this.drag &&
       !this.marquee &&
@@ -6717,6 +6718,7 @@ export class MindMapCanvas {
       this.downOnImage = this.imageAt(target, ev.clientX, ev.clientY);
       const nodeEl = target.closest<HTMLElement>(".gg-mm-node");
       // 点到节点（包括定位过来、已经选中的那个）：浮动工具栏照常出
+      if (nodeEl) this.setSearchQuiet(false);
       if (nodeEl && this.quietSel) {
         this.quietSel = false;
         this.positionNodebar();
@@ -7552,6 +7554,17 @@ export class MindMapCanvas {
 
   /** 从别处定位过来选中的（分屏联动、点链接跳过来、从 Markdown 切过来）：不弹浮动工具栏；在这张图里点一下、键盘挪一下就照常出（zhiqiang 反馈） */
   private quietSel = false;
+  /**
+   * 正在搜索（打字、切换上一个 / 下一个、翻结果列表）：命中的节点会自动选中，浮动工具栏跟着出来会挡住搜索结果（#66）。
+   * 这期间先不显示；点了一条结果、点了图里的节点、焦点回到画布、关掉搜索以后再显示
+   */
+  private searchQuiet = false;
+  private setSearchQuiet(on: boolean): void {
+    on = on && !!this.search;
+    if (on === this.searchQuiet) return;
+    this.searchQuiet = on;
+    this.positionNodebar();
+  }
 
   private quietSelect(): void {
     this.quietSel = true;
@@ -9462,6 +9475,8 @@ export class MindMapCanvas {
         input.blur();
         this.revealMatch(false);
       } else this.revealMatch();
+      // 放在最后：焦点回到搜索框时会重新藏起来
+      this.setSearchQuiet(false);
     });
     const row = createDiv();
     row.className = "mm-search-row";
@@ -9469,7 +9484,10 @@ export class MindMapCanvas {
     row.append(
       input,
       count,
-      tool("outline", t("canvas.searchList"), () => this.setSearchList(!this.search?.listOpen)),
+      tool("outline", t("canvas.searchList"), () => {
+        this.setSearchList(!this.search?.listOpen);
+        if (this.search?.listOpen) this.setSearchQuiet(true);
+      }),
       tool("up", t("canvas.prevMatch", { key: sc("Shift", "Enter") }), () => this.stepMatch(-1)),
       tool("down", t("canvas.nextMatch", { key: sc("Enter") }), () => this.stepMatch(1)),
       tool("close", t("canvas.closeSearch", { key: "Esc" }), () => this.closeSearch()),
@@ -9477,10 +9495,18 @@ export class MindMapCanvas {
     this.el.append(bar);
     this.search = { bar, input, count, results, matches: new Set(), list: [], index: -1, listOpen: true };
     input.addEventListener("input", () => {
+      this.setSearchQuiet(true);
       this.setSearchList(true);
       this.runSearch(input.value);
     });
-    input.addEventListener("focus", () => this.setSearchList(true));
+    input.addEventListener("focus", () => {
+      this.setSearchQuiet(true);
+      this.setSearchList(true);
+    });
+    // 焦点回到画布（不是收键盘、切窗口）：接着用键盘操作节点，工具栏照常出来
+    bar.addEventListener("focusout", (ev) => {
+      if (ev.relatedTarget === this.el) this.setSearchQuiet(false);
+    });
     input.addEventListener("keydown", (ev) => {
       ev.stopPropagation();
       if (ev.isComposing || ev.keyCode === 229) return;
@@ -9500,8 +9526,10 @@ export class MindMapCanvas {
 
   closeSearch(): void {
     if (!this.search) return;
-    this.search.bar.remove();
+    const { bar } = this.search;
     this.search = null;
+    bar.remove();
+    this.setSearchQuiet(false);
     for (const el of this.els.values()) el.classList.remove("is-match", "is-current-match");
     this.el.focus({ preventScroll: true });
   }
@@ -9586,6 +9614,7 @@ export class MindMapCanvas {
   private stepMatch(dir: number): void {
     const s = this.search;
     if (!s || !s.list.length) return;
+    this.setSearchQuiet(true);
     s.index = (s.index + dir + s.list.length) % s.list.length;
     this.applyMatchClasses();
     this.revealMatch();
