@@ -4,6 +4,11 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-02
+
+### 新增
+- 概要可以跨分支了（#1，B 站、小红书反馈）：选中不在同一个父节点下的几个节点，层级不同也可以，比如一整支和隔壁分支里深两层的某个节点，然后右键「添加概要」或按 ⌘]（Windows 上是 Ctrl+]）。一个大括号会括住两头的分支和夹在中间的内容，画在这一整段的外侧。双击文字可以修改。单击概要，括号两头会出现手柄，把手柄拖到别的节点上，可以改概要从哪里开始、到哪里为止。删掉某一头的节点时，这一头会挪到括号里剩下的节点上。括号离括住的节点比较远时，两头各有一条细虚线连到最前、最后那个节点；鼠标停在概要上或选中它时，括住的节点会描一圈。这两样都可以在设置里关掉（「跨分支概要显示虚线」「鼠标停在跨分支概要上时标出括住的节点」）。在笔记里，第一个节点上存成 `%%summary-to=r1 "文字"%%`，最后一个节点上存成 `%%id=r1%%`。旧版插件会把这些标记当成文字显示，多台设备同步笔记时，要把插件都更新到这一版。暂时不支持：鱼骨图、时间轴的主主题之间，左右分布的脑图里分在中心主题两边的节点，以及自由主题。遇到这些情况会提示原因。
+
 ## [1.4.0] - 2026-12-02
 
 ### 新增
@@ -1475,7 +1480,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.4.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.5.0...HEAD
+[1.5.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.4.0...1.5.0
 [1.4.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.1...1.4.0
 [1.3.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.0...1.3.1
 [1.3.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.5...1.3.0

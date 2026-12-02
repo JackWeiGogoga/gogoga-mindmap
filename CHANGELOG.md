@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-02
+
+### Added
+- Summaries can now span branches (#1, user feedback): select topics under different parents, even at different levels, such as one whole branch and a topic two levels deeper in the next branch. Then right-click → **Add summary** or press ⌘] (Ctrl+] on Windows). One brace covers both branches and everything between them, drawn outside that whole range. Double-click the text to edit it. Click the summary to show the handles at both ends of the brace, and drag a handle onto another topic to change where the summary starts or ends. If you delete the topic at one end, that end moves to a topic still inside the brace. When the brace sits far from the topics it covers, a thin dashed line leads from each end back to the first and last covered topic. Pointing at or selecting the summary outlines the topics it covers. Both can be turned off in the settings (**Dashed guides on cross-branch summaries**, **Highlight covered nodes on hover**). Saved in the note as `%%summary-to=r1 "text"%%` on the first topic and `%%id=r1%%` on the last one. Older versions of the plugin show these markers as text, so if you sync notes between devices, update the plugin on all of them. Not supported yet: between main topics in a fishbone diagram or timeline, between the two sides of a balanced map, and with floating topics. In these cases you'll see a hint explaining why.
+
 ## [1.4.0] - 2026-12-02
 
 ### Added
@@ -1475,7 +1480,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.4.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.5.0...HEAD
+[1.5.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.4.0...1.5.0
 [1.4.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.1...1.4.0
 [1.3.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.0...1.3.1
 [1.3.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.2.5...1.3.0
