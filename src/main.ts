@@ -2705,6 +2705,8 @@ export default class MindMapPlugin extends Plugin {
       keepBlankLines: () => this.settings.keepBlankLines,
       keepEdgeSpaces: () => this.settings.keepEdgeSpaces,
       centerOnSelect: () => this.settings.centerOnSelect,
+      crossGuides: () => this.settings.crossGuides,
+      crossHover: () => this.settings.crossHover,
       hideSyntax: () => this.settings.hideSyntax,
       widthHandleOnHover: () => this.settings.widthHandleOnHover,
       newNodeName: () => this.settings.newNodeName,

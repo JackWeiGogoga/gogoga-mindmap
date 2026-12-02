@@ -154,6 +154,7 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 | `summary=2 "Text"` | Stretches over the next sibling too. To summarize several siblings, put it on the first one |
 | `sw=240` | After `summary`: width of the summary text |
 | `summary-topic=2` | A summary with its own subtopics: put it on the item **right after** the siblings it covers. That item becomes the summary (drawn past the brace) and its children hang off it. The number is how many preceding siblings it covers |
+| `summary-to=r1 "Text"` | Summary across branches: the brace runs from this node to the node marked `id=r1` (any branch, any level), covering both ends' branches and everything between them. One per node; `xsw=240` after it sets the text width. Older plugin versions show it as text |
 | `callout "Text"` | Small always-visible bubble next to the node. `<br>` for a line break; colored text is `<span style='color:#e03e3e'>text</span>` with **single** quotes |
 | `cc=yellow` | After `callout`: the bubble's fill, a color name or hex without `#` |
 

@@ -86,6 +86,10 @@ export interface MindMapSettings {
   markersInNotes: "show" | "dot" | "hide";
   /** 悬停在节点右边缘就能调宽度（默认关） */
   widthHandleOnHover: boolean;
+  /** 跨分支概要：括号离边界节点远时，开口引一条虚线回到边界节点（默认开） */
+  crossGuides: boolean;
+  /** 跨分支概要：鼠标停在概要文字或手柄上时，标出括住的节点（默认开；单击选中时总会标） */
+  crossHover: boolean;
   /** 触屏上的折叠按钮：一直显示（默认）/ 只在选中和已折叠时显示 */
   touchToggles: "always" | "selected";
   /** 新建的节点自带名字「主题1」，不写字也留着（默认关） */
@@ -368,6 +372,8 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   colorsInNotes: false,
   markersInNotes: "show",
   widthHandleOnHover: false,
+  crossGuides: true,
+  crossHover: true,
   touchToggles: "always",
   newNodeName: false,
   numberByTyping: true,
@@ -455,6 +461,8 @@ export class MindMapSettingTab extends PluginSettingTab {
       case "taskProgress":
       case "taskProgressPos":
       case "relShape":
+      case "crossGuides":
+      case "crossHover":
       case "levelColors":
       case "pdfBorder":
         p.resetNodeDecor();
@@ -620,6 +628,8 @@ export class MindMapSettingTab extends PluginSettingTab {
         toggle("presentLeaves", t("settings.presentLeaves.name"), t("settings.presentLeaves.desc"), ["present", "演示", "幻灯片", "slides"]),
         toggle("hideSyntax", t("settings.hideSyntax.name"), t("settings.hideSyntax.desc"), ["markdown", "bold", "加粗", "荧光笔", "源码"]),
         toggle("widthHandleOnHover", t("settings.widthHandleOnHover.name"), t("settings.widthHandleOnHover.desc"), ["width", "宽度", "手柄"]),
+        toggle("crossGuides", t("settings.crossGuides.name"), t("settings.crossGuides.desc"), ["summary", "概要", "跨分支", "虚线", "括号"]),
+        toggle("crossHover", t("settings.crossHover.name"), t("settings.crossHover.desc"), ["summary", "概要", "跨分支", "悬停", "高亮", "括号"]),
         toggle("newNodeName", t("settings.newNodeName.name"), t("settings.newNodeName.desc"), ["new node", "新建", "默认名字", "主题1"]),
         toggle("numberByTyping", t("settings.autoNumber.name"), t("settings.autoNumber.desc"), ["number", "编号", "序号", "有序列表"]),
         toggle("strikeDoneTasks", t("settings.strikeDoneTasks.name"), t("settings.strikeDoneTasks.desc"), ["task", "任务", "删除线", "strikethrough"]),

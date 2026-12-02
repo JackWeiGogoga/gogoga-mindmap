@@ -136,6 +136,8 @@ export class MindMapEmbed extends Component {
         notePreview: () => settings.notePreview,
         formatBar: () => settings.formatBar,
         centerOnSelect: () => settings.centerOnSelect,
+        crossGuides: () => settings.crossGuides,
+        crossHover: () => settings.crossHover,
         hideSyntax: () => settings.hideSyntax,
         widthHandleOnHover: () => settings.widthHandleOnHover,
         newNodeName: () => settings.newNodeName,

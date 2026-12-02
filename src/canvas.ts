@@ -4,6 +4,7 @@
  */
 
 import { boxGap, dropLink, nearReach } from "./drop-near";
+import { anchorMap, crossCovered, crossProblem, type PlacedCross } from "./cross-summary";
 import { BAR_MARGIN, dragBar, fromFraction, inBarZone, nearestEdge, toFraction } from "./bar-drag";
 import { SETTLE_STEP, settleWatch } from "./settle";
 import { type HeadingCandidate, linkInput, rankHeadings, rankLinkTargets } from "./link-rank";
@@ -399,6 +400,10 @@ export interface CanvasOptions {
   split?: () => { keepOriginal: boolean; keepDelims: boolean; custom: CustomSplit[] };
   /** 选中节点时把它平滑移到画布中间（默认关：只在出了视野时带回来） */
   centerOnSelect?: () => boolean;
+  /** 跨分支概要：括号开口引虚线回到边界节点（没给就画） */
+  crossGuides?: () => boolean;
+  /** 跨分支概要：悬停时标出括住的节点（没给就标；单击选中总会标） */
+  crossHover?: () => boolean;
   /** 演示模式：叶子也各占一步 */
   presentLeaves?: () => boolean;
   /** 左下角的缩略图：自动（大图才显示）/ 总是 / 从不 */
@@ -895,6 +900,23 @@ export class MindMapCanvas {
   private summaryLabels = new Map<string, HTMLElement>();
   private summaryStart = new WeakMap<HTMLElement, MindNode>();
   private editingSummary: MindNode | null = null;
+  /** 跨级概要：文字框按起点节点 id 复用，括号画在 summaryLayer 里，两头各一个手柄 */
+  private xsumLabels = new Map<string, HTMLElement>();
+  /** 跨级概要括号开口到边界节点的虚线，和 xsumPaths 一一对应 */
+  private xsumGuides: SVGPathElement[] = [];
+  /** 正标着「被括住」的节点 id */
+  private xsumCovered = new Set<string>();
+  /** 指针此刻停在哪个跨级概要的文字 / 手柄上（hoverX 离开后还要留一会儿给手柄用） */
+  private hoverXNow: MindNode | null = null;
+  private xsumPaths: SVGPathElement[] = [];
+  private xsumHandles: HTMLElement[] = [];
+  private xsumHandleInfo = new WeakMap<HTMLElement, { start: MindNode; node: MindNode }>();
+  private editingX: MindNode | null = null;
+  /** 单击跨级概要文字选中的那个（起点节点）；它的手柄显示出来 */
+  private activeX: MindNode | null = null;
+  private hoverX: MindNode | null = null;
+  private xDragging: MindNode | null = null;
+  private hoverXTimer = 0;
   /** 标注：气泡是 nodes 层里的 HTML（按节点 id 复用），尖角画在 svg 里 */
   private calloutLayer!: SVGGElement;
   private calloutTails: SVGPathElement[] = [];
@@ -2600,13 +2622,14 @@ export class MindMapCanvas {
     const sp = (v: number) => Math.round(v * spacingScale);
     const layoutOpts: LayoutOptions = { ...raw, gapRoot: sp(raw.gapRoot), gapLevel: sp(raw.gapLevel), gapSibling: sp(raw.gapSibling), gapMain: sp(raw.gapMain), floatAt: (n) => this.liveFloatAt(n) };
     this.syncSummaryLabels(base);
+    this.syncCrossLabels(base);
     this.syncCallouts(base);
     this.syncNotes(base);
     this.layoutArgs = [
       (n) => this.sizes.get(n.id) ?? { w: 40, h: 24 },
       layoutOpts,
-      (start) => {
-        const el = this.summaryLabels.get(start.id);
+      (start, cross) => {
+        const el = (cross ? this.xsumLabels : this.summaryLabels).get(start.id);
         return el ? { w: el.offsetWidth, h: el.offsetHeight } : { w: 0, h: 0 };
       },
       (n) => {
@@ -2751,6 +2774,7 @@ export class MindMapCanvas {
     }
     this.drawBoxes();
     this.drawSummaries();
+    this.drawCrosses();
     this.drawCallouts();
     this.drawNotes();
     this.drawRels();
@@ -2943,6 +2967,7 @@ export class MindMapCanvas {
     if (rel) {
       this.select(null, "replace");
       this.activeGroup = null;
+      this.activeX = null;
       this.syncRangeHandles();
     }
     if (this.activeRel === rel) return;
@@ -3233,6 +3258,7 @@ export class MindMapCanvas {
     if (this.doc) walkAll(this.doc.root, (n) => {
       if (n.anchor) used.add(n.anchor);
       for (const r of n.rels ?? []) used.add(r.to);
+      if (n.xsummary) used.add(n.xsummary.to);
     });
     let i = 1;
     while (used.has(`r${i}`)) i++;
@@ -3251,6 +3277,9 @@ export class MindMapCanvas {
       if (n.anchor) anchors.add(n.anchor);
     });
     walkAll(this.doc.root, (n) => {
+      // 跨级概要的另一头不在了：概要也去掉（删节点前已经尽量挪到括号里剩下的节点上，见 retargetCrosses）
+      if (n.xsummary && !anchors.has(n.xsummary.to)) n.xsummary = undefined;
+      if (n.xsummary) targets.add(n.xsummary.to);
       if (!n.rels) return;
       n.rels = n.rels.filter((r) => anchors.has(r.to));
       if (!n.rels.length) n.rels = undefined;
@@ -3268,8 +3297,17 @@ export class MindMapCanvas {
     walkAll(this.doc.root, (n) => {
       if (n.anchor) used.add(n.anchor);
       for (const r of n.rels ?? []) used.add(r.to);
+      if (n.xsummary) used.add(n.xsummary.to);
     });
     const map = new Map<string, string>();
+    // 跨级概要只在粘贴的这批里面成对时才留：另一头没一起复制过来，括到原图里的节点没有意义
+    const inBatch = new Set<string>();
+    for (const root of nodes) walkAll(root, (n) => {
+      if (n.anchor) inBatch.add(n.anchor);
+    });
+    for (const root of nodes) walkAll(root, (n) => {
+      if (n.xsummary && !inBatch.has(n.xsummary.to)) n.xsummary = undefined;
+    });
     for (const root of nodes) walkAll(root, (n) => {
       if (!n.anchor || !used.has(n.anchor)) return;
       let i = 1;
@@ -3281,6 +3319,7 @@ export class MindMapCanvas {
     });
     for (const root of nodes) walkAll(root, (n) => {
       for (const r of n.rels ?? []) r.to = map.get(r.to) ?? r.to;
+      if (n.xsummary) n.xsummary.to = map.get(n.xsummary.to) ?? n.xsummary.to;
     });
   }
 
@@ -3625,6 +3664,14 @@ export class MindMapCanvas {
     }
     const active = this.rangeDragging ?? this.activeGroup;
     for (const [id, el] of this.summaryLabels) el.classList.toggle("is-active", active?.id === id);
+    const ax = this.xDragging ?? this.activeX;
+    for (const [id, el] of this.xsumLabels) el.classList.toggle("is-active", ax?.id === id);
+    this.syncCrossCovered(ax ?? (this.opts.crossHover?.() === false ? null : this.hoverXNow));
+    for (const el of this.xsumHandles) {
+      const info = this.xsumHandleInfo.get(el);
+      if (!info || el.style.display === "none") continue;
+      el.classList.toggle("is-active", info.start === this.hoverX || info.start === ax);
+    }
     for (const rect of this.boxRects) rect.classList.toggle("is-active", !!active && rect.dataset.start === active.id && rect.style.display !== "none");
   }
 
@@ -3637,6 +3684,7 @@ export class MindMapCanvas {
   private activateGroup(start: MindNode | null): void {
     if (start) this.select(null, "replace");
     this.activeGroup = start;
+    this.activeX = null;
     this.activateRel(null);
     this.syncRangeHandles();
   }
@@ -3919,6 +3967,456 @@ export class MindMapCanvas {
     });
     this.nodesEl.append(el);
     return el;
+  }
+
+  // ---------- 跨级概要 ----------
+
+  /** 布局前把跨级概要的文字框建好（要量尺寸）；画不出来的（另一头不在、结构不支持）布局后再藏起来 */
+  private syncCrossLabels(base: MindNode): void {
+    const need = new Set<string>();
+    walkMap(base, (n) => {
+      if (!n.xsummary) return;
+      need.add(n.id);
+      let el = this.xsumLabels.get(n.id);
+      if (!el) {
+        el = this.createCrossLabel();
+        this.xsumLabels.set(n.id, el);
+      }
+      this.summaryStart.set(el, n);
+      if (el.style.display === "none") el.setCssStyles({ display: "" });
+      if (this.editingX !== n) {
+        const raw = n.xsummary.text || t("canvas.summaryDefault");
+        const textEl = el.querySelector<HTMLElement>(".mm-summary-text")!;
+        if (el.dataset.raw !== raw) {
+          el.dataset.raw = raw;
+          renderInline(textEl, raw, this.summaryInlineOptions());
+        }
+        el.classList.toggle("is-empty", !n.xsummary.text);
+      }
+      const w = n.xsummary.width;
+      el.classList.toggle("has-width", !!w);
+      el.setCssStyles({ width: w ? `${w}px` : "" });
+    });
+    for (const [id, el] of this.xsumLabels) {
+      if (need.has(id)) continue;
+      el.remove();
+      this.xsumLabels.delete(id);
+    }
+  }
+
+  private createCrossLabel(): HTMLElement {
+    const el = createDiv();
+    el.className = "mm-summary is-cross";
+    el.createSpan({ cls: "mm-summary-text" });
+    const startOf = () => this.summaryStart.get(el);
+    // 点文字、拖手柄都把键盘焦点给画布：之后按 Delete、⌘Z 才作用在脑图上（和关联线一样）
+    el.addEventListener("pointerdown", () => {
+      if (this.editingX !== startOf()) this.el.focus({ preventScroll: true });
+    });
+    const handle = el.createDiv({ cls: "mm-summary-handle" });
+    handle.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      const start = startOf();
+      if (start && this.opts.editable) this.dragSummaryWidth(start, el, handle, ev, true);
+    });
+    handle.addEventListener("click", (ev) => ev.stopPropagation());
+    handle.addEventListener("dblclick", (ev) => {
+      ev.stopPropagation();
+      const start = startOf();
+      if (!start?.xsummary?.width || !this.opts.editable) return;
+      start.xsummary.width = undefined;
+      this.render();
+      this.notify();
+    });
+    el.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+    el.addEventListener("pointerenter", () => this.setHoverX(startOf() ?? null));
+    el.addEventListener("pointerleave", () => this.setHoverX(null));
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const start = startOf();
+      if (start && this.opts.editable && this.editingX !== start) this.activateCross(start);
+    });
+    el.addEventListener("dblclick", (ev) => {
+      ev.stopPropagation();
+      const start = startOf();
+      if (start && this.opts.editable) this.editSummary(start, false, true);
+    });
+    el.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const start = startOf();
+      if (!start || this.editingX === start || !this.opts.editable) return;
+      this.showContextMenu(this.crossMenuEntries(start), ev);
+    });
+    this.nodesEl.append(el);
+    return el;
+  }
+
+  private drawCrosses(): void {
+    const list = this.layout!.crosses ?? [];
+    const shown = new Set<string>();
+    let h = 0;
+    list.forEach((c, i) => {
+      let path = this.xsumPaths[i];
+      if (!path) {
+        path = createSvg("path");
+        path.setAttribute("class", "mm-summary-brace is-cross");
+        this.summaryLayer.append(path);
+        this.xsumPaths.push(path);
+      }
+      const d = MindMapCanvas.bracePath(c);
+      if (path.getAttribute("d") !== d) path.setAttribute("d", d);
+      if (path.style.display) path.setCssStyles({ display: "" });
+      path.dataset.start = c.start.id;
+      // 括号离边界节点远时，两个开口各引一条虚线回到边界节点，看得出括到哪里为止
+      let guide = this.xsumGuides[i];
+      if (!guide) {
+        guide = createSvg("path");
+        guide.setAttribute("class", "mm-summary-guide");
+        this.summaryLayer.append(guide);
+        this.xsumGuides.push(guide);
+      }
+      const gd = this.opts.crossGuides?.() === false ? "" : MindMapCanvas.crossGuidePath(c);
+      if (guide.getAttribute("d") !== gd) guide.setAttribute("d", gd);
+      guide.dataset.start = c.start.id;
+      if (guide.style.display) guide.setCssStyles({ display: "" });
+      const el = this.xsumLabels.get(c.start.id);
+      if (el) {
+        shown.add(c.start.id);
+        if (el.dataset.side !== c.side) el.dataset.side = c.side;
+        el.setCssStyles({ display: "", left: `${round2(c.label.x)}px`, top: `${round2(c.label.y)}px` });
+      }
+      if (!this.opts.editable) return;
+      // 两头的手柄：拖到别的节点上，括号的那一头就换到那里
+      const horizontal = c.side === "down";
+      const { x, y, w, h: bh } = c.brace;
+      const ends: [MindNode, number, number][] = horizontal
+        ? [
+            [c.a, x, y + bh / 2],
+            [c.b, x + w, y + bh / 2],
+          ]
+        : [
+            [c.a, x + w / 2, y],
+            [c.b, x + w / 2, y + bh],
+          ];
+      for (const [node, hx, hy] of ends) {
+        let hd = this.xsumHandles[h];
+        if (!hd) {
+          hd = this.createCrossHandle();
+          this.xsumHandles.push(hd);
+        }
+        h++;
+        this.xsumHandleInfo.set(hd, { start: c.start, node });
+        hd.dataset.orient = horizontal ? "h" : "v";
+        hd.setCssStyles({ display: "", left: `${round2(hx)}px`, top: `${round2(hy)}px` });
+      }
+    });
+    for (let i = list.length; i < this.xsumPaths.length; i++) {
+      if (!this.xsumPaths[i].style.display) this.xsumPaths[i].setCssStyles({ display: "none" });
+    }
+    for (let i = list.length; i < this.xsumGuides.length; i++) {
+      if (!this.xsumGuides[i].style.display) this.xsumGuides[i].setCssStyles({ display: "none" });
+    }
+    for (let i = h; i < this.xsumHandles.length; i++) {
+      if (this.xsumHandles[i].style.display !== "none") this.xsumHandles[i].setCssStyles({ display: "none" });
+    }
+    for (const [id, el] of this.xsumLabels) if (!shown.has(id) && el.style.display !== "none") el.setCssStyles({ display: "none" });
+  }
+
+  /** 括号两个开口到边界节点的虚线；离得很近（本来就看得清）的那头不画 */
+  private static crossGuidePath(c: PlacedCross): string {
+    const r = (v: number) => round2(v);
+    const { x, y, w, h } = c.brace;
+    const segs: string[] = [];
+    const open = c.side === "left" ? x + w : x;
+    const pts: [number, number, number, number][] =
+      c.side === "down"
+        ? [
+            [x, c.guides[0], x, y],
+            [x + w, c.guides[1], x + w, y],
+          ]
+        : [
+            [c.guides[0], y, open, y],
+            [c.guides[1], y + h, open, y + h],
+          ];
+    for (const [x1, y1, x2, y2] of pts) {
+      if (!Number.isFinite(x1) || !Number.isFinite(y1) || Math.hypot(x2 - x1, y2 - y1) < 16) continue;
+      segs.push(`M${r(x1)},${r(y1)} L${r(x2)},${r(y2)}`);
+    }
+    return segs.join(" ");
+  }
+
+  /** 悬停 / 选中跨级概要时，把它括住的节点标出来 */
+  private syncCrossCovered(start: MindNode | null): void {
+    const c = start ? this.layout?.crosses?.find((x) => x.start === start) : undefined;
+    const next = new Set<string>();
+    if (c) for (const n of crossCovered(c.a, c.b)) if (this.els.has(n.id)) next.add(n.id);
+    for (const id of this.xsumCovered) if (!next.has(id)) this.els.get(id)?.classList.remove("is-xsum-covered");
+    // 重排后节点元素可能换过，照样每个都加一遍
+    for (const id of next) this.els.get(id)?.classList.add("is-xsum-covered");
+    this.xsumCovered = next;
+    for (const g of [...this.xsumGuides, ...this.xsumPaths]) g.classList.toggle("is-active", !!c && g.dataset.start === c.start.id);
+  }
+
+  private activateCross(start: MindNode | null): void {
+    this.activateGroup(null);
+    this.select(null, "replace");
+    this.activeX = start;
+    this.syncRangeHandles();
+  }
+
+  private setHoverX(start: MindNode | null): void {
+    window.clearTimeout(this.hoverXTimer);
+    // 括住的节点只在指针真的停在文字 / 手柄上时标，离开立刻去掉；手柄晚一点藏（见下）
+    this.hoverXNow = start;
+    this.syncCrossCovered(this.xDragging ?? this.activeX ?? (this.opts.crossHover?.() === false ? null : start));
+    if (start) {
+      this.hoverX = start;
+      this.syncRangeHandles();
+      return;
+    }
+    this.hoverXTimer = window.setTimeout(() => {
+      this.hoverX = null;
+      this.syncRangeHandles();
+    }, 700);
+  }
+
+  private createCrossHandle(): HTMLElement {
+    const el = createDiv();
+    el.className = "mm-range-handle is-cross";
+    el.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      this.el.focus({ preventScroll: true });
+      if (ev.button !== 0) return;
+      const info = this.xsumHandleInfo.get(el);
+      if (info && this.opts.editable) this.dragCrossEnd(info.start, info.node);
+    });
+    el.addEventListener("click", (ev) => ev.stopPropagation());
+    el.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+    });
+    el.addEventListener("pointerenter", () => this.setHoverX(this.xsumHandleInfo.get(el)?.start ?? null));
+    el.addEventListener("pointerleave", () => this.setHoverX(null));
+    this.nodesEl.append(el);
+    return el;
+  }
+
+  /** 跨级概要的另一头（id= 那个节点） */
+  private crossEnd(start: MindNode): MindNode | null {
+    if (!this.doc || !start.xsummary) return null;
+    return anchorMap(this.doc.root).get(start.xsummary.to) ?? null;
+  }
+
+  /** 两个节点在图上朝同一边（思维导图里都在中心主题右边、或都在左边……） */
+  private sameSide(a: MindNode, b: MindNode): boolean {
+    const side = (n: MindNode) => {
+      for (let c: MindNode | null = n; c; c = c.parent) {
+        const p = this.layout?.placed.get(c.id);
+        if (p) return p.side === "tree" ? "right" : p.side;
+      }
+      return null;
+    };
+    const sa = side(a);
+    return !!sa && sa === side(b) && (sa === "right" || sa === "left" || sa === "down");
+  }
+
+  /** 这两头能不能做成跨级概要；不能就给出原因（菜单、提示里用） */
+  private crossWhy(a: MindNode, b: MindNode): string | null {
+    const p = crossProblem(a, b, this.baseStructure());
+    if (p === "root") return t("why.rootSummary");
+    if (p === "topic") return t("why.crossTopic");
+    if (p === "float") return t("why.crossFloat");
+    if (p === "structure") return t("why.crossStructure");
+    if (p === "same") return null;
+    if (!this.sameSide(a, b)) return t("why.crossSide");
+    return null;
+  }
+
+  /**
+   * 选中的节点不在同一个父节点下：括成一个跨级概要，从图上最前面的一个括到最后面的一个
+   * （中间夹着的也括进去）。加完直接进入编辑文字
+   */
+  private addCrossToSelected(): void {
+    if (!this.doc) return;
+    const order = new Map<MindNode, number>();
+    walkMap(this.doc.root, (n) => order.set(n, order.size));
+    const picked = [...this.selected].filter((n) => n.parent && !isSummaryTopic(n) && order.has(n)).sort((x, y) => order.get(x)! - order.get(y)!);
+    if (picked.length < 2) return;
+    let a = picked[0];
+    let b = picked[picked.length - 1];
+    const why = this.crossWhy(a, b);
+    if (why) {
+      this.opts.host?.notice?.(why);
+      return;
+    }
+    // 概要写在前面那一头上；它已经有一个跨级概要了就写在后面那一头
+    if (a.xsummary) [a, b] = [b, a];
+    if (a.xsummary) {
+      this.opts.host?.notice?.(t("why.crossBusy"));
+      return;
+    }
+    b.anchor ??= this.newRelId();
+    a.xsummary = { to: b.anchor, text: "" };
+    this.render();
+    this.editSummary(a, true, true);
+  }
+
+  private crossMenuEntries(start: MindNode): MenuEntry[] {
+    return [
+      { title: t("menu.editSummary"), icon: "type", run: () => this.editSummary(start, false, true) },
+      { title: t("menu.removeSummary"), icon: "x", run: () => this.removeCross(start) },
+    ];
+  }
+
+  removeCross(start: MindNode): void {
+    if (!this.opts.editable || !start.xsummary) return;
+    start.xsummary = undefined;
+    if (this.activeX === start) this.activeX = null;
+    this.pruneRels();
+    this.render();
+    this.notify();
+  }
+
+  /**
+   * 拖跨级概要一头的手柄：另一头不动，这一头落到指针下（或最近）的节点上。
+   * 拖的时候实时重排，松手才写回；落不上去的节点（中心主题、分在另一边……）跳过
+   */
+  private dragCrossEnd(start0: MindNode, shown: MindNode): void {
+    if (!this.doc || !start0.xsummary) return;
+    if (this.editing) this.commitEdit();
+    let start = start0;
+    const end0 = this.crossEnd(start);
+    if (!end0) return;
+    // 手柄这一头是起点还是终点（折叠时手柄落在看得见的上级上）
+    const movingStart = shown === start || isAncestor(shown, start);
+    const fixed = movingStart ? end0 : start;
+    let moving = movingStart ? start : end0;
+    const doc = this.el.ownerDocument;
+    let changed = false;
+    this.xDragging = start;
+    this.activeX = start;
+    const horizontal = this.layout?.crosses?.find((c) => c.start === start)?.side === "down";
+    const dragCls = horizontal ? "is-range-dragging-h" : "is-range-dragging";
+    this.el.classList.add(dragCls);
+    const pick = (wx: number, wy: number): MindNode | null => {
+      let best: MindNode | null = null;
+      let bestD = 40 / this.k;
+      for (const p of this.layout?.placed.values() ?? []) {
+        // 指针就在某个节点上：只认它（落不上去的，比如中心主题，就是不动），不去找旁边的
+        if (wx >= p.x && wx <= p.x + p.w && wy >= p.y && wy <= p.y + p.h) return p.node === fixed || !p.node.parent ? null : p.node;
+      }
+      for (const p of this.layout?.placed.values() ?? []) {
+        const n = p.node;
+        if (n === fixed || !n.parent) continue;
+        const dx = Math.max(p.x - wx, 0, wx - (p.x + p.w));
+        const dy = Math.max(p.y - wy, 0, wy - (p.y + p.h));
+        const d = Math.hypot(dx, dy);
+        if (d < bestD) {
+          bestD = d;
+          best = n;
+        }
+      }
+      return best;
+    };
+    const origTo = start.xsummary!.to;
+    const move = (ev: PointerEvent) => {
+      const w = this.toWorld(ev.clientX, ev.clientY);
+      const n = pick(w.x, w.y);
+      if (!n || n === moving || this.crossWhy(n, fixed)) return;
+      if (movingStart) {
+        if (n.xsummary) return;
+        n.xsummary = start.xsummary;
+        start.xsummary = undefined;
+        start = n;
+        this.xDragging = n;
+        this.activeX = n;
+      } else {
+        n.anchor ??= this.newRelId();
+        start.xsummary!.to = n.anchor;
+      }
+      moving = n;
+      changed = true;
+      this.render();
+    };
+    const up = (ev: PointerEvent) => {
+      doc.removeEventListener("pointermove", move);
+      doc.removeEventListener("pointerup", up);
+      doc.removeEventListener("pointercancel", up);
+      // 松手的地方落不上去（空白处、中心主题、分在另一边的节点……）：回到拖之前，路上经过的节点不算
+      const w = this.toWorld(ev.clientX, ev.clientY);
+      const at = ev.type === "pointerup" ? pick(w.x, w.y) : null;
+      if (changed && (!at || at !== moving)) {
+        if (movingStart && start !== start0) {
+          start0.xsummary = start.xsummary;
+          start.xsummary = undefined;
+          start = start0;
+        }
+        if (start.xsummary) start.xsummary.to = origTo;
+        changed = false;
+        // 路上临时给节点加的 id 去掉
+        this.pruneRels();
+        this.render();
+      }
+      this.xDragging = null;
+      this.activeX = start;
+      this.el.classList.remove(dragCls);
+      if (changed) {
+        this.pruneRels();
+        this.render();
+        this.notify();
+      }
+      this.syncRangeHandles();
+    };
+    doc.addEventListener("pointermove", move);
+    doc.addEventListener("pointerup", up);
+    doc.addEventListener("pointercancel", up);
+    this.syncRangeHandles();
+  }
+
+  /**
+   * 删节点前：跨级概要被删掉的那一头挪到括号里剩下的节点上（按图上的顺序，从这一头往里找第一个还在、还能括的），
+   * 括号里一个都不剩就整个去掉。keepChildren：只删节点本身、子节点留着
+   */
+  private retargetCrosses(victims: MindNode[], keepChildren: boolean): void {
+    if (!this.doc) return;
+    const order: MindNode[] = [];
+    walkMap(this.doc.root, (n) => order.push(n));
+    if (!order.some((n) => n.xsummary)) return;
+    const index = new Map(order.map((n, i) => [n, i]));
+    const doomed = (n: MindNode) => victims.some((v) => v === n || (!keepChildren && isAncestor(v, n)));
+    const anchors = anchorMap(this.doc.root);
+    const lastIn = (n: MindNode) => {
+      let k = index.get(n)!;
+      walkMap(n, (m) => (k = Math.max(k, index.get(m) ?? k)));
+      return k;
+    };
+    for (const start of order.filter((n) => n.xsummary)) {
+      const end = anchors.get(start.xsummary!.to);
+      if (!end || !index.has(end)) continue;
+      const ds = doomed(start);
+      const de = doomed(end);
+      if (!ds && !de) continue;
+      const [top, bottom] = index.get(start)! <= index.get(end)! ? [start, end] : [end, start];
+      const lo = index.get(top)!;
+      const hi = lastIn(bottom);
+      const ok = (n: MindNode, other: MindNode) => !doomed(n) && n !== other && !!n.parent && !this.crossWhy(n, other);
+      let nt: MindNode | null = doomed(top) ? null : top;
+      let nb: MindNode | null = doomed(bottom) ? null : bottom;
+      if (!nt && nb) for (let i = lo; i <= hi && !nt; i++) if (ok(order[i], nb)) nt = order[i];
+      if (!nb && nt) for (let i = hi; i >= lo && !nb; i--) if (ok(order[i], nt) && !isAncestor(order[i], nt)) nb = order[i];
+      const x = start.xsummary!;
+      start.xsummary = undefined;
+      if (!nt || !nb) continue;
+      // 概要写在原来写它的那一头（还在的话），不然写在新的前面那一头
+      const owner = !doomed(start) ? start : nt.xsummary ? nb : nt;
+      const other = owner === nt ? nb : nt;
+      if (owner.xsummary) continue;
+      other.anchor ??= this.newRelId();
+      owner.xsummary = { ...x, to: other.anchor };
+    }
   }
 
   // ---------- 标注 ----------
@@ -4361,7 +4859,7 @@ export class MindMapCanvas {
   }
 
   /** 大括号：right / tree 尖朝右，left 尖朝左，down 横着、尖朝下 */
-  private static bracePath(s: PlacedSummary): string {
+  private static bracePath(s: Pick<PlacedSummary, "brace" | "side">): string {
     const { x, y, w, h } = s.brace;
     const r = (v: number) => round2(v);
     if (s.side === "down") {
@@ -4517,6 +5015,10 @@ export class MindMapCanvas {
       byParent.set(n.parent, arr);
     }
     if (!byParent.size) return;
+    if (byParent.size > 1) {
+      this.addCrossToSelected();
+      return;
+    }
     let first: MindNode | null = null;
     for (const [parent, idx] of byParent) {
       idx.sort((a, b) => a - b);
@@ -4604,14 +5106,16 @@ export class MindMapCanvas {
     this.notify();
   }
 
-  /** 原地编辑概要文字。isNew：刚加上的，按 Esc 或清空就当没加 */
-  editSummary(start: MindNode, isNew = false): void {
-    if (!this.opts.editable || !start.summary) return;
-    const before = start.summary.text;
-    const label = this.summaryLabels.get(start.id);
+  /** 原地编辑概要文字。isNew：刚加上的，按 Esc 或清空就当没加。cross：跨级概要 */
+  editSummary(start: MindNode, isNew = false, cross = false): void {
+    const g = () => (cross ? start.xsummary : start.summary);
+    if (!this.opts.editable || !g()) return;
+    const before = g()!.text;
+    const label = (cross ? this.xsumLabels : this.summaryLabels).get(start.id);
     const el = label?.querySelector<HTMLElement>(".mm-summary-text");
     if (!label || !el) return;
-    this.editingSummary = start;
+    if (cross) this.editingX = start;
+    else this.editingSummary = start;
     label.classList.remove("is-empty");
     delete label.dataset.raw;
     label.classList.add("is-editing");
@@ -4624,12 +5128,18 @@ export class MindMapCanvas {
       onChange: () => this.reflow(),
       done: (commit, raw) => {
         label.classList.remove("is-editing");
-        this.editingSummary = null;
-        if (!start.summary) return;
+        if (cross) this.editingX = null;
+        else this.editingSummary = null;
+        const cur = g();
+        if (!cur) return;
         const text = commit ? markerText(raw) : before;
         // 概要就是为了那段文字：清空了（或新加的按了 Esc）就整个去掉
-        if (!text && (commit || isNew)) start.summary = undefined;
-        else start.summary.text = text;
+        if (!text && (commit || isNew)) {
+          if (cross) {
+            start.xsummary = undefined;
+            this.pruneRels();
+          } else start.summary = undefined;
+        } else cur.text = text;
         this.render();
         if (isNew || text !== before) this.notify();
         this.refocus();
@@ -4638,27 +5148,30 @@ export class MindMapCanvas {
   }
 
   /** 拖概要文字框外侧的竖条改宽度；朝外拖变宽。组织结构图里文字居中，两边一起长，所以按两倍算 */
-  private dragSummaryWidth(start: MindNode, el: HTMLElement, handle: HTMLElement, down: PointerEvent): void {
-    if (!start.summary) return;
+  private dragSummaryWidth(start: MindNode, el: HTMLElement, handle: HTMLElement, down: PointerEvent, cross = false): void {
+    const g = () => (cross ? start.xsummary : start.summary);
+    if (!g()) return;
     const side = el.dataset.side;
     const dir = side === "left" ? -1 : 1;
     const factor = side === "down" ? 2 : 1;
     const startW = el.offsetWidth;
-    const before = start.summary.width;
+    const before = g()!.width;
     handle.setPointerCapture(down.pointerId);
     const move = (ev: PointerEvent) => {
-      if (!start.summary) return;
+      const cur = g();
+      if (!cur) return;
       const dx = ((ev.clientX - down.clientX) / this.k) * dir * factor;
-      start.summary.width = Math.round(Math.max(NODE_MIN_WIDTH, Math.min(NODE_MAX_WIDTH, startW + dx)));
+      cur.width = Math.round(Math.max(NODE_MIN_WIDTH, Math.min(NODE_MAX_WIDTH, startW + dx)));
       el.classList.add("has-width");
-      el.setCssStyles({ width: `${start.summary.width}px` });
+      el.setCssStyles({ width: `${cur.width}px` });
       this.reflow();
     };
     const up = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
-      if (start.summary && start.summary.width !== before) this.notify();
+      const cur = g();
+      if (cur && cur.width !== before) this.notify();
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
@@ -7502,13 +8015,26 @@ export class MindMapCanvas {
         return;
       }
       // 禅模式排在最后：没有选中、没有聚焦了，再按 Esc 才退出
-      if (!this.selected.size && !this.activeGroup && !this.activeRel && this.zen) {
+      if (!this.selected.size && !this.activeGroup && !this.activeX && !this.activeRel && this.zen) {
         this.setZen(false);
         return;
       }
       this.select(null, "replace");
       this.activateGroup(null);
       return;
+    }
+    // 选中的跨级概要：Delete 删掉，Enter / F2 改文字
+    if (this.activeX && !this.selected.size && this.opts.editable && this.activeX.xsummary) {
+      if (ev.key === "Delete" || ev.key === "Backspace") {
+        ev.preventDefault();
+        this.removeCross(this.activeX);
+        return;
+      }
+      if (ev.key === "Enter" || ev.key === "F2") {
+        ev.preventDefault();
+        this.editSummary(this.activeX, false, true);
+        return;
+      }
     }
     if (this.activeRel && !this.selected.size && this.opts.editable) {
       const src = this.doc && this.relSource(this.activeRel);
@@ -7679,7 +8205,10 @@ export class MindMapCanvas {
       for (const s of this.selected) if (s.id === id) node = s;
       el.classList.toggle("is-selected", node !== null);
     }
-    if (this.selected.size) this.activeGroup = null;
+    if (this.selected.size) {
+      this.activeGroup = null;
+      this.activeX = null;
+    }
     if (this.selected.size && this.activeRel) this.activateRel(null);
     this.syncRangeHandles();
     this.positionNodebar();
@@ -8846,6 +9375,7 @@ export class MindMapCanvas {
     // 删的是概要主题：之后选中它括住的第一个兄弟
     const fallback = isSummaryTopic(primary) ? primary.topicOf! : null;
     const idx = parent.children.indexOf(primary);
+    this.retargetCrosses(victims, false);
     for (const v of victims) removeNode(v);
     // 删掉的节点上连出去、连进来的关联线一起去掉
     this.pruneRels();
@@ -8971,6 +9501,7 @@ export class MindMapCanvas {
     if (!victims.length) return;
     const primary = this.primary && victims.includes(this.primary) ? this.primary : victims[0];
     let next: MindNode | null = null;
+    this.retargetCrosses(victims, true);
     for (const v of victims) {
       const parent = v.parent;
       if (!parent) continue;

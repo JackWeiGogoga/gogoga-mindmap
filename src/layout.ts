@@ -14,6 +14,7 @@
 
 import { t } from "./i18n";
 import { boxGroups, type BranchLayout, isSummaryTopic, MindNode, type RelShape, summaryGroups, visibleChildren, walkMap } from "./model";
+import { placeCrosses, type PlacedCross } from "./cross-summary";
 
 export type Structure =
   | "logic-right"
@@ -81,6 +82,8 @@ export interface LayoutOptions {
   leftward?: boolean;
   /** 正在拖的自由主题临时排在这里（不改 node.float）；返回 undefined 就按 node.float 排 */
   floatAt?: (node: MindNode) => { x: number; y: number } | undefined;
+  /** 跨级概要的文字伸出了共同上级的分支：这些节点（共同上级）在堆叠方向上前后各让出这么多。layoutMap 第二遍排版时填 */
+  xpad?: Map<string, number>;
 }
 
 export const DEFAULT_LAYOUT: LayoutOptions = {
@@ -189,6 +192,8 @@ export interface LayoutResult {
   /** 由内向外排列：先画外层再画内层时倒着遍历 */
   boxes: PlacedBox[];
   summaries: PlacedSummary[];
+  /** 跨级概要（两头不在同一个父节点下）；只有 layoutMap / relayoutFloats 的结果里有 */
+  crosses?: PlacedCross[];
   bounds: Bounds;
   /** 按自由主题排的节点（中心主题的直接子节点）：不和中心主题连线 */
   floating?: Set<MindNode>;
@@ -286,8 +291,8 @@ export function layoutTree(
   root: MindNode,
   measure: (node: MindNode) => Size,
   opts: LayoutOptions,
-  /** 概要文字的尺寸（起始节点）；不给就按空文字算 */
-  measureSummary?: (start: MindNode) => Size,
+  /** 概要文字的尺寸（起始节点）；不给就按空文字算。cross：跨级概要的文字 */
+  measureSummary?: (start: MindNode, cross?: boolean) => Size,
   /** 不参与这棵树排布的根的子节点（自由主题，另外单独排） */
   skip?: Set<MindNode>,
   /** 标注气泡的尺寸；返回 null（或不给）就当没有标注，排布和以前完全一样 */
@@ -390,6 +395,12 @@ export function layoutTree(
       before[r.first] += r.extra / 2;
       after[r.last] += r.extra / 2;
     }
+    if (opts.xpad?.size)
+      list.forEach((c, i) => {
+        const x = opts.xpad!.get(c.id) ?? 0;
+        before[i] += x;
+        after[i] += x;
+      });
     return { before, after };
   }
   const padTotal = (list: MindNode[]) => {
@@ -400,7 +411,8 @@ export function layoutTree(
   const sidePads = (list: MindNode[]) => {
     const gs = list.map(groupOf);
     const box = gs.reduce((sum, g, i) => sum + (g && g !== gs[i - 1] ? 2 * BOX_PAD : 0), 0);
-    return box + downTopicRuns(list).reduce((sum, r) => sum + r.extra, 0);
+    const xp = opts.xpad?.size ? list.reduce((sum, c) => sum + 2 * (opts.xpad!.get(c.id) ?? 0), 0) : 0;
+    return box + xp + downTopicRuns(list).reduce((sum, r) => sum + r.extra, 0);
   };
   /** 组织结构图里概要主题比被括住的一段宽时长出来的部分（外框留白按左右各 BOX_PAD 算） */
   function downTopicRuns(list: MindNode[]): TopicRun[] {
@@ -970,6 +982,8 @@ export function layoutTree(
         x += run.extra / 2;
       }
       if (gs[i] && gs[i] !== gs[i - 1]) x += BOX_PAD;
+      const xp = opts.xpad?.get(c.id) ?? 0;
+      x += xp;
       const s = sizeOf(c);
       const v = wHalves(c);
       const e = v.left + v.right;
@@ -985,7 +999,7 @@ export function layoutTree(
         if (no) addNote(c, { x: ccx - no.w / 2, y: y + s.h + noteLift(c) + NOTE_GAP, w: no.w, h: no.h });
         layoutDown(c, visibleChildren(c));
       }
-      x += e + (gs[i] && gs[i] !== gs[i + 1] ? BOX_PAD : 0);
+      x += e + xp + (gs[i] && gs[i] !== gs[i + 1] ? BOX_PAD : 0);
       const end = tr.find((r) => r.last === i);
       if (end) {
         x += end.extra / 2;
@@ -1212,15 +1226,40 @@ export function layoutMap(
   root: MindNode,
   measure: (node: MindNode) => Size,
   opts: LayoutOptions,
-  measureSummary?: (start: MindNode) => Size,
+  measureSummary?: (start: MindNode, cross?: boolean) => Size,
   measureCallout?: (node: MindNode) => Size | null,
   measureNote?: (node: MindNode) => Size | null,
 ): LayoutResult {
-  // 只有真正的中心主题下才有自由主题（聚焦某个分支时不算）
-  const floats = root.parent ? [] : visibleChildren(root).filter((c) => c.float);
-  if (!floats.length) return layoutTree(root, measure, opts, measureSummary, undefined, measureCallout, measureNote);
-  const main = layoutTree(root, measure, opts, measureSummary, new Set(floats), measureCallout, measureNote);
-  return addFloats({ ...main, floating: new Set<MindNode>(floats) }, floats, measure, opts, measureSummary, measureCallout, measureNote);
+  const once = (o: LayoutOptions): LayoutResult => {
+    // 只有真正的中心主题下才有自由主题（聚焦某个分支时不算）
+    const floats = root.parent ? [] : visibleChildren(root).filter((c) => c.float);
+    if (!floats.length) return layoutTree(root, measure, o, measureSummary, undefined, measureCallout, measureNote);
+    const main = layoutTree(root, measure, o, measureSummary, new Set(floats), measureCallout, measureNote);
+    return addFloats({ ...main, floating: new Set<MindNode>(floats) }, floats, measure, o, measureSummary, measureCallout, measureNote);
+  };
+  let r = once(opts);
+  const first = withCrosses(r, root, opts, measureSummary);
+  // 跨级概要的文字伸出了共同上级的分支：让共同上级上下让开，再排一遍
+  if (!first.pads.size) return first.result;
+  r = once({ ...opts, xpad: first.pads });
+  return withCrosses(r, root, opts, measureSummary).result;
+}
+
+/** 放好跨级概要，并把它们算进整张图的范围 */
+function withCrosses(r: LayoutResult, root: MindNode, opts: LayoutOptions, measureSummary?: (start: MindNode, cross?: boolean) => Size): { result: LayoutResult; pads: Map<string, number> } {
+  const { list, pads } = placeCrosses(r, root, (s) => measureSummary?.(s, true) ?? { w: 0, h: 0 }, opts.structure);
+  if (!list.length) return { result: r.crosses ? { ...r, crosses: undefined } : r, pads };
+  let b = r.bounds;
+  const grow = (q: Bounds) => {
+    const x = Math.min(b.x, q.x);
+    const y = Math.min(b.y, q.y);
+    b = { x, y, w: Math.max(b.x + b.w, q.x + q.w) - x, h: Math.max(b.y + b.h, q.y + q.h) - y };
+  };
+  for (const c of list) {
+    grow(c.brace);
+    grow(c.label);
+  }
+  return { result: { ...r, crosses: list, bounds: b }, pads };
 }
 
 /** 只重排这几个自由主题的分支，别的照旧（拖着自由主题过中线时用）。范围只会变大，等下次整张图排版再算准 */
@@ -1236,7 +1275,11 @@ export function relayoutFloats(prev: LayoutResult, floats: MindNode[], ...args: 
     notes: prev.notes.filter((c) => !mine.has(c.node.id)),
     ...(prev.spines ? { spines: prev.spines.filter((sp) => ![...sp.segs.keys()].some((id) => mine.has(id))) } : {}),
   };
-  return addFloats(rest, floats, ...args);
+  const r = addFloats(rest, floats, ...args);
+  if (!prev.crosses) return r;
+  let root = floats[0]?.parent ?? null;
+  while (root?.parent) root = root.parent;
+  return root ? withCrosses(r, root, args[1], args[2]).result : r;
 }
 
 /** layoutMap 除了根节点以外的参数 */

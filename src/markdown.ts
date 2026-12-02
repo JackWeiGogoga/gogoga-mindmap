@@ -13,7 +13,7 @@
  */
 
 import { fontSizeOk } from "./table/core/table";
-import { attachSummaryTopics, type BranchLayout, isBranchLayout, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, Boundary, createNode, findByPath, FloatPos, HiddenSpan, isAncestor, pathOf, Relation, type RelShape, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes } from "./model";
+import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayout, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, Boundary, createNode, findByPath, FloatPos, HiddenSpan, isAncestor, pathOf, Relation, type RelShape, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes } from "./model";
 
 export const COLOR_NAMES = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"] as const;
 export type ColorName = (typeof COLOR_NAMES)[number];
@@ -96,6 +96,7 @@ interface Marker {
   num?: boolean;
   anchor?: string;
   rels?: Relation[];
+  xsummary?: CrossSummary;
   /** %%summary-topic=N%%：这一项是前面 N 个兄弟的概要主题 */
   summaryTopic?: number;
 }
@@ -105,9 +106,9 @@ const REL_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
 
 /**
  * 标记里的一项：box、box=3、summary=2、callout 可带一个 "文字"（文字里不能有 " 和 %%）；
- * rel=r1 也可以带 "文字"；其余按空白切
+ * rel=r1、summary-to=s1 也可以带 "文字"；其余按空白切
  */
-const MARKER_TOKEN_RE = /(box|summary|callout)(?:=(\d+))?(?:[ \t]*"((?:[^"%]|%(?!%))*)")?(?=\s|$)|rel=([A-Za-z0-9_-]{1,32})(?:[ \t]*"((?:[^"%]|%(?!%))*)")?(?=\s|$)|\S+/g;
+const MARKER_TOKEN_RE = /(box|summary|callout)(?:=(\d+))?(?:[ \t]*"((?:[^"%]|%(?!%))*)")?(?=\s|$)|rel=([A-Za-z0-9_-]{1,32})(?:[ \t]*"((?:[^"%]|%(?!%))*)")?(?=\s|$)|summary-to=([A-Za-z0-9_-]{1,32})(?:[ \t]*"((?:[^"%]|%(?!%))*)")?(?=\s|$)|\S+/g;
 
 /** 写进标记的文字：去掉会截断标记的 " 和 %%（单个 % 留着） */
 export function markerText(s: string): string {
@@ -150,6 +151,7 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
   const tokens = [...m[1].matchAll(MARKER_TOKEN_RE)];
   if (tokens.length === 0) return { text: text.trimEnd(), marker };
   let sw: number | undefined;
+  let xsw: number | undefined;
   let isFloat = false;
   let fx: number | undefined;
   let fy: number | undefined;
@@ -158,6 +160,10 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
     const lower = t.toLowerCase();
     if (tok[4] !== undefined) {
       (marker.rels ??= []).push({ to: tok[4], label: tok[5]?.trim() ?? "" });
+    } else if (tok[6] !== undefined) {
+      // 一个节点只认一个跨级概要；写了两个说明不是我们写的，整段当普通文字
+      if (marker.xsummary) return { text: text.trimEnd(), marker: { folded: false } };
+      marker.xsummary = { to: tok[6], text: tok[7]?.trim() ?? "" };
     } else if (/^c[12]?=-?\d{1,6},-?\d{1,6}$/.test(lower) && marker.rels?.length) {
       // 弯曲跟着前面最近的那条 rel：c= 旧的一个控制点；c1= c2= 两个控制点（#28）
       const eq = lower.indexOf("=");
@@ -184,6 +190,8 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
       marker.calloutColor = c.startsWith("#") || (COLOR_NAMES as readonly string[]).includes(c) ? c : `#${c}`;
     } else if (/^summary-topic=\d{1,3}$/.test(lower)) {
       marker.summaryTopic = Math.max(1, Number(lower.slice(14)));
+    } else if (/^xsw=\d{1,6}$/.test(lower)) {
+      xsw = Math.max(NODE_MIN_WIDTH, Math.min(NODE_MAX_WIDTH, Number(lower.slice(4))));
     } else if (/^sw=\d{1,6}$/.test(lower)) {
       sw = Math.max(NODE_MIN_WIDTH, Math.min(NODE_MAX_WIDTH, Number(lower.slice(3))));
     } else if (/^w=\d{1,6}$/.test(lower)) {
@@ -217,6 +225,7 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
     else return { text: text.trimEnd(), marker: { folded: false } };
   }
   if (sw && marker.summary) marker.summary.width = sw;
+  if (xsw && marker.xsummary) marker.xsummary.width = xsw;
   // cc= 只跟着 callout 出现才算数
   if (!marker.callout) delete marker.calloutColor;
   // x= / y= 只跟着 float 出现；单独出现说明不是我们的标记，整段当普通文字
@@ -238,7 +247,7 @@ const spanOf = (g: { span: number; raw?: HiddenSpan }) => (g.raw && g.raw.visibl
 
 /** noTopic：概要主题单独复制出去时不带 summary-topic（粘到别处就是普通节点） */
 export function formatMarker(
-  node: Pick<MindNode, "color" | "folded" | "box" | "summary" | "width" | "textScale" | "side" | "layout" | "review" | "reviewId" | "float" | "callout" | "calloutColor" | "hidden" | "table" | "numbered" | "anchor" | "rels" | "topicOf" | "topicSpan"> & { children?: MindNode[] },
+  node: Pick<MindNode, "color" | "folded" | "box" | "summary" | "width" | "textScale" | "side" | "layout" | "review" | "reviewId" | "float" | "callout" | "calloutColor" | "hidden" | "table" | "numbered" | "anchor" | "rels" | "xsummary" | "topicOf" | "topicSpan"> & { children?: MindNode[] },
   noTopic = false,
 ): string {
   const parts: string[] = [];
@@ -268,6 +277,11 @@ export function formatMarker(
     const span = spanOf(node.summary);
     parts.push(`summary${span > 1 ? `=${span}` : ""}${text ? ` "${text}"` : ""}`);
     if (node.summary.width) parts.push(`sw=${Math.round(node.summary.width)}`);
+  }
+  if (node.xsummary) {
+    const text = markerText(node.xsummary.text);
+    parts.push(`summary-to=${node.xsummary.to}${text ? ` "${text}"` : ""}`);
+    if (node.xsummary.width) parts.push(`xsw=${Math.round(node.xsummary.width)}`);
   }
   if (node.float) parts.push(`float x=${Math.round(node.float.x)} y=${Math.round(node.float.y)}`);
   const callout = node.callout ? calloutToMarker(node.callout) : "";
@@ -767,7 +781,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
       } else {
         while (headingStack.length > 1 && headingStack[headingStack.length - 1].level >= tok.level) headingStack.pop();
         const parent = headingStack[headingStack.length - 1];
-        const node = createNode({ parent, kind: "heading", level: tok.level, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, numbered: marker.num, anchor: marker.anchor, rels: marker.rels, topicSpan: marker.summaryTopic, foldId: fid.foldId });
+        const node = createNode({ parent, kind: "heading", level: tok.level, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, numbered: marker.num, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, foldId: fid.foldId });
         if (markerGap) node.markerGap = markerGap;
         parent.children.push(node);
         headingStack.push(node);
@@ -798,7 +812,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
         blockId = undefined;
         marker.folded = true;
       }
-      const node = createNode({ parent, kind: "list", level: 0, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, numbered: marker.num, anchor: marker.anchor, rels: marker.rels, topicSpan: marker.summaryTopic, bullet: tok.bullet, blockId, foldId });
+      const node = createNode({ parent, kind: "list", level: 0, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, numbered: marker.num, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, bullet: tok.bullet, blockId, foldId });
       if (/\S {2,}$/.test(tok.text)) node.hardBreak = true;
       // 父节点的子节点后面先来了一段文字、接着又来列表项：那段文字夹在两个列表项之间，是这一项的前置段落
       const pending = tailBuf.get(parent);

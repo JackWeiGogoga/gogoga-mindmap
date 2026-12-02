@@ -71,6 +71,7 @@ One `%%…%%` comment per node holds all its markers, separated by spaces, for e
 | `table` | The node shows a table: the first Markdown table in its note (see below) |
 | `box` / `box=3` / `box "Title"` | Dashed frame around this node and its whole branch; `=3` also takes in the next two siblings |
 | `summary "Text"` / `summary=2 "Text"` | Curly brace on the outer side of this node and its whole branch, with the summary text after it; `=2` stretches it over the next sibling too. To summarize several siblings, put it on the first one. `sw=240` after it sets the summary's width |
+| `summary-to=r1 "Text"` | A summary across branches: the brace runs from this node to the node marked `id=r1`, which can be in another branch or at another level; everything between them is covered. Only when the nodes really don't share a parent; otherwise use `summary=N` |
 | `summary-topic=2` | A summary that has its own subtopics: put it on an item written **right after** the siblings it sums up; the item becomes the summary (after the brace) and its children hang off it. `=2` is how many preceding siblings it covers. Use the plain `summary "Text"` when it's just a line |
 | `callout "Text"` | Small always-visible bubble next to the node; `<br>` for a line break, add `cc=yellow` (a color name or hex) to fill it. Colored text inside is `<span style='color:#e03e3e'>text</span>` with **single** quotes |
 | `hide` | Kept in the note but not shown in the map |

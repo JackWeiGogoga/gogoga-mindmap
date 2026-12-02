@@ -97,6 +97,11 @@ export interface MindNode {
   /** 从这个节点出发的关联线：%%rel=r1 "文字" c=40,-60%%，一个节点可以有好几条 */
   rels?: Relation[];
   /**
+   * 跨级概要：括号从这个节点括到 anchor 为 to 的节点，两头可以在不同的分支、不同的层级。
+   * %%summary-to=s1 "文字"%%，另一头写 %%id=s1%%（和关联线共用 id）。同一个父节点下的概要还是用 summary
+   */
+  xsummary?: CrossSummary;
+  /**
    * 隐藏的节点不进 children（画布上的操作都碰不到它们），挂在它前面那个可见的兄弟身上，写回时原位放回；
    * 排在所有可见兄弟前面的挂在父节点的 hiddenFirst 上。打开「显示隐藏的节点」时不摘，这两个都为空
    */
@@ -118,6 +123,15 @@ export interface MindNode {
 
 export const NODE_MIN_WIDTH = 60;
 export const NODE_MAX_WIDTH = 4000;
+
+/** 跨级概要：括住从起点（写着它的节点）到 anchor 为 to 的节点之间的一整段 */
+export interface CrossSummary {
+  to: string;
+  /** 行内 Markdown（链接、加粗……），不能含 " 和 %% */
+  text: string;
+  /** 拖出来的文字框宽度（px）；没有就按内容自适应。%%xsw=240%% */
+  width?: number;
+}
 
 /** 一条关联线：从所在节点指向 anchor 为 to 的节点 */
 export interface Relation {
@@ -241,6 +255,7 @@ export function createNode(init: Partial<MindNode> & { parent: MindNode | null }
     numbered: init.numbered,
     anchor: init.anchor,
     rels: init.rels,
+    xsummary: init.xsummary,
     topicSpan: init.topicSpan,
     children: init.children ?? [],
     parent,
@@ -955,6 +970,7 @@ export function cloneTree(node: MindNode, parent: MindNode | null = null): MindN
     numbered: node.numbered,
     anchor: node.anchor,
     rels: node.rels?.map((r) => ({ ...r, c: r.c && { ...r.c } })),
+    xsummary: node.xsummary && { ...node.xsummary },
     topicSpan: node.topicSpan,
   });
   if (node.summary?.topic) {

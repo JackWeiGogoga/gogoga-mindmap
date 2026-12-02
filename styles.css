@@ -151,6 +151,20 @@ body { --gg-mm-styles-loaded: 1; }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* 跨分支概要：括号开口引回边界节点的细虚线；悬停 / 选中时括号、虚线变成选中色，括住的节点描一圈 */
+.mm-summary-guide {
+  fill: none;
+  stroke: var(--mm-line);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+  stroke-linecap: round;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.mm-summary-guide.is-active { stroke: var(--mm-selection); opacity: 0.9; }
+.mm-summary-brace.is-cross.is-active { stroke: var(--mm-selection); }
+.gg-mm-node.is-xsum-covered:not(.is-selected) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mm-selection) 45%, transparent); }
+
 /* 关联线：虚线箭头，压在节点下面；加宽的透明路径负责点选 */
 .mm-rel-line {
   fill: none;
