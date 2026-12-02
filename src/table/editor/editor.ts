@@ -112,6 +112,8 @@ export interface EditorHost {
   notice?(message: string): void;
   /** 点格子里的双链：打开那篇笔记（ev 带着修饰键，⌘/Ctrl 点在新标签打开）；不给就不管 */
   openLink?(href: string, ev: MouseEvent): void;
+  /** 点格子里的脚注上标（data-fn 编号，data-fn-id 引用的 id，行内脚注没有）：跳到脚注；不给就不管 */
+  openFootnote?(n: number, id: string | null, ev: MouseEvent): void;
   /** 鼠标悬停在格子里的双链上：页面预览 */
   hoverLink?(ev: MouseEvent, href: string, el: HTMLElement): void;
   /** 右键格子里的双链：宿主弹出原生的链接菜单（新标签页打开、重命名、移动……）；不给就照常弹格子菜单 */
@@ -2076,6 +2078,15 @@ export class TableEditor {
       ev.preventDefault();
       ev.stopPropagation();
       this.host.openLink(link.dataset.href ?? link.getAttribute("href") ?? "", ev);
+    });
+    this.on(this.tableEl, "click", (ev) => {
+      const fn = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-fn");
+      if (!fn || !fn.closest(".ggt-cell") || !this.host.openFootnote) return;
+      const n = Number(fn.dataset.fn);
+      if (!Number.isFinite(n)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.host.openFootnote(n, fn.dataset.fnId ?? null, ev);
     });
     this.on(this.tableEl, "auxclick", (ev) => {
       const link = (ev.target as HTMLElement).closest<HTMLAnchorElement>("a.internal-link");
