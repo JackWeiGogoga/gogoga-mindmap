@@ -285,7 +285,8 @@ function sanitizeMeta(raw: Record<string, unknown>): TableMeta {
     if (Object.keys(bg).length) meta.bg = bg;
     else delete meta.bg;
   }
-  if (raw.fs !== undefined && (!fontSizeOk(raw.fs) || raw.fs === 1)) delete meta.fs;
+  // 1 也留着：设置里默认文字大小不是「正常」时，单张表可以明确设回正常
+  if (raw.fs !== undefined && !fontSizeOk(raw.fs)) delete meta.fs;
   if (raw.fz !== undefined) {
     const fz: Record<string, number> = {};
     if (raw.fz && typeof raw.fz === "object" && !Array.isArray(raw.fz)) {
@@ -418,7 +419,6 @@ export function metaToWrite(meta: TableMeta, cols: number): TableMeta | null {
   if (out.bg && !Object.keys(out.bg).length) delete out.bg;
   if (out.fg && !Object.keys(out.fg).length) delete out.fg;
   if (out.fz && !Object.keys(out.fz).length) delete out.fz;
-  if (out.fs === 1) delete out.fs;
   for (const key of ["calc", "opts", "va", "ty"] as const) {
     const a = out[key] as unknown[] | undefined;
     if (!a) continue;

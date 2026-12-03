@@ -328,9 +328,9 @@ export function fontSizeOf(t: Table, r: number, c: number): number | null {
 
 /** 整表文字大小倍数（null 或 1 是正常） */
 export function setTableFontSize(t: Table, size: number | null): Table {
-  if ((t.meta.fs ?? null) === (size === 1 ? null : size)) return t;
+  if ((t.meta.fs ?? null) === size) return t;
   const n = cloneTable(t);
-  if (size && size !== 1) n.meta.fs = size;
+  if (size) n.meta.fs = size;
   else delete n.meta.fs;
   return n;
 }

@@ -2720,6 +2720,9 @@ body { --ggt-styles-loaded: 1; }
 .ggt .ggt-cell { --ggt-align: left; }
 .ggt .ggt-cell[data-align="center"] { --ggt-align: center; }
 .ggt .ggt-cell[data-align="right"] { --ggt-align: right; }
+/* 设置里的默认对齐：没写对齐的列（Markdown 里是 ---）按它显示 */
+.ggt[data-def-align="center"] .ggt-cell:not([data-align]) { text-align: center; --ggt-align: center; }
+.ggt[data-def-align="right"] .ggt-cell:not([data-align]) { text-align: right; --ggt-align: right; }
 .ggt .ggt-cell > .ggt-content, .ggt .ggt-cell > .ggt-content > p, .ggt .ggt-cell .ggt-input, .ggt .ggt-cell .ggt-input.ggt-input-cm :is(.cm-content, .cm-line) { text-align: var(--ggt-align) !important; }
 
 .ggt-content {

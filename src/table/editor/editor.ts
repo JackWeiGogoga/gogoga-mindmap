@@ -14,7 +14,7 @@
  */
 
 import { type ColorMemory, colorFormat, createColorSplit, createPalette, paintColor, refreshColorSplit, THEME_HIGHLIGHT } from "../core/color-palette";
-import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, type ColType, CURRENCIES, FONT_SIZES, finishCellText, isDelimiterRow, parseTable, type Rect, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
+import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
 import { headRows, setFolded, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
 import { isoDate, parseLooseDate, readDate, readProgress, splitTags, writeDate, type Ymd } from "../core/coltype";
@@ -991,9 +991,22 @@ export class TableEditor {
     this.root.classList.toggle("is-full", d.defFull === "1" && !this.table.meta.w?.some((x) => x != null));
     // 设置「表格样式优先于主题」（#12）
     this.root.classList.toggle("is-strict", d.defStrict === "1");
-    // 整表文字大小（格子自己的再乘上去）
-    if (this.table.meta.fs) this.root.setCssProps({ "--ggt-fs": String(this.table.meta.fs) });
+    // 整表文字大小（格子自己的再乘上去）：表格自己没设就用设置里的默认
+    const fs = this.table.meta.fs ?? this.defFontSize();
+    if (fs !== 1) this.root.setCssProps({ "--ggt-fs": String(fs) });
     else this.root.style.removeProperty("--ggt-fs");
+  }
+
+  /** 设置里的默认文字大小（宿主写在 data-def-fs；没给就是正常） */
+  private defFontSize(): number {
+    const v = Number(this.root.dataset.defFs);
+    return fontSizeOk(v) ? v : 1;
+  }
+
+  /** 设置里的默认对齐（宿主写在 data-def-align；没写对齐的列按它显示） */
+  private defAlign(): "left" | "center" | "right" {
+    const v = this.root.dataset.defAlign;
+    return v === "center" || v === "right" ? v : "left";
   }
 
   // ---------- 渲染 ----------
@@ -3501,8 +3514,8 @@ export class TableEditor {
         const el = this.cellEl({ r, c });
         const cs = el ? win.getComputedStyle(el) : null;
         const styles = ["border:1px solid #d9d9d9", "padding:6px 10px", `vertical-align:${vAlignOf(tb, c) ?? "top"}`];
-        const a = tb.align[c];
-        if (a) styles.push(`text-align:${a}`);
+        const a = tb.align[c] ?? this.defAlign();
+        if (a !== "left") styles.push(`text-align:${a}`);
         if (cs) {
           const bg = plain ? null : onWhite(cs.backgroundColor);
           if (bg && bg !== "rgb(255, 255, 255)") styles.push(`background-color:${bg}`);
@@ -3510,7 +3523,7 @@ export class TableEditor {
           if (Number(cs.fontWeight) >= 600) styles.push("font-weight:600");
         }
         // 文字大小（整表 × 格子）：粘到 Word 里也大一号 / 小一号
-        const size = (tb.meta.fs ?? 1) * (fontSizeOf(tb, r, c) ?? 1);
+        const size = (tb.meta.fs ?? this.defFontSize()) * (fontSizeOf(tb, r, c) ?? 1);
         if (!plain && size !== 1) styles.push(`font-size:${Math.round(size * 100)}%`);
         let span = "";
         if (m && m.r1 === r && m.c1 === c) {
@@ -4188,7 +4201,7 @@ export class TableEditor {
       title,
       icon,
       inline: true,
-      checked: tb.align.every((x) => (x ?? "left") === a),
+      checked: tb.align.every((x) => (x ?? this.defAlign()) === a),
       run: () => keep(alignAll(this.table, a)),
     });
     return [
@@ -4199,7 +4212,8 @@ export class TableEditor {
       { title: t("rowSpacing") },
       dens(null),
       ...TABLE_DENSITIES.map((x) => dens(x)),
-      ...this.sizeItems(t("tableFontSize"), tb.meta.fs ?? 1, (v) => keep(setTableFontSize(this.table, v))),
+      // 选到设置里的默认就去掉表格自己的（跟着设置走）；其余的写进表格，包括「正常」
+      ...this.sizeItems(t("tableFontSize"), tb.meta.fs ?? this.defFontSize(), (v) => keep(setTableFontSize(this.table, v)), this.defFontSize()),
       { separator: true },
       { title: t("align") },
       align("left", t("alignAllLeft"), "align-left"),
@@ -4733,7 +4747,7 @@ export class TableEditor {
   /** 对齐（一列或选区里的几列） */
   private alignItems(c: number | number[]): MenuItem[] {
     const cols = Array.isArray(c) ? c : [c];
-    const cur = new Set(cols.map((x) => this.table.align[x] ?? "left"));
+    const cur = new Set(cols.map((x) => this.table.align[x] ?? this.defAlign()));
     const one = cur.size === 1 ? [...cur][0] : null;
     const keep = () => ({ sel: this.sel, anchor: this.anchor });
     const item = (a: Align, title: string, icon: string): MenuItem => ({
@@ -4801,9 +4815,9 @@ export class TableEditor {
   }
 
   /** 文字大小：一排大小不同的「A」。current 是现在的倍数（几格不一样时是 undefined，哪个都不勾） */
-  private sizeItems(title: string, current: number | undefined, set: (size: number | null) => void): MenuItem[] {
+  private sizeItems(title: string, current: number | undefined, set: (size: number | null) => void, base = 1): MenuItem[] {
     const names = ["fontSize_xs", "fontSize_s", "fontSize_m", "fontSize_l", "fontSize_xl"] as const;
-    return FONT_SIZES.map((v, i): MenuItem => ({ sizeChip: v, rowLabel: i === 0 ? title : undefined, title: t(names[i]), checked: current === v, run: () => set(v === 1 ? null : v) }));
+    return FONT_SIZES.map((v, i): MenuItem => ({ sizeChip: v, rowLabel: i === 0 ? title : undefined, title: t(names[i]), checked: current === v, run: () => set(v === base ? null : v) }));
   }
 
   /** 自己画的弹出菜单：样式统一，色块能排成一行，手机上也好点 */
