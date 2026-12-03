@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-03
+
 ### 新增
 - 自由主题可以左右分布了（小红书反馈）：右键自由主题 →「更多 ▸ 分支结构 ▸ 思维导图（左右分布）」，它的子节点像中心主题一样分在左右两边。把子节点拖到另一边，它就固定在那边。方向键 ← / → 分别进左边和右边的子节点。挂回中心主题时，左右分布的设置会自动去掉。普通分支不能选这一项（它已经朝一个方向长了，再往反方向分会撞上连向父节点的线）。从 XMind 打开文件时，设成左右分布的自由主题也会按左右分布画。在笔记里存成 `%%layout=mindmap%%`。
 
@@ -1486,7 +1488,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.5.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.6.0...HEAD
+[1.6.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.5.0...1.6.0
 [1.5.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.4.0...1.5.0
 [1.4.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.1...1.4.0
 [1.3.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.0...1.3.1
