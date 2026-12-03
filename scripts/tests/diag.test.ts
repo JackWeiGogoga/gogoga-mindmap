@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { anomalyOf, damageScore, hashText, lineDelta } from "../../src/diag";
+import { anomalyOf, damageScore, hashText, isMindmapFrontmatter, lineDelta, watchesNote } from "../../src/diag";
 
 const NOTE = [
   "- 考点一 综合改革——《1944年教育法》 <br>★★★【选；论】 %%fold%%",
@@ -60,4 +60,20 @@ test("诊断：Templater 展开模板不算一次少三成，展开时真删了�
   assert.equal(anomalyOf(body, after), "shrink");
   // 没有模板写法的删减不受影响
   assert.equal(anomalyOf("甲".repeat(300), "甲".repeat(100)), "shrink");
+});
+
+test("范围：平时只看脑图笔记（mindmap: true 或 Enhancing 的 mindmap-plugin），详细诊断开着时都看", () => {
+  assert.equal(isMindmapFrontmatter({ mindmap: true }), true);
+  assert.equal(isMindmapFrontmatter({ mindmap: "true" }), true);
+  assert.equal(isMindmapFrontmatter({ "mindmap-plugin": "basic" }), true);
+  assert.equal(isMindmapFrontmatter({ mindmap: false }), false);
+  assert.equal(isMindmapFrontmatter({ mindmap: "false" }), false);
+  assert.equal(isMindmapFrontmatter({ tags: ["mindmap"] }), false);
+  assert.equal(isMindmapFrontmatter(undefined), false);
+  assert.equal(isMindmapFrontmatter(null), false);
+  assert.equal(watchesNote({ mindmap: true }, false), true);
+  assert.equal(watchesNote({ title: "普通笔记" }, false), false);
+  assert.equal(watchesNote(undefined, false), false);
+  assert.equal(watchesNote(undefined, true), true);
+  assert.equal(watchesNote({ title: "普通笔记" }, true), true);
 });

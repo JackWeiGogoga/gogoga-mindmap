@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseMarkdown, serializeMarkdown } from "../../src/markdown";
-import { addTable, blankBeforeNodeTables, noteRest, noteTable, toggleTableMarkerAt, withoutTable, withTable } from "../../src/node-table";
+import { addTable, blankBeforeNodeTables, noteRest, noteTable, pastedTable, toggleTableMarkerAt, withoutTable, withTable } from "../../src/node-table";
 import { setCell, setBg } from "../../src/table/core/ops";
 
 const parse = (t: string) => parseMarkdown(t, { fallbackTitle: "" });
@@ -111,4 +111,19 @@ test("Markdown 里把光标所在的表格设为 / 取消节点表格：只改�
   const after = src.split("\n");
   after[1] = r!.text;
   assert.equal(toggleTableMarkerAt(after.join("\n"), 4)?.on, false);
+});
+
+test("粘贴的文字只是一张表格：认出来，带着列宽注释，去掉公共缩进；还有别的文字就不认", () => {
+  const t = '| a | b |\n| --- | --- |\n| 1 | 2 |\n<!-- gogoga-table: {"w":[78]} -->';
+  assert.equal(pastedTable(t), t);
+  assert.equal(pastedTable(`\n\n${t}\n\n`), t);
+  assert.equal(pastedTable(t.replace(/\n/g, "\r\n")), t);
+  assert.equal(pastedTable(t.split("\n").map((l) => "\t\t" + l).join("\n")), t);
+  assert.equal(pastedTable("| a | b |\n| --- | --- |"), "| a | b |\n| --- | --- |");
+  assert.equal(pastedTable("前面一段\n\n" + t), null);
+  assert.equal(pastedTable(t + "\n\n后面一段"), null);
+  assert.equal(pastedTable(t + "\n\n" + t), null);
+  assert.equal(pastedTable("| 只有一行 |"), null);
+  assert.equal(pastedTable("- 甲\n\t- 乙"), null);
+  assert.equal(pastedTable("a | b"), null);
 });

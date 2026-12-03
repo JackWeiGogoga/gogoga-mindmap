@@ -195,3 +195,26 @@ export function toggleTableMarkerAt(src: string, line: number, rule: RootRule = 
   } else if (on) body = `${body.trimEnd()} %%table%%`;
   return { line: at, text: body + idPart + hard, on };
 }
+
+/**
+ * 粘贴进来的文字只是一张 Markdown 表格（可以带表格下面那行 `<!-- gogoga-table: … -->` 注释）：返回去掉公共缩进的表格原文，
+ * 用来直接建成节点表格；还有别的文字、不是表格就返回 null，照常按文字粘贴。
+ * 从笔记源码、备注编辑框里复制表格粘到脑图里，以前每行变成一个节点（或者整段原文连同注释进了节点文字）（群友反馈）
+ */
+export function pastedTable(text: string): string | null {
+  if (!text.includes("|")) return null;
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  while (lines.length && !lines[0].trim()) lines.shift();
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  if (lines.length < 2) return null;
+  // 从列表里的表格复制来的每行都带着缩进：去掉大家都有的那段
+  const ind = lines.filter((l) => l.trim()).map((l) => /^[ \t]*/.exec(l)![0]);
+  let common = ind[0];
+  for (const s of ind) while (!s.startsWith(common)) common = common.slice(0, -1);
+  const flat = lines.map((l) => l.slice(Math.min(common.length, /^[ \t]*/.exec(l)![0].length)));
+  const blocks = findTables(flat);
+  if (blocks.length !== 1) return null;
+  const b = blocks[0];
+  if (b.start !== 0 || b.stop !== flat.length || b.indent || !blockTable(flat, b)) return null;
+  return flat.join("\n");
+}

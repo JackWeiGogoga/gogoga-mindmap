@@ -139,7 +139,7 @@ import type { SecretBox } from "./table/core/secret-box";
 import { type BarItem, isSep, mergeLayout, NODEBAR_DEFAULT, TOOLBAR_DEFAULT, visibleSeps } from "./bar-layout";
 import { isWebUrl, linkDestination } from "./paste-link";
 import { spotInSource } from "./note-spot";
-import { addTable, noteOnlyTable, noteRest, noteTable, splitNoteTables, tableSource, withoutTable, withTable } from "./node-table";
+import { addTable, noteOnlyTable, noteRest, noteTable, pastedTable, splitNoteTables, tableSource, withoutTable, withTable } from "./node-table";
 import { type CustomSplit, type SplitRule, splitText } from "./split";
 import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-layout";
 import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, convertLevelKind, MARKER_RE, markerText, newBlockId, normalizeNote, parseClipboard, subtreeToList, unescapeNote } from "./markdown";
@@ -9577,6 +9577,15 @@ export class MindMapCanvas {
           void this.addImagesToNote(node, imgs);
           return true;
         }
+        // 粘的是一张 Markdown 表格：建成表格（见 pasteTableWhileEditing），不把原文和列宽注释塞进节点文字
+        const table = pastedTable(ev.clipboardData?.getData("text/plain") ?? "");
+        if (table !== null) {
+          // 和粘贴文字一样换掉选中的字（新节点的默认名字是全选着的：粘完就是一个只有表格的节点）
+          const ed = this.nodeEditor;
+          if (ed && ed.selection.from !== ed.selection.to) ed.replace(ed.selection.from, ed.selection.to, "", ed.selection.from, ed.selection.from, "input.paste");
+          this.pasteTableWhileEditing(node, table);
+          return true;
+        }
         // 粘的是复制来的节点（剪贴板里是「- 文字」的列表）：只粘文字
         const plain = this.nodePasteText(ev.clipboardData?.getData("text/plain") ?? "");
         const ed = this.nodeEditor;
@@ -10475,6 +10484,12 @@ export class MindMapCanvas {
   pasteText(text: string, select = true): boolean {
     if (!this.opts.editable || !this.doc) return false;
     if (lastCopy && lastCopy.plain !== lastCopy.full && text.replace(/\r/g, "") === lastCopy.plain) text = lastCopy.full;
+    // 只有一张 Markdown 表格：建成一个表格子节点（列宽、合并这些设置照样带着），不再每行一个节点
+    const table = pastedTable(text);
+    if (table !== null) {
+      this.insertTableChild(this.pasteTarget() ?? this.doc.root, table, select);
+      return true;
+    }
     const nodes = parseClipboard(text);
     if (!nodes.length) return false;
     if (this.editing) this.commitEdit();
@@ -12332,21 +12347,50 @@ export class MindMapCanvas {
     this.tableEds.get(node.id)?.ed.select(0, 0);
   }
 
-  /** 新建一个只放表格的子节点（不用先写标题），选中第一格 */
-  insertTableChild(parent: MindNode): void {
+  /**
+   * 新建一个只放表格的子节点（不用先写标题），选中第一格。source 是粘贴进来的表格原文（见 pastedTable），
+   * 不给就放一张空表。粘贴时只选中这个节点、不进格子（select 为 false 时只滚到它）
+   */
+  insertTableChild(parent: MindNode, source?: string, select = true): void {
     if (!this.opts.editable || !this.doc) return;
     this.closePopover();
     if (this.editing) this.commitEdit();
     if (parent.folded) parent.folded = false;
     const node = addChild(parent, this.doc.style, "");
-    node.note = addTable("", node.kind === "list");
+    node.note = source === undefined ? addTable("", node.kind === "list") : normalizeNote(source, node.kind === "list");
     node.table = true;
+    if (select || source === undefined) this.select(node);
+    this.render();
+    this.reflow();
+    this.notify();
+    if (source !== undefined) {
+      if (select) this.followSelection(node);
+      else this.ensureVisible(node);
+      return;
+    }
+    this.followSelection(node);
+    this.tableEds.get(node.id)?.ed.select(0, 0);
+  }
+
+  /**
+   * 编辑节点文字时粘贴了一张 Markdown 表格：这个节点还没有表格就放进它的备注、画在节点里（新建的空节点也留下来，就是一个表格节点）；
+   * 已经有表格了就另建一个表格子节点。打了一半的字照常提交
+   */
+  private pasteTableWhileEditing(node: MindNode, source: string): void {
+    if (noteTable(node.note)) {
+      this.insertTableChild(node, source);
+      return;
+    }
+    const rest = unescapeNote(node.note);
+    // 先放进备注再提交：新建的节点没写字时，commitEdit 看到有备注就不会把它当成没加
+    node.note = normalizeNote(rest.trim() ? `${source}\n\n${rest}` : source, node.kind === "list");
+    node.table = true;
+    this.commitEdit();
     this.select(node);
     this.render();
     this.reflow();
     this.notify();
     this.followSelection(node);
-    this.tableEds.get(node.id)?.ed.select(0, 0);
   }
 
   private setTableInNode(node: MindNode, on: boolean): void {

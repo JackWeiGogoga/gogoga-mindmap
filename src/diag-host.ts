@@ -4,7 +4,7 @@
  * 两个插件共用（源头在脑图，sync-table 复制给表格）。
  */
 import { type App, apiVersion, getLanguage, MarkdownView, Modal, Notice, Platform, type Plugin, Setting, type SettingDefinition, TFile } from "obsidian";
-import { DETAILED_DAYS, Diag, type DiagEvent, type DiagOrigin, hashText, type Incident } from "./diag";
+import { DETAILED_DAYS, Diag, type DiagEvent, type DiagOrigin, hashText, type Incident, watchesNote } from "./diag";
 
 const zh = () => getLanguage().toLowerCase().startsWith("zh");
 const L = (c: string, e: string) => (zh() ? c : e);
@@ -61,11 +61,11 @@ export function createDiag(app: App, plugin: Plugin, src: string): Diag | null {
   diag = new Diag(src, key, env, (inc, before) => {
     // 只在看起来不是用户自己删的时候提示：拼坏、合并冲突、外部（同步、git、别的程序）把它清空或删掉一大块
     const loud = inc.reason === "damage" || inc.reason === "conflict" || (inc.origin === "external" && (inc.reason === "empty" || inc.reason === "shrink"));
-    if (!loud) return;
+    if (!loud || !diag?.config().notify) return;
     const last = shown.get(inc.file) ?? 0;
     if (Date.now() - last < 60_000) return;
     shown.set(inc.file, Date.now());
-    incidentNotice(app, inc, before, diag!);
+    incidentNotice(app, plugin, inc, before, diag);
   });
   // 插件自己的报错（调用栈里有这个插件）
   const mine = (stack: string | undefined) => !!stack && stack.includes(`plugin:${plugin.manifest.id}`);
@@ -85,10 +85,15 @@ export function createDiag(app: App, plugin: Plugin, src: string): Diag | null {
   return diag;
 }
 
-function incidentNotice(app: App, inc: Incident, before: string, diag: Diag): void {
+function incidentNotice(app: App, plugin: Plugin, inc: Incident, before: string, diag: Diag): void {
   const name = inc.file.split("/").pop() ?? inc.file;
+  let notice: Notice | null = null;
   const frag = createFragment((f) => {
     f.createDiv({ text: L(`「${name}」的内容${REASON[inc.reason]?.[0] ?? inc.reason}。已在本机保存一份变化前的副本。`, `"${name}" ${REASON[inc.reason]?.[1] ?? inc.reason}. A copy from before the change was saved on this computer.`) });
+    f.createDiv({
+      cls: "gg-diag-notice-hint",
+      text: L("如果是你自己或别的插件改的，可以忽略。", "If you or another plugin made this change, you can ignore this."),
+    });
     const row = f.createDiv({ cls: "gg-diag-notice-actions" });
     if (diag.config().saveContent) {
       const b = row.createEl("button", { text: L("恢复为新笔记", "Restore as a new note") });
@@ -96,8 +101,49 @@ function incidentNotice(app: App, inc: Incident, before: string, diag: Diag): vo
     }
     const o = row.createEl("button", { text: L("打开诊断文件夹", "Open diagnostics folder") });
     o.addEventListener("click", () => openFolder(inc.dir));
+    const mute = row.createEl("button", { text: L("不再提示", "Don't show again") });
+    mute.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      diag.setConfig({ notify: false });
+      notice?.hide();
+      new Notice(L("以后不再弹出这类提示，副本照样保存。可以在设置的「诊断」里重新打开。", "These notices won't show again; copies are still saved. You can turn them back on under Diagnostics in settings."), 8000);
+    });
+    const set = row.createEl("button", { text: L("诊断设置", "Diagnostics settings") });
+    set.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      notice?.hide();
+      openDiagSettings(app, plugin);
+    });
   });
-  new Notice(frag, 0);
+  notice = new Notice(frag, 0);
+}
+
+/** 打开这个插件的设置页，滚到「诊断」那几行（脑图的设置分了子页面：先点进「诊断」那一页） */
+function openDiagSettings(app: App, plugin: Plugin): void {
+  const setting = (app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+  if (!setting) return;
+  setting.open();
+  setting.openTabById(plugin.manifest.id);
+  const want = L("记录异常时的诊断信息", "Keep diagnostics when a note goes wrong");
+  const group = L("诊断", "Diagnostics");
+  const named = (name: string) =>
+    [...activeDocument.querySelectorAll<HTMLElement>(".modal.mod-settings .setting-item-name")].find((e) => e.offsetParent && e.textContent?.trim() === name);
+  let tries = 0;
+  let entered = false;
+  const find = () => {
+    const el = named(want);
+    if (el) {
+      el.closest(".setting-item")?.scrollIntoView({ block: "start" });
+      return;
+    }
+    const entry = entered ? null : named(group)?.closest<HTMLElement>(".setting-item");
+    if (entry && !entry.classList.contains("setting-item-heading")) {
+      entered = true;
+      entry.click();
+    }
+    if (++tries < 30) window.setTimeout(find, 60);
+  };
+  window.setTimeout(find, 60);
 }
 
 /** 变化前的内容存成旁边的一篇新笔记，不动原来那篇 */
@@ -127,7 +173,8 @@ function openFolder(dir: string | null): void {
 /**
  * Markdown 视图里开着的笔记：每次存盘 / 被外面改了，和上一份比一下。
  * Obsidian 的编辑器有没存的改动时收到外部修改会按字符合并，拼坏的内容最后是它存进去的，只有这里看得到。
- * 两个插件都装着时只由表格插件看（enabled 决定），免得重复读文件
+ * 两个插件都装着时只由表格插件看（enabled 决定），免得重复读文件。
+ * 范围见 watchesNote：平时只看脑图笔记，详细诊断开着时看所有打开的笔记
  */
 export function watchMarkdown(app: App, plugin: Plugin, diag: Diag, enabled: () => boolean): void {
   const last = new Map<string, string>();
@@ -139,15 +186,16 @@ export function watchMarkdown(app: App, plugin: Plugin, diag: Diag, enabled: () 
     }
     return s;
   };
+  const inScope = (p: string) => watchesNote(app.metadataCache.getCache(p)?.frontmatter, diag.detailed());
   const refresh = () => {
     if (!enabled() || !diag.on) {
       last.clear();
       return;
     }
     const open = openPaths();
-    for (const p of [...last.keys()]) if (!open.has(p)) last.delete(p);
+    for (const p of [...last.keys()]) if (!open.has(p) || !inScope(p)) last.delete(p);
     for (const p of open) {
-      if (last.has(p)) continue;
+      if (last.has(p) || !inScope(p)) continue;
       const f = app.vault.getAbstractFileByPath(p);
       if (!(f instanceof TFile)) continue;
       last.set(p, "");
@@ -158,6 +206,12 @@ export function watchMarkdown(app: App, plugin: Plugin, diag: Diag, enabled: () 
   };
   plugin.registerEvent(app.workspace.on("layout-change", refresh));
   plugin.registerEvent(app.workspace.on("file-open", refresh));
+  // 打开时还没读到 frontmatter（刚建的笔记）、或后来加了 mindmap: true：读到以后再看一遍
+  plugin.registerEvent(
+    app.metadataCache.on("changed", (f) => {
+      if (!last.has(f.path) && openPaths().has(f.path)) refresh();
+    }),
+  );
   app.workspace.onLayoutReady(refresh);
   plugin.registerEvent(
     app.vault.on("rename", (f, old) => {
@@ -169,8 +223,17 @@ export function watchMarkdown(app: App, plugin: Plugin, diag: Diag, enabled: () 
   );
   plugin.registerEvent(
     app.vault.on("modify", (f) => {
-      if (!(f instanceof TFile) || !last.has(f.path) || !enabled() || !diag.on) return;
+      if (!(f instanceof TFile) || !enabled() || !diag.on) return;
       const path = f.path;
+      if (!inScope(path)) {
+        last.delete(path);
+        return;
+      }
+      // 刚进范围（加了 mindmap: true、开了详细诊断）的打开着的笔记：这次只记下内容，下次再比
+      if (!last.has(path)) {
+        if (openPaths().has(path)) void app.vault.read(f).then((now) => last.set(path, now));
+        return;
+      }
       void app.vault.read(f).then((now) => {
         const prev = last.get(path) ?? null;
         last.set(path, now);
@@ -268,8 +331,8 @@ function diagRows(app: App, diag: Diag): { name: string; desc: string; render: (
     {
       name: L("记录异常时的诊断信息", "Keep diagnostics when a note goes wrong"),
       desc: L(
-        "在内存里记下最近的读写事件（不含笔记内容）。笔记突然变空、被大量删减或疑似被拼坏时，自动在本机保存变化前后的副本和这些事件，方便恢复和排查。只存在本机 Obsidian 的应用数据目录里，不在库里，不会上传，也不会被 git、网盘同步。",
-        "Keeps recent read/write events in memory (no note content). If a note suddenly becomes empty, loses a large part or looks garbled, a copy from before and after plus those events is saved on this computer, so you can recover it and we can find the cause. Stored only in Obsidian's app data folder outside your vault: never uploaded and not touched by git or cloud sync.",
+        "只看脑图笔记（带 mindmap: true 的），在内存里记下最近的读写事件（不含笔记内容）。脑图笔记突然变空、被大量删减或疑似被拼坏时，自动在本机保存变化前后的副本和这些事件，方便恢复和排查。其他笔记不读也不记。只存在本机 Obsidian 的应用数据目录里，不在库里，不会上传，也不会被 git、网盘同步。",
+        "Watches mind map notes only (with mindmap: true) and keeps their recent read/write events in memory (no note content). If a mind map note suddenly becomes empty, loses a large part or looks garbled, a copy from before and after plus those events is saved on this computer, so you can recover it and we can find the cause. Other notes are not read or recorded. Stored only in Obsidian's app data folder outside your vault: never uploaded and not touched by git or cloud sync.",
       ),
       render: (s) => {
         s.addToggle((t) =>
@@ -281,13 +344,27 @@ function diagRows(app: App, diag: Diag): { name: string; desc: string; render: (
     },
     {
       name: L("详细诊断", "Detailed diagnostics"),
-      desc: L(`把所有读写事件持续写进本机的记录文件，排查问题时按开发者的要求打开，${DETAILED_DAYS} 天后自动关闭。`, `Writes every read/write event to a log file on this computer. Turn on when the developer asks; it turns itself off after ${DETAILED_DAYS} days.`),
+      desc: L(
+        `把所有读写事件持续写进本机的记录文件，范围也放到所有打开着的笔记（不只是脑图笔记）。排查问题时按开发者的要求打开，${DETAILED_DAYS} 天后自动关闭。`,
+        `Writes every read/write event to a log file on this computer, and covers every open note, not just mind map notes. Turn on when the developer asks; it turns itself off after ${DETAILED_DAYS} days.`,
+      ),
       render: (s) => {
         const info = s.descEl.createDiv({ text: untilText() });
         s.addToggle((t) =>
           t.setValue(diag.detailed()).onChange((v) => {
             diag.setConfig({ detailedUntil: v ? Date.now() + DETAILED_DAYS * day : 0, ...(v ? { blackbox: true } : {}) });
             info.setText(untilText());
+          }),
+        );
+      },
+    },
+    {
+      name: L("笔记出异常时弹出提示", "Show a notice when a note goes wrong"),
+      desc: L("关掉后照样在本机保存副本，只是不弹出提示。", "When off, copies are still saved; you just won't see a notice."),
+      render: (s) => {
+        s.addToggle((t) =>
+          t.setValue(diag.config().notify).onChange((v) => {
+            diag.setConfig({ notify: v });
           }),
         );
       },

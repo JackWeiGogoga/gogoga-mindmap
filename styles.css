@@ -920,7 +920,14 @@ body { --gg-mm-styles-loaded: 1; }
 :is(.mm-popover-body, .mm-note-card-body, .mm-note-live),
 :is(.mm-popover-body, .mm-note-card-body, .mm-note-live) :is(.markdown-rendered, .markdown-source-view, .cm-editor, table, .ggt) {
   --table-text-size: calc(var(--mm-note-size, 13px) * 0.93);
+  /* 表头另用 --table-header-size（Obsidian 在 body 上算成固定像素）：查看备注时表头比格子大一号，设了列宽的表头就比编辑时多换一行（群友反馈） */
+  --table-header-size: calc(var(--mm-note-size, 13px) * 0.93);
 }
+/* 查看备注时外层是 .markdown-rendered，Obsidian 给里面的 table 设了 border-collapse: collapse，格子比编辑时（表格插件画的，separate）宽 1px：
+   同一个列宽，文字刚好放满时查看一行、编辑换行（或反过来）。按表格组件自己的写法 */
+/* 行高也一样：Obsidian 给 .markdown-rendered 里的 th、td 设了更紧的行高（1.3），编辑时表格组件是 1.5，查看时每行矮一截 */
+.gg-mm-root .mm-note-table .ggt .ggt-table { border-collapse: separate; border-spacing: 0; line-height: 1.5; }
+.gg-mm-root .mm-note-table .ggt .ggt-table .ggt-cell { line-height: inherit; }
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) { font-size: var(--mm-note-size, 13px); line-height: 1.55; }
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) > :first-child { margin-top: 0; }
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) > :last-child { margin-bottom: 0; }
@@ -3658,7 +3665,8 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .gg-whatsnew-fund { display: inline-flex; align-items: center; gap: 6px; }
 .gg-whatsnew-fund-icon { display: inline-flex; }
 .gg-whatsnew-fund-icon svg { width: 16px; height: 16px; }
-.gg-diag-notice-actions { display: flex; gap: 6px; margin-top: 8px; }
+.gg-diag-notice-hint { margin-top: 4px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.gg-diag-notice-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 /* 右上角的更新提示（whatsnew.ts）：图标 + 插件名 + 版本号小标签，一行亮点，两个按钮；外框还是 Obsidian 的提示 */
 .notice.gg-update-notice { min-width: 260px; max-width: 360px; }
 .gg-update-notice-head { display: flex; align-items: center; gap: 8px; }

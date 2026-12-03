@@ -4,6 +4,18 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-03
+
+### Added
+- Pasting a table copied from a note's source or a node note now creates a table node (user feedback). Before, pasting on the canvas turned each row into a node, and pasting while editing a node put the whole source, including the comment line that stores column widths, into the node's text. Now pasting with a node selected adds a child node holding the table, and pasting while editing a node puts the table in that node (or in a new child node if it already has a table). Column widths, merged cells and colors come along. If the pasted text has more than a table, it's pasted as text as before.
+
+### Changed
+- Diagnostics now watch mind map notes only (user feedback: a "lost over 30% at once" notice popped up while testing another plugin). By default only notes with `mindmap: true` are watched; other notes are not read or recorded, so another plugin rewriting an ordinary note no longer shows a notice. Every open note is watched only while **Detailed diagnostics** is on, which you turn on when the developer asks; it turns itself off after 7 days.
+- The notice shown when a note goes wrong now says you can ignore it if you or another plugin made the change, and has two more buttons: **Don't show again** keeps saving copies on this computer without showing the notice (turn it back on with the new **Show a notice when a note goes wrong** setting under Diagnostics), and **Diagnostics settings** opens the diagnostics settings directly.
+
+### Fixed
+- Tables in notes looked different when viewing and editing the note (user feedback): when viewing, the header text was one size larger than the cells, cells were 1px wider, and lines were tighter. In a table with set column widths, text that just fit wrapped when viewing but not when editing. Font size, column width and line spacing are now the same in both.
+
 ## [1.6.0] - 2026-12-03
 
 ### Added
@@ -1488,7 +1500,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.6.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.0...HEAD
+[1.7.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.6.0...1.7.0
 [1.6.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.5.0...1.6.0
 [1.5.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.4.0...1.5.0
 [1.4.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.3.1...1.4.0

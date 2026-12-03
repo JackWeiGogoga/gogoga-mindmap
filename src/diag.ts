@@ -27,6 +27,8 @@ export interface DiagConfig {
   detailedUntil: number;
   /** 留底时存笔记全文（关掉只存长度和摘要） */
   saveContent: boolean;
+  /** 留底时弹出提示（关掉后照样留底，只是不打扰） */
+  notify: boolean;
 }
 
 export interface Incident {
@@ -38,12 +40,27 @@ export interface Incident {
   time: number;
 }
 
-export const DIAG_DEFAULTS: DiagConfig = { blackbox: true, detailedUntil: 0, saveContent: true };
+export const DIAG_DEFAULTS: DiagConfig = { blackbox: true, detailedUntil: 0, saveContent: true, notify: true };
 export const DETAILED_DAYS = 7;
 const RING = 500;
 const MAX_INCIDENTS = 30;
 const MAX_INCIDENT_BYTES = 20 * 1024 * 1024;
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
+
+const truthy = (v: unknown): boolean => v === true || v === "true" || (typeof v === "string" && v.length > 0 && v !== "false");
+
+/** frontmatter 标成脑图的笔记：mindmap: true，或 Enhancing Mindmap 的 mindmap-plugin */
+export function isMindmapFrontmatter(fm: Record<string, unknown> | null | undefined): boolean {
+  return !!fm && (truthy(fm["mindmap"]) || truthy(fm["mindmap-plugin"]));
+}
+
+/**
+ * Markdown 视图里打开的笔记要不要看：平时只看脑图笔记（别的笔记脑图、表格不会去改，别的插件大改一篇普通笔记时不该弹提示）；
+ * 详细诊断开着时（排查问题、按开发者要求打开）所有打开的笔记都看
+ */
+export function watchesNote(fm: Record<string, unknown> | null | undefined, detailed: boolean): boolean {
+  return detailed || isMindmapFrontmatter(fm);
+}
 
 /** 短摘要（cyrb53）：只用来比「是不是同一份内容」 */
 export function hashText(s: string): string {
