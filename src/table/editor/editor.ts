@@ -145,6 +145,13 @@ export interface EditorHost {
   secrets?(): SecretBox | null;
   /** 确认框（把加密列解密成明文之前问一下）；不给就不做要确认的事 */
   confirm?(message: string, ok: string): Promise<boolean>;
+  /**
+   * 全屏查看：给了才有表格右上角的放大按钮和菜单里的「全屏查看」（#26）。twin 是全屏层里另画的那一张，
+   * 宿主给它套上样式、接管快捷键，返回关掉时的清理。全屏里改动照样交给这个宿主的 onChange 写回
+   */
+  fullscreen?(twin: TableEditor): () => void;
+  /** 全屏弹窗标题栏上显示的名字（笔记名）；不给就只有关闭按钮 */
+  docTitle?(): string;
   readonly?: boolean;
 }
 
@@ -361,6 +368,12 @@ export class TableEditor {
   private readonly rowHandle: HTMLElement;
   /** 表格左上角的按钮：这张表的样式、行距、整表对齐…… */
   private readonly cornerBtn: HTMLElement;
+  /** 表格右上角的全屏查看按钮（宿主不支持全屏、或自己就在全屏里时没有） */
+  private readonly fsBtn: HTMLElement | null = null;
+  /** 开着的全屏层：另画的那一张表，宿主改了表时一起更新 */
+  private fs: { layer: HTMLElement; twin: TableEditor; cleanup: () => void } | null = null;
+  /** 自己就是全屏层里的那一张 */
+  private inFullscreen = false;
   /** 选了一片时框住整片的蓝框（放在滚动容器里，横向滚动时跟着表格走） */
   private readonly rangeBox: HTMLElement;
   /** 十字高亮：盖在表格上的四条淡色带（左、右、上、下，选中那格自己留空）。逐格加样式在大表格里很慢（每改一格整张表重排） */
@@ -463,6 +476,15 @@ export class TableEditor {
     this.cornerBtn.setAttribute("aria-label", t("tableMenu"));
     if (this.host.setIcon) this.host.setIcon(this.cornerBtn, "table-2");
     else this.cornerBtn.textContent = "▦";
+    if (host.fullscreen) {
+      this.fsBtn = this.root.appendChild(doc.createElement("button"));
+      this.fsBtn.setAttribute("type", "button");
+      this.fsBtn.className = "ggt-fs-btn";
+      this.fsBtn.tabIndex = -1;
+      this.fsBtn.setAttribute("aria-label", t("fullscreen"));
+      if (this.host.setIcon) this.host.setIcon(this.fsBtn, "maximize-2");
+      else this.fsBtn.textContent = "⤢";
+    }
     this.colHandle = this.handle("ggt-col-handle", t("colMenu"), "grip-horizontal");
     this.addButton("ggt-add-col", t("addCol"), () => this.apply(insertCol(this.table, colCount(this.table)), { r: this.sel?.r ?? 0, c: colCount(this.table) }));
     this.addButton("ggt-add-row", t("addRow"), () => this.apply(insertRow(this.table, rowCount(this.table)), { r: rowCount(this.table), c: this.sel?.c ?? 0 }));
@@ -499,6 +521,8 @@ export class TableEditor {
 
   /** 宿主那边的表变了（比如撤销、别处改了文件） */
   update(table: Table): void {
+    // 全屏层里那一张跟着换（它自己改的、写回后又送回来的，它会认出来不重画）
+    this.fs?.twin.update(table);
     // 自己刚交出去、宿主写回文件后又送回来的同一张表：不重画（重画会丢掉焦点和悬停状态）
     if (sameTable(table, this.table)) {
       this.table = table;
@@ -514,6 +538,92 @@ export class TableEditor {
 
   getTable(): Table {
     return this.table;
+  }
+
+  /**
+   * 全屏查看这张表（#26）：笔记上面盖一层变暗的底，中间一张大卡片（手机上铺满），里面另画一张，
+   * 列宽不受笔记的行宽限制，宽表格能铺开看。里面照样能改（只读的还是只读），改动走同一个宿主写回；
+   * Esc（没在编辑格子、没开菜单时）、右上角 ×、点卡片外面变暗的地方都能关
+   */
+  openFullscreen(): void {
+    if (this.fs || this.inFullscreen || this.destroyed || !this.host.fullscreen) return;
+    if (this.editing) this.commit();
+    this.closePopover();
+    const doc = this.root.ownerDocument;
+    const layer = doc.body.appendChild(doc.createElement("div"));
+    layer.className = "ggt-fs-layer";
+    layer.tabIndex = -1;
+    const card = layer.appendChild(doc.createElement("div"));
+    card.className = "ggt-fs-card";
+    const bar = card.appendChild(doc.createElement("div"));
+    bar.className = "ggt-fs-bar";
+    const title = bar.appendChild(doc.createElement("div"));
+    title.className = "ggt-fs-title";
+    title.textContent = this.host.docTitle?.() ?? "";
+    const close = bar.appendChild(doc.createElement("button"));
+    close.setAttribute("type", "button");
+    close.className = "ggt-fs-close";
+    close.setAttribute("aria-label", t("exitFullscreen"));
+    if (this.host.setIcon) this.host.setIcon(close, "x");
+    else close.textContent = "×";
+    const body = card.appendChild(doc.createElement("div"));
+    body.className = "ggt-fs-body";
+    // 宿主的其余能力照用；Esc 离开表格 = 关掉全屏；删表先关全屏；缩进在全屏里没有意义
+    const host = Object.create(this.host) as EditorHost;
+    host.fullscreen = undefined;
+    host.onLeave = (where) => {
+      if (where === "escape") this.closeFullscreen();
+    };
+    host.indentTable = undefined;
+    host.canIndentTable = undefined;
+    host.onDeleteTable = this.host.onDeleteTable
+      ? () => {
+          this.closeFullscreen();
+          this.host.onDeleteTable?.();
+        }
+      : undefined;
+    const twin = new TableEditor(body, this.table, host);
+    twin.inFullscreen = true;
+    twin.root.classList.add("is-fs");
+    // 先接 Esc，再拦住往外冒的事件（和实时预览里一样：别让 Obsidian 的编辑器、快捷键收到表格里的按键）
+    layer.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" || ev.defaultPrevented || ev.isComposing) return;
+      ev.preventDefault();
+      this.closeFullscreen();
+    });
+    for (const type of ["keydown", "keyup", "keypress", "pointerdown", "mousedown", "click", "dblclick", "contextmenu", "paste", "copy", "cut"]) {
+      layer.addEventListener(type, (ev) => ev.stopPropagation());
+    }
+    close.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      this.closeFullscreen();
+    });
+    // 点卡片外面变暗的地方：关掉（按下和松开都在外面才算，免得在表格里拖选拖到外面松手就关了）
+    let downOut = false;
+    layer.addEventListener("pointerdown", (ev) => {
+      downOut = ev.target === layer;
+    });
+    layer.addEventListener("click", (ev) => {
+      if (downOut && ev.target === layer) this.closeFullscreen();
+      downOut = false;
+    });
+    this.fs = { layer, twin, cleanup: this.host.fullscreen?.(twin) ?? (() => {}) };
+    layer.focus({ preventScroll: true });
+  }
+
+  /** 关掉全屏层（没开着就什么都不做） */
+  closeFullscreen(): void {
+    const fs = this.fs;
+    if (!fs) return;
+    this.fs = null;
+    fs.cleanup();
+    fs.twin.destroy();
+    fs.layer.remove();
+  }
+
+  /** 全屏开着没有（给宿主、测试用） */
+  isFullscreen(): boolean {
+    return !!this.fs;
   }
 
   select(r: number, c: number): void {
@@ -707,6 +817,7 @@ export class TableEditor {
   }
 
   destroy(): void {
+    this.closeFullscreen();
     this.hideFormatBar();
     this.hideMobileBar();
     if (lastActive === this) lastActive = null;
@@ -982,11 +1093,19 @@ export class TableEditor {
     this.root.classList.add("is-sd");
   }
 
+  /** 这张表现在有没有斑马纹：自己设了就用自己的，否则看设置（宿主给的 data-def-zebra） */
+  private zebraOn(): boolean {
+    const z = this.table.meta.zebra;
+    return z !== undefined ? z === 1 : this.root.dataset.defZebra === "1";
+  }
+
   /** 样式、行距：这张表自己定了就用它的，否则用宿主给的默认（data-def-*） */
   private applyLook(): void {
     const d = this.root.dataset;
     d.preset = this.table.meta.style ?? d.defPreset ?? "default";
     d.density = this.table.meta.density ?? d.defDensity ?? "comfortable";
+    // 斑马纹和样式分开（#28）：表格自己定了就用它的，否则跟着设置
+    d.zebra = this.zebraOn() ? "1" : "0";
     // 设置「表格默认撑满页面宽度」：只管没拖过列宽的表（拖过的按设的宽度）
     this.root.classList.toggle("is-full", d.defFull === "1" && !this.table.meta.w?.some((x) => x != null));
     // 设置「表格样式优先于主题」（#12）
@@ -2247,6 +2366,16 @@ export class TableEditor {
       ev.preventDefault();
       ev.stopPropagation();
     });
+    if (this.fsBtn) {
+      this.on(this.fsBtn, "pointerdown", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      });
+      this.on(this.fsBtn, "click", (ev) => {
+        ev.preventDefault();
+        this.openFullscreen();
+      });
+    }
     this.on(this.cornerBtn, "click", (ev) => {
       ev.preventDefault();
       if (this.host.readonly) return;
@@ -2260,7 +2389,10 @@ export class TableEditor {
       if (!Number.isNaN(c)) this.apply(setWidth(this.table, c, null));
     });
     this.on(this.root, "pointermove", (ev) => {
-      if (!this.resize && ev.pointerType !== "touch" && !this.host.readonly) this.placeResizeBar(ev.clientX, ev.clientY);
+      // 鼠标在全屏按钮上：它压在最后一列的边线上，这时别把调列宽的竖线也亮出来
+      const onFs = !!this.fsBtn && this.fsBtn.contains(ev.target as Node);
+      if (onFs && !this.resize) this.resizeBar.classList.remove("is-shown");
+      else if (!this.resize && ev.pointerType !== "touch" && !this.host.readonly) this.placeResizeBar(ev.clientX, ev.clientY);
       if (this.resize || ev.pointerType === "touch" || this.root.classList.contains("is-dragging")) return;
       this.touched = false;
       // 刚滚过：浏览器在滚动后补发的鼠标移动不算，等鼠标真的再动
@@ -4104,6 +4236,11 @@ export class TableEditor {
       const x = this.rtl ? Math.min(tr.right, vis.right) : Math.max(tr.left, vis.left);
       const y = Math.max(tr.top, vis.top);
       this.cornerBtn.setAttribute("style", `left:${(x - base.left) / k}px;top:${(y - base.top) / k}px`);
+      // 全屏按钮在另一个角（看得见的右上角；从右到左的表格在左上角）
+      if (this.fsBtn) {
+        const fx = this.rtl ? Math.max(tr.left, vis.left) : Math.min(tr.right, vis.right);
+        this.fsBtn.setAttribute("style", `left:${(fx - base.left) / k}px;top:${(y - base.top) / k}px`);
+      }
     }
     const off = () => {
       this.rowHandle.classList.remove("is-shown");
@@ -4205,9 +4342,20 @@ export class TableEditor {
       run: () => keep(alignAll(this.table, a)),
     });
     return [
+      ...(this.host.fullscreen && !this.inFullscreen ? [{ title: t("fullscreen"), icon: "maximize-2", run: () => this.openFullscreen() }, { separator: true }] : []),
       { title: t("tableStyle") },
       look(null),
       ...TABLE_STYLES.map((x) => look(x)),
+      // 斑马纹是另一个开关，哪种样式都能加（#28）；切到和设置一样时就去掉表格自己的，跟着设置走
+      {
+        title: t("zebra"),
+        icon: "rows-3",
+        checked: this.zebraOn(),
+        run: () => {
+          const next = !this.zebraOn();
+          keep(setTableLook(this.table, { zebra: next === (this.root.dataset.defZebra === "1") ? null : next }));
+        },
+      },
       { separator: true },
       { title: t("rowSpacing") },
       dens(null),

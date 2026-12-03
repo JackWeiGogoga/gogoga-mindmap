@@ -4,6 +4,11 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-04
+
+### 改进
+- 脑图里的表格（表格节点、备注里的表格）斑马纹和样式分开了：表格左上角菜单的样式下面多了「斑马纹（隔行换色）」开关，默认、极简线、三线表都能加斑马纹。以前选了斑马纹样式的表格会自动换成「默认样式 + 斑马纹」，看起来和原来一样。和表格插件 0.35.0 一致。
+
 ## [1.7.1] - 2026-12-03
 
 ### 改进
@@ -1505,7 +1510,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.2...HEAD
+[1.7.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.1...1.7.2
 [1.7.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.0...1.7.1
 [1.7.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.6.0...1.7.0
 [1.6.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.5.0...1.6.0

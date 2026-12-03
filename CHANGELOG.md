@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-04
+
+### Changed
+- Tables in mind maps (table nodes and tables in notes) now treat zebra stripes as a separate toggle: the table menu has **Zebra stripes** below the styles, and Default, Minimal and Three-line tables can all have them. Tables that used the Zebra style switch to Default plus zebra stripes and look the same as before. Matches gogoga Table 0.35.0.
+
 ## [1.7.1] - 2026-12-03
 
 ### Changed
@@ -1505,7 +1510,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.2...HEAD
+[1.7.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.1...1.7.2
 [1.7.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.0...1.7.1
 [1.7.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.6.0...1.7.0
 [1.6.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.5.0...1.6.0

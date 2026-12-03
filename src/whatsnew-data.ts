@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.7.2",
+  "date": "2026-12-04",
+  "zh": "### 改进\n- 脑图里的表格（表格节点、备注里的表格）斑马纹和样式分开了：表格左上角菜单的样式下面多了「斑马纹（隔行换色）」开关，默认、极简线、三线表都能加斑马纹。以前选了斑马纹样式的表格会自动换成「默认样式 + 斑马纹」，看起来和原来一样。和表格插件 0.35.0 一致。",
+  "en": "### Changed\n- Tables in mind maps (table nodes and tables in notes) now treat zebra stripes as a separate toggle: the table menu has **Zebra stripes** below the styles, and Default, Minimal and Three-line tables can all have them. Tables that used the Zebra style switch to Default plus zebra stripes and look the same as before. Matches gogoga Table 0.35.0."
+ },
+ {
   "version": "1.7.1",
   "date": "2026-12-03",
   "zh": "### 改进\n- 编辑节点文字时按 Esc 也保留打的字了，和 Enter 一样退出编辑（群友反馈：用输入法时连按几下 Esc 清掉打错的拼音，多按的那一下把节点里辛苦打的一大段字都丢了）。标注、概要、关联线上的文字、外框标题、大纲里改名也一样。想放弃这次修改，按 ⌘Z。新节点、新概要没打字就按 Esc，照旧不留下。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-11-30",
   "zh": "### 改进\n- 拖动自由主题时，子节点、连线、备注、外框等会实时跟着鼠标走，停在哪就放在哪（#64）。以前看到的影子和松手后的位置对不上，节点移动的距离也比鼠标短。在左右分布的思维导图里，拖过中心主题，子节点会立刻换边；拖到能挂上去的位置，分支会变淡，方便看清要挂到哪里。\n- 可以多选几个自由主题一起拖。\n- 打开「把节点拖到空白处变成自由主题」后，影子会对准按住的节点松手后所在的位置。\n- 拖节点时可以按 Esc 取消。拖着时滚动或缩放画布，拖着的节点仍会对准鼠标。\n\n### 修复\n- 同时打开「和 Markdown 分屏联动」和「跟随当前笔记」时，先点分屏里的另一篇笔记，再点回来，笔记会跳回上次所在的标题（#65）。脑图在另一个窗口，或者笔记在阅读模式时会这样。现在笔记会停在你点的位置，脑图也会跟过来；点脑图节点时，笔记照常跳过去。",
   "en": "### Changed\n- When you drag a floating topic, its subtopics, lines, notes, boundaries and everything else in the branch now follow the pointer, and the branch stays exactly where you drop it (#64). Before, the preview didn't match where the topic landed, and the topic moved less than the pointer. In the **Mind map (left and right)** layout, subtopics switch sides as soon as you cross the central topic. Over a spot where the branch can attach, it fades so you can see where it will go.\n- You can select several floating topics and drag them together.\n- With **Drag a topic to empty space** on, the preview now lines up with where the topic you're holding will land.\n- Press Esc while dragging to cancel. If you scroll or zoom the map while dragging, what you're dragging stays under the pointer.\n\n### Fixed\n- With **Sync with Markdown side by side** and **Follow the active note** both on, clicking another note in a split and then clicking back made the note jump to the heading you were on before (#65). This happened when the map was in another window, or the note was in Reading view. The note now stays where you click, and the map follows; clicking a topic still moves the note to it."
- },
- {
-  "version": "1.2.3",
-  "date": "2026-11-30",
-  "zh": "### 改进\n- 打开「在笔记里隐藏格式标签」后，Markdown 笔记实时预览里的 `<br>` 会一直显示成换行（群友反馈）。以前光标挨着 `<br>` 时，它会露出来，几行文字变成一行。现在方向键能一步跳过它，退格或 Delete 能一次删掉；笔记里存的还是 `<br>`。代码、公式、注释、表格和源码模式不变。",
-  "en": "### Changed\n- With **Hide format tags in notes** on, `<br>` always shows as a line break in the Live Preview of Markdown notes (user feedback). Before, the tag appeared when the cursor was next to it, and the lines joined into one. Arrow keys now move past it in one step, and Backspace or Delete removes it in one go; the note still stores `<br>`. Code, math, comments, tables and Source mode are unchanged."
  }
 ];

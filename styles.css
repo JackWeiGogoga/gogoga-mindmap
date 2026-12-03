@@ -2795,9 +2795,9 @@ body { --ggt-styles-loaded: 1; }
 .ggt .ggt-cell[data-bg="blue"] { --ggt-cell-bg: rgba(var(--color-blue-rgb), 0.13); }
 .ggt .ggt-cell[data-bg="purple"] { --ggt-cell-bg: rgba(var(--color-purple-rgb), 0.13); }
 
-/* 预设：斑马纹 */
+/* 斑马纹（隔行换色）：和样式分开，默认、极简线、三线表都能加（#28） */
 /* 冻结列不刷斑马纹：它要保持不透明，挡住往左滚到它底下的列（刷成半透明的浅灰会露出底下的字） */
-.ggt[data-preset="zebra"] tbody tr:nth-child(even) .ggt-cell:not([data-bg]):not(.is-frozen) { background: var(--ggt-zebra); }
+.ggt[data-zebra="1"] tbody tr:nth-child(even) .ggt-cell:not([data-bg]):not(.is-frozen) { background: var(--ggt-zebra); }
 /* 预设：极简线（只有横线，表头下面一道深线） */
 .ggt[data-preset="minimal"] .ggt-cell { border-left: 0 !important; border-right: 0; }
 .ggt[data-preset="minimal"] thead .ggt-cell { background: transparent; border-top: 0; border-bottom: 1.5px solid var(--text-normal); }
@@ -3115,10 +3115,30 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt button.ggt-corner svg { width: 14px; height: 14px; }
 .is-mobile .ggt button.ggt-corner { opacity: 1; pointer-events: auto; width: 28px; height: 28px; }
 .ggt.is-readonly button.ggt-corner { display: none; }
+/* 全屏查看（#26）：右上角的放大按钮，样子和左上角的一样；只读的表格也有（查看正是用处）。
+   右上角正好是最后一列的右边线，调列宽的竖线（z-index 5）会出来盖住它，所以压在竖线上面 */
+.ggt button.ggt-fs-btn { position: absolute; z-index: 6; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; transform: translate(-50%, -50%); border: 1px solid var(--ggt-line); border-radius: 6px; background: var(--background-primary); color: var(--text-muted); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.ggt:hover button.ggt-fs-btn, .ggt button.ggt-fs-btn:focus-visible { opacity: 1; pointer-events: auto; }
+.ggt button.ggt-fs-btn:hover { color: var(--text-normal); border-color: var(--ggt-sel); }
+.ggt button.ggt-fs-btn svg { width: 14px; height: 14px; }
+.is-mobile .ggt button.ggt-fs-btn { opacity: 1; pointer-events: auto; width: 28px; height: 28px; }
+/* 全屏层：笔记上面盖一层变暗的底，中间一张大卡片（像弹窗，看得出还在这篇笔记上）；手机上卡片铺满 */
+.ggt-fs-layer { position: fixed; inset: 0; z-index: var(--layer-modal); display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 4vh 4vw; background: var(--background-modifier-cover); outline: none; }
+.ggt-fs-card { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-height: 100%; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-l, 12px); background: var(--background-primary); box-shadow: var(--shadow-l); overflow: hidden; }
+.ggt-fs-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 20px; border-bottom: 1px solid var(--background-modifier-border); }
+.ggt-fs-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); color: var(--text-normal); }
+.ggt-fs-bar button.ggt-fs-close { flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: none; border-radius: 6px; background: transparent; box-shadow: none; color: var(--text-muted); cursor: pointer; }
+.ggt-fs-bar button.ggt-fs-close:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.ggt-fs-bar button.ggt-fs-close svg { width: 18px; height: 18px; }
+.ggt-fs-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 20px 28px 28px; }
+.is-mobile .ggt-fs-layer { padding: 0; }
+.is-mobile .ggt-fs-card { height: 100%; border: none; border-radius: 0; box-shadow: none; }
+.is-mobile .ggt-fs-bar { padding-top: calc(8px + env(safe-area-inset-top)); padding-right: calc(10px + env(safe-area-inset-right)); }
+.is-mobile .ggt-fs-body { padding: 12px calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
 
 /* 导出 PDF、打印：只留表格本身，手柄、加号、按钮、选区都不要 */
 @media print {
-  .ggt-handle, .ggt-add, .ggt-corner, .ggt-resize, .ggt-fill, .ggt-fill-preview, .ggt-range-box, .ggt-cross-band, .ggt-input { display: none !important; }
+  .ggt-handle, .ggt-add, .ggt-corner, .ggt-fs-btn, .ggt-resize, .ggt-fill, .ggt-fill-preview, .ggt-range-box, .ggt-cross-band, .ggt-input { display: none !important; }
   .ggt .ggt-scroll { -webkit-mask-image: none !important; mask-image: none !important; }
   .ggt .ggt-cell.is-selected { box-shadow: none !important; }
   /* 计算列的 ƒx 标记是编辑时用的，导出不要 */
@@ -3572,7 +3592,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 /* 正文格子：主题给行、格子加的底色（偶数行条纹之类）去掉；斑马纹、标题列、冻结列在下面按表格自己的来（优先级更高） */
 .ggt.is-strict .ggt-table tbody .ggt-cell:not([data-bg]) { background-color: transparent !important; }
 /* 斑马纹、标题列、冻结列的底色 */
-.ggt.is-strict[data-preset="zebra"] .ggt-table tbody tr:nth-child(even) .ggt-cell:not([data-bg]):not(.is-frozen) { background-color: var(--ggt-zebra) !important; }
+.ggt.is-strict[data-zebra="1"] .ggt-table tbody tr:nth-child(even) .ggt-cell:not([data-bg]):not(.is-frozen) { background-color: var(--ggt-zebra) !important; }
 .ggt.is-strict .ggt-table .ggt-cell.is-head-col:not([data-bg]):not(.is-frozen) { background-color: var(--ggt-head-bg) !important; }
 .ggt.is-strict.is-freeze .ggt-table .ggt-cell.is-frozen:not([data-bg]) { background-color: var(--background-primary) !important; background-image: linear-gradient(var(--ggt-frozen-tint), var(--ggt-frozen-tint)) !important; }
 .ggt.is-strict.is-freeze .ggt-table thead .ggt-cell.is-frozen:not([data-bg]) { background-image: linear-gradient(var(--ggt-head-bg), var(--ggt-head-bg)) !important; }

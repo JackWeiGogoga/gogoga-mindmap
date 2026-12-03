@@ -43,7 +43,8 @@ export type ColType =
   | { t: "multi" }
   | { t: "enc" };
 
-export const TABLE_STYLES = ["default", "zebra", "minimal", "academic"] as const;
+/** 线条样式。斑马纹（隔行换色）不是样式，是另一个开关（zebra），哪种样式都能加（#28） */
+export const TABLE_STYLES = ["default", "minimal", "academic"] as const;
 export type TableStyle = (typeof TABLE_STYLES)[number];
 export const TABLE_DENSITIES = ["comfortable", "compact"] as const;
 /** 菜单里的文字大小档位（很小、小、正常、大、很大）；文件里写别的倍数也认，0.5～3 */
@@ -81,6 +82,8 @@ export interface TableMeta {
   /** 这张表自己的样式、行距（不写就跟着设置走） */
   style?: TableStyle;
   density?: TableDensity;
+  /** 斑马纹（隔行换色）：1 开、0 关（设置里默认开着、这张表不要时）；不写就跟着设置走。以前是样式里的一种（"style":"zebra"），读的时候换成这个 */
+  zebra?: 0 | 1;
   /** 整表文字大小，相对正常大小的倍数（1.15 大一号）；不写是正常 */
   fs?: number;
   /** 格子的文字大小倍数，键是 A1 式坐标；和整表的相乘 */
@@ -297,6 +300,12 @@ function sanitizeMeta(raw: Record<string, unknown>): TableMeta {
     if (Object.keys(fz).length) meta.fz = fz;
     else delete meta.fz;
   }
+  // 以前斑马纹是样式里的一种：读成「默认样式 + 斑马纹」（#28）
+  if (raw.style === "zebra") {
+    delete meta.style;
+    if (raw.zebra === undefined) meta.zebra = 1;
+  }
+  if (raw.zebra !== undefined && raw.zebra !== 0 && raw.zebra !== 1) delete meta.zebra;
   if (raw.style !== undefined && !(TABLE_STYLES as readonly unknown[]).includes(raw.style)) delete meta.style;
   if (raw.density !== undefined && !(TABLE_DENSITIES as readonly unknown[]).includes(raw.density)) delete meta.density;
   if (raw.merge !== undefined) {

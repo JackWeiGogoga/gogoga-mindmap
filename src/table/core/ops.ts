@@ -500,7 +500,7 @@ export function fillRange(t: Table, src: Rect, dir: FillDir, count: number, copy
 // ---------- 整张表 ----------
 
 /** 这张表自己的样式 / 行距；null 是跟着设置走 */
-export function setTableLook(t: Table, look: { style?: TableStyle | null; density?: TableDensity | null; headerCol?: boolean; freeze?: boolean; head?: number }): Table {
+export function setTableLook(t: Table, look: { style?: TableStyle | null; density?: TableDensity | null; zebra?: boolean | null; headerCol?: boolean; freeze?: boolean; head?: number }): Table {
   if (look.head !== undefined && !canSetHead(t, look.head)) return t;
   const n = cloneTable(t);
   if (look.headerCol !== undefined) {
@@ -523,6 +523,11 @@ export function setTableLook(t: Table, look: { style?: TableStyle | null; densit
   if (look.density !== undefined) {
     if (look.density) n.meta.density = look.density;
     else delete n.meta.density;
+  }
+  // 斑马纹：null 是跟着设置走
+  if (look.zebra !== undefined) {
+    if (look.zebra === null) delete n.meta.zebra;
+    else n.meta.zebra = look.zebra ? 1 : 0;
   }
   return n;
 }
