@@ -3191,7 +3191,7 @@ export class MindMapCanvas {
     this.centerOn(node, true);
   }
 
-  /** 原地改线上的文字；Enter 完成，Esc 取消，清空就是没有文字（线还在） */
+  /** 原地改线上的文字；Enter、Esc 完成，清空就是没有文字（线还在） */
   editRelLabel(rel: Relation): void {
     if (!this.opts.editable) return;
     const key = [...this.relEls].find(([, r]) => this.relOf.get(r.label)?.rel === rel)?.[0];
@@ -4813,7 +4813,7 @@ export class MindMapCanvas {
     this.notify();
   }
 
-  /** 原地编辑标注（没有就新加一条）：Enter 提交，Shift+Enter 换行，Esc 取消；清空提交等于删除 */
+  /** 原地编辑标注（没有就新加一条）：Enter、Esc 提交，Shift+Enter 换行；清空提交等于删除 */
   editCallout(node: MindNode): void {
     if (!this.opts.editable || !this.doc) return;
     if (this.editing) this.commitEdit();
@@ -5128,15 +5128,17 @@ export class MindMapCanvas {
       multiline: false,
       // 文字变长变短要重新排位置（括号不动，文字跟着尖走）
       onChange: () => this.reflow(),
-      done: (commit, raw) => {
+      done: (commit, raw, esc) => {
         label.classList.remove("is-editing");
         if (cross) this.editingX = null;
         else this.editingSummary = null;
         const cur = g();
         if (!cur) return;
-        const text = commit ? markerText(raw) : before;
-        // 概要就是为了那段文字：清空了（或新加的按了 Esc）就整个去掉
-        if (!text && (commit || isNew)) {
+        // 新加的没打字（还是默认字样）就按 Esc：和新节点一样当没加
+        const untouched = isNew && esc && raw === t("canvas.summaryDefault");
+        const text = commit && !untouched ? markerText(raw) : before;
+        // 概要就是为了那段文字：清空了（或新加的没打字就按了 Esc）就整个去掉
+        if (!text && (commit || isNew || untouched)) {
           if (cross) {
             start.xsummary = undefined;
             this.pruneRels();
@@ -5213,19 +5215,19 @@ export class MindMapCanvas {
 
   /**
    * 原地编辑一段文字（标注、概要、关联线文字、外框标题）：Enter 提交（能换行的用 Shift+Enter 换行），
-   * Esc 取消，失焦提交。按键不往画布上冒，免得被当成节点操作
+   * Esc 也提交（不丢打的字），失焦提交。按键不往画布上冒，免得被当成节点操作
    */
   private editInPlace(
     host: HTMLElement,
-    opts: { text: string; selectAll: boolean; multiline: boolean; placeholder?: string; onChange?: () => void; done: (commit: boolean, text: string) => void; format?: boolean },
+    opts: { text: string; selectAll: boolean; multiline: boolean; placeholder?: string; onChange?: () => void; done: (commit: boolean, text: string, esc?: boolean) => void; format?: boolean },
   ): InlineEditor {
     let finished = false;
-    const finish = (commit: boolean) => {
+    const finish = (commit: boolean, esc = false) => {
       if (finished) return;
       finished = true;
       const text = editor.savedText;
       editor.destroy();
-      opts.done(commit, text);
+      opts.done(commit, text, esc);
     };
     const editor = new InlineEditor(host, {
       text: opts.text,
@@ -5242,9 +5244,10 @@ export class MindMapCanvas {
           finish(true);
           return true;
         }
+        // Esc 和节点一样保留打的字，想放弃用 ⌘Z
         if (ev.key === "Escape") {
           ev.preventDefault();
-          finish(false);
+          finish(true, true);
           return true;
         }
         // 能上格式的（标注）：⌘B / ⌘I / ⌘U 作用于选中的那段文字，和编辑节点一样
@@ -7866,8 +7869,9 @@ export class MindMapCanvas {
         ev.preventDefault();
         this.commitEdit();
       } else if (ev.key === "Escape") {
+        // Esc 也保留打的字（群友反馈：输入法里连按几下 Esc 清错字，多按的那下把整段字都丢了）；想放弃用 ⌘Z
         ev.preventDefault();
-        this.commitEdit(true);
+        this.commitEdit();
       } else if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && !mod && !ev.shiftKey && !ev.altKey && this.nodeEditor?.view.dom.contains(ev.target as Node) && this.nodeEditor.atEdge(ev.key === "ArrowUp" ? "up" : "down")) {
         // 光标已经在第一行 / 最后一行：跳到上一个 / 下一个节点接着编辑，光标放在末尾（B站反馈：用脑图连续改字更快）。
         // 往哪走和没在编辑时按方向键一样；那边没有节点就留在原地，光标挪到开头 / 末尾

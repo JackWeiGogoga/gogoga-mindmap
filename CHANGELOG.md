@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-03
+
+### Changed
+- Pressing Esc while editing a node now keeps what you typed and leaves editing, just like Enter (user feedback: pressing Esc a few times to clear a mistyped input-method entry could wipe out a long piece of text with the last press). Callouts, summaries, relationship labels, boundary titles and renaming in the outline work the same way. To throw away an edit, press ⌘Z. A new node or summary left untouched still disappears on Esc.
+
 ## [1.7.0] - 2026-12-03
 
 ### Added
@@ -1500,7 +1505,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.1...HEAD
+[1.7.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.0...1.7.1
 [1.7.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.6.0...1.7.0
 [1.6.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.5.0...1.6.0
 [1.5.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.4.0...1.5.0

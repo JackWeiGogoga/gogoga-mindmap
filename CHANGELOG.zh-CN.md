@@ -4,6 +4,11 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-03
+
+### 改进
+- 编辑节点文字时按 Esc 也保留打的字了，和 Enter 一样退出编辑（群友反馈：用输入法时连按几下 Esc 清掉打错的拼音，多按的那一下把节点里辛苦打的一大段字都丢了）。标注、概要、关联线上的文字、外框标题、大纲里改名也一样。想放弃这次修改，按 ⌘Z。新节点、新概要没打字就按 Esc，照旧不留下。
+
 ## [1.7.0] - 2026-12-03
 
 ### 新增
@@ -1500,7 +1505,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.1...HEAD
+[1.7.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.0...1.7.1
 [1.7.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.6.0...1.7.0
 [1.6.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.5.0...1.6.0
 [1.5.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.4.0...1.5.0

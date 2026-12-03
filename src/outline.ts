@@ -232,8 +232,9 @@ export class OutlinePanel {
         ev.preventDefault();
         this.commitRename();
       } else if (ev.key === "Escape") {
+        // 和画布一样，Esc 保留打的字
         ev.preventDefault();
-        this.commitRename(true);
+        this.commitRename();
       } else if (ev.key === "Tab") {
         ev.preventDefault();
         const node = this.editing.node;

@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.7.1",
+  "date": "2026-12-03",
+  "zh": "### 改进\n- 编辑节点文字时按 Esc 也保留打的字了，和 Enter 一样退出编辑（群友反馈：用输入法时连按几下 Esc 清掉打错的拼音，多按的那一下把节点里辛苦打的一大段字都丢了）。标注、概要、关联线上的文字、外框标题、大纲里改名也一样。想放弃这次修改，按 ⌘Z。新节点、新概要没打字就按 Esc，照旧不留下。",
+  "en": "### Changed\n- Pressing Esc while editing a node now keeps what you typed and leaves editing, just like Enter (user feedback: pressing Esc a few times to clear a mistyped input-method entry could wipe out a long piece of text with the last press). Callouts, summaries, relationship labels, boundary titles and renaming in the outline work the same way. To throw away an edit, press ⌘Z. A new node or summary left untouched still disappears on Esc."
+ },
+ {
   "version": "1.7.0",
   "date": "2026-12-03",
   "zh": "### 新增\n- 从笔记源码、备注里复制一张表格，粘到脑图里直接变成表格节点了（群友反馈）。以前在画布上粘贴，表格每一行变成一个节点；编辑节点文字时粘贴，整段原文连同存列宽的那行注释都塞进了节点文字。现在：选中节点粘贴，在它下面建一个表格子节点；编辑节点文字时粘贴，表格放进这个节点、画在节点框里（这个节点已经有表格了就另建一个子节点）。列宽、合并、底色这些设置照样带着。粘的内容除了表格还有别的文字时，照旧按文字粘贴。\n\n### 改进\n- 诊断记录只看脑图笔记了（用户反馈：测试别的插件时弹出「笔记一次少了三成以上」的提示，不知道怎么回事）。平时只看带 `mindmap: true` 的笔记，其他笔记不读也不记，别的插件大改一篇普通笔记时不会再弹提示。打开「详细诊断」时才看所有打开着的笔记，这一项排查问题时按开发者的要求打开，7 天后自动关。\n- 笔记出异常时的提示里多了一句「如果是你自己或别的插件改的，可以忽略」，还有两个按钮：「不再提示」，以后只在本机保存副本、不再弹出，设置的「诊断」里新增的「笔记出异常时弹出提示」可以重新打开；「诊断设置」，直接打开设置里的诊断那几行。\n\n### 修复\n- 备注里的表格，查看时和编辑时大小不一样（群友反馈）：查看时表头的字比格子大一号，格子宽 1 像素、行距矮一点。设了列宽的表，文字刚好放满时，查看时换行，编辑时不换行。现在查看和编辑时字号、列宽、行距都一样。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-11-30",
   "zh": "### 改进\n- 打开「在笔记里隐藏格式标签」后，Markdown 笔记实时预览里的 `<br>` 会一直显示成换行（群友反馈）。以前光标挨着 `<br>` 时，它会露出来，几行文字变成一行。现在方向键能一步跳过它，退格或 Delete 能一次删掉；笔记里存的还是 `<br>`。代码、公式、注释、表格和源码模式不变。",
   "en": "### Changed\n- With **Hide format tags in notes** on, `<br>` always shows as a line break in the Live Preview of Markdown notes (user feedback). Before, the tag appeared when the cursor was next to it, and the lines joined into one. Arrow keys now move past it in one step, and Backspace or Delete removes it in one go; the note still stores `<br>`. Code, math, comments, tables and Source mode are unchanged."
- },
- {
-  "version": "1.2.2",
-  "date": "2026-11-30",
-  "zh": "### 新增\n- 编辑节点时，输入 `[[#` 会列出当前笔记的标题，输入 `[[笔记#` 会列出那篇笔记的标题；继续打字可以筛选，↑↓ 选、回车插入。节点里的表格也一样（随 gogoga Table 同步，表格 #25）。\n\n### 修复\n- 在脑图里打开指向标题的链接时，如果标题里有 `|`、`#`、`:` 等符号，或者标题行末尾有脑图标记（旧写法），现在也能跳到对应的节点。\n- 节点里的表格：链接还没写完时，输入空格和 `#`，不再弹出标签列表；补全列表比较长时，用 ↑↓ 选，列表会跟着滚动（随 gogoga Table 同步）。",
-  "en": "### Added\n- While editing a topic, typing `[[#` lists the current note's headings, and `[[note#` lists that note's headings. Keep typing to filter, use ↑↓ to choose, and press Enter to insert. Tables in topics do the same (synced from gogoga Table, table #25).\n\n### Fixed\n- Links to a heading now jump to its topic in a mind map even if the heading contains characters such as `|`, `#` or `:`, or has mind map markers at the end of its line (the older style).\n- Tables in topics: typing a space and `#` in an unfinished link no longer opens the tag list, and long suggestion lists scroll as you move with ↑↓ (synced from gogoga Table)."
  }
 ];
