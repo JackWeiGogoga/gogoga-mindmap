@@ -139,8 +139,8 @@ gogoga Mind Map 在 Obsidian 插件市场的下载已经超过一万次。很多
 
 | 标记 | 意思 |
 |---|---|
-| `left` / `right` | 左右分布的图里，这个主主题固定在左边 / 右边 |
-| `layout=org-down` | 这个分支单独用一种结构。可选 `logic-right`、`org-down`、`tree-right`、`timeline-h`、`timeline-h-alt`、`timeline-v-right`、`timeline-v-left`、`timeline-v-alt`、`fishbone` |
+| `left` / `right` | 左右分布的图里（或设成左右分布的自由主题下），这个子节点固定在左边 / 右边 |
+| `layout=org-down` | 这个分支单独用一种结构。可选 `logic-right`、`org-down`、`tree-right`、`timeline-h`、`timeline-h-alt`、`timeline-v-right`、`timeline-v-left`、`timeline-v-alt`、`fishbone`；自由主题还可以用 `mindmap`（左右分布），写在普通分支上不生效 |
 | `float x=320 y=-80` | 自由主题：中心主题的子节点，不连线，画在相对中心主题偏移这么多像素的位置 |
 
 ### 外框、概要、标注

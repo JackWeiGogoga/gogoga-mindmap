@@ -7,7 +7,7 @@
  * 只支持逻辑图、思维导图、组织结构图、树形图这几种「一列（一排）堆叠」的排法；鱼骨图、时间轴先不做
  */
 import type { Bounds, LayoutResult, Size, Structure } from "./layout";
-import { isSummaryTopic, walkAll, walkMap, type MindNode } from "./model";
+import { isSummaryTopic, ownLayout, walkAll, walkMap, type MindNode } from "./model";
 
 export const XSUM_GAP = 10;
 export const XSUM_BRACE_W = 12;
@@ -68,7 +68,8 @@ function stepUnder(lca: MindNode, n: MindNode): MindNode | null {
 /** 决定 lca 这一层子节点怎么排的结构（分支自己设的、自由主题的、或整张图的） */
 function ownerStructure(n: MindNode, mapStructure: Structure): { owner: MindNode; structure: string } {
   for (let c: MindNode | null = n; c; c = c.parent) {
-    if (c.layout) return { owner: c, structure: c.layout };
+    const own = ownLayout(c);
+    if (own) return { owner: c, structure: own };
     if (!c.parent) return { owner: c, structure: mapStructure };
     // 自由主题跟着整张图：组织结构图、树形图照用，其余都按逻辑图排（见 layout.ts 的 addFloats）
     if (c.float && !c.parent.parent) return { owner: c, structure: mapStructure === "org-down" || mapStructure === "tree-right" ? mapStructure : "logic-right" };

@@ -66,10 +66,11 @@ export function xmindRootStructure(cls: string | undefined): Structure | undefin
   return cls ? XMIND_STRUCTURES[cls] : undefined;
 }
 
-/** 分支的结构：左右分布的脑图只给中心主题，分支上不认；鱼骨图在分支上不分鱼头朝向 */
-export function xmindBranchLayout(cls: string | undefined): BranchLayout | undefined {
+/** 分支的结构：左右分布只认自由主题上的（普通分支上不认）；鱼骨图在分支上不分鱼头朝向 */
+export function xmindBranchLayout(cls: string | undefined, float = false): BranchLayout | undefined {
   const s = xmindRootStructure(cls);
-  if (!s || s === "mindmap") return undefined;
+  if (!s) return undefined;
+  if (s === "mindmap") return float ? "mindmap" : undefined;
   if (s === "fishbone-left" || s === "fishbone-right") return "fishbone";
   return s;
 }
@@ -554,7 +555,7 @@ export function xmindSheetToDoc(sheet: XmindSheet, style: Partial<DocStyle> = {}
    * inner：t 的子节点按什么排；axis：t 是时间轴 / 鱼骨图的根（它的子节点是主主题）
    */
   const layoutOf = (t: XmindTopic, inner: Structure, axis: boolean, float: boolean): BranchLayout | undefined => {
-    const own = xmindBranchLayout(t.structure);
+    const own = xmindBranchLayout(t.structure, float);
     if (!own || (axis && !float)) return undefined;
     const same = own === inner || (own === "fishbone" && isFishbone(inner));
     return same ? undefined : own;

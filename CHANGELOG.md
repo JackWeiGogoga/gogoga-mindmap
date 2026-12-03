@@ -4,6 +4,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Floating topics can now spread to both sides (user feedback): right-click a floating topic → **More ▸ Branch structure ▸ Mind map (left and right)**, and its children split to the left and right like the central topic's. Drag a child to the other side to pin it there. ← / → enter the children on the left or right. Attaching the topic back to the central topic removes this setting. Attached branches can't use it (they already grow in one direction, and children on the other side would run into the line to the parent). Floating topics set to a balanced map in XMind files open the same way. Saved in the note as `%%layout=mindmap%%`.
+
+### Fixed
+- Coloring a line in a note with a toolbar such as Editing Toolbar, with the selection running to the end of the line, added a second `%%fold%%` (user feedback): the hidden mind map marker at the end of the line was selected too, got wrapped in `<font color>…</font>`, and the original was kept as well. Now there's one marker, placed outside the formatting. Wrapping a whole line in bold, highlight and similar commands works the same way, so the marker isn't swallowed and settings like folding and color are kept. One undo restores the original.
+
 ## [1.5.0] - 2026-12-02
 
 ### Added

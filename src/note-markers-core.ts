@@ -12,7 +12,7 @@
  * 光标进到标记里（点小圆点）就露出原文，可以手改；改动都在露出的标记里时不拦。不是脑图标记的普通注释不动
  */
 
-import { EditorSelection, EditorState, type Extension, type Text, Transaction, type TransactionSpec, findClusterBreak } from "@codemirror/state";
+import { EditorSelection, EditorState, type Extension, Prec, type Text, Transaction, type TransactionSpec, findClusterBreak } from "@codemirror/state";
 import { fencedLines } from "./fence";
 import { MARKER_RE, splitMarker } from "./markdown";
 
@@ -182,7 +182,12 @@ function guardEdits(active: (s: EditorState) => boolean): Extension {
         if (c.from < r.from && c.to > r.to) return tr;
         // 3c 只删看得见的那部分
         const to = Math.min(c.to, r.from);
-        if (to > c.from) return spec([{ from: c.from, to, insert: c.insert }], c.from + c.insert.length);
+        if (to > c.from) {
+          // 选区一直到标记末尾、换上去的文字里又带着这个标记（别的工具栏把选中的原文包上格式：
+          // <font color>理论基础 %%fold%%</font>；粘贴带标记的同一行）：标记留在原处，换上去的那份去掉，不然写出两份（zhiqiang 反馈）
+          const ins = c.to >= r.to ? (dropMarkerText(c.insert, doc.sliceString(r.inner - 2, r.to).trim()) ?? c.insert) : c.insert;
+          return spec([{ from: c.from, to, insert: ins }], c.from + ins.length);
+        }
         if (c.insert) return spec([{ from: r.from, insert: c.insert }], r.from + c.insert.length);
         const ownerLine = doc.lineAt(r.owner);
         if (tr.isUserEvent("delete.backward") && r.from > ownerLine.from) {
@@ -241,6 +246,94 @@ function keepUnitsOnMove(active: (s: EditorState) => boolean): Extension {
       scrollIntoView: true,
     };
   });
+}
+
+/** 收尾的格式记号：HTML 收尾标签、**、__、==、~~、*、_ */
+const CLOSER = String.raw`(?:<\/[A-Za-z][\w-]*>|\*\*|__|==|~~|\*|_)`;
+/** 行尾的脑图标记（可带 ^块编号）后面还跟着收尾的格式记号：标记被包进格式里了 */
+const WRAPPED_RE = new RegExp(String.raw`^(.*?)([ \t]*%%[ \t]*(?:[^%]|%(?!%))*?[ \t]*%%)([ \t]+\^[A-Za-z0-9-]+)?((?:[ \t]*${CLOSER})+)[ \t]*$`);
+const CLOSER_HEAD = new RegExp(String.raw`^[ \t]*(<\/([A-Za-z][\w-]*)>|\*\*|__|==|~~|\*|_)`);
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** before 结尾的开头记号和 after 开头的收尾记号是一对、中间没字（包空了）：两头一起去掉，一层层往外 */
+function unwrapEmpty(before: string, after: string): [string, string] {
+  for (;;) {
+    const c = CLOSER_HEAD.exec(after);
+    if (!c) return [before, after];
+    const o = (c[2] ? new RegExp(`<${escapeRe(c[2])}(?:\\s[^>]*)?>$`, "i") : new RegExp(`${escapeRe(c[1])}$`)).exec(before);
+    if (!o) return [before, after];
+    before = before.slice(0, o.index);
+    after = after.slice(c[0].length);
+  }
+}
+
+/**
+ * 换上去的文字里去掉标记 core（最后一处），连同它前面的空白、换行，和因此包空了的格式（<font …></font>、****）。
+ * 没有这个标记返回 null
+ */
+export function dropMarkerText(insert: string, core: string): string | null {
+  const i = core ? insert.lastIndexOf(core) : -1;
+  if (i < 0) return null;
+  let a = insert.slice(0, i);
+  let b = insert.slice(i + core.length);
+  for (;;) {
+    const trimmed = a.replace(/[ \t\n]+$/, "");
+    const [x, y] = unwrapEmpty(trimmed, b);
+    if (x === a && y === b) break;
+    a = x;
+    b = y;
+  }
+  return a + b;
+}
+
+/**
+ * 一行的行尾脑图标记被包进了格式里（<font color>甲 %%fold%%</font>、**甲 %%fold%%**）：脑图就不认它了（折叠、颜色都丢）。
+ * 把标记（和后面的 ^块编号）挪到收尾记号后面；包空了的格式（标题下面的标记行整行被包）去掉。不用改返回 null。
+ * 不是脑图认得的标记（普通注释）不动
+ */
+export function moveWrappedMarker(text: string): string | null {
+  if (!text.includes("%%")) return null;
+  const m = WRAPPED_RE.exec(text);
+  if (!m) return null;
+  const [, before, marker, blockId = "", closers] = m;
+  if (splitMarker(`x${marker}`).text !== "x") return null;
+  const [b, c] = unwrapEmpty(before, closers.trim());
+  const head = b + c;
+  return head + (head ? marker : marker.trimStart()) + blockId;
+}
+
+/**
+ * 别的插件、命令给选中的文字包格式时（Editing Toolbar 标字色是把选中的原文整段换成 <font color="…">原文</font>，
+ * Obsidian 的加粗、高亮是在两头插记号），选区一直到行尾就会把行尾的脑图标记也包进去，脑图不认了。
+ * 改动涉及的行里有这种情况，就在同一步里把标记挪回格式外面（撤销一次回到原样）。
+ * 不看标记藏没藏：原样显示时用户选进去也一样会坏。用最高优先级，最后一个跑，看的是标记保护改写之后的结果
+ */
+export function markerWrapGuard(active: (s: EditorState) => boolean): Extension {
+  return Prec.highest(
+    EditorState.transactionFilter.of((tr) => {
+      // 撤销、重做照原样回去，不再改
+      if (!tr.docChanged || tr.isUserEvent("undo") || tr.isUserEvent("redo") || !active(tr.startState)) return tr;
+      const doc = tr.newDoc;
+      const lines = new Set<number>();
+      tr.changes.iterChanges((_fa, _ta, fb, tb) => {
+        const a = doc.lineAt(fb).number;
+        const b = doc.lineAt(tb).number;
+        for (let n = a; n <= b; n++) lines.add(n);
+      });
+      const changes: { from: number; to: number; insert: string }[] = [];
+      let skip: boolean[] | null = null;
+      for (const n of [...lines].sort((x, y) => x - y)) {
+        const line = doc.line(n);
+        const next = moveWrappedMarker(line.text);
+        if (next === null || next === line.text) continue;
+        skip ??= fenced(doc, Math.max(...lines));
+        if (skip[n - 1]) continue;
+        changes.push({ from: line.from, to: line.to, insert: next });
+      }
+      if (!changes.length) return tr;
+      return [tr, { changes, sequential: true }];
+    }),
+  );
 }
 
 export function markerGuards(active: (s: EditorState) => boolean): Extension {

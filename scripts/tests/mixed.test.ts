@@ -69,7 +69,9 @@ function assignLayouts(root: MindNode, structure: Structure, seed: number): Mind
     if (n === root || !n.children.length) return;
     if (n.parent && axisRoots.has(n.parent)) return;
     if (r() < 0.45) {
-      n.layout = BRANCH_LAYOUTS[Math.floor(r() * BRANCH_LAYOUTS.length)] as BranchLayout;
+      // 左右分布只给自由主题（见 floatmap.test.ts），普通分支不抽它
+      const pool = BRANCH_LAYOUTS.filter((l) => l !== "mindmap");
+      n.layout = pool[Math.floor(r() * pool.length)] as BranchLayout;
       set.push(n);
       if (isAxis(n.layout)) axisRoots.add(n);
     }

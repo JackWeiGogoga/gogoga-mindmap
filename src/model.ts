@@ -6,10 +6,11 @@
 export type NodeKind = "heading" | "list";
 
 /**
- * 分支能单独设的结构（混合结构）。左右分布的脑图只给中心主题；鱼骨图不分鱼头朝向，排版时让鱼头朝着父节点
+ * 分支能单独设的结构（混合结构）。左右分布（mindmap）只给自由主题，见 ownLayout；鱼骨图不分鱼头朝向，排版时让鱼头朝着父节点
  */
 export type BranchLayout =
   | "logic-right"
+  | "mindmap"
   | "org-down"
   | "tree-right"
   | "timeline-h"
@@ -18,9 +19,34 @@ export type BranchLayout =
   | "timeline-v-left"
   | "timeline-v-alt"
   | "fishbone";
-export const BRANCH_LAYOUTS: readonly BranchLayout[] = ["logic-right", "org-down", "tree-right", "timeline-h", "timeline-h-alt", "timeline-v-right", "timeline-v-left", "timeline-v-alt", "fishbone"];
+export const BRANCH_LAYOUTS: readonly BranchLayout[] = ["logic-right", "mindmap", "org-down", "tree-right", "timeline-h", "timeline-h-alt", "timeline-v-right", "timeline-v-left", "timeline-v-alt", "fishbone"];
 export function isBranchLayout(s: unknown): s is BranchLayout {
   return (BRANCH_LAYOUTS as readonly unknown[]).includes(s);
+}
+
+/** 是不是自由主题：中心主题的直接子节点、带位置 */
+export function isFloatTopic(n: MindNode): boolean {
+  return !!(n.float && n.parent && !n.parent.parent);
+}
+
+/**
+ * 不再是自由主题了（挂回树里、粘贴、变成概要主题）：去掉位置，左右分布也跟着去掉，
+ * 子节点固定在哪一边的 left / right 没用了，一起清掉，免得笔记里留下没用的标记
+ */
+export function clearFloat(n: MindNode): void {
+  n.float = undefined;
+  if (n.layout !== "mindmap") return;
+  n.layout = undefined;
+  for (const c of n.children) c.side = undefined;
+}
+
+/**
+ * 节点上真正生效的分支结构。左右分布只给自由主题（普通分支往一边长，再往反方向分会撞上连向父节点的线）：
+ * 写在普通分支上的 layout=mindmap 原样保留、写回，排版时当跟随上级
+ */
+export function ownLayout(n: MindNode): BranchLayout | undefined {
+  if (n.layout === "mindmap" && !isFloatTopic(n)) return undefined;
+  return n.layout;
 }
 
 export interface MindNode {
@@ -320,7 +346,7 @@ export function fixTopics(root: MindNode): void {
     const last = sibs[Math.min(sibs.length - 1, i + Math.max(1, n.summary!.span) - 1)] ?? n;
     t.parent = n.parent;
     t.topicOf = n;
-    t.float = undefined;
+    clearFloat(t);
     t.side = undefined;
     if (t.kind !== last.kind || t.level !== last.level) {
       t.kind = last.kind;
@@ -855,7 +881,7 @@ export function moveNode(node: MindNode, newParent: MindNode, index: number, sty
   // 从编号组拖到没编号的一组：有序列表的项目符号（2.）换回普通的，不然会把那组列表从中间断开
   if (oldParent !== newParent && !newParent.numbered && orderedBullet(node.bullet)) node.bullet = "";
   // 自由主题只能挂在中心主题下；挪到别处就是普通节点了
-  if (newParent.parent) node.float = undefined;
+  if (newParent.parent) clearFloat(node);
   settleKind(node, style, promoted);
   refreshDepth(node);
   return true;
@@ -917,7 +943,7 @@ export function attachSubtree(node: MindNode, parent: MindNode, style: DocStyle,
   const top = kindForNewChild(parent, style);
   node.parent = parent;
   // 粘贴进来的子树不带自由主题的位置（挂在中心主题下也会和原来的叠在一起），也不带原来位置上的前置段落
-  node.float = undefined;
+  clearFloat(node);
   node.lead = "";
   const at = index === undefined ? parent.children.length : Math.max(0, Math.min(index, parent.children.length));
   parent.children.splice(at, 0, node);

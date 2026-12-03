@@ -86,6 +86,7 @@ import type { EditorView } from "@codemirror/view";
 import { noteTagsExtension } from "./note-tags";
 import { GUIDE_FILES } from "./guide";
 import { noteMarkersExtension } from "./note-markers";
+import { markerWrapGuard } from "./note-markers-core";
 import { isTableCellEditor, noteFormatBarExtension } from "./note-format-bar";
 import type { FormatBarOptions } from "./format-bar";
 import { noteColorsExtension, paintNoteColors } from "./note-colors";
@@ -730,6 +731,13 @@ export default class MindMapPlugin extends Plugin {
         }),
       );
     }
+    // 别的工具栏、加粗命令把选到行尾的文字连同脑图标记一起包上格式时，把标记挪回格式外面（不看设置、源码模式也管；只在脑图笔记里）
+    this.noteTagExt.push(
+      markerWrapGuard((s) => {
+        const path = s.field(editorInfoField, false)?.file?.path;
+        return (!!path && this.isMindMapFile(path)) || textIsMindMap(s.sliceDoc(0, 2000));
+      }),
+    );
     if (this.settings.markersInNotes !== "show") {
       // 只在实时预览、只在脑图笔记（frontmatter 有 mindmap）里
       this.noteTagExt.push(

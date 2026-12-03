@@ -13,7 +13,7 @@
  */
 
 import { t } from "./i18n";
-import { boxGroups, type BranchLayout, isSummaryTopic, MindNode, type RelShape, summaryGroups, visibleChildren, walkMap } from "./model";
+import { boxGroups, type BranchLayout, isSummaryTopic, MindNode, ownLayout, type RelShape, summaryGroups, visibleChildren, walkMap } from "./model";
 import { placeCrosses, type PlacedCross } from "./cross-summary";
 
 export type Structure =
@@ -236,6 +236,8 @@ export function allSpines(r: Pick<LayoutResult, "spine" | "spines">): Spine[] {
 export function branchStructure(layout: BranchLayout, leftward: boolean): { structure: Structure; leftward: boolean; toggle: "right" | "left" | "down" | "up" } {
   if (layout === "fishbone") return leftward ? { structure: "fishbone-right", leftward: false, toggle: "left" } : { structure: "fishbone-left", leftward: false, toggle: "right" };
   if (layout === "logic-right") return { structure: layout, leftward, toggle: leftward ? "left" : "right" };
+  // 左右分布（只有自由主题能用）：两边都有子节点，不随左右镜像；折叠按钮照常放右边
+  if (layout === "mindmap") return { structure: layout, leftward: false, toggle: "right" };
   return { structure: layout, leftward: false, toggle: layout === "org-down" || layout.startsWith("timeline-v") ? "down" : "right" };
 }
 
@@ -512,11 +514,12 @@ export function layoutTree(
    * leftward 只影响左右（鱼骨图鱼头朝向、逻辑图往左排），上下的范围两边一样，算高度时传 false 就行
    */
   function ownOf(n: MindNode, leftward: boolean): OwnBlock | null {
-    if (n === root || !n.layout || isSummaryTopic(n)) return null;
+    const own = ownLayout(n);
+    if (n === root || !own || isSummaryTopic(n)) return null;
     const key = `${n.id}/${leftward ? "l" : "r"}`;
     let o = ownCache.get(key);
     if (!o) {
-      const b = branchStructure(n.layout, leftward);
+      const b = branchStructure(own, leftward);
       const sub = layoutTree(n, measure, branchOptions(opts, b), measureSummary, undefined, measureCallout, measureNote);
       o = { sub, rb: sub.bounds, toggle: b.toggle };
       ownCache.set(key, o);
@@ -1294,7 +1297,8 @@ function addFloats(main: LayoutResult, floats: MindNode[], ...[measure, opts, me
     // 自由主题是主主题那一层：它和子节点之间按普通层级的间距，不用中心主题那么宽
     // 左右分布时摆在中心主题左边的：向左展开（镜像）；自由主题设了自己的结构就按它排（朝左的按它自己的朝左排法，不镜像）
     const left = opts.structure === "mindmap" && at.x < 0;
-    const own = f.layout ? branchStructure(f.layout, left) : null;
+    const fl = ownLayout(f);
+    const own = fl ? branchStructure(fl, left) : null;
     const sub = layoutTree(f, measure, own ? branchOptions(opts, own) : { ...opts, structure, gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
     const mirror = !own && left;
     const dx = at.x;

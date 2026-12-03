@@ -45,6 +45,8 @@ import {
   isSummaryTopic,
   BRANCH_LAYOUTS,
   type BranchLayout,
+  ownLayout,
+  clearFloat,
   topicsOf,
   visibleTopics,
   fixTopics,
@@ -5964,13 +5966,19 @@ export class MindMapCanvas {
 
   /** 画出来的这张图（聚焦时是那个分支）用的结构：聚焦到设了自己结构的分支时用它的 */
   private baseStructure(): Structure {
-    const f = this.focusRoot;
-    return f?.layout ? branchStructure(f.layout, false).structure : this.opts.structure;
+    const fl = this.focusRoot && ownLayout(this.focusRoot);
+    return fl ? branchStructure(fl, false).structure : this.opts.structure;
+  }
+
+  /** 子节点分左右两列的根：左右分布的图的根，或者设成左右分布的自由主题 */
+  private isMapRoot(n: MindNode): boolean {
+    if (n === (this.focusRoot ?? this.doc?.root)) return this.baseStructure() === "mindmap";
+    return ownLayout(n) === "mindmap" && this.isFloating(n);
   }
 
   /** 设了自己结构、而且生效的分支根节点，或者画出来的这张图的根 */
   private isStructureRoot(n: MindNode): boolean {
-    return n === (this.focusRoot ?? this.doc?.root) || (!!n.layout && !this.branchLayoutBlocked(n));
+    return n === (this.focusRoot ?? this.doc?.root) || (!!ownLayout(n) && !this.branchLayoutBlocked(n));
   }
 
   /**
@@ -5981,7 +5989,7 @@ export class MindMapCanvas {
     const base = this.focusRoot ?? this.doc?.root;
     for (let a: MindNode | null = node; a; a = a.parent) {
       if (!this.isStructureRoot(a)) continue;
-      const s = a === base ? this.baseStructure() : branchStructure(a.layout!, this.layout?.placed.get(a.id)?.side === "left").structure;
+      const s = a === base ? this.baseStructure() : branchStructure(ownLayout(a)!, this.layout?.placed.get(a.id)?.side === "left").structure;
       if (a === node) return s;
       if (isTimelineH(s) || isFishbone(s)) return "tree-right";
       if (isTimeline(s)) return "logic-right";
@@ -6002,7 +6010,8 @@ export class MindMapCanvas {
     if (this.isFloating(node)) return null;
     const p = node.parent;
     // 父节点设的结构没生效（它自己就不能设）时不算
-    const ps: Structure | undefined = p === base ? this.baseStructure() : p.layout && !this.branchLayoutBlocked(p) ? branchStructure(p.layout, false).structure : undefined;
+    const pl = ownLayout(p);
+    const ps: Structure | undefined = p === base ? this.baseStructure() : pl && !this.branchLayoutBlocked(p) ? branchStructure(pl, false).structure : undefined;
     if (ps && (isTimeline(ps) || isFishbone(ps))) return t("menu.branchLayoutMainTopic");
     return null;
   }
@@ -6016,14 +6025,18 @@ export class MindMapCanvas {
     return [
       { title: t("menu.branchLayoutInherit"), checked: !node.layout, run: () => this.setBranchLayout(undefined) },
       { separator: true },
-      ...BRANCH_LAYOUTS.map((l): MenuEntry => ({ title: label(l), checked: node.layout === l, disabled: leftward && l.startsWith("timeline-h"), why: t("why.timelineLeft"), run: () => this.setBranchLayout(l) })),
+      ...BRANCH_LAYOUTS.map((l): MenuEntry => {
+        // 左右分布只给自由主题：普通分支往一边长，再往反方向分会撞上连向父节点的线
+        if (l === "mindmap") return { title: label(l), checked: node.layout === l, disabled: !this.isFloating(node), why: t("why.mapFloatOnly"), run: () => this.setBranchLayout(l) };
+        return { title: label(l), checked: node.layout === l, disabled: leftward && l.startsWith("timeline-h"), why: t("why.timelineLeft"), run: () => this.setBranchLayout(l) };
+      }),
     ];
   }
 
   /** 选中的分支都设成 layout（undefined = 跟随上级） */
   setBranchLayout(layout: BranchLayout | undefined): void {
     if (!this.opts.editable || !this.doc) return;
-    const targets = [...this.selected].filter((n) => !this.branchLayoutBlocked(n) && n.layout !== layout);
+    const targets = [...this.selected].filter((n) => !this.branchLayoutBlocked(n) && n.layout !== layout && (layout !== "mindmap" || this.isFloating(n)));
     if (!targets.length) return;
     for (const n of targets) n.layout = layout;
     this.render();
@@ -8249,7 +8262,8 @@ export class MindMapCanvas {
     }
     // 设了自己结构的分支根：朝它子节点长的方向进到子节点，其余按它在父节点那一层的结构走（回父节点、找兄弟）
     // （时间轴、鱼骨图沿主轴进到主主题，上面已经处理过了）
-    if (root && own !== structure && !isTimeline(own) && !isFishbone(own)) {
+    // 左右分布的自由主题两边都有子节点，在下面按左右分别进
+    if (root && own !== structure && own !== "mindmap" && !isTimeline(own) && !isFishbone(own)) {
       const into = own === "org-down" ? "ArrowDown" : own === "logic-right" && this.layout.placed.get(visibleChildren(node)[0]?.id ?? "")?.side === "left" ? "ArrowLeft" : "ArrowRight";
       if (key === into) {
         const kids = visibleChildren(node);
@@ -8288,7 +8302,7 @@ export class MindMapCanvas {
     }
     const towardChildren = (key === "ArrowRight" && p.side === "right") || (key === "ArrowLeft" && p.side === "left");
     if (key === "ArrowLeft" || key === "ArrowRight") {
-      if (node.depth === 0) {
+      if (node.depth === 0 || this.isMapRoot(node)) {
         const kids = visibleChildren(node).filter((c) => !this.isFloating(c) && this.layout!.placed.get(c.id)?.side === (key === "ArrowRight" ? "right" : "left"));
         if (kids.length) this.select(kids[Math.floor((kids.length - 1) / 2)]);
         return;
@@ -8740,10 +8754,11 @@ export class MindMapCanvas {
         .filter((c) => !exclude.has(c) && !this.isFloating(c))
         .map((c) => this.layout!.placed.get(c.id))
         .filter((k): k is Placed => !!k);
-    if (this.baseStructure() === "mindmap" && base) {
-      const rp = this.layout.placed.get(base.id);
-      const kids = rp ? kidsOf(rp) : [];
-      const side = rp && wx < rp.x + rp.w / 2 ? "left" : "right";
+    // 左右分布的根（中心主题，或设成左右分布的自由主题）：子节点分左右两列
+    const mapRoots = placed.filter((p) => this.isMapRoot(p.node));
+    for (const rp of mapRoots) {
+      const kids = kidsOf(rp);
+      const side = wx < rp.x + rp.w / 2 ? "left" : "right";
       const col = kids.filter((k) => k.side === side);
       const pad = DEFAULT_LAYOUT.gapMain;
       const inCol =
@@ -8752,8 +8767,8 @@ export class MindMapCanvas {
         wx <= Math.max(...col.map((k) => k.x + k.w)) + 12 &&
         wy >= Math.min(...col.map((k) => k.y)) - pad &&
         wy <= Math.max(...col.map((k) => this.dropBox(k).y + this.dropBox(k).h)) + pad;
-      const nearRoot = rp && !col.length && Math.abs(wy - (rp.y + rp.h / 2)) < 80 && (side === "left" ? wx < rp.x : wx > rp.x + rp.w);
-      if (rp && (inCol || nearRoot)) {
+      const nearRoot = !col.length && Math.abs(wy - (rp.y + rp.h / 2)) < 80 && (side === "left" ? wx < rp.x : wx > rp.x + rp.w);
+      if (inCol || nearRoot) {
         const t = this.sideDropTarget(rp, kids, wx, wy);
         const slot = t.slot ?? 0;
         const list = [...col].sort((a, b) => a.y - b.y);
@@ -8765,7 +8780,7 @@ export class MindMapCanvas {
     let best: { t: DropTarget; size: number } | null = null;
     for (const p of placed) {
       // 中心主题下的主主题：思维导图在上面按左右两列找过了，鱼骨图按主骨找过了
-      if ((this.baseStructure() === "mindmap" && p.node === base) || fishRoots.includes(p)) continue;
+      if (mapRoots.includes(p) || fishRoots.includes(p)) continue;
       const kids = kidsOf(p);
       if (!kids.length) continue;
       // 横向时间轴的主主题沿主轴从左往右排（分支朝下朝上都有）
@@ -8939,7 +8954,7 @@ export class MindMapCanvas {
     // 自由主题落在节点 / 空隙上就挂回去
     if (commit && target && this.doc && this.isFloating(node)) {
       if (target.parent !== node && !isAncestor(node, target.parent)) {
-        node.float = undefined;
+        clearFloat(node);
         if (target.side) node.side = target.side;
         if (target.parent.folded) target.parent.folded = false;
         moveNode(node, target.parent, target.index, this.doc.style, this.promoted);
@@ -9010,7 +9025,7 @@ export class MindMapCanvas {
     for (const m of movers) {
       const at = anchor ? parent.children.indexOf(anchor) : parent.children.length;
       // 自由主题被拖进树里就挂上了
-      m.float = undefined;
+      if (m.float) clearFloat(m);
       if (!moveNode(m, parent, at, this.doc.style, this.promoted)) continue;
       if (target.side) m.side = target.side;
       else if (parent !== (this.focusRoot ?? this.doc.root)) m.side = undefined;
@@ -9131,7 +9146,7 @@ export class MindMapCanvas {
   /** 自由主题挂回中心主题，排在主主题最后 */
   attachFloat(node: MindNode): void {
     if (!this.doc || !this.opts.editable || !node.float) return;
-    node.float = undefined;
+    clearFloat(node);
     const root = this.doc.root;
     moveNode(node, root, root.children.length, this.doc.style, this.promoted);
     this.select(node);

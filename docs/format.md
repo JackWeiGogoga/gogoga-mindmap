@@ -139,8 +139,8 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 
 | Marker | Meaning |
 |---|---|
-| `left` / `right` | In the left-and-right structure, pin this main topic to that side |
-| `layout=org-down` | This branch uses its own structure: `logic-right`, `org-down`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone` |
+| `left` / `right` | In the left-and-right structure (or under a floating topic set to left and right), pin this child to that side |
+| `layout=org-down` | This branch uses its own structure: `logic-right`, `org-down`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone`; floating topics can also use `mindmap` (left and right), which has no effect on an attached branch |
 | `float x=320 y=-80` | Floating topic: a child of the central topic drawn unconnected, offset by that many pixels from the central topic |
 
 ### Boundaries, summaries, callouts
