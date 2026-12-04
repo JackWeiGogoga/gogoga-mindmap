@@ -232,12 +232,24 @@ const V_ICONS = { top: "align-vertical-justify-start", middle: "align-vertical-j
 export function keepBlankLines(md: string): string {
   if (!md.includes("\n")) return md;
   const lines = md.split("\n");
+  const MARK = /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)|^\s*>/;
   let fence = false;
+  // 空行前面是列表或引用：占位的文字会被当成上一项的续行，后面顶格的段落跟着缩进进去（在路上反馈）。
+  // 这种空行先留一个真的空行把列表断开，再放占位
+  let inList = false;
   return lines
     .map((l, i) => {
       if (/^\s*(```|~~~)/.test(l)) fence = !fence;
-      if (fence || l.trim()) return l;
-      return i === lines.length - 1 ? "&#8203;" : "&nbsp;";
+      if (fence) return l;
+      if (l.trim()) {
+        if (MARK.test(l)) inList = true;
+        else if (i > 0 && !lines[i - 1].trim() && !/^\s/.test(l)) inList = false;
+        return l;
+      }
+      const hold = i === lines.length - 1 ? "&#8203;" : "&nbsp;";
+      if (!inList || (i > 0 && !lines[i - 1].trim())) return hold;
+      const next = lines.slice(i + 1).find((x) => x.trim());
+      return next === undefined || (!/^\s/.test(next) && !MARK.test(next)) ? `\n${hold}` : hold;
     })
     .join("\n");
 }
@@ -4637,6 +4649,7 @@ export class TableEditor {
       })(),
       { separator: true },
       ...this.alignItems(p.c),
+      { title: t("setColWidth"), icon: "ruler", run: () => this.openWidthBox(p) },
       ...(widthOf(tb, p.c) != null ? [{ title: t("autoWidth"), icon: "move-horizontal", run: () => this.apply(setWidth(tb, p.c, null), p) }] : []),
       { separator: true },
       ...this.colorItems(Array.from({ length: rowCount(tb) }, (_, r) => ({ r, c: p.c }))),
@@ -4667,6 +4680,7 @@ export class TableEditor {
       ...(mergeFirst ? [] : mergeItems),
       ...(!mergeFirst && mergeItems.length ? [{ separator: true }] : []),
       ...this.alignItems(cols),
+      ...(cols.length > 1 && !this.host.readonly ? [{ title: t("setColWidth"), icon: "ruler", run: () => this.openWidthBox(p, cols) }] : []),
       { separator: true },
       ...this.statusColorItems(p),
       ...this.colorItems(cells),
@@ -5184,6 +5198,85 @@ export class TableEditor {
       const note = fxCellNote(tb, r, c);
       if (note) cell.title = this.fxText(note);
     }
+  }
+
+  /**
+   * 「设置列宽…」（列菜单设这一列；选中一片跨几列时右键菜单里设这几列）：输入一个像素数，都设成这个宽度（在路上反馈：
+   * 平均分布只能按现有总宽平分，想按电脑、手机屏幕定一个具体宽度）。挂在表头下面，和公式框一个样子
+   */
+  private openWidthBox(p: Pos, cols: number[] = [p.c]): void {
+    if (this.host.readonly) return;
+    if (this.editing) this.commit();
+    this.closePopover();
+    const tb = this.table;
+    const doc = this.root.ownerDocument;
+    const el = <K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, cls: string, text?: string) => {
+      const e = parent.appendChild(doc.createElement(tag));
+      e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    };
+    const pop = doc.body.appendChild(doc.createElement("div"));
+    pop.className = "ggt-menu ggt-fx ggt-width-box";
+    el(pop, "div", "ggt-fx-title", cols.length > 1 ? t("colWidthTitleN").replace("{n}", String(cols.length)) : t("colWidthTitle"));
+    const input = el(pop, "input", "ggt-fx-input");
+    input.type = "number";
+    input.min = "40";
+    input.max = "2000";
+    input.step = "1";
+    input.inputMode = "numeric";
+    input.value = String(Math.round(widthOf(tb, p.c) ?? this.colWidths()[p.c] ?? 120));
+    el(pop, "div", "ggt-fx-hint", t("colWidthHint"));
+    const actions = el(pop, "div", "ggt-fx-actions");
+    const cancel = el(actions, "button", "ggt-fx-cancel", t("fxCancel"));
+    cancel.type = "button";
+    const ok = el(actions, "button", "ggt-fx-ok mod-cta", t("fxOk"));
+    ok.type = "button";
+    const value = () => {
+      const v = Number(input.value.trim().replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)));
+      return Number.isFinite(v) && v >= 40 && v <= 2000 ? Math.round(v) : null;
+    };
+    const update = () => {
+      ok.disabled = value() === null;
+    };
+    const close = () => {
+      this.closePopover();
+      this.input.focus();
+    };
+    const confirm = () => {
+      const w = value();
+      if (w === null) return;
+      this.closePopover();
+      let n = this.table;
+      for (const c of cols) n = setWidth(n, c, w);
+      this.apply(n, this.sel ?? p);
+      this.input.focus();
+    };
+    cancel.addEventListener("click", close);
+    ok.addEventListener("click", confirm);
+    input.addEventListener("input", update);
+    pop.addEventListener("keydown", (ev) => {
+      if (ev.isComposing) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        close();
+      } else if (ev.key === "Enter" && ev.target === input) {
+        ev.preventDefault();
+        confirm();
+      } else return;
+      ev.stopPropagation();
+    });
+    const anchor = this.cellEl({ r: headRows(tb) - 1, c: p.c }) ?? this.root;
+    const ar = anchor.getBoundingClientRect();
+    const vw = doc.documentElement.clientWidth;
+    const vh = doc.documentElement.clientHeight;
+    const pr = pop.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(ar.left, vw - pr.width - 8))}px`;
+    pop.style.top = `${ar.bottom + 4 + pr.height > vh - 8 ? Math.max(8, ar.top - 4 - pr.height) : ar.bottom + 4}px`;
+    this.popover = pop;
+    update();
+    input.focus();
+    input.select();
   }
 
   /** 计算列的公式编辑框：挂在这一列的表头下面。输入 { 补全列名、点列名插入、边输入边用第一行数据预览 */

@@ -4,6 +4,14 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-04
+
+### Added
+- Tables in mind maps (table nodes and tables in notes) can have exact column widths: **Set column width…** in the column menu takes a number of pixels (40–2000); with a selection spanning several columns, **Set column width…** in the right-click menu gives them all the same width. Matches gogoga Table.
+
+### Fixed
+- In mind map tables, text written flush left after a list and a blank line in a cell was shown indented into the last list item (user feedback). It now shows flush left as it does while editing.
+
 ## [1.7.2] - 2026-12-04
 
 ### Changed
@@ -1510,7 +1518,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.2...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.8.0...HEAD
+[1.8.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.2...1.8.0
 [1.7.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.1...1.7.2
 [1.7.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.0...1.7.1
 [1.7.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.6.0...1.7.0

@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.8.0",
+  "date": "2026-12-04",
+  "zh": "### 新增\n- 脑图里的表格（表格节点、备注里的表格）列宽可以设成具体的数值：列菜单里的「设置列宽…」输入像素数（40～2000）；选中一片跨几列时，右键菜单里的「设置列宽…」把这几列设成一样宽。和表格插件一致。\n\n### 修复\n- 脑图里的表格，格子里列表后面空一行再写顶格的文字，显示时会缩进到列表最后一项里（群友反馈）。现在和编辑时一样顶格显示。",
+  "en": "### Added\n- Tables in mind maps (table nodes and tables in notes) can have exact column widths: **Set column width…** in the column menu takes a number of pixels (40–2000); with a selection spanning several columns, **Set column width…** in the right-click menu gives them all the same width. Matches gogoga Table.\n\n### Fixed\n- In mind map tables, text written flush left after a list and a blank line in a cell was shown indented into the last list item (user feedback). It now shows flush left as it does while editing."
+ },
+ {
   "version": "1.7.2",
   "date": "2026-12-04",
   "zh": "### 改进\n- 脑图里的表格（表格节点、备注里的表格）斑马纹和样式分开了：表格左上角菜单的样式下面多了「斑马纹（隔行换色）」开关，默认、极简线、三线表都能加斑马纹。以前选了斑马纹样式的表格会自动换成「默认样式 + 斑马纹」，看起来和原来一样。和表格插件 0.35.0 一致。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-01",
   "zh": "### 修复\n- 给文字加格式时，如果选区的一头落在颜色、荧光笔等标签里，标签会被拆坏：原来的样式没了，`#ffd43b99` 这样的颜色代码还可能变成 Obsidian 的标签（群友反馈）。直接编辑源码，或者光标旁露出了标签时容易遇到。现在只给选中的文字加格式；只选了标签里的代码时，笔记不变。清除格式也不会再拆坏标签；遇到原本就很乱、处理后会拆坏标签的格式，这次操作不会改动笔记。节点里的表格也一样（随 gogoga Table 同步）。\n- 备注里的表格缩进在列表项下面时，现在也能显示合并单元格、底色和列宽（群友反馈）。表格紧跟在列表项后面、中间没有空行时，以前只显示源码，现在也能正常显示。表格仍在原来的列表项里。",
   "en": "### Fixed\n- If one end of the selection was inside a tag, such as a text color or highlight, formatting the text broke the tag: the style was lost, and color codes such as `#ffd43b99` could become Obsidian tags (user feedback). This was easy to run into when editing the source, or when tags were shown next to the cursor. Formatting now applies only to the selected text, and selecting only the code inside a tag changes nothing. Clearing formatting no longer breaks tags either. If the existing formatting is too tangled to change without breaking a tag, the note is left as it is. Tables in topics do the same (synced from gogoga Table).\n- Tables in notes that are indented under a list item now show merged cells, background colors and column widths (user feedback). A table right after its list item, with no blank line between them, used to show as source text and now shows as a table. Tables stay in their list items."
- },
- {
-  "version": "1.2.4",
-  "date": "2026-11-30",
-  "zh": "### 改进\n- 拖动自由主题时，子节点、连线、备注、外框等会实时跟着鼠标走，停在哪就放在哪（#64）。以前看到的影子和松手后的位置对不上，节点移动的距离也比鼠标短。在左右分布的思维导图里，拖过中心主题，子节点会立刻换边；拖到能挂上去的位置，分支会变淡，方便看清要挂到哪里。\n- 可以多选几个自由主题一起拖。\n- 打开「把节点拖到空白处变成自由主题」后，影子会对准按住的节点松手后所在的位置。\n- 拖节点时可以按 Esc 取消。拖着时滚动或缩放画布，拖着的节点仍会对准鼠标。\n\n### 修复\n- 同时打开「和 Markdown 分屏联动」和「跟随当前笔记」时，先点分屏里的另一篇笔记，再点回来，笔记会跳回上次所在的标题（#65）。脑图在另一个窗口，或者笔记在阅读模式时会这样。现在笔记会停在你点的位置，脑图也会跟过来；点脑图节点时，笔记照常跳过去。",
-  "en": "### Changed\n- When you drag a floating topic, its subtopics, lines, notes, boundaries and everything else in the branch now follow the pointer, and the branch stays exactly where you drop it (#64). Before, the preview didn't match where the topic landed, and the topic moved less than the pointer. In the **Mind map (left and right)** layout, subtopics switch sides as soon as you cross the central topic. Over a spot where the branch can attach, it fades so you can see where it will go.\n- You can select several floating topics and drag them together.\n- With **Drag a topic to empty space** on, the preview now lines up with where the topic you're holding will land.\n- Press Esc while dragging to cancel. If you scroll or zoom the map while dragging, what you're dragging stays under the pointer.\n\n### Fixed\n- With **Sync with Markdown side by side** and **Follow the active note** both on, clicking another note in a split and then clicking back made the note jump to the heading you were on before (#65). This happened when the map was in another window, or the note was in Reading view. The note now stays where you click, and the map follows; clicking a topic still moves the note to it."
  }
 ];

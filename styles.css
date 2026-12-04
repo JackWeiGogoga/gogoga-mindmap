@@ -2667,6 +2667,10 @@ body { --ggt-styles-loaded: 1; }
 .ggt-center-host > .ggt { min-width: 0; }
 .ggt-center-host > .ggt:not(.is-full) { margin-right: -26px; }
 .ggt-center-host > .ggt.is-full { flex: none; }
+/* 主题（Minimal、Border 等）会给笔记里所有 table 限宽：max-width: 100%、width 撑满正文，选择器层级很高，
+   表格被压在正文宽度里、列宽拖不宽（在路上反馈）。这里用 :not(#id) 抬高层级把宽度要回来；
+   撑满页面宽度、按比例缩放用的 !important 和行内宽度照样生效 */
+.ggt .ggt-table:not(#ggt-no-such-id) { width: max-content; min-width: 0; max-width: none; margin: 0 !important; }
 .ggt-table {
   border-collapse: separate;
   border-spacing: 0;
@@ -3642,6 +3646,8 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt-fx button.ggt-fx-chip:hover, .ggt-fx button.ggt-fx-place:hover { background: var(--background-modifier-hover); }
 .ggt-fx button.ggt-fx-place.is-checked { border-color: var(--interactive-accent); color: var(--text-accent); }
 .ggt-fx-hint { color: var(--text-faint); font-size: 12px; }
+.ggt-menu.ggt-width-box { width: 260px; }
+.ggt-width-box .ggt-fx-input { font-family: inherit; }
 .ggt-fx-preview { padding: 6px 8px; border-radius: 6px; background: var(--background-secondary); color: var(--text-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ggt-fx-preview.is-error { color: var(--text-error); }
 .ggt-fx-actions { display: flex; justify-content: flex-end; gap: 8px; }

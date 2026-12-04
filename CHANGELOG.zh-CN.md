@@ -4,6 +4,14 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-04
+
+### 新增
+- 脑图里的表格（表格节点、备注里的表格）列宽可以设成具体的数值：列菜单里的「设置列宽…」输入像素数（40～2000）；选中一片跨几列时，右键菜单里的「设置列宽…」把这几列设成一样宽。和表格插件一致。
+
+### 修复
+- 脑图里的表格，格子里列表后面空一行再写顶格的文字，显示时会缩进到列表最后一项里（群友反馈）。现在和编辑时一样顶格显示。
+
 ## [1.7.2] - 2026-12-04
 
 ### 改进
@@ -1510,7 +1518,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.2...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.8.0...HEAD
+[1.8.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.2...1.8.0
 [1.7.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.1...1.7.2
 [1.7.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.0...1.7.1
 [1.7.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.6.0...1.7.0
