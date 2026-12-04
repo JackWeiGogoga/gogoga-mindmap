@@ -10086,6 +10086,13 @@ export class MindMapCanvas {
   // ---------- 搜索 ----------
 
   openSearch(): void {
+    // 焦点在节点里的表格上（选着格子、在编辑）：⌘F 搜这张表，只显示对上的行（gogoga Table #24）
+    const active = this.el.ownerDocument.activeElement;
+    if (active) {
+      for (const { ed } of [...this.tableEds.values(), ...this.noteTableEds]) {
+        if (ed.root.contains(active) && ed.runCommand("search-rows")) return;
+      }
+    }
     if (this.search) {
       this.search.input.focus();
       this.search.input.select();

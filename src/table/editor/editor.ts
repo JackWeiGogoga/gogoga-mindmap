@@ -16,6 +16,7 @@
 import { type ColorMemory, colorFormat, createColorSplit, createPalette, paintColor, refreshColorSplit, THEME_HIGHLIGHT } from "../core/color-palette";
 import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
 import { headRows, setFolded, setColLock, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
+import { filterRows, safeWhileFiltered } from "../core/rowfilter";
 import { COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
 import { addOption, applyPreset, cleanOptionName, moveOption, optionEntries, optionUsage, type OptionPreset, presetFor, presetFromColumn, presetMatches, recolorOption, removeOption, renameOption } from "../core/options";
 import { isoDate, parseLooseDate, readDate, readProgress, splitTags, writeDate, type Ymd } from "../core/coltype";
@@ -371,8 +372,12 @@ export const TABLE_COMMANDS = [
   "select-row",
   "select-col",
   "toggle-checkbox",
+  "search-rows",
 ] as const;
 export type TableCommand = (typeof TABLE_COMMANDS)[number];
+
+/** 搜索着时灰掉的菜单项（按图标认）：插入、复制、移动、删除行列，排序，合并、拆分 */
+const FILTER_BLOCKED_ICONS = new Set(["arrow-up-to-line", "arrow-down-to-line", "arrow-left-to-line", "arrow-right-to-line", "copy-plus", "arrow-up", "arrow-down", "arrow-left", "arrow-right", "trash-2", "arrow-down-a-z", "arrow-up-z-a", "combine", "split"]);
 
 /**
  * 浮出来的菜单挂在哪：电脑上挂 body；手机、平板上挂进 Obsidian 的 .app-container。
@@ -458,6 +463,12 @@ export class TableEditor {
   private fitScale = 1;
   /** 上一次长按开菜单的时间（安卓随后还会来一次右键事件，忽略掉） */
   private longPressAt = -Infinity;
+  /** 表格里搜索（#24）：表格上面的搜索栏；关着是 null */
+  private filterBar: { el: HTMLElement; input: HTMLInputElement; count: HTMLElement } | null = null;
+  /** 搜索着时要显示的行（含表头、合计行）；没在搜或搜索框是空的为 null。只影响显示，不写进笔记 */
+  private shown: Set<number> | null = null;
+  /** 上次筛选时表有几行：行数变了（外面插删了行）才重新筛 */
+  private shownRowsAt = 0;
   private readonly cleanups: (() => void)[] = [];
 
   constructor(
@@ -559,6 +570,7 @@ export class TableEditor {
       return;
     }
     this.table = table;
+    this.refilter();
     this.render();
   }
 
@@ -718,6 +730,9 @@ export class TableEditor {
     const rows = r.r2 - r.r1 + 1;
     const cols = r.c2 - r.c1 + 1;
     switch (id) {
+      case "search-rows":
+        this.openFilter();
+        return true;
       case "insert-row-above":
         if (r.r1 === 0) return false;
         this.apply(insertRows(tb, r.r1, rows), { r: r.r1, c: p.c });
@@ -1188,6 +1203,7 @@ export class TableEditor {
     if (this.sel) this.sel = this.canon({ r: Math.min(this.sel.r, rows - 1), c: Math.min(this.sel.c, cols - 1) });
     if (this.anchor) this.anchor = { r: Math.min(this.anchor.r, rows - 1), c: Math.min(this.anchor.c, cols - 1) };
     this.root.classList.toggle("is-folded", folded);
+    this.root.classList.toggle("is-filtering", !!this.shown);
     const ms = merges(tb);
     this.applyLook();
     this.tableEl.replaceChildren();
@@ -1219,6 +1235,8 @@ export class TableEditor {
     this.root.classList.toggle("is-freeze", freeze);
     for (let r = 0; r < rows; r++) {
       const tr = (r < head ? thead : tbody).appendChild(doc.createElement("tr"));
+      // 搜索着：没对上的行藏起来（格子照常建，行号、选区、合并都不变）
+      if (this.shown && !this.shown.has(r)) tr.className = "ggt-filtered-out";
       for (let c = 0; c < cols; c++) {
         // 合并的格子：左上角那格跨行跨列，其余不画
         const m = ms.find((x) => r >= x.r1 && r <= x.r2 && c >= x.c1 && c <= x.c2);
@@ -1875,6 +1893,9 @@ export class TableEditor {
   /** extend：保留选区的另一头（Shift、拖选），否则只选这一格 */
   private setSel(p: Pos | null, focus: boolean, extend = false): void {
     if (this.editing) this.commit();
+    // 搜索着只能选一格：选一片会跨过藏起来的行（复制、清空、填充都会带上它们）
+    if (this.shown) extend = false;
+    if (this.shown && p && !this.shown.has(p.r)) return;
     this.lineSel = false;
     if (extend && this.sel && p) this.anchor = this.anchor ?? this.sel;
     else this.anchor = null;
@@ -2074,6 +2095,11 @@ export class TableEditor {
     if (this.editing) this.commit();
     const next = nextRaw === this.table ? nextRaw : normalize(nextRaw);
     if (next === this.table) return;
+    // 搜索着：藏起来的行一个字都不改、行列数不变，不然会改到看不见的内容（插删行列、排序、填充、多格粘贴）
+    if (this.shown && !safeWhileFiltered(this.table, next, this.shown)) {
+      this.host.notice?.(t("whyFiltering"));
+      return;
+    }
     // 粘贴、填充这类改动往加密列里放了新的明文：先加密再写，文件里不出现明文
     if (freshPlain(this.table, next)) {
       void this.sealThenApply(this.table, next, sel);
@@ -2105,7 +2131,7 @@ export class TableEditor {
       if (dr > 0) r = m.r2;
       if (dc > 0) c = m.c2;
     }
-    if (extend) {
+    if (extend && !this.shown) {
       const nr = Math.max(0, Math.min(rows - 1, r + dr));
       const nc = Math.max(0, Math.min(cols - 1, c + dc));
       this.setSel({ r: nr, c: nc }, true, true);
@@ -2120,13 +2146,18 @@ export class TableEditor {
       r--;
     }
     r += dr;
+    // 搜索着：跳过藏起来的行
+    if (this.shown) {
+      const step = dr < 0 ? -1 : 1;
+      while (r >= 0 && r < rows && !this.shown.has(r)) r += step;
+    }
     if (r < 0) {
       this.setSel(null, false);
       this.host.onLeave?.("above");
       return;
     }
     if (r >= rows) {
-      if (wrap && !this.folded()) {
+      if (wrap && !this.folded() && !this.shown) {
         // 最后一格按 Tab：加一行，和飞书、Notion 一样
         this.apply(insertRow(this.table, rows), { r: rows, c: 0 });
         return;
@@ -2590,6 +2621,12 @@ export class TableEditor {
       ev.preventDefault();
       ev.stopPropagation();
     };
+    // ⌘F / Ctrl+F：选着格子时搜这张表（#24）；想搜整篇笔记，点到表格外面再按
+    if (mod && !ev.shiftKey && !ev.altKey && key.toLowerCase() === "f") {
+      stop();
+      this.openFilter();
+      return;
+    }
     if (mod && key.toLowerCase() === "z") {
       stop();
       if (ev.shiftKey) this.host.redo?.();
@@ -3540,7 +3577,7 @@ export class TableEditor {
   /** 按住填充柄往下 / 上 / 左 / 右拖：虚线框出要填的地方，松开按规律填上，拖出表格就加行加列 */
   private fillDrag(ev: PointerEvent): void {
     const src = this.rangeRect();
-    if (!src || this.host.readonly) return;
+    if (!src || this.host.readonly || this.shown) return;
     ev.preventDefault();
     ev.stopPropagation();
     const handle = this.fillHandle;
@@ -4472,6 +4509,113 @@ export class TableEditor {
   // ---------- 菜单 ----------
 
   /** 整张表的菜单（左上角按钮） */
+  // ---------- 搜索（#24） ----------
+
+  /** 打开表格上面的搜索栏（开着就把光标放进去）；输入的字只用来筛选显示，不写进笔记 */
+  private openFilter(): void {
+    if (this.editing) this.commit();
+    this.closePopover();
+    if (this.filterBar) {
+      this.filterBar.input.focus();
+      this.filterBar.input.select();
+      return;
+    }
+    const doc = this.root.ownerDocument;
+    const el = doc.createElement("div");
+    el.className = "ggt-filter";
+    // 不走格子的按下（选中、拖选），也不让外面的编辑器把它当成点在正文里
+    for (const type of ["pointerdown", "mousedown", "click", "dblclick", "contextmenu"] as const) el.addEventListener(type, (ev) => ev.stopPropagation());
+    const icon = el.appendChild(doc.createElement("span"));
+    icon.className = "ggt-filter-icon";
+    if (this.host.setIcon) this.host.setIcon(icon, "search");
+    else icon.textContent = "⌕";
+    const input = el.appendChild(doc.createElement("input"));
+    input.type = "search";
+    input.className = "ggt-filter-input";
+    input.placeholder = t("filterPlaceholder");
+    input.setAttribute("aria-label", t("searchRows"));
+    input.spellcheck = false;
+    const count = el.appendChild(doc.createElement("span"));
+    count.className = "ggt-filter-count";
+    const close = el.appendChild(doc.createElement("button"));
+    close.type = "button";
+    close.className = "ggt-filter-close";
+    close.setAttribute("aria-label", t("filterClose"));
+    if (this.host.setIcon) this.host.setIcon(close, "x");
+    else close.textContent = "×";
+    close.addEventListener("click", () => this.closeFilter());
+    input.addEventListener("input", () => this.setFilter(input.value));
+    input.addEventListener("keydown", (ev) => {
+      ev.stopPropagation();
+      if (ev.isComposing) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        this.closeFilter();
+      } else if (ev.key === "Enter" || ev.key === "ArrowDown") {
+        // 回车、↓：跳到第一行对上的格子
+        ev.preventDefault();
+        const r = this.shown ? [...this.shown].filter((x) => x >= headRows(this.table)).sort((a, b) => a - b)[0] : undefined;
+        if (r !== undefined) this.setSel({ r, c: this.sel?.c ?? 0 }, true);
+      }
+    });
+    for (const type of ["keyup", "keypress", "beforeinput", "paste", "copy", "cut"] as const) input.addEventListener(type, (ev) => ev.stopPropagation());
+    this.root.insertBefore(el, this.scroller);
+    this.filterBar = { el, input, count };
+    // 折着的表：搜的时候在这里展开（不改文件）
+    if (this.folded()) this.localUnfold = true;
+    this.setFilter("");
+    input.focus();
+  }
+
+  /** 关掉搜索栏，所有行都显示回来 */
+  private closeFilter(): void {
+    if (!this.filterBar) return;
+    this.filterBar.el.remove();
+    this.filterBar = null;
+    this.shown = null;
+    this.render();
+    if (this.sel) this.setSel(this.sel, true);
+    this.placeHandles();
+  }
+
+  private setFilter(query: string): void {
+    this.shown = filterRows(this.table, query);
+    if (this.sel && this.shown && !this.shown.has(this.sel.r)) this.sel = null;
+    this.anchor = null;
+    this.render();
+    this.updateFilterCount();
+    this.placeHandles();
+  }
+
+  /** 表从外面变了：行列数变了就按现在的字重新筛（只改了格子的不重筛，改着的那一行不会一下子消失） */
+  private refilter(): void {
+    if (!this.filterBar || !this.shown) return;
+    const tb = this.table;
+    const rows = rowCount(tb);
+    if ([...this.shown].some((r) => r >= rows) || this.shownRowsAt !== rows) {
+      this.shown = filterRows(tb, this.filterBar.input.value);
+      this.shownRowsAt = rows;
+    }
+    this.updateFilterCount();
+  }
+
+  private updateFilterCount(): void {
+    const bar = this.filterBar;
+    if (!bar) return;
+    const tb = this.table;
+    this.shownRowsAt = rowCount(tb);
+    const head = headRows(tb);
+    const total = hasTotal(tb) ? 1 : 0;
+    const all = rowCount(tb) - head - total;
+    if (!this.shown) {
+      bar.count.textContent = "";
+      return;
+    }
+    const n = [...this.shown].filter((r) => r >= head && !(total && r === rowCount(tb) - 1)).length;
+    bar.count.textContent = t("filterCount").replace("{n}", String(n)).replace("{total}", String(all)) + (total ? t("filterTotalNote") : "");
+    bar.el.classList.toggle("is-empty", n === 0);
+  }
+
   private tableMenu(): MenuItem[] {
     const tb = this.table;
     const keep = (next: Table) => this.applyKeepRange(next);
@@ -4494,7 +4638,9 @@ export class TableEditor {
       run: () => keep(alignAll(this.table, a)),
     });
     return [
-      ...(this.host.fullscreen && !this.inFullscreen ? [{ title: t("fullscreen"), icon: "maximize-2", run: () => this.openFullscreen() }, { separator: true }] : []),
+      ...(this.host.fullscreen && !this.inFullscreen ? [{ title: t("fullscreen"), icon: "maximize-2", run: () => this.openFullscreen() }] : []),
+      { title: t("searchRows"), icon: "search", run: () => this.openFilter() },
+      { separator: true },
       { title: t("tableStyle") },
       look(null),
       ...TABLE_STYLES.map((x) => look(x)),
@@ -5440,6 +5586,8 @@ export class TableEditor {
   /** avoid：菜单别盖住的一块（屏幕坐标），放不下就贴着它的上边或下边、限高滚动 */
   private openMenu(items: MenuItem[], x: number, y: number, avoidAt?: () => { top: number; bottom: number } | undefined): void {
     this.closePopover();
+    // 搜索着：增删、移动、复制行列，排序，合并这些会动到藏起来的行，灰掉并说明（apply 里还有一道检查兜底）
+    if (this.shown) items = items.map((it) => (it.icon && FILTER_BLOCKED_ICONS.has(it.icon) && !it.disabled ? { ...it, disabled: true, why: t("whyFiltering") } : it));
     this.menuAt = { x, y };
     const doc = this.root.ownerDocument;
     const pop = popupParent(doc).appendChild(doc.createElement("div"));
