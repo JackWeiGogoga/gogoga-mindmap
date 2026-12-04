@@ -4,6 +4,11 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-04
+
+### 修复
+- 很大的脑图导出 PDF 后，在 Obsidian 里打开这个 PDF 会卡住，鼠标点哪里都没反应（群友反馈）。以前整张图打成一页，又长又窄的图会变成几十英寸高的一页，PDF 查看器一次画完要很久，字也被缩得很小。现在很长的图按 A4 竖版比例分成多页，切口放在节点之间，不会把节点切成两半，字是正常大小；不长的图照旧一页。
+
 ## [1.9.0] - 2026-12-04
 
 ### 新增
@@ -1529,7 +1534,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.1...HEAD
+[1.9.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.0...1.9.1
 [1.9.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.8.0...1.9.0
 [1.8.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.2...1.8.0
 [1.7.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.1...1.7.2

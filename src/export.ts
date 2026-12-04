@@ -113,6 +113,19 @@ export interface SvgExport {
   svg: string;
   width: number;
   height: number;
+  /** 分页导出 PDF 用：同一张图拆开的各个部分（坐标都是导出图里的） */
+  parts?: SvgParts;
+}
+
+interface SvgParts {
+  fontCss: string;
+  bg: string | null;
+  /** 外框和连线（已带平移） */
+  shapes: string;
+  /** 节点层外壳的开头（不含结尾的 </div>） */
+  shellOpen: string;
+  /** 节点层里每个元素：上下边（导出图坐标，量不到是 NaN）和序列化好的内容 */
+  items: { top: number; bottom: number; html: string }[];
 }
 
 function inlineStyles(orig: Element, clone: Element): void {
@@ -158,6 +171,12 @@ export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}):
 
   const clone = nodes.cloneNode(true) as HTMLElement;
   inlineStyles(nodes, clone);
+  // 记下节点层里每个元素的上下边，分页导出 PDF 时按它们找切开的位置、决定每页放哪些
+  const spans: [number, number][] = Array.from(nodes.children).map((el, i) => {
+    const h = el as HTMLElement;
+    (clone.children[i] as HTMLElement).dataset.ggSpan = String(i);
+    return h.offsetHeight ? [h.offsetTop + oy, h.offsetTop + h.offsetHeight + oy] : [NaN, NaN];
+  });
   // 节点里的图片：SVG 图像不能加载外部资源，转成 data URL 内嵌
   const origImgs = nodes.querySelectorAll<HTMLImageElement>("img");
   const cloneImgs = clone.querySelectorAll<HTMLImageElement>("img");
@@ -230,7 +249,15 @@ export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}):
   });
   clone.querySelectorAll("[contenteditable]").forEach((n) => n.removeAttribute("contenteditable"));
   clone.setCssStyles({ position: "absolute", left: `${ox}px`, top: `${oy}px` });
-  const xhtml = new XMLSerializer().serializeToString(clone);
+  const ser = new XMLSerializer();
+  const items = (Array.from(clone.children) as HTMLElement[]).map((k) => {
+    const span = spans[Number(k.dataset.ggSpan)] ?? [NaN, NaN];
+    k.removeAttribute("data-gg-span");
+    return { top: span[0], bottom: span[1], html: ser.serializeToString(k) };
+  });
+  const shell = ser.serializeToString(clone.cloneNode(false));
+  const shellOpen = shell.slice(0, shell.lastIndexOf("</div>"));
+  const xhtml = shellOpen + items.map((x) => x.html).join("") + "</div>";
 
   const bg = opts.background === undefined ? getComputedStyle(canvas.el).backgroundColor : opts.background;
   let fontCss = "";
@@ -239,15 +266,41 @@ export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}):
     fontCss = await collectFontCss(families);
     if (clone.querySelector("mjx-container")) fontCss += await collectMathJaxCss();
   }
+  const shapes = `<g transform="translate(${ox} ${oy})">${boxes.join("")}${paths.join("")}</g>`;
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
     (fontCss ? `<defs><style>${fontCss}</style></defs>` : "") +
     (bg ? `<rect width="100%" height="100%" fill="${bg}"/>` : "") +
-    `<g transform="translate(${ox} ${oy})">${boxes.join("")}${paths.join("")}</g>` +
+    shapes +
     `<foreignObject x="0" y="0" width="${width}" height="${height}">` +
     `<div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;width:${width}px;height:${height}px;overflow:hidden">${xhtml}</div>` +
     `</foreignObject></svg>`;
-  return { svg, width, height };
+  return { svg, width, height, parts: { fontCss, bg: bg || null, shapes, shellOpen, items } };
+}
+
+/**
+ * 长图分页：页宽是图宽，页高按 A4 竖版比例（至少 800）。切口尽量放在节点之间的空隙里，
+ * 找不到（一个元素比一页还高）就硬切。返回每页的上下边（导出图坐标）
+ */
+export function pageBands(height: number, width: number, items: { top: number; bottom: number }[]): { pageH: number; bands: [number, number][] } {
+  const pageH = Math.max(800, Math.round(width * 1.414));
+  if (height <= pageH * 1.15) return { pageH: height, bands: [[0, height]] };
+  const spans = items.filter((x) => !Number.isNaN(x.top));
+  const straddles = (c: number) => spans.some((x) => x.top < c && x.bottom > c);
+  const bands: [number, number][] = [];
+  for (let y = 0; y < height; ) {
+    const target = y + pageH;
+    if (target >= height) {
+      bands.push([y, height]);
+      break;
+    }
+    const lo = y + pageH * 0.6;
+    const cands = [target, ...spans.map((x) => x.bottom + 6).filter((c) => c > lo && c < target)].sort((a, b) => b - a);
+    const cut = cands.find((c) => !straddles(c)) ?? target;
+    bands.push([y, cut]);
+    y = cut;
+  }
+  return { pageH, bands };
 }
 
 /** 能折行的 white-space → 保留空白方式相同、但不折行的写法 */
@@ -279,7 +332,7 @@ export async function svgToPng(exp: SvgExport, scale = 2): Promise<Blob> {
 }
 
 /**
- * SVG → PDF（只在桌面端）：在一个不显示的窗口里打开导出的 SVG，按图的大小打印成一页 PDF，文字和线条都是矢量的。
+ * SVG → PDF（只在桌面端）：在一个不显示的窗口里打开导出的 SVG 打印成 PDF，文字和线条都是矢量的。不长的图按图的大小打成一页；很长的图分页（见 pageBands）。
  * Chromium 一页最大 200 英寸，图再大就整体缩小放进一页
  */
 export async function svgToPdf(exp: SvgExport): Promise<ArrayBuffer> {
@@ -296,11 +349,33 @@ export async function svgToPdf(exp: SvgExport): Promise<ArrayBuffer> {
   const os = req("os") as { tmpdir(): string };
   const path = req("path") as { join(...p: string[]): string };
   const MAX = 200 * 96;
-  const k = Math.min(1, MAX / Math.max(exp.width, exp.height));
-  const w = Math.max(1, Math.floor(exp.width * k));
-  const h = Math.max(1, Math.floor(exp.height * k));
-  const svg = exp.svg.replace(/^<svg ([^>]*?)width="[^"]*" height="[^"]*"/, `<svg $1width="${w}" height="${h}"`);
-  const html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${w}px ${h}px;margin:0}html,body{margin:0;padding:0}svg{display:block}</style></head><body>${svg}</body></html>`;
+  const parts = exp.parts;
+  const paged = parts ? pageBands(exp.height, exp.width, parts.items) : null;
+  let html: string;
+  if (parts && paged && paged.bands.length > 1) {
+    // 长图分成多页：整张图一页的话，几十英寸高的一页让 PDF 查看器一次画完会卡死（Obsidian 自带的查看器也是），字也被缩得很小
+    const k = Math.min(1, MAX / exp.width);
+    const W = Math.max(1, Math.floor(exp.width * k));
+    const H = Math.max(1, Math.floor(paged.pageH * k));
+    const pages = paged.bands.map(([a, b], pi) => {
+      const kids = parts.items.filter((x) => (Number.isNaN(x.top) ? pi === 0 : x.bottom > a && x.top < b)).map((x) => x.html).join("");
+      return (
+        `<div class="pg"><svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${Math.ceil((b - a) * k)}" viewBox="0 ${a} ${exp.width} ${b - a}">` +
+        parts.shapes +
+        `<foreignObject x="0" y="0" width="${exp.width}" height="${exp.height}">` +
+        `<div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;width:${exp.width}px;height:${exp.height}px;overflow:hidden">${parts.shellOpen}${kids}</div></div>` +
+        `</foreignObject></svg></div>`
+      );
+    });
+    const bg = parts.bg ? `background:${parts.bg};` : "";
+    html = `<!doctype html><html><head><meta charset="utf-8"><style>${parts.fontCss}@page{size:${W}px ${H}px;margin:0}html,body{margin:0;padding:0;${bg}-webkit-print-color-adjust:exact;print-color-adjust:exact}.pg{width:${W}px;height:${H}px;overflow:hidden;break-after:page}.pg:last-child{break-after:auto}svg{display:block}</style></head><body>${pages.join("")}</body></html>`;
+  } else {
+    const k = Math.min(1, MAX / Math.max(exp.width, exp.height));
+    const w = Math.max(1, Math.floor(exp.width * k));
+    const h = Math.max(1, Math.floor(exp.height * k));
+    const svg = exp.svg.replace(/^<svg ([^>]*?)width="[^"]*" height="[^"]*"/, `<svg $1width="${w}" height="${h}"`);
+    html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${w}px ${h}px;margin:0}html,body{margin:0;padding:0}svg{display:block}</style></head><body>${svg}</body></html>`;
+  }
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "gogoga-mindmap-"));
   const file = path.join(dir, "map.html");
   await fs.promises.writeFile(file, html);

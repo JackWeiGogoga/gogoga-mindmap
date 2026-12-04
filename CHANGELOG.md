@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-04
+
+### Fixed
+- After exporting a very large mind map as PDF, opening that PDF in Obsidian froze the app and clicks did nothing (user feedback). The whole map used to go on one page, so a long, narrow map became a single page tens of inches tall that PDF viewers took a long time to draw, with tiny text. Long maps are now split into pages with A4 portrait proportions, cut between nodes so no node is split in half, with text at normal size; maps that aren't long still export as one page.
+
 ## [1.9.0] - 2026-12-04
 
 ### Added
@@ -1529,7 +1534,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.1...HEAD
+[1.9.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.0...1.9.1
 [1.9.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.8.0...1.9.0
 [1.8.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.2...1.8.0
 [1.7.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.1...1.7.2

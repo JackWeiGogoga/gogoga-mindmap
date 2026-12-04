@@ -782,7 +782,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     }
   }
 
-  /** 导出为 PDF（桌面端）：整张图一页，页面按图的大小，矢量 */
+  /** 导出为 PDF（桌面端）：矢量；不长的图一页，很长的图按 A4 比例分页 */
   async exportPdf(): Promise<void> {
     if (!this.canvas) return;
     try {
