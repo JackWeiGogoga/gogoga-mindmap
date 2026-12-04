@@ -487,6 +487,8 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       crossGuides: () => this.plugin.settings.crossGuides,
       crossHover: () => this.plugin.settings.crossHover,
       presentLeaves: () => this.plugin.settings.presentLeaves,
+      virtualize: () => this.plugin.settings.virtualize !== false,
+      sizeCache: { take: () => this.takeSizes(), changed: () => this.sizesChanged() },
       minimap: () => this.plugin.settings.minimap,
       hideSyntax: () => this.plugin.settings.hideSyntax,
       widthHandleOnHover: () => this.plugin.settings.widthHandleOnHover,
@@ -622,8 +624,39 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     };
   }
 
+  /** 大图节点尺寸缓存：读文件前先从本机读进内存，画布第一次排版就能用上 */
+  private sizesFor: string | null = null;
+  private sizesTimer: number | null = null;
+
+  async onLoadFile(file: TFile): Promise<void> {
+    await this.plugin.sizeDB.preload(file.path);
+    this.sizesFor = file.path;
+    return super.onLoadFile(file);
+  }
+
+  private takeSizes(): Record<string, [number, number]> | null {
+    const p = this.sizesFor;
+    if (!p || this.file?.path !== p) return null;
+    this.sizesFor = null;
+    return this.plugin.sizeDB.get(p, this.plugin.sizeEnv());
+  }
+
+  /** 量到了新尺寸：攒 2 秒存一次 */
+  private sizesChanged(): void {
+    if (this.sizesTimer !== null) window.clearTimeout(this.sizesTimer);
+    this.sizesTimer = window.setTimeout(() => this.saveSizesNow(), 2000);
+  }
+
+  private saveSizesNow(): void {
+    if (this.sizesTimer !== null) window.clearTimeout(this.sizesTimer);
+    this.sizesTimer = null;
+    const sizes = this.canvas?.sizesDirty() ? this.canvas.sizesForSave() : null;
+    if (sizes && this.file) this.plugin.sizeDB.put(this.file.path, this.plugin.sizeEnv(), sizes);
+  }
+
   /** 卸载前把正在输入的内容提交，Obsidian 随后会 save(true) 写盘 */
   async onUnloadFile(file: TFile): Promise<void> {
+    this.saveSizesNow();
     // 演示中切到别的笔记：先结束演示（视口、选中还原到演示前，再记下来），不把演示带到下一篇
     if (this.canvas?.isPresenting()) this.canvas.endPresent();
     this.rememberViewportNow();

@@ -123,6 +123,7 @@ export class MindMapEmbed extends Component {
       const wrap = this.ctx.containerEl.createDiv({ cls: "mm-codeblock" });
       this.wrap = wrap;
       this.canvas = new MindMapCanvas(wrap, {
+        virtualize: () => settings.virtualize !== false,
         structure: isStructure(structure) ? structure : settings.defaultStructure,
         theme: isThemeId(theme) ? theme : settings.defaultTheme,
         edge: edgeFromFrontmatter(fm),

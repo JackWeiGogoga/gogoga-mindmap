@@ -163,6 +163,8 @@ export interface MindMapSettings {
   wheelAction: "pan" | "zoom";
   /** 左下角的缩略图 */
   minimap: "auto" | "always" | "never";
+  /** 大图优化：节点很多时只给视口附近的节点建 DOM */
+  virtualize: boolean;
   /** 左键拖空白处：pan 平移（Shift+拖框选），select 框选（右键或中键拖平移，XMind 的习惯） */
   leftDrag: "pan" | "select";
   /** 进入编辑节点时：select 全选文字（打字直接替换），end 光标放在末尾 */
@@ -305,6 +307,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   colorMemory: { last: {}, recent: {} },
   wheelAction: "pan",
   minimap: "auto",
+  virtualize: true,
   leftDrag: "pan",
   editCaret: "select",
   autoPair: false,
@@ -482,6 +485,8 @@ export class MindMapSettingTab extends PluginSettingTab {
         return redrawAllCanvases();
       case "minimap":
         return refreshAllMinimaps();
+      case "virtualize":
+        return redrawAllCanvases();
       case "embedToolbar":
         p.applyEmbedToolbar();
         refreshAllBars();
@@ -551,6 +556,7 @@ export class MindMapSettingTab extends PluginSettingTab {
           toggle("rememberViewport", t("settings.rememberViewport.name"), t("settings.rememberViewport.desc")),
           toggle("rememberView", t("settings.rememberView.name"), t("settings.rememberView.desc")),
           dropdown("minimap", t("settings.minimap.name"), t("settings.minimap.desc"), { auto: t("settings.minimap.auto"), always: t("settings.minimap.always"), never: t("settings.minimap.never") }, ["minimap", "overview", "缩略图", "导航", "全局"]),
+          toggle("virtualize", t("settings.virtualize.name"), t("settings.virtualize.desc"), ["performance", "性能", "卡", "慢", "大图", "large"]),
           toggle("whatsNew", t("settings.whatsNew.name"), t("settings.whatsNew.desc"), ["update", "changelog", "更新", "新功能"]),
           dropdown("touchToggles", t("settings.touchToggles.name"), t("settings.touchToggles.desc"), { always: t("settings.touchToggles.always"), selected: t("settings.touchToggles.selected") }, ["fold", "折叠", "按钮", "touch", "手机", "平板"]),
           dropdown("defaultStructure", t("settings.structure.name"), t("settings.structure.desc"), Object.fromEntries(STRUCTURES.map((x) => [x.id, x.label])), ["layout", "布局"]),

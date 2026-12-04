@@ -7,6 +7,9 @@ import type { OptionPreset } from "./table/core/options";
 import { createLiveNoteEditor } from "./live-note-editor";
 import { setInlineEditorAddon } from "./inline-editor";
 import { latexSuiteAddon } from "./latex-suite";
+import { MathCache } from "./math-cache";
+import { SizeCacheDB } from "./size-cache";
+import { hashKey } from "./virtual-core";
 import type { QuickSetting } from "./canvas";
 import {
   debounce,
@@ -285,6 +288,22 @@ export default class MindMapPlugin extends Plugin {
   private mapButtons = new Map<MarkdownView, HTMLElement>();
 
   private mathReady = false;
+  /** 大图节点尺寸的本机缓存（每个库一份） */
+  sizeDB = new SizeCacheDB(`gogoga-mindmap-sizes-${(this.app as unknown as { appId?: string }).appId ?? "vault"}`);
+
+  /**
+   * 会影响节点大小的环境：插件版本、全部设置、Obsidian 主题和 CSS 片段、亮暗色。
+   * 对不上时本机存的尺寸整份不用（页面上量到不一样也会自己作废，这里先挡掉明显的）
+   */
+  sizeEnv(): string {
+    const css = (this.app as unknown as { customCss?: { theme?: string; enabledSnippets?: Set<string> } }).customCss;
+    return hashKey(
+      JSON.stringify([this.manifest.version, this.settings, css?.theme ?? "", [...(css?.enabledSnippets ?? [])].sort(), document.body.hasClass("theme-dark")]),
+    );
+  }
+
+  /** 节点里的行内公式：同一段 tex 只渲染一次，之后克隆（大图打开、滚动时省掉重复的 MathJax） */
+  private mathCache = new MathCache<HTMLElement>();
   private propertyIcons: PropertyIconDecorator | null = null;
 
   /** 备注里的表格由 gogoga Table 画：它太旧时格子里选中文字不出格式栏（群友装着 0.19.2，以为高亮没修好）。每次启动只提示一次 */
@@ -2081,6 +2100,7 @@ export default class MindMapPlugin extends Plugin {
       }),
     );
     this.registerEvent(this.app.vault.on("rename", (f, old) => void this.review.renamed(old, f.path)));
+    this.registerEvent(this.app.vault.on("rename", (f, old) => void this.sizeDB.rename(old, f.path)));
     this.registerEvent(this.app.vault.on("delete", (f) => this.review.forget(f.path)));
     // 学习中的卡到点、换天：每分钟重算一次
     this.registerInterval(window.setInterval(() => this.review.changed(), 60_000));
@@ -2589,6 +2609,7 @@ export default class MindMapPlugin extends Plugin {
       };
 
       const canvas = new MindMapCanvas(wrap, {
+        virtualize: () => this.settings.virtualize !== false,
         structure: isStructure(structure) ? structure : this.settings.defaultStructure,
         theme: isThemeId(theme) ? theme : this.settings.defaultTheme,
         edge: edgeFromFrontmatter((k) => frontmatterValue(doc.frontmatter, k)),
@@ -2791,6 +2812,7 @@ export default class MindMapPlugin extends Plugin {
         };
         const canvas = new MindMapCanvas(host, {
           ...this.blockCanvasOptions(),
+          virtualize: () => this.settings.virtualize !== false,
           structure: isStructure(structure) ? structure : this.settings.defaultStructure,
           theme: isThemeId(theme) ? theme : this.settings.defaultTheme,
           edge: edgeFromFrontmatter((k) => frontmatterValue(doc.frontmatter, k)),
@@ -3125,7 +3147,7 @@ export default class MindMapPlugin extends Plugin {
       renderMath: (tex) => {
         if (!this.mathReady) return null;
         try {
-          return renderMath(tex, false);
+          return this.mathCache.get(tex, (t) => renderMath(t, false));
         } catch {
           return null;
         }

@@ -14,6 +14,7 @@ import { FREE_GAP, freeOffset, splitLayout } from "./free-space";
 import { centerAt, minimapScale, minimapShown, toMini, viewRect, type MinimapMode } from "./minimap-core";
 import { clickNode, frameView, presentKey, presentLook, presentProgress, presentRoute, presentSwipe, reanchor, startState, step as presentStep, type PresentAction, type PresentState } from "./present-core";
 import { noteCardParts, type NoteCardFilter } from "./note-filter";
+import { estimateSize, hashKey, needsRefresh, pickAnchor, selectWindow, SizeStore, VIRTUAL_THRESHOLD, type Placed as VPlaced, type Rect as VRect, type TierMetrics, type View as VView } from "./virtual-core";
 import {
   addChild,
   addSibling,
@@ -417,6 +418,10 @@ export interface CanvasOptions {
   hideSyntax?: () => boolean;
   /** 鼠标移到任意节点的右边缘就能拖动改宽、双击，不用先选中（默认关：只有选中的节点有手柄） */
   widthHandleOnHover?: () => boolean;
+  /** 大图只给视口附近的节点建 DOM（设置「大图优化」，默认开） */
+  virtualize?: () => boolean;
+  /** 大图节点尺寸的本机缓存：take 在文件刚读入时交出存下来的（只交一次），changed 是量到了新尺寸、该存了 */
+  sizeCache?: { take: () => Record<string, [number, number]> | null; changed: () => void };
   /** 新建的节点自带名字「主题1」「主题2」…：不写字直接确认也留着（默认关：没写字的新节点不保留） */
   newNodeName?: () => boolean;
   /** 和 Markdown 分屏联动的开关（工具栏按钮，同一篇的 Markdown 开着时才出现） */
@@ -1180,6 +1185,7 @@ export class MindMapCanvas {
 
     if (typeof ResizeObserver !== "undefined") {
       this.ro = new ResizeObserver(() => {
+        this.readViewSize();
         // 刚点了节点里的链接、在旁边分屏打开了笔记：脑图变窄，点的那个节点别被挤到看不见的地方（B站 13579abc_）
         const kept = this.linkNode && performance.now() < this.linkNode.until ? this.nodeById.get(this.linkNode.id) : null;
         if (kept) this.el.win.requestAnimationFrame(() => this.revealLinkNode(kept));
@@ -1434,11 +1440,30 @@ export class MindMapCanvas {
     return this.layout?.bounds ?? null;
   }
 
+  /** 导出、复制成图片：整张图的节点都建出来（大图平时只建视口附近的），节点里的表格整个展开 */
+  async withFullTables<T>(fn: () => Promise<T>): Promise<T> {
+    return this.withAllNodes(() => this.fullTablesInner(fn));
+  }
+
+  /** 刚建出来的节点里的图片：等加载完（最多 5 秒）再按真实大小排一次，导出的位置才对 */
+  private async waitImages(): Promise<void> {
+    const pending = [...this.nodesEl.querySelectorAll<HTMLImageElement>(".gg-mm-node img")].filter((img) => !img.complete);
+    if (!pending.length) return;
+    await Promise.race([
+      Promise.all(pending.map((img) => new Promise<void>((r) => {
+        img.addEventListener("load", () => r(), { once: true });
+        img.addEventListener("error", () => r(), { once: true });
+      }))),
+      new Promise<void>((r) => window.setTimeout(r, 5000)),
+    ]);
+    if (this.doc) this.reflow();
+  }
+
   /**
    * 导出图片 / PDF 时节点里的表格完整展开（小红书反馈：大表格导出只有节点里看得到的那一块，还带着滚动条和淡出）：
    * 去掉表格的最大宽高、不滚动不淡出，重新量一遍排版，导出完再还原。画布上平时的样子不变
    */
-  async withFullTables<T>(fn: () => Promise<T>): Promise<T> {
+  private async fullTablesInner<T>(fn: () => Promise<T>): Promise<T> {
     const scrolls = [...this.nodesEl.querySelectorAll<HTMLElement>(".mm-node-table .ggt-scroll")];
     const clipped = scrolls.some((s) => s.scrollWidth > s.clientWidth + 1 || s.scrollHeight > s.clientHeight + 1);
     if (!clipped || !this.doc) return fn();
@@ -1482,7 +1507,7 @@ export class MindMapCanvas {
     if (!this.doc || path === null) return;
     const node = findByPath(this.doc.root, path);
     if (!node) return;
-    if (this.els.has(node.id)) {
+    if (this.nodeById.has(node.id)) {
       this.restoringSelection = true;
       try {
         this.select(node);
@@ -1708,9 +1733,21 @@ export class MindMapCanvas {
     this.updateFormatBar();
   }
 
+  /**
+   * 画布的宽高：ResizeObserver 和 render() 开头记下来的值。平移缩放时每一下都要报视口，
+   * 现场读 clientWidth 会在刚写完一大批节点位置时强制整图重排（大图打开时白白多一次）
+   */
+  private viewW = 0;
+  private viewH = 0;
+  private readViewSize(): void {
+    this.viewW = this.el.clientWidth;
+    this.viewH = this.el.clientHeight;
+  }
+
   getViewState(): ViewState {
-    const cw = this.el.clientWidth;
-    const ch = this.el.clientHeight;
+    if (!this.viewW || !this.viewH) this.readViewSize();
+    const cw = this.viewW;
+    const ch = this.viewH;
     return cw && ch ? { tx: this.tx, ty: this.ty, k: this.k, cw, ch } : { tx: this.tx, ty: this.ty, k: this.k };
   }
 
@@ -1944,6 +1981,8 @@ export class MindMapCanvas {
     this.stopInsetWatch();
     if (this.present) this.endPresent();
     if (this.minimapFrame) this.el.win.cancelAnimationFrame(this.minimapFrame);
+    if (this.windowFrame !== null) this.el.win.cancelAnimationFrame(this.windowFrame);
+    this.cancelIdleMeasure();
     if (this.mapReview) this.endMapReview();
     if (this.zen) this.setZen(false);
     liveCanvases.delete(this);
@@ -2102,7 +2141,8 @@ export class MindMapCanvas {
 
   render(): void {
     if (!this.doc) return;
-    if (!this.el.clientWidth && !this.el.clientHeight) {
+    this.readViewSize();
+    if (!this.viewW && !this.viewH) {
       this.needsRender = true;
       return;
     }
@@ -2121,12 +2161,20 @@ export class MindMapCanvas {
     this.applyReviewDots();
     // 背诵模式的「单选 / 多选」标签会改变节点宽度，得在测量之前挂上
     if (this.recite) this.applyRecite();
+    const firstView = !this.hasView;
+    this.windowDeferred = this.virtual && firstView;
     this.reflow();
+    this.windowDeferred = false;
     // 演示中图变了（别处改了文本）：按新图认回讲到的节点，重新上色；镜头直接到位
     if (this.present) this.applyPresent(false);
     // 代码块嵌入首次渲染时容器高度还是 0（真正的高度要等 onLayout 下一帧才写上去），
     // 这时 fit 量不出东西。失败就别置 hasView，等 ResizeObserver 拿到高度再适应一次。
     if (!this.hasView && this.initialFit()) this.hasView = true;
+    // 大图：镜头放好了，按这个视口补建节点。第一次打开时量到的真实尺寸让整图大小变了，再适应一次
+    if (this.virtual && firstView) {
+      if (this.syncWindow() && this.hasView && !this.userView && !this.viewFrozen && this.initialFit()) this.syncWindow();
+      this.drawLayout();
+    }
     if (this.pendingSelectPath !== null) {
       const path = this.pendingSelectPath;
       this.pendingSelectPath = null;
@@ -2171,6 +2219,8 @@ export class MindMapCanvas {
     const base = this.focusRoot ?? doc.root;
     const prev = this.els;
     const next = new Map<string, HTMLElement>();
+    // 这次重建时从旧表里找能复用的；重建完以后（视口挪动补建节点）就是从当前表里找
+    let reuseFrom = prev;
 
     this.nodeById.clear();
     // 在复习范围里：整张图加入了，或者在加入的分支下面
@@ -2182,10 +2232,7 @@ export class MindMapCanvas {
       for (let p: MindNode | null = n; p; p = p.parent) if (p.review) return true;
       return false;
     };
-    const visit = (node: MindNode) => {
-      this.nodeById.set(node.id, node);
-      // 事件里用的节点按编号现查：重新解析后没变的节点沿用编号、DOM 留着，事件绑定时的 node 已经不在树里了
-      const live = (): MindNode => this.nodeById.get(node.id) ?? node;
+    const describe = (node: MindNode) => {
       const rel = node.depth - base.depth;
       const branch = theme.branchColors ? branchOf.get(node.id) : undefined;
       // 内容签名管子节点，整体签名再叠上纯表现的部分（选中、配色、层级）；
@@ -2211,13 +2258,20 @@ export class MindMapCanvas {
         this.selected.has(node) ? "s" : "",
         this.search?.matches.has(node) ? (this.search.list[this.search.index] === node ? "M" : "m") : "",
       ].join("\u0001");
-      const reused = prev.get(node.id);
+      // 尺寸签名：内容加上会改变大小的外观（颜色、宽度、文字缩放、下划线、层级），选中、搜索、分支配色不改大小
+      const sizeKey = [contentSig, node.color ?? "", node.width ?? "", node.textScale ?? "", isUnderlineAt(theme, rel) ? "u" : "", Math.min(rel, 3), this.recite ? "r" : ""].join("\u0001");
+      return { rel, branch, nt, num, prog, progText, progBelow, contentSig, sig, sizeKey };
+    };
+    const build = (node: MindNode, d: ReturnType<typeof describe>) => {
+      const { branch, nt, num, prog, progText, progBelow, contentSig, sig } = d;
+      const rel = d.rel;
+      // 事件里用的节点按编号现查：重新解析后没变的节点沿用编号、DOM 留着，事件绑定时的 node 已经不在树里了
+      const live = (): MindNode => this.nodeById.get(node.id) ?? node;
+      const reused = reuseFrom.get(node.id);
       if (reused && this.elSigs.get(reused) === sig) {
         next.set(node.id, reused);
         // 外观没变也要把当前的表交给节点里的表格（Markdown 里改了格子、或者节点对象重新解析换了）
         if (nt) this.syncTable(node, nt.table);
-        for (const c of visibleChildren(node)) visit(c);
-        for (const t of visibleTopics(node)) visit(t);
         return;
       }
       const el = reused ?? createDiv();
@@ -2410,10 +2464,36 @@ export class MindMapCanvas {
 
       if (!reused) this.nodesEl.append(el);
       next.set(node.id, el);
-      for (const c of visibleChildren(node)) visit(c);
-      for (const t of visibleTopics(node)) visit(t);
     };
-    visit(base);
+    // 先走一遍所有看得见的节点（编号表、签名），再决定哪些建 DOM：小图全部建，大图只建视口附近的（见「大图虚拟化」）
+    const order: MindNode[] = [];
+    const descs = new Map<string, ReturnType<typeof describe>>();
+    const walk = (node: MindNode) => {
+      this.nodeById.set(node.id, node);
+      order.push(node);
+      descs.set(node.id, describe(node));
+      for (const c of visibleChildren(node)) walk(c);
+      for (const t of visibleTopics(node)) walk(t);
+    };
+    walk(base);
+    this.virtual = this.virtualAllowed() && order.length > VIRTUAL_THRESHOLD;
+    // 刚读入的文件：本机存过这张图的节点尺寸就先用上（还没核对，页面上量到不一样再以页面为准）
+    const stored = this.opts.sizeCache?.take();
+    if (stored) this.sizeStore.load(stored);
+    this.sizeKeys.clear();
+    this.branchById.clear();
+    for (const [id, d] of descs) {
+      if (this.virtual) this.sizeKeys.set(id, hashKey(d.sizeKey));
+      if (d.branch !== undefined) this.branchById.set(id, String(d.branch));
+    }
+    const want = this.virtual ? this.wantedIds() : null;
+    // 视口挪动后补建节点用：签名现算（选中、搜索命中可能已经变了），配色、层级等沿用这次重建的
+    this.buildOne = (node) => {
+      if (!this.nodeById.has(node.id)) return null;
+      build(node, describe(node));
+      return next.get(node.id) ?? null;
+    };
+    for (const node of order) if (!want || want.has(node.id)) build(node, descs.get(node.id)!);
     for (const [id, el] of prev) {
       if (next.has(id)) continue;
       this.dropTable(id);
@@ -2424,6 +2504,7 @@ export class MindMapCanvas {
       el.remove();
     }
     this.els = next;
+    reuseFrom = next;
     this.renderCrumbs();
     this.opts.host?.afterRender?.();
   }
@@ -2575,26 +2656,28 @@ export class MindMapCanvas {
   private alignWidths(base: MindNode): void {
     const tiers = alignedTiers(this.opts.theme);
     if (!tiers) return;
-    const byDepth = new Map<number, { el: HTMLElement; id: string }[]>();
+    const byDepth = new Map<number, { el: HTMLElement | undefined; id: string }[]>();
     walkMap(base, (n) => {
       const el = this.els.get(n.id);
-      if (!el || el.classList.contains("has-width") || el.classList.contains("has-image")) return;
+      // 大图里没建 DOM 的节点也要算进同一层（不然对齐宽度跟着视口变），按节点数据判断有没有设宽度、是不是图片
+      if (el ? el.classList.contains("has-width") || el.classList.contains("has-image") : !this.virtual || !this.nodeById.has(n.id) || !!n.width || /!\[/.test(n.text)) return;
       const rel = n.depth - base.depth;
       if (!tiers[tierOf(rel)]) return;
       const list = byDepth.get(rel) ?? [];
       list.push({ el, id: n.id });
       byDepth.set(rel, list);
     });
+    const natural = (id: string) => this.naturalSizes.get(id) ?? this.baseSizes.get(id);
     for (const list of byDepth.values()) {
-      const max = Math.max(...list.map((x) => this.naturalSizes.get(x.id)?.w ?? 0));
+      const max = Math.max(...list.map((x) => natural(x.id)?.w ?? 0));
       for (const { el, id } of list) {
-        const size = this.naturalSizes.get(id);
+        const size = natural(id);
         if (!size) continue;
         if (size.w < max) {
-          el.setCssStyles({ width: `${max}px` });
-          this.alignedEls.add(el);
+          el?.setCssStyles({ width: `${max}px` });
+          if (el) this.alignedEls.add(el);
           this.sizes.set(id, { w: max, h: size.h });
-        } else if (this.alignedEls.delete(el)) {
+        } else if (el && this.alignedEls.delete(el)) {
           el.setCssStyles({ width: "" });
         }
       }
@@ -2625,8 +2708,15 @@ export class MindMapCanvas {
       this.naturalSizes.clear();
       for (const [id, el] of this.els) this.naturalSizes.set(id, { w: el.offsetWidth, h: el.offsetHeight });
     }
-    this.sizes = new Map(this.naturalSizes);
-    this.alignWidths(base);
+    if (this.virtual) {
+      if (remeasure) {
+        const el = this.els.get(remeasure.id);
+        const sz = this.naturalSizes.get(remeasure.id);
+        if (el && sz) this.recordSize(remeasure.id, el, sz);
+      } else for (const [id, el] of this.els) this.recordSize(id, el, this.naturalSizes.get(id)!);
+      this.calibrateTiers(base);
+    }
+    this.applySizes(base);
     const raw: LayoutOptions = { ...DEFAULT_LAYOUT, ...theme.layout, structure: this.baseStructure() };
     const sp = (v: number) => Math.round(v * spacingScale);
     const layoutOpts: LayoutOptions = { ...raw, gapRoot: sp(raw.gapRoot), gapLevel: sp(raw.gapLevel), gapSibling: sp(raw.gapSibling), gapMain: sp(raw.gapMain), floatAt: (n) => this.liveFloatAt(n) };
@@ -2652,8 +2742,14 @@ export class MindMapCanvas {
       },
     ];
     this.layout = layoutMap(base, ...this.layoutArgs);
+    // 第一次打开时先别补建：等 render() 把镜头放好（适应画布 / 恢复视口）再按那个视口建
+    if (this.virtual && !this.windowDeferred) this.syncWindow();
     this.drawLayout();
+    if (this.virtual) this.scheduleIdleMeasure();
   }
+
+  /** render() 第一次排版时为 true：镜头还没放好，先不按视口补建节点 */
+  private windowDeferred = false;
 
   /** 按排好的位置摆放节点、画线；不重新测量 */
   private drawLayout(): void {
@@ -2679,6 +2775,7 @@ export class MindMapCanvas {
     const spines = allSpines(this.layout);
 
     let edgeIndex = 0;
+    const cover = this.virtual ? this.covered : null;
     const anchorBottom = (p: Placed) => isUnderlineAt(theme, p.node.depth - base.depth) && !p.node.color;
     for (const child of this.layout.placed.values()) {
       const parentNode = child.node.parent;
@@ -2687,6 +2784,8 @@ export class MindMapCanvas {
       if (this.layout.floating?.has(child.node) || isSummaryTopic(child.node)) continue;
       const parent = this.layout.placed.get(parentNode.id);
       if (!parent) continue;
+      // 大图：只画建了 DOM 的那片范围里的连线
+      if (cover && !edgeInRect(parent, child, cover)) continue;
       // 时间轴的主主题：不和中心主题连线，改画主轴上从前一个连过来的那一段
       let seg: Segment | undefined;
       for (const sp of spines) if ((seg = sp.segs.get(child.node.id))) break;
@@ -2740,7 +2839,8 @@ export class MindMapCanvas {
       // 演示模式按它判断这条线跟着哪个节点淡掉
       if (path.dataset.child !== child.node.id) path.dataset.child = child.node.id;
       this.partOwner.set(path, child.node.id);
-      const branch = this.els.get(child.node.id)?.dataset.branch;
+      const branch = this.branchById.get(child.node.id);
+      if (this.presentOn) path.classList.toggle("is-present-on", this.presentOn(child.node.id));
       // 按层级着色开着时连线听层级（连到这一层的线用这一层的颜色），盖过「分支各一色」
       const levelStroke = nodeDecor.levelColor?.(child.node.depth) ?? null;
       const stroke = levelStroke ?? (branch !== undefined ? `var(--mm-branch-${branch})` : "");
@@ -2773,7 +2873,7 @@ export class MindMapCanvas {
       this.partOwner.set(path, [...sp.segs.keys()].pop() ?? "");
       // 鱼骨图的主骨属于整张图，不跟哪个分支的颜色
       const last = sp.plain ? undefined : [...sp.segs.keys()].pop();
-      const branch = last ? this.els.get(last)?.dataset.branch : undefined;
+      const branch = last ? this.branchById.get(last) : undefined;
       const stroke = branch !== undefined ? `var(--mm-branch-${branch})` : "";
       if (path.style.stroke !== stroke) path.style.stroke = stroke;
       if (path.style.display) path.setCssStyles({ display: "" });
@@ -2791,6 +2891,438 @@ export class MindMapCanvas {
     this.collectLive();
     this.updateZoomLabel();
     this.opts.onLayout?.(this.layout.bounds);
+  }
+
+  // ---------- 大图虚拟化 ----------
+  // 看得见的节点超过 VIRTUAL_THRESHOLD 个时只给视口附近的节点建 DOM（规则见 virtual-core.ts）。
+  // 没建 DOM 的节点排版用尺寸缓存（量过的真实尺寸，或者本机存下来的），没有就按同一层的字体估；
+  // 进了视口建出来以后量真实尺寸，和排版用的不一样就以屏幕上一个节点为锚重新排，眼前这一块不动。
+  // 首屏画完后用空闲时间把视口外的也量完（measureIdle），存到本机，下次打开直接是准的。
+
+  private virtual = false;
+  /** 导出、打印时临时要全部节点的 DOM（withAllNodes 计数） */
+  private allNodes = 0;
+  /** 每个看得见的节点的尺寸签名（内容 + 影响大小的外观） */
+  private sizeKeys = new Map<string, string>();
+  /** 分支配色（没建 DOM 的节点也要给连线、缩略图上色） */
+  private branchById = new Map<string, string>();
+  /** rebuild 留下的「给一个节点建 DOM」，视口挪动补建节点时用 */
+  private buildOne: ((node: MindNode) => HTMLElement | null) | null = null;
+  /** 现在建了 DOM 的世界矩形 */
+  private covered: VRect | null = null;
+  private sizeStore = new SizeStore();
+  /** 排版用的尺寸里对齐之前的那份（判断新量到的尺寸有没有变） */
+  private baseSizes = new Map<string, Size>();
+  private windowFrame: number | null = null;
+  /** 估尺寸用的每一层外观（从页面上同一层的节点读出来） */
+  private tierMetrics = new Map<number, TierMetrics>();
+  private tierSig = "";
+  private measureCtx: CanvasRenderingContext2D | null = null;
+  /** 演示模式：哪些节点正常显示（新建出来的节点、换了主人的连线照着上） */
+  private presentOn: ((id: string) => boolean) | null = null;
+  private presentRings: string[] = [];
+
+  /** 现在是不是只建了视口附近的节点 */
+  isVirtual(): boolean {
+    return this.virtual;
+  }
+
+  /** 建了 DOM 的节点数（测试、诊断用） */
+  domNodeCount(): number {
+    return this.els.size;
+  }
+
+  private virtualAllowed(): boolean {
+    return this.allNodes === 0 && this.opts.virtualize?.() !== false;
+  }
+
+  private viewNow(): VView {
+    return { tx: this.tx, ty: this.ty, k: this.k, w: this.viewW || this.el.clientWidth, h: this.viewH || this.el.clientHeight };
+  }
+
+  private placedRects(): VPlaced[] {
+    const out: VPlaced[] = [];
+    if (this.layout) for (const p of this.layout.placed.values()) out.push({ id: p.node.id, x: p.x, y: p.y, w: p.w, h: p.h });
+    return out;
+  }
+
+  /** 不管在不在视口里都要有 DOM 的节点：中心主题、选中的、正在编辑的、正在播的视频、搜索当前项、演示和复习当前的…… */
+  private pinnedIds(): Set<string> {
+    const ids = new Set<string>();
+    const add = (n: MindNode | null | undefined) => {
+      if (n) ids.add(n.id);
+    };
+    add(this.focusRoot ?? this.doc?.root);
+    add(this.primary);
+    add(this.editing);
+    if (this.selected.size <= 200) for (const n of this.selected) ids.add(n.id);
+    if (this.liveFrame) ids.add(this.liveFrame);
+    if (this.search && this.search.list.length) add(this.search.list[this.search.index]);
+    if (this.present) add(this.present.route[this.present.state.pos]);
+    add(this.mapReview?.node);
+    add(this.drag?.node);
+    add(this.widthHandleNode);
+    add(this.peekCallout);
+    add(this.editingCallout);
+    if (this.linkNode) ids.add(this.linkNode.id);
+    for (const id of this.keepDom) ids.add(id);
+    return ids;
+  }
+
+  /** 浮窗、编辑框之类开着时要留住的节点（关掉时删掉） */
+  private keepDom = new Set<string>();
+
+  private wantedIds(): Set<string> {
+    const pinned = this.pinnedIds();
+    if (!this.layout) return pinned;
+    return selectWindow(this.placedRects(), this.viewNow(), pinned).ids;
+  }
+
+  /** 导出、打印这类要看到整张图的操作：临时把所有节点都建出来，做完回到只建视口附近的 */
+  async withAllNodes<T>(fn: () => Promise<T> | T): Promise<T> {
+    const was = this.virtual;
+    this.allNodes++;
+    try {
+      if (was) {
+        this.render();
+        await this.waitImages();
+      }
+      return await fn();
+    } finally {
+      this.allNodes--;
+      if (was && this.allNodes === 0) this.render();
+    }
+  }
+
+  /** 拆掉一个节点的 DOM（滚出视口） */
+  private dropNodeEl(id: string, el: HTMLElement): void {
+    this.dropTable(id);
+    this.elSigs.delete(el);
+    this.elContent.delete(el);
+    this.lastPos.delete(el);
+    this.frames.delete(id);
+    this.dropMapPreviews(id);
+    this.alignedEls.delete(el);
+    this.naturalSizes.delete(id);
+    this.els.delete(id);
+    el.remove();
+  }
+
+  /** 新建出来的节点补上和别的节点一样的状态（背诵遮挡、复习点、演示明暗、跨级概要） */
+  private decorateNew(ids: string[]): void {
+    if (this.recite) this.applyRecite();
+    this.applyReviewDots();
+    for (const id of ids) {
+      const el = this.els.get(id);
+      if (!el) continue;
+      if (this.presentOn) {
+        el.classList.toggle("is-present-on", this.presentOn(id));
+        el.classList.toggle("is-present-ring", this.presentRings.includes(id));
+      }
+      if (this.xsumCovered.has(id)) el.classList.add("is-xsum-covered");
+      if (this.mapReview?.node?.id === id) el.classList.add("is-review-current");
+      const node = this.nodeById.get(id);
+      if (this.drag?.ghost && node && this.drag.subtree.has(node)) el.classList.add("is-dragging");
+    }
+  }
+
+  /** 量到一个节点的真实尺寸：记进尺寸缓存（图片还没加载完的不记，免得记下错的高度） */
+  private recordSize(id: string, el: HTMLElement, s: Size): void {
+    if (!this.virtual || !s.w || !s.h || !this.viewW || !this.el.isConnected) return;
+    for (const img of el.querySelectorAll("img")) if (!img.complete) return;
+    const key = this.sizeKeys.get(id);
+    if (!key) return;
+    const was = this.sizeStore.get(key);
+    if (was?.stored && (Math.abs(was.w - s.w) > 1 || Math.abs(was.h - s.h) > 1)) this.storedMismatch++;
+    this.sizeStore.setReal(key, s);
+  }
+
+  /** 排版用的尺寸：建了 DOM 的用量到的，没建的用缓存，再没有就估 */
+  private applySizes(base: MindNode): void {
+    const m = new Map(this.naturalSizes);
+    if (this.virtual) {
+      this.sizeStore.beginPass();
+      for (const [id, node] of this.nodeById) {
+        if (m.has(id)) continue;
+        const key = this.sizeKeys.get(id);
+        const got = key ? this.sizeStore.get(key) : undefined;
+        if (got) {
+          m.set(id, { w: got.w, h: got.h });
+          continue;
+        }
+        const est = this.estimateNode(node, base);
+        if (key) this.sizeStore.setEstimate(key, est);
+        m.set(id, est);
+      }
+    }
+    this.baseSizes = m;
+    this.sizes = new Map(m);
+    this.alignWidths(base);
+  }
+
+  /** 从页面上每一层找一个普通的节点，读出字体、行高、内边距、最大宽度（估尺寸用） */
+  private calibrateTiers(base: MindNode): void {
+    const sig = `${this.opts.theme}|${document.body.className}|${spacingScale}`;
+    if (sig !== this.tierSig) {
+      this.tierMetrics.clear();
+      this.tierSig = sig;
+    }
+    if (this.tierMetrics.size >= 4) return;
+    for (const [id, el] of this.els) {
+      const node = this.nodeById.get(id);
+      if (!node) continue;
+      const tier = Math.min(node.depth - base.depth, 3);
+      if (this.tierMetrics.has(tier)) continue;
+      if (node.textScale || el.matches(".has-width, .has-image, .has-table, .has-num, .has-frame, .has-progress-below") || el.querySelector(".mm-progress, .mm-math, .mm-toggle.is-folded")) continue;
+      const label = el.querySelector<HTMLElement>(".mm-label");
+      if (!label || !label.textContent) continue;
+      const cs = getComputedStyle(el);
+      const ls = getComputedStyle(label);
+      const px = parseFloat(ls.fontSize) || 14;
+      const lh = parseFloat(ls.lineHeight);
+      const num = (v: string) => parseFloat(v) || 0;
+      this.tierMetrics.set(tier, {
+        font: `${ls.fontStyle} ${ls.fontWeight} ${ls.fontSize} ${ls.fontFamily}`,
+        lineH: Number.isFinite(lh) ? lh : px * 1.5,
+        padX: num(cs.paddingLeft) + num(cs.paddingRight) + num(cs.borderLeftWidth) + num(cs.borderRightWidth),
+        padY: num(cs.paddingTop) + num(cs.paddingBottom) + num(cs.borderTopWidth) + num(cs.borderBottomWidth),
+        maxW: num(cs.maxWidth),
+        minW: num(cs.minWidth),
+        minH: num(cs.minHeight),
+        px,
+      });
+    }
+  }
+
+  /** 估一个没建 DOM、也没量过的节点的尺寸（建出来以后会量真实的） */
+  private estimateNode(node: MindNode, base: MindNode): Size {
+    const tier = Math.min(node.depth - base.depth, 3);
+    const m = this.tierMetrics.get(tier) ?? this.tierMetrics.get(Math.min(tier + 1, 3)) ?? this.tierMetrics.get(Math.max(tier - 1, 0)) ?? [...this.tierMetrics.values()][0];
+    if (!m) return { w: 160, h: 36 };
+    const scale = node.textScale ?? 1;
+    const metrics: TierMetrics = { ...m, lineH: m.lineH * scale, px: m.px * scale, maxW: node.width ?? m.maxW };
+    if (!this.measureCtx) this.measureCtx = createEl("canvas").getContext("2d");
+    const ctx = this.measureCtx;
+    const font = scale === 1 ? m.font : m.font.replace(/\b[\d.]+px\b/, `${m.px * scale}px`);
+    const measure = (s: string) => {
+      if (!ctx) return s.length * metrics.px * 0.6;
+      if (ctx.font !== font) ctx.font = font;
+      return ctx.measureText(s).width;
+    };
+    const s = estimateSize(node.text, metrics, measure);
+    // 节点里的表格、图片、视频：大小差得远，给个大概（建出来就量真的）
+    if (node.table) return { w: Math.max(s.w, 320), h: s.h + 40 + 30 * (node.note.match(/^\s*\|/gm)?.length ?? 3) };
+    const img = /!\[\[[^\]|]*\|(\d+)(?:x(\d+))?\]\]/.exec(node.text);
+    if (img) {
+      const w = Number(img[1]);
+      const h = img[2] ? Number(img[2]) : Math.round(w * 0.66);
+      return { w: Math.max(s.w, w + metrics.padX), h: s.h + h };
+    }
+    if (/!\[/.test(node.text)) return { w: Math.max(s.w, 260), h: s.h + 180 };
+    return node.width ? { w: node.width, h: s.h } : s;
+  }
+
+  /**
+   * 按现在的视口补建 / 拆掉节点 DOM。新建的量出真实尺寸，和排版用的不一样就以屏幕上一个节点为锚重新排。
+   * 返回布局有没有变（调用方据此重画连线）
+   */
+  private syncWindow(): boolean {
+    if (!this.virtual || !this.layout || !this.doc) return false;
+    let relaid = false;
+    for (let pass = 0; pass < 3; pass++) {
+      const { ids, covered } = selectWindow(this.placedRects(), this.viewNow(), this.pinnedIds());
+      this.covered = covered;
+      for (const [id, el] of [...this.els]) if (!ids.has(id)) this.dropNodeEl(id, el);
+      const made: [string, HTMLElement][] = [];
+      for (const id of ids) {
+        if (this.els.has(id)) continue;
+        const node = this.nodeById.get(id);
+        const el = node ? this.buildOne?.(node) : null;
+        if (el) made.push([id, el]);
+      }
+      if (!made.length) break;
+      this.opts.host?.afterRender?.();
+      this.decorateNew(made.map(([id]) => id));
+      // 先统一写（上面建元素），再统一读，只强制一次布局
+      let changed = false;
+      for (const [id, el] of made) {
+        const s = { w: el.offsetWidth, h: el.offsetHeight };
+        this.naturalSizes.set(id, s);
+        this.recordSize(id, el, s);
+        const used = this.baseSizes.get(id);
+        if (!used || Math.abs(used.w - s.w) > 0.5 || Math.abs(used.h - s.h) > 0.5) changed = true;
+      }
+      // 本机缓存里的尺寸和页面上量到的好几个对不上：外观变了（主题、字体、CSS 片段），缓存整份不用
+      if (this.storedMismatch >= 3) {
+        this.storedMismatch = 0;
+        this.sizeStore.dropStored();
+        changed = true;
+      }
+      if (!changed) {
+        // 尺寸和排版用的一样：同层对齐的宽度直接写上（不用重新排）
+        for (const [id, el] of made) {
+          const used = this.sizes.get(id);
+          const nat = this.naturalSizes.get(id);
+          if (used && nat && used.w > nat.w + 0.5) {
+            el.setCssStyles({ width: `${used.w}px` });
+            this.alignedEls.add(el);
+          }
+        }
+        break;
+      }
+      this.relayoutAnchored();
+      relaid = true;
+    }
+    return relaid;
+  }
+
+  /** 尺寸变了重新排版：屏幕上的一个节点（选中的，或者离中心最近的）位置不动 */
+  private relayoutAnchored(): void {
+    if (!this.layout || !this.layoutArgs || !this.doc) return;
+    const base = this.focusRoot ?? this.doc.root;
+    const before = this.layout.placed;
+    const anchor = pickAnchor(before, this.els.keys(), this.primary?.id ?? null, this.viewNow());
+    const a0 = anchor ? before.get(anchor) : undefined;
+    this.applySizes(base);
+    this.layout = layoutMap(base, ...this.layoutArgs);
+    const a1 = anchor ? this.layout.placed.get(anchor) : undefined;
+    if (a0 && a1 && (a0.x !== a1.x || a0.y !== a1.y)) this.shiftView((a0.x - a1.x) * this.k, (a0.y - a1.y) * this.k);
+  }
+
+  /** 镜头平移（正在拖着平移的手势也跟着挪，不然下一下 pointermove 又弹回去） */
+  private shiftView(dx: number, dy: number): void {
+    this.tx += dx;
+    this.ty += dy;
+    if (this.pan) {
+      this.pan.tx += dx;
+      this.pan.ty += dy;
+    }
+    this.applyTransform();
+  }
+
+  /** 平移缩放后：视口出了已建范围才补建（下一帧做，一帧里挪多少下都只做一次） */
+  private scheduleWindowCheck(): void {
+    if (!this.virtual || this.windowFrame !== null) return;
+    this.windowFrame = this.el.win.requestAnimationFrame(() => {
+      this.windowFrame = null;
+      this.refreshWindow(false);
+    });
+  }
+
+  private refreshWindow(force: boolean): void {
+    if (!this.virtual || !this.layout || !this.doc) return;
+    if (!force && !needsRefresh(this.covered, this.viewNow())) return;
+    // 正在拖着自由主题（整块跟着鼠标平移）：这时重画会把它弹回原位，等放下以后的重画再补
+    if (this.drag?.live) return;
+    this.syncWindow();
+    this.drawLayout();
+  }
+
+
+  // ---- 空闲时补量、存到本机 ----
+
+  private idleHandle: { id: number; idle: boolean } | null = null;
+  /** 量不了的（视频、嵌入的网页和脑图、图片）：等它进了视口再量 */
+  private idleSkip = new Set<string>();
+  private idleChanged = false;
+  private idleRelaidAt = 0;
+  /** 本机缓存里读进来的尺寸，和页面上量到的对不上的个数（多了说明外观变了，整份不用） */
+  private storedMismatch = 0;
+
+  private scheduleIdleMeasure(delay = 0): void {
+    if (!this.virtual || this.idleHandle) return;
+    const w = this.el.win as Window & { requestIdleCallback?: (cb: (d: { timeRemaining: () => number }) => void, o?: { timeout: number }) => number };
+    const run = (d: { timeRemaining: () => number }) => {
+      this.idleHandle = null;
+      this.measureIdle(d);
+    };
+    if (!delay && w.requestIdleCallback) this.idleHandle = { id: w.requestIdleCallback(run, { timeout: 1500 }), idle: true };
+    else this.idleHandle = { id: w.setTimeout(() => run({ timeRemaining: () => 10 }), delay || 50), idle: false };
+  }
+
+  private cancelIdleMeasure(): void {
+    const h = this.idleHandle;
+    if (!h) return;
+    const w = this.el.win as Window & { cancelIdleCallback?: (id: number) => void };
+    if (h.idle) w.cancelIdleCallback?.(h.id);
+    else w.clearTimeout(h.id);
+    this.idleHandle = null;
+  }
+
+  /** 节点在这次补量里量不了：要联网的、尺寸要等加载完才知道的 */
+  private idleSkips(node: MindNode): boolean {
+    return /!\[|<iframe|<video|<audio|<img/i.test(node.text);
+  }
+
+  /**
+   * 空闲时一小批一小批地把视口外、还没量过的节点建出来量完再拆掉（每批不超过约 10ms），
+   * 量到的和排版用的不一样就以屏幕上的节点为锚重新排；全部量完通知存到本机
+   */
+  private measureIdle(deadline: { timeRemaining: () => number }): void {
+    if (!this.virtual || !this.layout || !this.doc || !this.buildOne || !this.el.isConnected || !this.viewW) return;
+    // 正在打字、拖动、平移、框选：别插进来，过一会儿再说
+    if (this.editing || this.drag || this.pan || this.marquee || this.present?.anim) {
+      this.scheduleIdleMeasure(400);
+      return;
+    }
+    const start = performance.now();
+    const made: [string, HTMLElement][] = [];
+    let more = false;
+    for (const [id, node] of this.nodeById) {
+      if (this.els.has(id)) continue;
+      const key = this.sizeKeys.get(id);
+      if (!key || this.idleSkip.has(key)) continue;
+      if (this.sizeStore.get(key)?.real) continue;
+      if (this.idleSkips(node)) {
+        this.idleSkip.add(key);
+        continue;
+      }
+      if (made.length >= 40 || performance.now() - start > 10 || deadline.timeRemaining() < 2) {
+        more = true;
+        break;
+      }
+      const el = this.buildOne(node);
+      if (el) {
+        el.addClass("mm-idle-measure");
+        made.push([id, el]);
+      }
+    }
+    if (made.length) {
+      this.opts.host?.afterRender?.();
+      if (this.recite) this.applyRecite();
+      for (const [id, el] of made) {
+        const s = { w: el.offsetWidth, h: el.offsetHeight };
+        const key = this.sizeKeys.get(id);
+        // 量到 0（样式没就绪之类）或者里面有图片没加载完：不记，跳过
+        if (key && s.w && s.h && [...el.querySelectorAll("img")].every((i) => i.complete)) {
+          this.sizeStore.setReal(key, s);
+          const used = this.baseSizes.get(id);
+          if (!used || Math.abs(used.w - s.w) > 0.5 || Math.abs(used.h - s.h) > 0.5) this.idleChanged = true;
+        } else if (key) this.idleSkip.add(key);
+      }
+      for (const [id, el] of made) this.dropNodeEl(id, el);
+    }
+    const now = performance.now();
+    if (this.idleChanged && (!more || now - this.idleRelaidAt > 300)) {
+      this.idleChanged = false;
+      this.idleRelaidAt = now;
+      this.relayoutAnchored();
+      this.syncWindow();
+      this.drawLayout();
+    }
+    if (more || made.length) this.scheduleIdleMeasure();
+    else if (this.sizeStore.dirty) this.opts.sizeCache?.changed();
+  }
+
+  sizesDirty(): boolean {
+    return this.virtual && this.sizeStore.dirty;
+  }
+
+  /** 这张图现在用到的真实尺寸（存到本机用）；不是大图返回 null */
+  sizesForSave(): Record<string, [number, number]> | null {
+    if (!this.virtual) return null;
+    this.sizeStore.dirty = false;
+    return this.sizeStore.dump(this.sizeKeys.values());
   }
 
   // ---------- 关联线 ----------
@@ -3192,7 +3724,7 @@ export class MindMapCanvas {
 
   /** 选中节点并把它平滑移到画布中间（关联线的「跳到起点 / 终点」） */
   jumpToNode(node: MindNode): void {
-    if (!this.els.has(node.id)) return;
+    if (!this.nodeById.has(node.id)) return;
     this.activateRel(null);
     this.select(node);
     this.centerOn(node, true);
@@ -3477,7 +4009,7 @@ export class MindMapCanvas {
       }
       const attrs: Record<string, string> = { x: String(round2(b.x)), y: String(round2(b.y)), width: String(round2(b.w)), height: String(round2(b.h)) };
       for (const [k, v] of Object.entries(attrs)) if (rect.getAttribute(k) !== v) rect.setAttribute(k, v);
-      const branch = this.els.get(b.start.id)?.dataset.branch;
+      const branch = this.branchById.get(b.start.id);
       const color = branch !== undefined ? `var(--mm-branch-${branch})` : "";
       if (rect.style.getPropertyValue("--mm-box-color") !== color) rect.style.setProperty("--mm-box-color", color);
       if (rect.style.display) rect.setCssStyles({ display: "" });
@@ -4160,7 +4692,7 @@ export class MindMapCanvas {
   private syncCrossCovered(start: MindNode | null): void {
     const c = start ? this.layout?.crosses?.find((x) => x.start === start) : undefined;
     const next = new Set<string>();
-    if (c) for (const n of crossCovered(c.a, c.b)) if (this.els.has(n.id)) next.add(n.id);
+    if (c) for (const n of crossCovered(c.a, c.b)) if (this.nodeById.has(n.id)) next.add(n.id);
     for (const id of this.xsumCovered) if (!next.has(id)) this.els.get(id)?.classList.remove("is-xsum-covered");
     // 重排后节点元素可能换过，照样每个都加一遍
     for (const id of next) this.els.get(id)?.classList.add("is-xsum-covered");
@@ -4551,7 +5083,7 @@ export class MindMapCanvas {
       const el = this.calloutEls.get(c.node.id);
       const p = layout.placed.get(c.node.id);
       if (!el || !p) continue;
-      const branch = this.els.get(c.node.id)?.dataset.branch;
+      const branch = this.branchById.get(c.node.id);
       // 设了填充色：边框、尖角都用这个颜色；没设还是分支色描边
       const fill = c.node.calloutColor;
       const fillVar = !fill ? "" : (COLOR_NAMES as readonly string[]).includes(fill) ? `var(--mm-c-${fill})` : fill;
@@ -5318,6 +5850,7 @@ export class MindMapCanvas {
 
   private applyTransform(): void {
     this.viewport.style.transform = `translate(${this.tx}px, ${this.ty}px) scale(${this.k})`;
+    this.scheduleWindowCheck();
     this.placeMinimapFrame();
     this.holdLayer();
     this.updateZoomLabel();
@@ -6559,6 +7092,8 @@ export class MindMapCanvas {
     const p = this.present;
     if (!p) return;
     this.present = null;
+    this.presentOn = null;
+    this.presentRings = [];
     if (p.anim) this.el.win.cancelAnimationFrame(p.anim);
     p.cleanup();
     p.bar.remove();
@@ -6638,6 +7173,8 @@ export class MindMapCanvas {
       });
     }
     const on = (id: string | undefined) => !normal || (!!id && normal.has(id));
+    this.presentOn = (id) => on(id);
+    this.presentRings = look.rings;
     this.el.classList.toggle("is-present-all", !normal);
     for (const [id, el] of this.els) {
       el.classList.toggle("is-present-on", on(id));
@@ -6844,10 +7381,9 @@ export class MindMapCanvas {
       };
       for (const p of layout.placed.values()) {
         const a = toMini(b, s, p.x, p.y, mm.o);
-        const el = this.els.get(p.node.id);
         const root = !p.node.parent;
         ctx.globalAlpha = root ? 1 : 0.8;
-        ctx.fillStyle = root ? muted : colorOf(el?.dataset.branch);
+        ctx.fillStyle = root ? muted : colorOf(this.branchById.get(p.node.id));
         // 太小的节点至少画 1.5 像素，看得出有东西
         ctx.fillRect(a.x, a.y, Math.max(1.5, p.w * s), Math.max(1.5, p.h * s));
       }
@@ -8195,6 +8731,8 @@ export class MindMapCanvas {
         this.primary = node;
       }
     }
+    // 大图：选中的节点（键盘移过去、搜索跳过去、大纲点过去）可能还没建 DOM，先建出来（选中的总是钉住的）
+    if (node && this.virtual && this.layout && !this.els.has(node.id) && this.nodeById.has(node.id)) this.refreshWindow(true);
     this.syncSelectionClasses();
   }
 
@@ -8231,7 +8769,7 @@ export class MindMapCanvas {
     if (!this.doc) return;
     this.selected.clear();
     walkMap(this.doc.root, (n) => {
-      if (n.depth > 0 && this.els.has(n.id)) this.selected.add(n);
+      if (n.depth > 0 && this.nodeById.has(n.id)) this.selected.add(n);
     });
     this.primary = this.primary && this.selected.has(this.primary) ? this.primary : [...this.selected][0] ?? null;
     this.syncSelectionClasses();
@@ -12678,7 +13216,7 @@ export class MindMapCanvas {
       const el = this.noteEls.get(c.node.id);
       const p = layout.placed.get(c.node.id);
       if (!el || !p) continue;
-      const branch = this.els.get(c.node.id)?.dataset.branch;
+      const branch = this.branchById.get(c.node.id);
       const color = branch !== undefined ? `var(--mm-branch-${branch})` : "";
       if (el.style.getPropertyValue("--mm-note-color") !== color) {
         if (color) el.style.setProperty("--mm-note-color", color);
@@ -13510,4 +14048,13 @@ export class MindMapCanvas {
     pop.remove();
     save?.();
   }
+}
+
+/** 连线（父子两个框之间）碰不碰得到矩形：按两个框合起来的外接框算 */
+function edgeInRect(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, r: VRect): boolean {
+  const x1 = Math.min(a.x, b.x);
+  const y1 = Math.min(a.y, b.y);
+  const x2 = Math.max(a.x + a.w, b.x + b.w);
+  const y2 = Math.max(a.y + a.h, b.y + b.h);
+  return x1 < r.x + r.w && x2 > r.x && y1 < r.y + r.h && y2 > r.y;
 }

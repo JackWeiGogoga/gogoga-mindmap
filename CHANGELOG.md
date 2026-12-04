@@ -4,6 +4,20 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-05
+
+### Improved
+- Large maps are much faster (user feedback: a map with thousands of nodes full of formulas took seconds to open and stuttered when panning and zooming). When more than 300 nodes are visible, only the nodes near the screen are built, more are built as you pan, and every node you can see is there, with its real measured size and position. On the test machine, a 1,500-node formula map opens in 0.4 s instead of 3.8 s the first time and 0.1 s instead of 1.4 s after that, and panning and zooming went from about 50 ms to about 19 ms per frame (smooth). A 10,000-node map opens in 0.13 s instead of 1.8 s, adding a child or undoing takes under 0.1 s instead of about 1 s, and expanding everything takes 0.5 s instead of 2.5 s.
+- Nodes off screen are measured quietly while idle and their sizes are kept on this device (not in the note, not synced), so the layout does not jump the next time you open the map.
+- Each formula is rendered once and reused, so formula-heavy maps open and edit faster.
+- New **Speed up large maps** toggle in Settings → Opening and display, on by default. Turn it off to build every node as before.
+
+### Fixed
+- After reloading or updating the mind map plugin, plugins that also change how files open, such as Excalidraw, stopped working (Excalidraw notes opened as raw Markdown). Unloading the mind map no longer undoes their changes.
+
+### Notes
+- Search, arrow keys, select all, editing, dragging, folding, presenting, recite mode and export all work as before on large maps. Exporting an image or PDF builds the whole map temporarily, so exporting a very large map takes a little longer than before (about 2–3 s more for 10,000 nodes).
+
 ## [1.10.0] - 2026-12-04
 
 ### Added
@@ -1551,7 +1565,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.10.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.0...HEAD
+[1.11.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.10.0...1.11.0
 [1.10.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.2...1.10.0
 [1.9.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.1...1.9.2
 [1.9.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.0...1.9.1

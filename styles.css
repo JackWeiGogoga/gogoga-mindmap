@@ -4048,3 +4048,5 @@ body.gg-mm-zen-app.is-hidden-frameless:not(.is-fullscreen) .workspace-tabs.mod-t
 /* 禅模式、演示时不显示；工具栏放在左边时让开它 */
 .gg-mm-root.is-zen .mm-minimap { display: none; }
 .gg-mm-root:has(> .gg-mm-toolbar[data-pos="left"]) .mm-minimap { left: 64px; }
+/* 大图空闲时在后台量节点大小：量完就删，不显示 */
+.gg-mm-node.mm-idle-measure { visibility: hidden; }

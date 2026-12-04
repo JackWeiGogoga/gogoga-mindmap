@@ -4,6 +4,20 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-05
+
+### 改进
+- 大图快了很多（群友反馈几千个节点、满是公式的图打开要好几秒，拖动、缩放一卡一卡的）。看得见的节点超过 300 个时，只给屏幕附近的节点建出来，拖到哪建到哪，屏幕上看得见的节点一个不少，大小和位置都是实际量出来的。在测试机上：群友那张 1500 个节点的公式图，第一次打开从 3.8 秒降到 0.4 秒，再次打开从 1.4 秒降到 0.1 秒，拖动、缩放从每帧约 50 毫秒降到 19 毫秒左右（流畅）；1 万个节点的图打开从 1.8 秒降到 0.13 秒，新建子节点、撤销从约 1 秒降到 0.1 秒以内，全部展开从 2.5 秒降到 0.5 秒。
+- 屏幕外的节点在空闲时悄悄量好大小，存在本机（不写进笔记、不跟着同步），下次打开直接用，排版不会跳。
+- 同样的公式只渲染一次，公式多的图打开、编辑都更快。
+- 设置 →「打开与显示」里新加「大图优化」开关，默认打开。关掉就和以前一样，所有节点都建出来。
+
+### 修复
+- 重新加载或更新脑图插件后，Excalidraw 这类也改了打开方式的插件会失效（Excalidraw 笔记打开成一堆 Markdown 原文）。现在卸载脑图时不会把别的插件的改动一起撤掉。
+
+### 说明
+- 搜索、方向键、全选、编辑、拖动、折叠展开、演示、背诵、导出这些功能在大图上照常可用。导出图片、PDF 时要临时把整张图都建出来，超大的图导出会比以前多等一会儿（1 万个节点约多 2～3 秒）。
+
 ## [1.10.0] - 2026-12-04
 
 ### 新增
@@ -1551,7 +1565,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.10.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.0...HEAD
+[1.11.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.10.0...1.11.0
 [1.10.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.2...1.10.0
 [1.9.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.1...1.9.2
 [1.9.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.0...1.9.1

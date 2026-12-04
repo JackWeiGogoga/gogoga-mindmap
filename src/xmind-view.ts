@@ -45,6 +45,7 @@ export class XmindView extends FileView {
     this.addAction(MARKDOWN_ICON, t("xmind.convert"), () => void this.convert());
     const host = this.contentEl.createDiv();
     this.canvas = new MindMapCanvas(host, {
+      virtualize: () => this.plugin.settings.virtualize !== false,
       structure: this.plugin.settings.defaultStructure,
       theme: this.plugin.settings.defaultTheme,
       editable: false,
