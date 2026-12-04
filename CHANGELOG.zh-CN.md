@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-04
+
 ### 新增
 - 节点里的表格，右键菜单可以插入超链接了（群友反馈）。右键格子选「插入超链接」，整格的字变成链接文字，光标停在网址的位置；编辑格子时选中一段字再右键，只把选中的字变成链接，这个菜单里还有剪切、复制、粘贴、全选。
 - 装了 Latex Suite 插件时，编辑节点文字（还有标注、概要这些在图上直接改的文字）也能用它的快捷输入了（#67）：在 `$…$` 里打 `@a` 变成 `\alpha`、打 `//` 变成 `\frac{}{}`，和在笔记里一样，自己设置的片段也能用；光标在公式里时，上方同样会出公式预览。片段里的填写位置按 Tab 依次跳，跳完后 Tab 照旧是添加子节点；回车照旧是提交。没装或没启用 Latex Suite 时一切照旧。
@@ -1549,7 +1551,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.2...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.10.0...HEAD
+[1.10.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.2...1.10.0
 [1.9.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.1...1.9.2
 [1.9.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.0...1.9.1
 [1.9.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.8.0...1.9.0

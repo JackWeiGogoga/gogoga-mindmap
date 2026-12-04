@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-04
+
 ### Added
 - Tables in nodes get **Insert link** in the right-click menu (user feedback). Right-click a cell to turn its text into a link with the cursor waiting for the URL; while editing a cell, select some text and right-click to link just that text. The editing menu also has cut, copy, paste and select all.
 - With the Latex Suite plugin installed, its snippets now work while editing node text, callouts, summaries and other text edited right on the map (#67): inside `$…$`, `@a` becomes `\alpha` and `//` becomes `\frac{}{}`, just like in a note, and your own snippets work too; its math preview pops up above the cursor while it is inside a formula. Tab jumps through a snippet's tabstops; once they are done, Tab adds a child topic as before, and Enter still commits. Nothing changes if Latex Suite is not installed or not enabled.
@@ -1549,7 +1551,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.2...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.10.0...HEAD
+[1.10.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.2...1.10.0
 [1.9.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.1...1.9.2
 [1.9.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.0...1.9.1
 [1.9.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.8.0...1.9.0
