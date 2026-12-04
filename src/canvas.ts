@@ -1012,6 +1012,10 @@ export class MindMapCanvas {
   private pendingSelectPath: string | null = null;
   /** 触屏：按住节点不动一段时间才进入拖拽，期间手指移动视为平移 */
   private touchPress: { node: MindNode; timer: number; ev: PointerEvent } | null = null;
+  /** 触屏长按拖节点时系统又发来的 contextmenu：先存着，松手时没拖动才弹菜单，拖动了就作废（安卓长按到时会发，曾把拖动打断） */
+  private touchMenu: { ev: MouseEvent; node: MindNode | null; x: number; y: number } | null = null;
+  /** 正在拖的节点是触屏长按拖起来的（系统长按发的 contextmenu 的 button 是 2，靠它分不出来） */
+  private touchDrag = false;
   private search: { bar: HTMLElement; input: HTMLInputElement; count: HTMLElement; results: HTMLElement; matches: Set<MindNode>; list: MindNode[]; index: number; listOpen: boolean } | null = null;
   private foldMenu: HTMLElement | null = null;
   private linkMenu: HTMLElement | null = null;
@@ -7343,15 +7347,7 @@ export class MindMapCanvas {
         if (ev.pointerType === "touch") {
           // 触屏没有悬停，按住 400ms 不动才拖节点；一动就当作平移画布
           this.cancelTouchPress();
-          const timer = window.setTimeout(() => {
-            const tp = this.touchPress;
-            this.touchPress = null;
-            this.pan = null;
-            if (tp && this.opts.editable && node.depth > 0) {
-              this.startDrag(node, tp.ev);
-              this.capture(tp.ev);
-            }
-          }, 400);
+          const timer = window.setTimeout(() => this.beginTouchDrag(), 400);
           this.touchPress = { node, timer, ev };
           this.pan = { x: ev.clientX, y: ev.clientY, tx: this.tx, ty: this.ty, moved: false, onNode: true };
         } else if (ev.button === 0 && !isSummaryTopic(node)) {
@@ -7399,6 +7395,7 @@ export class MindMapCanvas {
         return;
       }
       if (this.drag) {
+        if (this.touchMenu && Math.hypot(ev.clientX - this.touchMenu.x, ev.clientY - this.touchMenu.y) >= DRAG_THRESHOLD) this.touchMenu = null;
         this.updateDrag(ev);
         const at = { clientX: ev.clientX, clientY: ev.clientY };
         this.updateAutoScroll(ev.clientX, ev.clientY, () => this.updateDrag(at));
@@ -7434,6 +7431,17 @@ export class MindMapCanvas {
         this.endMarquee();
         // 框选模式下没拖动的单击：和平移模式一样，点在外框空白处就选中外框
         if (tap && this.opts.editable && !this.selected.size) this.activateGroup(this.boxAt(ev.clientX, ev.clientY));
+      }
+      // 长按没挪动就松手：放下拖动，弹系统长按时存着的菜单
+      const touchMenu = this.touchMenu;
+      this.touchMenu = null;
+      if (touchMenu && this.drag && ev.type === "pointerup") {
+        this.endDrag(false);
+        this.cancelTouchPress();
+        this.pan = null;
+        if (el.hasPointerCapture(ev.pointerId)) el.releasePointerCapture(ev.pointerId);
+        this.contextMenuAt(touchMenu.ev, touchMenu.node ?? undefined);
+        return;
       }
       if (this.drag) {
         // 松手的位置可能比最后一次移动又多走了一点
@@ -7669,10 +7677,20 @@ export class MindMapCanvas {
       }
       // Windows 松开后才发：刚拖完平移的那一下不弹
       if (performance.now() < this.suppressMenuUntil) return;
-      // 触屏长按弹菜单：这一按变成了菜单，不再拖节点、平移
-      if (this.touchPress || (this.drag && !ev.button && this.pointers.size)) this.dropTouch();
       const pressed = this.pendingMenuNode;
       this.pendingMenuNode = null;
+      const touchHold = !!this.touchPress || (!!this.drag && this.touchDrag && this.pointers.size > 0);
+      if (touchHold) {
+        // 触屏长按节点：系统的长按（安卓约 400–500ms）和自己的拖动计时谁先到不一定。
+        // 能拖的节点先开始拖，菜单等松手：没挪动就弹，拖走了就不弹，不然菜单盖上来把拖动打断
+        if (this.touchPress) this.beginTouchDrag();
+        if (this.drag) {
+          this.touchMenu = { ev, node: pressed ?? this.drag.node, x: ev.clientX, y: ev.clientY };
+          return;
+        }
+        // 不能拖的（根节点、只读）：这一按就是菜单
+        this.dropTouch();
+      }
       this.contextMenuAt(ev, pressed ?? undefined);
     });
 
@@ -8509,6 +8527,7 @@ export class MindMapCanvas {
   // ---------- 拖拽 ----------
 
   private startDrag(node: MindNode, ev: PointerEvent, press = this.toWorld(ev.clientX, ev.clientY)): void {
+    this.touchDrag = false;
     const el = this.els.get(node.id);
     if (!el || !this.doc) return;
     // 按住的是多选里的一个：整组一起拖（父子都选中时只拖外层的，子节点跟着走）
@@ -10778,11 +10797,26 @@ export class MindMapCanvas {
   /** 收掉这一次触摸留下的状态：按住计时、拖动中的节点（不落下）、平移、缩放、记着的按点和指针捕获 */
   private dropTouch(): void {
     this.cancelTouchPress();
+    this.touchMenu = null;
     if (this.drag) this.endDrag(false);
     this.pan = null;
     this.pinch = null;
     for (const id of this.pointers.keys()) if (this.el.hasPointerCapture(id)) this.el.releasePointerCapture(id);
     this.pointers.clear();
+  }
+
+  /** 触屏按住到时：开始拖按着的节点 */
+  private beginTouchDrag(): void {
+    const tp = this.touchPress;
+    if (!tp) return;
+    window.clearTimeout(tp.timer);
+    this.touchPress = null;
+    this.pan = null;
+    if (this.opts.editable && tp.node.depth > 0) {
+      this.startDrag(tp.node, tp.ev);
+      this.touchDrag = !!this.drag;
+      if (this.drag) this.capture(tp.ev);
+    }
   }
 
   private cancelTouchPress(): void {
