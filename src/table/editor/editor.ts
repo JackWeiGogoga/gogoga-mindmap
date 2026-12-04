@@ -17,6 +17,7 @@ import { type ColorMemory, colorFormat, createColorSplit, createPalette, paintCo
 import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
 import { headRows, setFolded, setColLock, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
+import { addOption, applyPreset, cleanOptionName, moveOption, optionEntries, optionUsage, type OptionPreset, presetFor, presetFromColumn, presetMatches, recolorOption, removeOption, renameOption } from "../core/options";
 import { isoDate, parseLooseDate, readDate, readProgress, splitTags, writeDate, type Ymd } from "../core/coltype";
 import { checkFormula, columnNames, formulaError, formulaOf, fxCellNote, fxPlacesOf, isFxCell, setFormula, totalsAllSum } from "../core/ops";
 import { formatFx, type FxEmpty, type FxError, nameOk, prettyOps } from "../core/formula";
@@ -82,6 +83,8 @@ export interface MenuItem {
   rowLabel?: string;
   /** 和文字大小一样排成一排的小按钮，上面写这几个字（表头行数的 1、2、3） */
   chipText?: string;
+  /** 快捷键，灰字写在右边（⌘K）；触屏上不显示 */
+  hint?: string;
 }
 
 type SuggestKind = "link" | "tag" | "option";
@@ -152,6 +155,13 @@ export interface EditorHost {
    * 宿主给它套上样式、接管快捷键，返回关掉时的清理。全屏里改动照样交给这个宿主的 onChange 写回
    */
   fullscreen?(twin: TableEditor): () => void;
+  /**
+   * 状态列、多选列的选项预设（表格插件设置里的，#31）：把普通列设成状态列、多选列时按标题套用。
+   * 不给或返回 null 就是没有预设功能（脑图里没开表格插件时）；每次用时现问，中途开关插件也跟得上
+   */
+  optionPresets?(): OptionPreset[] | null;
+  /** 「编辑选项」面板里「存为预设」：把这一列的选项存进设置；不给就没有这个按钮 */
+  saveOptionPreset?(preset: OptionPreset): void;
   /** 全屏弹窗标题栏上显示的名字（笔记名）；不给就只有关闭按钮 */
   docTitle?(): string;
   readonly?: boolean;
@@ -435,6 +445,8 @@ export class TableEditor {
   private typed = false;
   /** 上次弹菜单的位置（列类型的二级菜单在同一处打开） */
   private menuAt = { x: 0, y: 0 };
+  /** 关掉浮层前要做的事（编辑选项面板：提交没提交的改名）；换浮层时清掉 */
+  private popoverFlush: (() => void) | null = null;
   private resize: { c: number; startX: number; startW: number; col: HTMLElement; fitW: number; scale: number } | null = null;
   private destroyed = false;
   /** 横向滚动条占的高度（覆盖式滚动条是 0） */
@@ -1622,7 +1634,7 @@ export class TableEditor {
     if (this.destroyed || this.table !== base) return;
     let n = base;
     for (const [r, cc, v] of cells) n = editCell(n, r, cc, box?.peek(v) ?? v);
-    this.applyNow(normalize(setColKind(n, c, kind)), p);
+    this.applyNow(normalize(this.withKind(n, c, kind)), p);
   }
 
   /** 列菜单里加密列的几项：加密还没加密的格子、锁定 */
@@ -2326,8 +2338,18 @@ export class TableEditor {
       }
     }, { capture: true });
     this.on(this.tableEl, "contextmenu", (ev) => {
+      // 编辑中右键编辑框：表格自己的菜单（插入超链接、剪切、复制、粘贴、全选）。触屏长按留给系统（放光标、选字的那套）
+      if (this.editing && this.input.contains(ev.target as Node)) {
+        if (this.host.readonly || ev.pointerType === "touch" || this.touched) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.openMenu(this.editMenu(), ev.clientX, ev.clientY);
+        // 和格式栏一样：按菜单时焦点留在编辑框里（失焦会被当成编辑结束，脑图节点表格就是这样被提交掉的）
+        this.popover?.addEventListener("mousedown", (e) => e.preventDefault());
+        return;
+      }
       const cell = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-cell");
-      if (!cell || this.host.readonly || (this.editing && this.input.contains(ev.target as Node))) return;
+      if (!cell || this.host.readonly) return;
       ev.preventDefault();
       ev.stopPropagation();
       // 安卓长按会再来一次右键事件：长按已经开过菜单了
@@ -3089,6 +3111,104 @@ export class TableEditor {
     this.commit();
     this.move(0, dir, true);
     this.startEdit(true);
+  }
+
+  /** 快捷键写法：Mac、iPad 上是 ⌘K，别的系统是 Ctrl+K */
+  private modKey(key: string): string {
+    const ua = this.root.ownerDocument.defaultView?.navigator.userAgent ?? "";
+    return /Mac|iPhone|iPad|iPod/.test(ua) ? `⌘${key}` : `Ctrl+${key}`;
+  }
+
+  /**
+   * 格子菜单里的「插入超链接」（群友 gogoga-wwf：⌘K 不顺手，想右键插）：进入编辑，整格的字变成 [字]()，光标停在括号里填网址；
+   * 整格本来就是 [字](网址)：选中网址，直接粘新的。计算出来的格子、加密格子不给（一个不能改，一个要先解锁）
+   */
+  private linkItems(p: Pos, multi: boolean): MenuItem[] {
+    const c = this.canon(p);
+    if (this.host.readonly || isFxCell(this.table, c.r, c.c) || this.isSecretCell(c)) return [];
+    return [{ title: t("insertLink"), icon: "link", hint: this.modKey("K"), disabled: multi, why: t("whyLinkMulti"), run: () => this.linkCell(c) }];
+  }
+
+  private linkCell(p: Pos): void {
+    this.setSel(p, true);
+    this.startEdit(true);
+    if (!this.editing) return;
+    const v = this.input.value;
+    const m = /^\[[^\]\n]*\]\(([^)\n]*)\)$/.exec(v.trim());
+    if (m) {
+      const end = v.trimEnd().length - 1;
+      this.input.setSelectionRange(end - m[1].length, end);
+      this.autosize();
+      return;
+    }
+    const a = v.length - v.trimStart().length;
+    this.input.setSelectionRange(a, v.trimEnd().length);
+    this.insertLink();
+  }
+
+  /** 编辑中右键编辑框的菜单：插入超链接，再是剪切、复制、粘贴、全选（拦了右键，系统自带的那份就没了，这几项要补上） */
+  private editMenu(): MenuItem[] {
+    const el = this.input;
+    const from = el.selectionStart;
+    const to = el.selectionEnd;
+    const picked = el.value.slice(from, to);
+    const clip = this.root.ownerDocument.defaultView?.navigator.clipboard;
+    return [
+      { title: t("insertLink"), icon: "link", hint: this.modKey("K"), disabled: picked.includes("\n"), why: t("whyLinkLines"), run: () => this.afterMenu(() => this.insertLink()) },
+      { separator: true },
+      {
+        title: t("editCut"),
+        icon: "scissors",
+        hint: this.modKey("X"),
+        disabled: !picked || !clip,
+        run: () =>
+          this.afterMenu(() => {
+            void clip?.writeText(picked);
+            this.replaceInput(from, to, "");
+          }),
+      },
+      { title: t("editCopy"), icon: "copy", hint: this.modKey("C"), disabled: !picked || !clip, run: () => this.afterMenu(() => void clip?.writeText(picked)) },
+      { title: t("editPaste"), icon: "clipboard-paste", hint: this.modKey("V"), disabled: !clip, run: () => this.afterMenu(() => void this.pasteFromMenu()) },
+      { title: t("editSelectAll"), icon: "text-select", hint: this.modKey("A"), run: () => this.afterMenu(() => el.setSelectionRange(0, el.value.length)) },
+    ];
+  }
+
+  /** 菜单点完：焦点回到编辑框（点菜单时它可能失焦了）再做 */
+  private afterMenu(fn: () => void): void {
+    if (!this.editing) return;
+    this.input.focus();
+    fn();
+  }
+
+  private replaceInput(from: number, to: number, text: string): void {
+    const v = this.input.value;
+    this.input.value = v.slice(0, from) + text + v.slice(to);
+    this.input.setSelectionRange(from + text.length, from + text.length);
+    this.autosize();
+  }
+
+  /** 菜单里的「粘贴」：读剪贴板，走和 ⌘V 一样的粘贴处理（选中文字粘网址变链接、粘图片存附件），没人处理就插纯文字 */
+  private async pasteFromMenu(): Promise<void> {
+    const win = this.root.ownerDocument.defaultView ?? window;
+    const clip = win.navigator.clipboard;
+    const data = new win.DataTransfer();
+    try {
+      for (const item of await clip.read()) {
+        for (const type of item.types) {
+          const blob = await item.getType(type);
+          if (type.startsWith("image/")) data.items.add(new win.File([blob], `pasted.${type.slice(6)}`, { type }));
+          else if (type === "text/plain" || type === "text/html") data.setData(type, await blob.text());
+        }
+      }
+    } catch {
+      data.setData("text/plain", await clip.readText().catch(() => ""));
+    }
+    if (!this.editing || this.destroyed) return;
+    const ev = new win.ClipboardEvent("paste", { clipboardData: data, cancelable: true });
+    this.onPaste(ev);
+    if (ev.defaultPrevented) return;
+    const text = data.getData("text/plain");
+    if (text) this.replaceInput(this.input.selectionStart, this.input.selectionEnd, text);
   }
 
   /** ⌘K：选中的文字变成 [文字]()，光标放进括号里填网址 */
@@ -4647,6 +4767,7 @@ export class TableEditor {
       { separator: true },
       ...(colKindOf(tb, p.c) === "enc" ? [] : this.calcItems(p.c)),
       { title: t("colType").replace("{v}", t(`kind_${colKindOf(tb, p.c)}`)), icon: KIND_ICONS[colKindOf(tb, p.c)], run: () => this.openTypeMenu(p) },
+      ...this.optionItems(p),
       ...this.secretColItems(p.c),
       ...(formulaOf(tb, p.c)
         ? [
@@ -4710,6 +4831,7 @@ export class TableEditor {
         return this.sizeItems(t("fontSize"), sizes.size === 1 ? [...sizes][0] : undefined, (v) => this.applyKeepRange(setFontSize(this.table, cells, v)));
       })(),
       { separator: true },
+      ...this.linkItems(p, multi),
       { title: CHECK_RE.test(tb.cells[p.r][p.c]) ? t("removeCheckbox") : t("addCheckbox"), icon: "square-check", disabled: multi, why: t("whyCheckboxMulti"), run: () => this.apply(setCell(tb, p.r, p.c, CHECK_RE.test(tb.cells[p.r][p.c]) ? tb.cells[p.r][p.c].replace(CHECK_RE, "").trimStart() : `[ ] ${tb.cells[p.r][p.c]}`.trimEnd()), p) },
       ...(cells.some((c) => tb.cells[c.r][c.c]) ? [{ title: t("clearCell"), icon: "eraser", run: () => this.apply(clearCells(tb, cells), this.sel ?? p) }] : []),
       ...this.cellSecretItems(cells),
@@ -4862,7 +4984,7 @@ export class TableEditor {
           // 加密、解密是异步的（要解锁），做完不再开二级菜单
           if (k === "enc") void this.toSecretCol(c, p);
           else if (kind === "enc") void this.fromSecretCol(c, k, p);
-          else if (k === "text" || k === "status" || k === "multi") this.apply(setColKind(tb, c, k), p);
+          else if (k === "text" || k === "status" || k === "multi") this.apply(this.withKind(tb, c, k), p);
           else again(setColKind(tb, c, k));
         },
       });
@@ -4908,6 +5030,317 @@ export class TableEditor {
       ...CELL_COLORS.map((color): MenuItem => ({ swatch: color, title: t(color), checked: opts[v] === color, run: () => this.applyKeepRange(setOptionColor(this.table, p.c, v, color)) })),
       { separator: true },
     ]);
+  }
+
+  /** 列菜单里状态列、多选列的两项：编辑选项、套用预设（#31） */
+  private optionItems(p: Pos): MenuItem[] {
+    if (!this.table.meta.opts?.[p.c] || this.host.readonly) return [];
+    const items: MenuItem[] = [{ title: t("optEdit"), icon: "list", run: () => this.openOptionsBox(p.c) }];
+    // 宿主有预设（表格插件；脑图里装着表格插件时）才出「套用预设」；还没建预设时灰着说明去哪建
+    const presets = this.host.optionPresets?.();
+    if (presets) {
+      const none = !presets.some((x) => x.opts.length);
+      items.push({ title: t("optApplyPreset"), icon: "list-restart", disabled: none, why: t("optNoPreset"), run: () => this.openPresetMenu(p) });
+    }
+    return items;
+  }
+
+  /** 换列类型；普通列（没有选项的列）变成状态列、多选列时，标题对上预设就套用（#31） */
+  private withKind(tb: Table, c: number, kind: ColKind): Table {
+    let n = setColKind(tb, c, kind);
+    if (tb.meta.opts?.[c] || !n.meta.opts?.[c]) return n;
+    const pr = presetFor(this.host.optionPresets?.() ?? [], n, c);
+    if (!pr) return n;
+    n = applyPreset(n, c, pr);
+    this.host.notice?.(t("optPresetApplied").replace("{v}", pr.text));
+    return n;
+  }
+
+  /** 「套用预设…」：在原菜单位置列出所有预设，标题对得上的排前面 */
+  private openPresetMenu(p: Pos): void {
+    const { x, y } = this.menuAt;
+    const all = (this.host.optionPresets?.() ?? []).filter((pr) => pr.opts.length);
+    const header = columnNames(this.table)[p.c] ?? "";
+    const sorted = [...all.filter((pr) => presetMatches(pr, header)), ...all.filter((pr) => !presetMatches(pr, header))];
+    const items: MenuItem[] = [{ title: t("optPresetTitle") }];
+    for (const pr of sorted) {
+      const names = pr.opts.map((o) => o.v);
+      const more = names.length > 4 ? ` …` : "";
+      items.push({
+        title: `${pr.text || t("optPresetNoName")}：${names.slice(0, 4).join(" / ")}${more}`,
+        icon: presetMatches(pr, header) ? "check-circle" : "list",
+        run: () => this.applyKeepRange(applyPreset(this.table, p.c, pr)),
+      });
+    }
+    this.openMenu(items, x, y);
+  }
+
+  /**
+   * 「编辑选项…」：挂在这一列表头下面的面板（和设置列宽一个样子）。加选项、改名、删除、拖动排序、换颜色，
+   * 每一下都马上写回（⌘Z 能撤）。改名整列格子一起改，改成已有的名字就并进去；还有格子在用的选项不能删
+   * （删了整理表格时又会从格子里收回来），面板里标出每个选项用了几格（#31）
+   */
+  private openOptionsBox(c: number): void {
+    if (this.host.readonly || !this.table.meta.opts?.[c]) return;
+    if (this.editing) this.commit();
+    this.closePopover();
+    const doc = this.root.ownerDocument;
+    const el = <K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, cls: string, text?: string) => {
+      const e = parent.appendChild(doc.createElement(tag));
+      e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    };
+    const icon = (b: HTMLElement, name: string, fallback: string) => {
+      if (this.host.setIcon) this.host.setIcon(b, name);
+      else b.textContent = fallback;
+    };
+    const pop = popupParent(doc).appendChild(doc.createElement("div"));
+    pop.className = "ggt-menu ggt-fx ggt-opt-box";
+    const name = columnNames(this.table)[c];
+    el(pop, "div", "ggt-fx-title", name ? t("optTitle").replace("{c}", name) : t("optTitleCol"));
+    const list = el(pop, "div", "ggt-opt-list");
+    const addRow = el(pop, "div", "ggt-opt-add");
+    const addInput = el(addRow, "input", "ggt-opt-add-input");
+    addInput.type = "text";
+    addInput.placeholder = t("optAddPlaceholder");
+    addInput.spellcheck = false;
+    const addBtn = el(addRow, "button", "ggt-opt-add-btn", t("optAddBtn"));
+    addBtn.type = "button";
+    el(pop, "div", "ggt-fx-hint", t("optHint"));
+    const actions = el(pop, "div", "ggt-fx-actions");
+    if (this.host.saveOptionPreset && this.host.optionPresets?.()) {
+      const save = el(actions, "button", "ggt-opt-save", t("optSavePreset"));
+      save.type = "button";
+      save.addEventListener("click", () => {
+        const pr = presetFromColumn(this.table, c);
+        if (!pr.opts.length) return;
+        this.host.saveOptionPreset!(pr);
+        this.host.notice?.(t("optPresetSaved").replace("{v}", pr.text || t("optPresetNoName")));
+      });
+    }
+    const done = el(actions, "button", "ggt-fx-ok mod-cta", t("optDone"));
+    done.type = "button";
+
+    // 选项改了：写回，面板按新的表重画列表（焦点在哪个格子的输入框就还放回去）
+    const change = (next: Table, focus?: { v: string; at: "name" | "swatch" | "add" }) => {
+      if (next === this.table) return;
+      this.applyKeepRange(next);
+      draw(focus);
+    };
+    let openColors: string | null = null;
+    // 关面板（点外面、Esc、完成）前把还没提交的改名提交掉
+    const flushers: (() => void)[] = [];
+    const draw = (focus?: { v: string; at: "name" | "swatch" | "add" }) => {
+      if (this.popover !== pop) return;
+      const tb = this.table;
+      if (!tb.meta.opts?.[c]) {
+        this.closePopover();
+        return;
+      }
+      const entries = optionEntries(tb, c);
+      const usage = optionUsage(tb, c);
+      while (list.firstChild) list.firstChild.remove();
+      flushers.length = 0;
+      if (!entries.length) el(list, "div", "ggt-opt-empty", t("optEmpty"));
+      entries.forEach((e, i) => {
+        const row = el(list, "div", "ggt-opt-row");
+        row.dataset.v = e.v;
+        let cur = e.v;
+        const grip = el(row, "span", "ggt-opt-grip");
+        grip.setAttribute("aria-label", t("optDrag"));
+        icon(grip, "grip-vertical", "⋮⋮");
+        grip.addEventListener("pointerdown", (ev) => drag(ev, row, i));
+        const sw = el(row, "button", "ggt-swatch ggt-opt-swatch");
+        sw.type = "button";
+        sw.dataset.bg = e.color;
+        sw.setAttribute("aria-label", t("optColor"));
+        sw.addEventListener("click", () => {
+          openColors = openColors === cur ? null : cur;
+          draw({ v: cur, at: "swatch" });
+        });
+        const input = el(row, "input", "ggt-opt-name");
+        input.type = "text";
+        input.spellcheck = false;
+        input.value = e.v;
+        input.dataset.c = e.color;
+        const used = usage.get(e.v) ?? 0;
+        const count = el(row, "span", "ggt-opt-count", used ? String(used) : "");
+        if (used) count.title = t("optUsed").replace("{n}", String(used));
+        const del = el(row, "button", "ggt-opt-del");
+        del.type = "button";
+        icon(del, "x", "×");
+        del.setAttribute("aria-label", t("optDelete"));
+        if (used) {
+          del.disabled = true;
+          del.title = t("whyOptInUse").replace("{n}", String(used)).replace("{v}", e.v);
+        }
+        del.addEventListener("click", () => {
+          if (used) return;
+          change(removeOption(this.table, c, cur));
+        });
+        // 改名：回车或离开输入框时提交；Esc 改回原样；Alt+↑/↓ 挪位置。
+        // 不是并进别的选项时就地改（不重画列表）：失焦常常是因为点了面板里别的按钮，重画会把那一下点击吞掉
+        const multi = () => colTypeOf(this.table, c)?.t === "multi";
+        const rename = (redraw: boolean) => {
+          if (this.destroyed) return;
+          const to = cleanOptionName(input.value, multi());
+          if (!to || to === cur) {
+            input.value = cur;
+            return;
+          }
+          const merge = optionEntries(this.table, c).some((x) => x.v === to);
+          const next = renameOption(this.table, c, cur, input.value);
+          if (next === this.table) return;
+          this.applyKeepRange(next);
+          if (merge) this.host.notice?.(t("optMerged").replace("{a}", cur).replace("{b}", to));
+          if (openColors === cur) openColors = to;
+          cur = to;
+          row.dataset.v = to;
+          input.value = to;
+          if (merge && redraw) draw();
+        };
+        flushers.push(() => rename(false));
+        input.addEventListener("keydown", (ev) => {
+          if (ev.isComposing) return;
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            rename(true);
+          } else if (ev.key === "Escape" && input.value !== cur) {
+            input.value = cur;
+          } else if (ev.altKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) {
+            ev.preventDefault();
+            rename(false);
+            const to = i + (ev.key === "ArrowUp" ? -1 : 1);
+            if (to >= 0 && to < entries.length) change(moveOption(this.table, c, i, to), { v: cur, at: "name" });
+          } else return;
+          ev.stopPropagation();
+        });
+        input.addEventListener("blur", () => rename(true));
+        if (openColors === e.v) {
+          const strip = el(list, "div", "ggt-opt-colors");
+          for (const color of CELL_COLORS) {
+            const b = el(strip, "button", "ggt-swatch" + (color === e.color ? " is-checked" : ""));
+            b.type = "button";
+            b.dataset.bg = color;
+            b.setAttribute("aria-label", t(color));
+            b.title = t(color);
+            b.addEventListener("click", () => {
+              openColors = null;
+              change(recolorOption(this.table, c, cur, color), { v: cur, at: "swatch" });
+            });
+          }
+        }
+        if (focus?.v === e.v) {
+          const target = focus.at === "name" ? input : sw;
+          target.focus({ preventScroll: true });
+          if (focus.at === "name") input.setSelectionRange(input.value.length, input.value.length);
+        }
+      });
+      if (focus?.at === "add") addInput.focus();
+    };
+
+    // 拖左边的把手排顺序：按住拖，其他行跟着让位，松手写回（触屏也一样）
+    const drag = (ev: PointerEvent, row: HTMLElement, from: number) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      const grip = ev.currentTarget as HTMLElement;
+      try {
+        grip.setPointerCapture(ev.pointerId);
+      } catch {
+        // 指针已经没了
+      }
+      const rows = Array.from(list.querySelectorAll<HTMLElement>(".ggt-opt-row"));
+      const mids = rows.map((r) => {
+        const b = r.getBoundingClientRect();
+        return b.top + b.height / 2;
+      });
+      const h = row.getBoundingClientRect().height;
+      const y0 = ev.clientY;
+      let to = from;
+      row.classList.add("is-dragging");
+      const move = (e: PointerEvent) => {
+        const dy = e.clientY - y0;
+        const y = mids[from] + dy;
+        to = from;
+        while (to > 0 && y < mids[to - 1]) to--;
+        while (to < rows.length - 1 && y > mids[to + 1]) to++;
+        rows.forEach((r, k) => {
+          const off = k === from ? dy : k >= to && k < from ? h : k <= to && k > from ? -h : 0;
+          if (off) r.style.setProperty("transform", `translateY(${off}px)`);
+          else r.style.removeProperty("transform");
+        });
+      };
+      const up = () => {
+        grip.removeEventListener("pointermove", move);
+        grip.removeEventListener("pointerup", up);
+        grip.removeEventListener("pointercancel", up);
+        for (const r of rows) r.style.removeProperty("transform");
+        row.classList.remove("is-dragging");
+        if (to !== from) change(moveOption(this.table, c, from, to));
+      };
+      grip.addEventListener("pointermove", move);
+      grip.addEventListener("pointerup", up);
+      grip.addEventListener("pointercancel", up);
+    };
+
+    const add = () => {
+      const v = addInput.value;
+      if (!v.trim()) return;
+      addInput.value = "";
+      change(addOption(this.table, c, v), { v: "", at: "add" });
+    };
+    addBtn.addEventListener("click", add);
+    addInput.addEventListener("keydown", (ev) => {
+      if (ev.isComposing || ev.key !== "Enter") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      add();
+    });
+    const close = () => {
+      this.closePopover();
+      this.input.focus();
+    };
+    done.addEventListener("click", close);
+    pop.addEventListener("keydown", (ev) => {
+      if (ev.isComposing || ev.key !== "Escape") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      close();
+    });
+    this.popover = pop;
+    this.popoverFlush = () => {
+      for (const f of flushers) f();
+      const v = addInput.value;
+      addInput.value = "";
+      if (v.trim() && !this.destroyed) this.applyKeepRange(addOption(this.table, c, v));
+    };
+    draw();
+    // 放在这一列表头下面；下面放不下放上面；手机键盘弹出时跟着可见区域重新放
+    const anchor = this.cellEl({ r: headRows(this.table) - 1, c }) ?? this.root;
+    const win = doc.defaultView ?? window;
+    const place = () => {
+      if (this.popover !== pop) return;
+      const vv = win.visualViewport;
+      const vw = doc.documentElement.clientWidth;
+      const top0 = vv ? vv.offsetTop + 8 : 8;
+      const vh = vv ? vv.offsetTop + vv.height : doc.documentElement.clientHeight;
+      pop.style.maxHeight = `${Math.max(160, vh - top0 - 8)}px`;
+      const ar = anchor.getBoundingClientRect();
+      const pr = pop.getBoundingClientRect();
+      pop.style.left = `${Math.max(8, Math.min(ar.left, vw - pr.width - 8))}px`;
+      const below = ar.bottom + 4;
+      const top = below + pr.height <= vh - 8 ? below : ar.top - 4 - pr.height >= top0 ? ar.top - 4 - pr.height : Math.max(top0, vh - 8 - pr.height);
+      pop.style.top = `${top}px`;
+    };
+    place();
+    const vv = win.visualViewport;
+    if (vv) {
+      const onVV = () => (this.popover === pop ? place() : vv.removeEventListener("resize", onVV));
+      vv.addEventListener("resize", onVV);
+    }
+    // 还没有选项时直接能打字加
+    if (!optionEntries(this.table, c).length) addInput.focus();
   }
 
   /** 合计：这一列怎么算（求和、平均……），勾着的是现在的 */
@@ -5105,6 +5538,11 @@ export class TableEditor {
       if (item.icon && this.host.setIcon) this.host.setIcon(ic, item.icon);
       else if (item.iconNode) ic.appendChild(item.iconNode.cloneNode(true));
       b.appendChild(doc.createElement("span")).textContent = item.title ?? "";
+      if (item.hint && !this.touched) {
+        const hint = b.appendChild(doc.createElement("span"));
+        hint.className = "ggt-menu-hint";
+        hint.textContent = item.hint;
+      }
       if (item.checked) {
         const ck = b.appendChild(doc.createElement("span"));
         ck.className = "ggt-menu-check";
@@ -5168,6 +5606,10 @@ export class TableEditor {
   }
 
   private closePopover(): void {
+    // 面板里还没提交的输入（编辑选项的改名）先提交
+    const flush = this.popoverFlush;
+    this.popoverFlush = null;
+    if (flush && this.popover) flush();
     this.popover?.remove();
     this.popover = null;
   }

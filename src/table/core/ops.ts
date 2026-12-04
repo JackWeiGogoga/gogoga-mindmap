@@ -873,7 +873,7 @@ export function computeTotals(t: Table): Table {
 // ---------- 状态列 ----------
 
 /** 状态标签的颜色依次用这些（不先用灰色） */
-const OPT_COLORS: CellColor[] = ["blue", "green", "orange", "purple", "red", "yellow", "gray"];
+export const OPT_COLORS: CellColor[] = ["blue", "green", "orange", "purple", "red", "yellow", "gray"];
 
 /** 状态列里的格子（数据行，不含合计行） */
 function optionValues(t: Table, c: number): string[] {
@@ -978,7 +978,7 @@ export function setColKind(t: Table, c: number, kind: ColKind): Table {
 }
 
 /** 数据行（表头下面、合计行上面）里第 c 列能写的格子（合并格只算左上角） */
-function dataCells(t: Table, c: number): number[] {
+export function dataCells(t: Table, c: number): number[] {
   const out: number[] = [];
   const end = rowCount(t) - (hasTotal(t) ? 1 : 0);
   for (let r = headRows(t); r < end; r++) {

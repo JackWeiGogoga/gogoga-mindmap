@@ -2984,6 +2984,8 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt-menu button.ggt-menu-item.is-danger:not(:disabled) { color: var(--text-error); }
 .ggt-menu-icon { display: inline-flex; width: 16px; color: var(--text-muted); }
 .ggt-menu-icon svg { width: 15px; height: 15px; }
+/* 快捷键：灰字靠右（⌘K） */
+.ggt-menu-hint { margin-left: auto; padding-left: 16px; color: var(--text-faint); font-size: var(--font-ui-smaller, 12px); }
 .ggt-menu-check { margin-left: auto; display: inline-flex; color: var(--ggt-sel, var(--interactive-accent)); }
 .ggt-menu-check svg { width: 14px; height: 14px; }
 .ggt-menu-sep { height: 1px; margin: 4px 6px; background: var(--background-modifier-border); }
@@ -3654,6 +3656,42 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt-fx button.ggt-fx-place.is-checked { border-color: var(--interactive-accent); color: var(--text-accent); }
 .ggt-fx-hint { color: var(--text-faint); font-size: 12px; }
 .ggt-menu.ggt-width-box { width: 260px; }
+/* 「编辑选项」面板（#31）：一行一个选项——把手、颜色、名字、用了几格、删除。按钮规则带 .ggt-opt-box，压过平板上的 .is-tablet button */
+.ggt-menu.ggt-opt-box { width: 340px; }
+.ggt-opt-box .ggt-opt-list { display: flex; flex-direction: column; min-height: 0; max-height: 320px; margin: 0 -4px; padding: 0 4px; overflow-y: auto; }
+.ggt-opt-box .ggt-opt-empty { padding: 6px 2px; color: var(--text-faint); }
+.ggt-opt-box .ggt-opt-row { position: relative; display: flex; align-items: center; gap: 6px; padding: 3px 0; background: var(--background-primary); }
+.ggt-opt-box .ggt-opt-row.is-dragging { z-index: 1; box-shadow: var(--shadow-s); border-radius: 6px; }
+.ggt-opt-box .ggt-opt-grip { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 16px; height: 26px; color: var(--text-faint); cursor: grab; touch-action: none; user-select: none; }
+.ggt-opt-box .ggt-opt-row.is-dragging .ggt-opt-grip { cursor: grabbing; }
+.ggt-opt-box .ggt-opt-grip svg { width: 14px; height: 14px; }
+.ggt-menu.ggt-opt-box button.ggt-swatch { flex: 0 0 auto; }
+.ggt-opt-box input.ggt-opt-name { flex: 1 1 auto; min-width: 0; height: 28px; padding: 0 8px; border-radius: 6px; font-size: var(--font-ui-small, 13px); }
+.ggt-opt-box input.ggt-opt-name[data-c="gray"] { background: rgba(var(--mono-rgb-100), 0.06); }
+.ggt-opt-box input.ggt-opt-name[data-c="red"] { background: rgba(var(--color-red-rgb), 0.1); }
+.ggt-opt-box input.ggt-opt-name[data-c="orange"] { background: rgba(var(--color-orange-rgb), 0.1); }
+.ggt-opt-box input.ggt-opt-name[data-c="yellow"] { background: rgba(var(--color-yellow-rgb), 0.14); }
+.ggt-opt-box input.ggt-opt-name[data-c="green"] { background: rgba(var(--color-green-rgb), 0.1); }
+.ggt-opt-box input.ggt-opt-name[data-c="blue"] { background: rgba(var(--color-blue-rgb), 0.1); }
+.ggt-opt-box input.ggt-opt-name[data-c="purple"] { background: rgba(var(--color-purple-rgb), 0.1); }
+.ggt-opt-box .ggt-opt-count { flex: 0 0 auto; min-width: 1.6em; color: var(--text-faint); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
+.ggt-menu.ggt-opt-box button.ggt-opt-del { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 26px; height: 26px; padding: 0; border: none; border-radius: 5px; background: transparent; box-shadow: none; color: var(--text-muted); cursor: pointer; }
+.ggt-menu.ggt-opt-box button.ggt-opt-del:hover:not(:disabled) { background: var(--background-modifier-hover); color: var(--text-error); }
+.ggt-menu.ggt-opt-box button.ggt-opt-del:disabled { opacity: 0.3; cursor: help; }
+.ggt-opt-box .ggt-opt-del svg { width: 14px; height: 14px; }
+.ggt-opt-box .ggt-opt-colors { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 6px 50px; }
+.ggt-opt-box .ggt-opt-add { display: flex; align-items: center; gap: 6px; }
+.ggt-opt-box input.ggt-opt-add-input { flex: 1 1 auto; min-width: 0; height: 28px; font-size: var(--font-ui-small, 13px); }
+.ggt-menu.ggt-opt-box button.ggt-opt-add-btn, .ggt-menu.ggt-opt-box button.ggt-opt-save { flex: 0 0 auto; height: 28px; padding: 0 10px; font-size: var(--font-ui-small, 13px); }
+.ggt-menu.ggt-opt-box .ggt-fx-actions button { height: 28px; padding: 0 12px; font-size: var(--font-ui-small, 13px); }
+.ggt-menu.ggt-opt-box .ggt-fx-actions button.ggt-opt-save { margin-right: auto; }
+/* 手机、平板：手指点得中 */
+.is-mobile .ggt-menu.ggt-opt-box { width: min(360px, calc(100vw - 16px)); }
+.is-mobile .ggt-opt-box .ggt-opt-grip { width: 24px; height: 34px; }
+.is-mobile .ggt-opt-box input.ggt-opt-name, .is-mobile .ggt-opt-box input.ggt-opt-add-input { height: 34px; font-size: 16px; }
+.is-mobile .ggt-menu.ggt-opt-box button.ggt-opt-del { width: 34px; height: 34px; }
+.is-mobile .ggt-menu.ggt-opt-box button.ggt-opt-add-btn, .is-mobile .ggt-menu.ggt-opt-box .ggt-fx-actions button { height: 34px; }
+.is-mobile .ggt-opt-box .ggt-opt-colors { padding-left: 62px; }
 /* 格子里脚注的悬停浮窗（#27）：和 Obsidian 的悬停预览一个样子，内容渲染好 */
 .popover.hover-popover.ggt-fn-pop { position: fixed; width: max-content; min-width: 0; z-index: var(--layer-popover, 30); max-width: min(440px, calc(100vw - 16px)); max-height: 320px; overflow: auto; }
 .ggt-fn-pop .ggt-fn-pop-body { padding: 8px 14px; font-size: var(--font-text-size, 16px); }
