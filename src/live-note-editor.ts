@@ -1,6 +1,7 @@
 import { type App, type TFile } from "obsidian";
 import { EditorSelection, Prec, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { language } from "@codemirror/language";
 
 /**
  * 编辑备注用的「所见即所得」编辑框：嵌入 Obsidian 自己的实时预览编辑器（和在笔记里写字一样，列表、标题、
@@ -201,4 +202,34 @@ export function createLiveNoteEditor(app: App, parent: HTMLElement, o: LiveNoteE
     console.warn("[gogoga-mindmap] 备注编辑框建不起来，改用普通输入框", e);
     return null;
   }
+}
+
+let mdLanguage: Extension | null | undefined;
+
+/**
+ * Obsidian 编辑器用的 Markdown 语言（name 是 hypermd），给节点编辑框接 Latex Suite 时用（#67）：
+ * 它用这棵语法树认出行内代码（只在代码里生效的片段靠它），和在笔记里判断得一样。先从打开着的 Markdown 编辑器里拿，
+ * 没有就临时建一个看不见的编辑器拿，拿到一次就记住（Obsidian 只有这一份）。拿不到返回 null，公式里的快捷输入照样能用
+ */
+export function markdownLanguage(app: App): Extension | null {
+  if (mdLanguage) return mdLanguage;
+  const read = (cm: EditorView | undefined): Extension | null => cm?.state.facet(language)?.extension ?? null;
+  for (const leaf of app.workspace.getLeavesOfType("markdown")) {
+    const found = read((leaf.view as unknown as { editor?: { cm?: EditorView } }).editor?.cm);
+    if (found) return (mdLanguage = found);
+  }
+  if (mdLanguage === null) return null;
+  mdLanguage = null;
+  const Base = editorClass(app);
+  if (!Base) return null;
+  try {
+    const owner = { app, file: null, getMode: () => "source", onMarkdownScroll: () => {} };
+    const ed = new Base(app, createDiv(), owner);
+    mdLanguage = read(ed.editor.cm);
+    if (ed._loaded) ed.unload();
+    ed.destroy();
+  } catch (e) {
+    console.warn("[gogoga-mindmap] 拿不到 Obsidian 的 Markdown 语言", e);
+  }
+  return mdLanguage;
 }

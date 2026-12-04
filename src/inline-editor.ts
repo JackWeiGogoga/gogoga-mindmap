@@ -5,7 +5,7 @@
  * 输入法组字、撤销、光标跳过藏起来的字符都交给 CodeMirror。
  */
 
-import { EditorSelection, EditorState, Prec } from "@codemirror/state";
+import { EditorSelection, EditorState, Prec, type Extension } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { dropEmptyColors } from "./format";
@@ -44,6 +44,36 @@ export interface InlineEditorOptions {
   hideSyntax?: boolean;
 }
 
+/**
+ * 别的插件挂到编辑框上的东西（#67：Latex Suite 的快捷输入）。main.ts 登记；每建一个编辑框问一次，
+ * 那个插件刚开或刚关，下一次编辑就跟着变
+ */
+export interface InlineEditorAddon {
+  extensions: Extension[];
+  /**
+   * 按键先问它，再给宿主：返回 true 表示它自己处理了，宿主看不到这个键。
+   * Latex Suite 只在公式里还有没跳完的填写位置（tabstop）时拿走 Tab，别的时候 Tab 照旧加子节点
+   */
+  takeKey?: (view: EditorView, ev: KeyboardEvent) => boolean;
+}
+
+let addonSource: (() => InlineEditorAddon | null) | null = null;
+
+/** main.ts 登记一次；传 null 去掉（插件卸载时） */
+export function setInlineEditorAddon(source: (() => InlineEditorAddon | null) | null): void {
+  addonSource = source;
+}
+
+function currentAddon(): InlineEditorAddon | null {
+  try {
+    return addonSource?.() ?? null;
+  } catch (e) {
+    // 对方插件改了内部结构：不接它照常编辑，别让编辑框建不起来
+    console.warn("[gogoga-mindmap] editor addon failed, editing without it", e);
+    return null;
+  }
+}
+
 export class InlineEditor {
   readonly view: EditorView;
   private destroyed = false;
@@ -59,6 +89,7 @@ export class InlineEditor {
     this.linkTitle = opts.linkTitle;
     // CodeMirror 不许在一次更新还没结束时再发起修改，回调统一推到这次更新之后
     const later = (fn?: () => void) => fn && queueMicrotask(() => !this.destroyed && fn());
+    const addon = currentAddon();
     host.replaceChildren();
     host.classList.add("mm-has-editor");
     this.view = new EditorView({
@@ -72,7 +103,14 @@ export class InlineEditor {
           // 宿主的按键（回车提交、Esc、Tab、链接补全的上下键……）排在编辑器自己的按键前面
           Prec.highest(
             EditorView.domEventHandlers({
-              keydown: (ev) => !!opts.onKey?.(ev),
+              keydown: (ev) => {
+                if (addon?.takeKey?.(this.view, ev)) {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  return true;
+                }
+                return !!opts.onKey?.(ev);
+              },
               paste: (ev) => {
                 if (opts.onPaste?.(ev) || this.pasteLink(ev)) {
                   ev.preventDefault();
@@ -91,6 +129,8 @@ export class InlineEditor {
           scrollInsideEditor(),
           ...formatPreview("mm-ed", !!opts.hideSyntax),
           ...(opts.placeholder ? [placeholder(opts.placeholder)] : []),
+          // 排在宿主的按键后面（都是 Prec.highest，先登记的先跑）：回车照旧提交、Esc 照旧退出
+          ...(addon?.extensions ?? []),
           EditorView.updateListener.of((update) => {
             if (update.docChanged && this.pairAt !== null) this.pairAt = update.changes.mapPos(this.pairAt, 1);
             if (update.docChanged) later(opts.onChange);

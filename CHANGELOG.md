@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- With the Latex Suite plugin installed, its snippets now work while editing node text, callouts, summaries and other text edited right on the map (#67): inside `$…$`, `@a` becomes `\alpha` and `//` becomes `\frac{}{}`, just like in a note, and your own snippets work too. Tab jumps through a snippet's tabstops; once they are done, Tab adds a child topic as before, and Enter still commits. Nothing changes if Latex Suite is not installed or not enabled.
+
 ## [1.9.2] - 2026-12-04
 
 ### Fixed

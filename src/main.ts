@@ -3,7 +3,10 @@ import { cleanLayout } from "./menu-layout";
 import { dailyNote } from "./daily-note";
 import { confirmBox } from "./confirm";
 import type { SecretBox } from "./table/core/secret-box";
+import type { OptionPreset } from "./table/core/options";
 import { createLiveNoteEditor } from "./live-note-editor";
+import { setInlineEditorAddon } from "./inline-editor";
+import { latexSuiteAddon } from "./latex-suite";
 import type { QuickSetting } from "./canvas";
 import {
   debounce,
@@ -420,6 +423,9 @@ export default class MindMapPlugin extends Plugin {
     this.applyEmbedToolbar();
     this.applyDisplayScale(false);
     this.registerEditorExtension(this.noteTagExt);
+    // 节点、标注、概要的编辑框接 Latex Suite（#67）：装着并启用时才接，每次进编辑现查
+    setInlineEditorAddon(() => latexSuiteAddon(this.app));
+    this.register(() => setInlineEditorAddon(null));
     this.applyNoteTags(false);
     // 脑图笔记用 Markdown 打开时，视图上挂 gg-mm-note：只给它们用的样式（颜色里的链接保持文字颜色）认这个类
     const markNotes = () => this.markMindMapNotes();
@@ -3229,6 +3235,11 @@ export default class MindMapPlugin extends Plugin {
       dailyNote: () => dailyNote(this.app),
       // 节点表格的加密格子：用 gogoga Table 的主密码会话（两边共用主密码、一起锁定）；没装、没开就只能看到 ••••••
       tableSecrets: () => (this.app as unknown as { plugins?: { plugins?: Record<string, { secrets?: SecretBox | null } | undefined> } }).plugins?.plugins?.["gogoga-table"]?.secrets ?? null,
+      // 节点表格状态列的选项预设（#31，存在 gogoga Table 的设置里）：没装、没开就是 null，节点表格里没有预设，编辑选项照常
+      tablePresets: () => {
+        const tp = (this.app as unknown as { plugins?: { plugins?: Record<string, { optionPresets?: OptionPreset[]; saveOptionPreset?: (p: OptionPreset) => void } | undefined> } }).plugins?.plugins?.["gogoga-table"];
+        return tp?.optionPresets ? { list: tp.optionPresets, save: (p: OptionPreset) => tp.saveOptionPreset?.(p) } : null;
+      },
       confirm: (message, ok) => confirmBox(this.app, message, ok, t("customTheme.cancel")),
       listTags: () => Object.keys((this.app.metadataCache as unknown as { getTags?: () => Record<string, number> }).getTags?.() ?? {}).map((x) => x.replace(/^#/, "")),
       openLink: (href, internal, ev) => {
