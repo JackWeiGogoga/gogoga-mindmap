@@ -1866,7 +1866,8 @@ export class TableEditor {
       cell.classList.add("is-selected");
       this.marked.push(cell);
       const head = headRows(this.table);
-      const headCell = this.sel.r >= head ? this.cellEl({ r: head - 1, c: this.sel.c }) : null;
+      // 选了一片时不标表头（以前标了再用 CSS 把背景图清掉，连 strict 表头自己的灰底一起清没了）
+      const headCell = !multi && this.sel.r >= head ? this.cellEl({ r: head - 1, c: this.sel.c }) : null;
       if (headCell) {
         headCell.classList.add("is-sel-head");
         this.marked.push(headCell);

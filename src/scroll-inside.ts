@@ -65,7 +65,7 @@ export function scrollInsideEditor(): Extension {
   const facet = (EditorView as unknown as { scrollHandler?: typeof EditorView.scrollHandler }).scrollHandler;
   if (!facet) return [];
   return facet.of((view, range) => {
-    const c = view.coordsAtPos(range.head);
+    const c = caretRect(view, range.head);
     if (!c) return true;
     // 从编辑框往外，只滚脑图 / 大纲里面那些本来就能滚的容器（大纲列表），到脑图 / 大纲的边界为止
     const win = view.dom.ownerDocument.defaultView ?? window;
@@ -84,4 +84,28 @@ export function scrollInsideEditor(): Extension {
     }
     return true;
   });
+}
+
+/**
+ * pos 处光标的上下边（屏幕坐标）。CodeMirror 调 scrollHandler 时正处在更新里，这时 view.coordsAtPos 会报
+ * 「Reading the editor layout isn't allowed during an update」（每次打字都报，滚动退回它默认的办法，连外层容器一起滚）。
+ * 这里用 domAtPos 找到 DOM 位置，直接量 DOM（不经过 CodeMirror 的布局缓存，更新里也能读）
+ */
+function caretRect(view: EditorView, pos: number): { top: number; bottom: number } | null {
+  const { node, offset } = view.domAtPos(pos);
+  const doc = view.dom.ownerDocument;
+  if (node.nodeType === Node.TEXT_NODE) {
+    const range = doc.createRange();
+    const at = Math.min(offset, (node as Text).length);
+    range.setStart(node, at);
+    range.setEnd(node, at);
+    const r = range.getClientRects()[0] ?? range.getBoundingClientRect();
+    if (r.height > 0) return { top: r.top, bottom: r.bottom };
+  }
+  // 落在元素之间（空行、行首的小部件旁边）：量相邻的那个元素，没有就量所在的行
+  const el = node.nodeType === Node.ELEMENT_NODE ? ((node.childNodes[offset] ?? node.childNodes[offset - 1] ?? node) as Node) : node.parentNode;
+  const box = el instanceof Element ? el : el?.parentElement;
+  if (!box) return null;
+  const r = box.getBoundingClientRect();
+  return r.height > 0 ? { top: r.top, bottom: r.bottom } : null;
 }

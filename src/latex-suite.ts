@@ -1,4 +1,4 @@
-import type { App } from "obsidian";
+import { type App, editorLivePreviewField } from "obsidian";
 import type { Extension, StateField } from "@codemirror/state";
 import { type EditorView, runScopeHandlers } from "@codemirror/view";
 import type { InlineEditorAddon } from "./inline-editor";
@@ -11,6 +11,8 @@ import { markdownLanguage } from "./live-note-editor";
  * 这里只接 Latex Suite 一个（不接全部：Vim、Outliner 这些会抢走回车提交、Tab 加子节点）：
  * - 它的扩展：插件公开的 editorExtensions（api.d.ts 里标了 public）。它改设置时原地改这个数组，每次建编辑框现取
  * - Obsidian 的 Markdown 语言：它用语法树认出行内代码，和在笔记里判断得一样（认公式用它自己的解析器，不靠这个）
+ * - Obsidian 的 editorLivePreviewField：它的公式预览浮窗读这个字段（不带「没有也行」），编辑框里没有就每次更新都报错、浮窗出不来。
+ *   编辑时节点显示的是原文（和源码模式一样），给 false：块公式 $$…$$ 也出预览
  * - Tab：它的片段还有没跳完的填写位置（tabstop）时交给它跳；其余时候照旧是脑图的 Tab（加子节点）。回车、Esc 不给它
  */
 
@@ -42,7 +44,7 @@ export function latexSuiteAddon(app: App): InlineEditorAddon | null {
   const lang = markdownLanguage(app);
   const field = ls.api?.fields?.tabstopsStateField;
   return {
-    extensions: [...(lang ? [lang] : []), ...(ls.editorExtensions ?? [])],
+    extensions: [...(lang ? [lang] : []), editorLivePreviewField.init(() => false), ...(ls.editorExtensions ?? [])],
     takeKey: (view, ev) => {
       if (ev.key !== "Tab" || ev.metaKey || ev.ctrlKey || ev.altKey || ev.isComposing) return false;
       if (!hasTabstops(view, field)) return false;

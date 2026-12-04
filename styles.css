@@ -3124,7 +3124,6 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 
 /* 表头的行手柄拖不动，只能点开菜单 */
 .ggt button.ggt-row-handle.is-fixed { cursor: pointer; }
-.ggt.has-range .ggt-cell.is-sel-head { background-image: none; }
 
 /* 下拉填充：选区右下角的小方块，拖动时虚线框出要填的地方 */
 .ggt-fill { position: absolute; z-index: 6; display: none; width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid var(--background-primary); border-radius: 2px; background: var(--ggt-sel); cursor: crosshair; touch-action: none; }
@@ -3629,9 +3628,8 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt.is-strict.is-freeze .ggt-table thead .ggt-cell.is-frozen:not([data-bg]) { background-image: linear-gradient(var(--ggt-head-bg), var(--ggt-head-bg)) !important; }
 
 .ggt.is-strict.is-freeze[data-preset="minimal"] .ggt-table thead .ggt-cell.is-frozen:not([data-bg]), .ggt.is-strict.is-freeze[data-preset="academic"] .ggt-table thead .ggt-cell.is-frozen:not([data-bg]) { background-image: none !important; }
-/* 选中格所在列的表头淡色高亮（选了一片时不要） */
+/* 选中格所在列的表头淡色高亮（选了一片时 JS 不加 is-sel-head） */
 .ggt.ggt.is-strict .ggt-table thead .ggt-cell.is-sel-head:not([data-bg]) { background-image: linear-gradient(var(--ggt-sel-soft), var(--ggt-sel-soft)) !important; }
-.ggt.ggt.is-strict.has-range .ggt-table thead .ggt-cell.is-sel-head:not([data-bg]) { background-image: none !important; }
 
 /* 导出 PDF、Export Image：设了列宽的表格按比例缩到页面宽（reading.ts 的 applyFit 写变量、加类）。
    !important 是要盖过编辑器写在 col 上的像素宽度（内联样式），和原来直接写内联样式的效果一样 */
