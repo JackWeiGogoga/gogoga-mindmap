@@ -1275,7 +1275,9 @@ export default class MindMapPlugin extends Plugin {
       state: ViewState,
       eState?: unknown,
     ) => Promise<void>;
-    proto.setViewState = function (this: WorkspaceLeaf, state: ViewState, eState?: unknown): Promise<void> {
+    let active = true;
+    const wrapper = function (this: WorkspaceLeaf, state: ViewState, eState?: unknown): Promise<void> {
+      if (!active) return original.call(this, state, eState);
       const file = state?.state?.file;
       // 已经以 Markdown 打开的同一文件（阅读/编辑模式切换等）不再拦回脑图
       const current = this.view as { file?: TFile } | undefined;
@@ -1287,8 +1289,12 @@ export default class MindMapPlugin extends Plugin {
       }
       return original.call(this, state, eState);
     };
+    proto.setViewState = wrapper;
+    // 卸载时只在自己还是最外层时才还原。别的插件（Excalidraw 等）在之后又包了一层时，
+    // 直接写回 original 会把它们的拦截一起冲掉（重载脑图后 Excalidraw 笔记只显示源码），这时只让自己变成直通
     this.register(() => {
-      proto.setViewState = original;
+      active = false;
+      if (proto.setViewState === wrapper) proto.setViewState = original;
     });
   }
 
