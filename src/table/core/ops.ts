@@ -542,6 +542,15 @@ export function setFolded(t: Table, on: boolean): Table {
   return n;
 }
 
+/** 锁定列宽开关 */
+export function setColLock(t: Table, on: boolean): Table {
+  if (on === (t.meta.lock === 1)) return t;
+  const n = cloneTable(t);
+  if (on) n.meta.lock = 1;
+  else delete n.meta.lock;
+  return n;
+}
+
 /** 整表对齐 */
 export function alignAll(t: Table, a: Align): Table {
   const n = cloneTable(t);

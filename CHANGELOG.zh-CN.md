@@ -4,6 +4,17 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-04
+
+### 新增
+- 脑图里的表格（表格节点、备注里的表格）列宽可以锁定了：表格左上角菜单里打开「锁定列宽」，拖列边、双击列边、平均分布、撑满、恢复自动宽度、设置列宽都改不了，菜单里这几项变灰并说明原因；加列、改内容照常。和表格插件 0.37.0 一致。
+
+### 修复
+- 脑图里的表格，选中的格子里有表头时看不到选中框和底色（群友反馈）。现在选中框画在表头上面。
+- 很大的脑图导出 PNG 没反应，文件生成不出来（群友反馈）。图超过了浏览器画布的尺寸上限，现在会按上限自动缩小导出。
+- 导出的 PDF、PNG 里，带加粗、斜体的单行节点文字会折成两行、跑出节点框（群友反馈）。现在单行节点导出后还是一行。
+- 1.8.0 起，备注里的表格不再跟着备注框变窄，宽表格伸出框外。现在恢复成跟着框宽换行。
+
 ## [1.8.0] - 2026-12-04
 
 ### 新增
@@ -1518,7 +1529,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.8.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.0...HEAD
+[1.9.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.8.0...1.9.0
 [1.8.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.2...1.8.0
 [1.7.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.1...1.7.2
 [1.7.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.7.0...1.7.1

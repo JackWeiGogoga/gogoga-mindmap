@@ -915,6 +915,8 @@ body { --gg-mm-styles-loaded: 1; }
 /* 备注里的表格（查看时脑图画的，编辑时装了 gogoga Table 由它画的）：和原生表格一样不超出备注框，长文字换行，
    拖宽、拖窄备注框表格跟着变；列太多、实在放不下时才横向滚动。表格组件默认按内容排宽（width: max-content） */
 .mm-note-table .ggt-table, .mm-note-live .ggt-table { width: auto; max-width: 100%; }
+/* 表格插件为了压过 Minimal 等主题的限宽，给 .ggt-table 写了带 :not(#id) 的高权重 max-width: none；备注里的表格要跟着框宽换行，写得更具体一层压回来 */
+.mm-note-table .ggt .ggt-table:not(#ggt-no-such-id), .mm-note-live .ggt .ggt-table:not(#ggt-no-such-id) { width: auto; max-width: 100%; }
 /* 备注里的表格字号跟着备注字号走（和 Obsidian 原生「正文 16、表格 15」同样的比例）。表格默认用全局的 --table-text-size（固定像素，比 13px 的备注正文大一号），
    有的主题还给阅读视图和编辑器设不同的值：查看备注和编辑备注时字号就会变（群友反馈）。在备注里每一层都写死，主题怎么设都一样 */
 :is(.mm-popover-body, .mm-note-card-body, .mm-note-live),
@@ -3043,6 +3045,8 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt-range-box.is-shown { display: block; }
 /* 选区不含冻结列时，选框放到冻结列下面：滚到冻结列底下的那部分被挡住，不再半透明地盖在冻结列上 */
 .ggt-range-box.is-under-frozen { z-index: 1; }
+/* 选区含表头：提到表头格子（3）上面；吸顶时表头挪下来了，框还在原位，不提 */
+.ggt:not(.is-stuck) .ggt-range-box.is-over-head { z-index: 4; }
 .ggt.has-range .ggt-cell.is-selected { box-shadow: none !important; }
 .ggt .ggt-cell.is-merged { vertical-align: middle; }
 
@@ -3137,8 +3141,11 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt-fs-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 20px 28px 28px; }
 .is-mobile .ggt-fs-layer { padding: 0; }
 .is-mobile .ggt-fs-card { height: 100%; border: none; border-radius: 0; box-shadow: none; }
-.is-mobile .ggt-fs-bar { padding-top: calc(8px + env(safe-area-inset-top)); padding-right: calc(10px + env(safe-area-inset-right)); }
-.is-mobile .ggt-fs-body { padding: 12px calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+/* 手机：安卓上 env() 常是 0，Obsidian 把状态栏高度放在 --safe-area-inset-*，两个取大的；关闭按钮放大到手指好点的 44px */
+.is-mobile .ggt-fs-bar { padding-top: calc(6px + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px))); padding-right: calc(6px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); padding-bottom: 6px; }
+.is-mobile .ggt-fs-bar button.ggt-fs-close { width: 44px; height: 44px; }
+.is-mobile .ggt-fs-bar button.ggt-fs-close svg { width: 22px; height: 22px; }
+.is-mobile .ggt-fs-body { padding: 12px calc(16px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))) calc(16px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))) calc(16px + max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px))); }
 
 /* 导出 PDF、打印：只留表格本身，手柄、加号、按钮、选区都不要 */
 @media print {
@@ -3647,6 +3654,14 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt-fx button.ggt-fx-place.is-checked { border-color: var(--interactive-accent); color: var(--text-accent); }
 .ggt-fx-hint { color: var(--text-faint); font-size: 12px; }
 .ggt-menu.ggt-width-box { width: 260px; }
+/* 格子里脚注的悬停浮窗（#27）：和 Obsidian 的悬停预览一个样子，内容渲染好 */
+.popover.hover-popover.ggt-fn-pop { position: fixed; width: max-content; min-width: 0; z-index: var(--layer-popover, 30); max-width: min(440px, calc(100vw - 16px)); max-height: 320px; overflow: auto; }
+.ggt-fn-pop .ggt-fn-pop-body { padding: 8px 14px; font-size: var(--font-text-size, 16px); }
+.ggt-fn-pop .ggt-fn-pop-body > :first-child, .ggt-fn-pop .ggt-fn-pop-body > li > :first-child { margin-top: 0; }
+.ggt-fn-pop .ggt-fn-pop-body > :last-child, .ggt-fn-pop .ggt-fn-pop-body > li > :last-child { margin-bottom: 0; }
+/* 脚注列表点 ↩ 跳回来：上标闪一下 */
+@keyframes ggt-fn-flash { 0%, 60% { background: var(--text-highlight-bg); } 100% { background: transparent; } }
+.ggt-fn.is-flash { animation: ggt-fn-flash 1.6s ease-out; border-radius: 3px; }
 .ggt-width-box .ggt-fx-input { font-family: inherit; }
 .ggt-fx-preview { padding: 6px 8px; border-radius: 6px; background: var(--background-secondary); color: var(--text-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ggt-fx-preview.is-error { color: var(--text-error); }

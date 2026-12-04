@@ -205,7 +205,14 @@ export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}):
     const scale = canvas.el.getBoundingClientRect().width / Math.max(1, canvas.el.clientWidth);
     const h = label.getBoundingClientRect().height / (scale || 1);
     const zoom = (canvas as unknown as { k: number }).k || 1;
-    if (h / zoom <= lh * 1.5) cloneLabels[i].setCssStyles({ whiteSpace: "pre" });
+    if (h / zoom > lh * 1.5) return;
+    // 里面的加粗、斜体、链接也各自内联了 white-space（pre-wrap 等），只改外层管不住它们：一起换成不折行的写法
+    for (const el of [cloneLabels[i], ...Array.from(cloneLabels[i].querySelectorAll<HTMLElement>("*"))]) {
+      if (el.closest("mjx-container, .katex")) continue;
+      const ws = el.style.getPropertyValue("white-space");
+      const to = NO_WRAP[ws];
+      if (to) el.style.setProperty("white-space", to);
+    }
   });
   // 节点里嵌入的脑图预览：导出时换成一张写着脑图名字的卡片（里面那张图靠插件样式排版，去掉类名后会散掉）；克隆出来的不在页面上量不出尺寸，用预览框上写的宽高
   clone.querySelectorAll<HTMLElement>(".mm-map-preview").forEach((p) => {
@@ -243,6 +250,12 @@ export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}):
   return { svg, width, height };
 }
 
+/** 能折行的 white-space → 保留空白方式相同、但不折行的写法 */
+const NO_WRAP: Record<string, string> = { normal: "nowrap", "pre-line": "nowrap", "pre-wrap": "pre", "break-spaces": "pre" };
+
+const MAX_CANVAS_SIDE = 32000;
+const MAX_CANVAS_AREA = 2.5e8;
+
 export async function svgToPng(exp: SvgExport, scale = 2): Promise<Blob> {
   const img = new Image();
   const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(exp.svg)}`;
@@ -251,6 +264,8 @@ export async function svgToPng(exp: SvgExport, scale = 2): Promise<Blob> {
     img.onerror = () => reject(new Error(t("export.svgRenderFailed")));
     img.src = url;
   });
+  // 浏览器画布有上限（每边 32767 像素、总共约 2.68 亿像素），超了画不出、toBlob 拿到空的：大图按上限缩小倍数
+  scale = Math.min(scale, MAX_CANVAS_SIDE / exp.width, MAX_CANVAS_SIDE / exp.height, Math.sqrt(MAX_CANVAS_AREA / (exp.width * exp.height)));
   const c = createEl("canvas");
   c.width = Math.round(exp.width * scale);
   c.height = Math.round(exp.height * scale);

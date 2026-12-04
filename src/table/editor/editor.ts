@@ -15,7 +15,7 @@
 
 import { type ColorMemory, colorFormat, createColorSplit, createPalette, paintColor, refreshColorSplit, THEME_HIGHLIGHT } from "../core/color-palette";
 import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
-import { headRows, setFolded, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
+import { headRows, setFolded, setColLock, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
 import { isoDate, parseLooseDate, readDate, readProgress, splitTags, writeDate, type Ymd } from "../core/coltype";
 import { checkFormula, columnNames, formulaError, formulaOf, fxCellNote, fxPlacesOf, isFxCell, setFormula, totalsAllSum } from "../core/ops";
@@ -116,6 +116,8 @@ export interface EditorHost {
   openFootnote?(n: number, id: string | null, ev: MouseEvent): void;
   /** 鼠标悬停在格子里的双链上：页面预览 */
   hoverLink?(ev: MouseEvent, href: string, el: HTMLElement): void;
+  /** 鼠标移到格子里的脚注上（el）/ 移开（null）：弹出 / 收起脚注内容 */
+  hoverFootnote?(el: HTMLElement | null): void;
   /** 右键格子里的双链：宿主弹出原生的链接菜单（新标签页打开、重命名、移动……）；不给就照常弹格子菜单 */
   linkMenu?(ev: MouseEvent, href: string): void;
   /**
@@ -1847,6 +1849,8 @@ export class TableEditor {
     this.rangeBox.classList.toggle("is-shown", !!sb);
     if (sb) this.rangeBox.setAttribute("style", `left:${sb.x}px;top:${sb.y}px;width:${sb.w}px;height:${sb.h}px`);
     this.rangeBox.classList.toggle("is-under-frozen", !!sb && this.root.classList.contains("is-freeze") && (this.rangeRect()?.c1 ?? 0) > 0);
+    // 选区包含表头行：表头格子层级比选区框高（吸顶要盖住正文），框要提到表头上面，不然选中表头看不到框
+    this.rangeBox.classList.toggle("is-over-head", !!sb && (this.rangeRect()?.r1 ?? (this.sel?.r ?? 1)) < headRows(this.table));
     this.markCross();
     // 没选中（点到表格外面、Esc）也要走一遍：把填充柄收起来，不然右下角的小方块留在原处
     this.placeFill();
@@ -2242,6 +2246,12 @@ export class TableEditor {
       const link = (ev.target as HTMLElement).closest<HTMLAnchorElement>("a.internal-link");
       const href = link?.dataset.href ?? link?.getAttribute("href");
       if (link && href) this.host.hoverLink?.(ev, href, link);
+      const fn = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-fn");
+      if (fn?.closest(".ggt-cell")) this.host.hoverFootnote?.(fn);
+    });
+    this.on(this.tableEl, "mouseout", (ev) => {
+      const fn = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-fn");
+      if (fn && !fn.contains(ev.relatedTarget as Node | null)) this.host.hoverFootnote?.(null);
     });
     // 加密格子的按钮：解锁、显示 / 隐藏明文、复制明文（只读时也能用）
     this.on(this.tableEl, "click", (ev) => {
@@ -2398,7 +2408,7 @@ export class TableEditor {
     this.on(this.resizeBar, "dblclick", (ev) => {
       ev.preventDefault();
       const c = Number(this.resizeBar.dataset.c);
-      if (!Number.isNaN(c)) this.apply(setWidth(this.table, c, null));
+      if (!Number.isNaN(c) && !this.colLocked()) this.apply(setWidth(this.table, c, null));
     });
     this.on(this.root, "pointermove", (ev) => {
       // 鼠标在全屏按钮上：它压在最后一列的边线上，这时别把调列宽的竖线也亮出来
@@ -3934,6 +3944,10 @@ export class TableEditor {
   /** 指针离哪条列边线（每列的右边）不到 4 像素，就把调列宽的线放到那里；不在附近就藏起来 */
   private placeResizeBar(x: number, y: number): void {
     const bar = this.resizeBar;
+    if (this.colLocked()) {
+      bar.classList.remove("is-shown", "is-touch");
+      return;
+    }
     bar.classList.remove("is-touch");
     const t = this.tableEl.getBoundingClientRect();
     let hit = -1;
@@ -3978,7 +3992,7 @@ export class TableEditor {
   private placeTouchResize(): void {
     const bar = this.resizeBar;
     if (this.resize) return;
-    const cell = this.touched && this.sel && !this.isMulti() && !this.host.readonly ? this.cellEl(this.sel) : null;
+    const cell = this.touched && this.sel && !this.isMulti() && !this.host.readonly && !this.colLocked() ? this.cellEl(this.sel) : null;
     if (!cell || !cell.isConnected) {
       if (bar.classList.contains("is-touch")) bar.classList.remove("is-shown", "is-touch");
       return;
@@ -3999,8 +4013,13 @@ export class TableEditor {
     bar.classList.add("is-shown", "is-touch");
   }
 
+  /** 这张表锁定了列宽（见 TableMeta.lock） */
+  private colLocked(): boolean {
+    return this.table.meta.lock === 1;
+  }
+
   private startResize(ev: PointerEvent, handle: HTMLElement): void {
-    if (this.host.readonly) return;
+    if (this.host.readonly || this.colLocked()) return;
     ev.preventDefault();
     ev.stopPropagation();
     // 触屏上编辑着就拖把手：先把这一格存了，改完列宽重画时不丢字
@@ -4336,6 +4355,7 @@ export class TableEditor {
   private tableMenu(): MenuItem[] {
     const tb = this.table;
     const keep = (next: Table) => this.applyKeepRange(next);
+    const lockedWhy = this.lockedWhy();
     const look = (style: TableStyle | null): MenuItem => ({
       title: style ? t(`style_${style}`) : t("followSettings"),
       checked: (tb.meta.style ?? null) === style,
@@ -4416,10 +4436,11 @@ export class TableEditor {
       // 冻结是标题列的选项：标题列开着才出现
       ...(tb.meta.headerCol ? [{ title: t("freezeHeaderCol"), icon: "pin", checked: tb.meta.freeze === 1, run: () => keep(setTableLook(this.table, { freeze: this.table.meta.freeze !== 1 })) }] : []),
       { separator: true },
-      { title: t("distributeCols"), icon: "columns-3", run: () => keep(setWidths(this.table, this.colWidths().map((_, _i, all) => all.reduce((a, b) => a + b, 0) / all.length))) },
-      { title: t("fitWidth"), icon: "move-horizontal", run: () => keep(setWide(setWidths(this.table, this.fitWidths()), false)) },
+      { title: t("distributeCols"), icon: "columns-3", ...lockedWhy, run: () => keep(setWidths(this.table, this.colWidths().map((_, _i, all) => all.reduce((a, b) => a + b, 0) / all.length))) },
+      { title: t("fitWidth"), icon: "move-horizontal", ...lockedWhy, run: () => keep(setWide(setWidths(this.table, this.fitWidths()), false)) },
       // 没拖过列宽、没上过色时不出现（灰着不说原因，会被当成功能坏了）
-      ...(tb.meta.w?.some((x) => x != null) ? [{ title: t("autoWidthAll"), icon: "move-horizontal", run: () => keep(autoWidthAll(this.table)) }] : []),
+      ...(tb.meta.w?.some((x) => x != null) ? [{ title: t("autoWidthAll"), icon: "move-horizontal", ...lockedWhy, run: () => keep(autoWidthAll(this.table)) }] : []),
+      { title: t("lockColWidth"), icon: "lock", checked: tb.meta.lock === 1, run: () => keep(setColLock(this.table, this.table.meta.lock !== 1)) },
       ...(Object.keys(tb.meta.bg ?? {}).length || Object.keys(tb.meta.fg ?? {}).length ? [{ title: t("clearAllBg"), icon: "paintbrush", run: () => keep(clearAllBg(this.table)) }] : []),
       { separator: true },
       { title: t("copyTable"), icon: "copy", run: () => this.copyWhole(false) },
@@ -4649,8 +4670,8 @@ export class TableEditor {
       })(),
       { separator: true },
       ...this.alignItems(p.c),
-      { title: t("setColWidth"), icon: "ruler", run: () => this.openWidthBox(p) },
-      ...(widthOf(tb, p.c) != null ? [{ title: t("autoWidth"), icon: "move-horizontal", run: () => this.apply(setWidth(tb, p.c, null), p) }] : []),
+      { title: t("setColWidth"), icon: "ruler", ...this.lockedWhy(), run: () => this.openWidthBox(p) },
+      ...(widthOf(tb, p.c) != null ? [{ title: t("autoWidth"), icon: "move-horizontal", ...this.lockedWhy(), run: () => this.apply(setWidth(tb, p.c, null), p) }] : []),
       { separator: true },
       ...this.colorItems(Array.from({ length: rowCount(tb) }, (_, r) => ({ r, c: p.c }))),
       { separator: true },
@@ -4680,7 +4701,7 @@ export class TableEditor {
       ...(mergeFirst ? [] : mergeItems),
       ...(!mergeFirst && mergeItems.length ? [{ separator: true }] : []),
       ...this.alignItems(cols),
-      ...(cols.length > 1 && !this.host.readonly ? [{ title: t("setColWidth"), icon: "ruler", run: () => this.openWidthBox(p, cols) }] : []),
+      ...(cols.length > 1 && !this.host.readonly ? [{ title: t("setColWidth"), icon: "ruler", ...this.lockedWhy(), run: () => this.openWidthBox(p, cols) }] : []),
       { separator: true },
       ...this.statusColorItems(p),
       ...this.colorItems(cells),
@@ -5204,7 +5225,13 @@ export class TableEditor {
    * 「设置列宽…」（列菜单设这一列；选中一片跨几列时右键菜单里设这几列）：输入一个像素数，都设成这个宽度（在路上反馈：
    * 平均分布只能按现有总宽平分，想按电脑、手机屏幕定一个具体宽度）。挂在表头下面，和公式框一个样子
    */
+  /** 锁定列宽时，改列宽的菜单项灰掉并说明原因 */
+  private lockedWhy(): { disabled?: boolean; why?: string } {
+    return this.colLocked() ? { disabled: true, why: t("whyColLocked") } : {};
+  }
+
   private openWidthBox(p: Pos, cols: number[] = [p.c]): void {
+    if (this.colLocked()) return;
     if (this.host.readonly) return;
     if (this.editing) this.commit();
     this.closePopover();
