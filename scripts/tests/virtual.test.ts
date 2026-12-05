@@ -1,7 +1,7 @@
 /** 大图虚拟化的纯逻辑：建 DOM 的范围、什么时候重算、锚点、尺寸缓存、估算 */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { displayText, estimateSize, hashKey, needsRefresh, pickAnchor, selectWindow, SizeStore, worldRect, type Placed, type TierMetrics } from "../../src/virtual-core";
+import { displayText, estimateSize, flightView, hashKey, needsRefresh, pickAnchor, selectWindow, SizeStore, worldRect, type Placed, type TierMetrics } from "../../src/virtual-core";
 
 const view = { tx: 0, ty: 0, k: 1, w: 1000, h: 800 };
 /** 一列节点：每个 100×30，竖着排，间隔 40 */
@@ -35,6 +35,24 @@ test("视口还在已建范围里不重算，出了边才重算", () => {
   assert.equal(needsRefresh(covered, { ...view, ty: -400 }), false);
   assert.equal(needsRefresh(covered, { ...view, ty: -700 }), true);
   assert.equal(needsRefresh(null, view), true);
+});
+
+test("镜头飞行：一个视口框住起点和终点两个画面，路上不用再补建", () => {
+  const from = { tx: 0, ty: 0, k: 0.2, w: 400, h: 800 };
+  const to = { tx: -200, ty: -6000, k: 1.6, w: 400, h: 800 };
+  const f = flightView(from, to);
+  const all = worldRect(f, 0);
+  const has = (r: { x: number; y: number; w: number; h: number }) => r.x >= all.x - 1e-6 && r.y >= all.y - 1e-6 && r.x + r.w <= all.x + all.w + 1e-6 && r.y + r.h <= all.y + all.h + 1e-6;
+  assert.ok(has(worldRect(from, 0)) && has(worldRect(to, 0)));
+  // 路上的画面（按演示的插值）也在建好的范围里（不用补建）
+  const { covered } = selectWindow(column(1), f, []);
+  for (let i = 1; i < 10; i++) {
+    const e = i / 10;
+    const k = from.k * Math.pow(to.k / from.k, e);
+    const wx = (200 - from.tx) / from.k + ((200 - to.tx) / to.k - (200 - from.tx) / from.k) * e;
+    const wy = (400 - from.ty) / from.k + ((400 - to.ty) / to.k - (400 - from.ty) / from.k) * e;
+    assert.equal(needsRefresh(covered, { ...from, k, tx: 200 - wx * k, ty: 400 - wy * k }), false, String(e));
+  }
 });
 
 test("锚点：选中的在屏幕上就是它，否则屏幕上离中心最近的", () => {

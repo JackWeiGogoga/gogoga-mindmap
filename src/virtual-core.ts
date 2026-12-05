@@ -14,6 +14,8 @@ export const WINDOW_MARGIN = 0.75;
 export const REFRESH_MARGIN = 0.15;
 /** 范围里超过这么多个节点时，只留屏幕上的（加一点点余量） */
 export const MAX_DOM_NODES = 1500;
+/** 镜头飞之前一次建好整段路程：超过这么多个节点就只补建终点附近的（起点的留着，落地后再收） */
+export const FLIGHT_MAX_NODES = 600;
 const TIGHT_MARGIN = 0.1;
 
 export interface Rect {
@@ -75,6 +77,21 @@ export function selectWindow(placed: Iterable<Placed>, v: View, pinned: Iterable
   }
   for (const id of pinned) ids.add(id);
   return { ids, covered };
+}
+
+/**
+ * 镜头从 from 飞到 to（演示、平滑居中）：能同时框住起点和终点两个画面的视口。
+ * 飞之前按它一次建好，路上每一帧就不用再建、拆节点（一帧建拆上百个，iPhone 上 Obsidian 会崩溃重启）
+ */
+export function flightView(from: View, to: View): View {
+  const a = worldRect(from, 0);
+  const b = worldRect(to, 0);
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  const w = Math.max(a.x + a.w, b.x + b.w) - x;
+  const h = Math.max(a.y + a.h, b.y + b.h) - y;
+  const k = Math.min(from.w / w, from.h / h);
+  return { k, tx: -x * k + (from.w - w * k) / 2, ty: -y * k + (from.h - h * k) / 2, w: from.w, h: from.h };
 }
 
 /** 视口（放大 REFRESH_MARGIN 屏）还在已建范围里就不用动 */

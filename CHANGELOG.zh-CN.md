@@ -4,6 +4,14 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-05
+
+### 修复
+- iPhone 上大图（开着「大图优化」）放演示，常常走几步 Obsidian 就闪退重开，现在不会了。在 iPhone 上用 800、3000（满是公式）、5000 个节点的图来回演示近百步、反复进出演示、切全图测过；淡入淡出照旧。
+
+### 改进
+- 大图上演示翻页、跳到搜索结果时，镜头移动更顺。
+
 ## [1.11.0] - 2026-12-05
 
 ### 改进
@@ -1565,7 +1573,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.1...HEAD
+[1.11.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.0...1.11.1
 [1.11.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.10.0...1.11.0
 [1.10.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.2...1.10.0
 [1.9.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.1...1.9.2

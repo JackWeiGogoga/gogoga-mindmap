@@ -4,6 +4,14 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-05
+
+### Fixed
+- On iPhone, presenting a large map (with **Speed up large maps** on) often made Obsidian quit and reopen after a few steps. This no longer happens. Tested on an iPhone by presenting back and forth for close to a hundred steps on 800-, 3,000- (full of formulas) and 5,000-node maps, entering and leaving presentation and switching to the whole map; fades work as before.
+
+### Improved
+- On large maps, the camera moves more smoothly between presentation steps and when jumping to a search result.
+
 ## [1.11.0] - 2026-12-05
 
 ### Improved
@@ -1565,7 +1573,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.1...HEAD
+[1.11.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.0...1.11.1
 [1.11.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.10.0...1.11.0
 [1.10.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.2...1.10.0
 [1.9.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.1...1.9.2

@@ -14,7 +14,7 @@ import { FREE_GAP, freeOffset, splitLayout } from "./free-space";
 import { centerAt, minimapScale, minimapShown, toMini, viewRect, type MinimapMode } from "./minimap-core";
 import { clickNode, frameView, presentKey, presentLook, presentProgress, presentRoute, presentSwipe, reanchor, startState, step as presentStep, type PresentAction, type PresentState } from "./present-core";
 import { noteCardParts, type NoteCardFilter } from "./note-filter";
-import { estimateSize, hashKey, needsRefresh, pickAnchor, selectWindow, SizeStore, VIRTUAL_THRESHOLD, type Placed as VPlaced, type Rect as VRect, type TierMetrics, type View as VView } from "./virtual-core";
+import { estimateSize, FLIGHT_MAX_NODES, flightView, hashKey, needsRefresh, pickAnchor, selectWindow, SizeStore, VIRTUAL_THRESHOLD, type Placed as VPlaced, type Rect as VRect, type TierMetrics, type View as VView } from "./virtual-core";
 import {
   addChild,
   addSibling,
@@ -3124,15 +3124,16 @@ export class MindMapCanvas {
 
   /**
    * 按现在的视口补建 / 拆掉节点 DOM。新建的量出真实尺寸，和排版用的不一样就以屏幕上一个节点为锚重新排。
-   * 返回布局有没有变（调用方据此重画连线）
+   * 返回布局有没有变（调用方据此重画连线）。view：按这个视口建（镜头飞之前按整段路程建），默认现在的；
+   * keep：范围外已经建了的先不拆（镜头飞之前，起点的还要看到）
    */
-  private syncWindow(): boolean {
+  private syncWindow(view?: VView, keep = false): boolean {
     if (!this.virtual || !this.layout || !this.doc) return false;
     let relaid = false;
     for (let pass = 0; pass < 3; pass++) {
-      const { ids, covered } = selectWindow(this.placedRects(), this.viewNow(), this.pinnedIds());
+      const { ids, covered } = selectWindow(this.placedRects(), view ?? this.viewNow(), this.pinnedIds());
       this.covered = covered;
-      for (const [id, el] of [...this.els]) if (!ids.has(id)) this.dropNodeEl(id, el);
+      if (!keep) for (const [id, el] of [...this.els]) if (!ids.has(id)) this.dropNodeEl(id, el);
       const made: [string, HTMLElement][] = [];
       for (const id of ids) {
         if (this.els.has(id)) continue;
@@ -3214,9 +3215,34 @@ export class MindMapCanvas {
     if (!force && !needsRefresh(this.covered, this.viewNow())) return;
     // 正在拖着自由主题（整块跟着鼠标平移）：这时重画会把它弹回原位，等放下以后的重画再补
     if (this.drag?.live) return;
+    // 镜头正在飞（演示、平滑居中）：起飞前已经按整段路程建好，路上不建不拆，落地后的那次检查再补
+    if (!force && (this.present?.anim || this.panAnim !== null)) return;
     this.syncWindow();
     this.drawLayout();
   }
+
+  /** 镜头要从现在飞到 to：先按能框住起点和终点的视口把节点一次建好。返回布局有没有变（变了终点要重算） */
+  private prepareFlight(to: { k: number; tx: number; ty: number }): boolean {
+    if (!this.virtual || !this.layout) return false;
+    const now = this.viewNow();
+    const end = { ...now, ...to };
+    const whole = flightView(now, end);
+    // 起点终点离得远（整段要建的太多）：只补建终点附近的，起点的先留着
+    const fits = selectWindow(this.placedRects(), whole, this.pinnedIds()).ids.size <= FLIGHT_MAX_NODES;
+    this.flightTrim = true;
+    const relaid = fits ? this.syncWindow(whole) : this.syncWindow(end, true);
+    this.drawLayout();
+    return relaid;
+  }
+
+  /** 镜头落地（或飞到一半不飞了）：按现在的视口收掉路上多建的 */
+  private landFlight(): void {
+    if (!this.flightTrim) return;
+    this.flightTrim = false;
+    this.refreshWindow(true);
+  }
+
+  private flightTrim = false;
 
 
   // ---- 空闲时补量、存到本机 ----
@@ -5815,6 +5841,11 @@ export class MindMapCanvas {
    */
   private holdLayer(): void {
     if (!this.el.ownerDocument.body.classList.contains("is-mobile")) return;
+    // 大图镜头飞行（演示、平滑居中）时不提层：飞之前刚建好一批节点，再边缩放边按合成层重绘，iPhone 上 Obsidian 会崩溃重启
+    if (this.virtual && (this.present?.anim || this.panAnim !== null)) {
+      if (this.viewport.style.willChange) this.viewport.setCssStyles({ willChange: "" });
+      return;
+    }
     if (this.viewport.style.willChange !== "transform") this.viewport.setCssStyles({ willChange: "transform" });
     if (this.settleTimer !== null) window.clearTimeout(this.settleTimer);
     this.settleTimer = window.setTimeout(() => {
@@ -7107,6 +7138,7 @@ export class MindMapCanvas {
     this.tx = p.prevView.tx;
     this.ty = p.prevView.ty;
     this.applyTransform();
+    this.landFlight();
     if (p.prevSel !== null) this.selectPath(p.prevSel);
     this.el.focus({ preventScroll: true });
   }
@@ -7228,28 +7260,33 @@ export class MindMapCanvas {
   /** 镜头：框住这一步要看的节点（null 整张图），平移和缩放一起动 */
   private presentCamera(frame: string[] | null, animate: boolean): void {
     const p = this.present;
-    const layout = this.layout;
-    if (!p || !layout) return;
-    let b = layout.bounds;
-    if (frame) {
-      let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-      for (const id of frame) {
-        const q = layout.placed.get(id);
-        if (!q) continue;
-        x1 = Math.min(x1, q.x);
-        y1 = Math.min(y1, q.y);
-        x2 = Math.max(x2, q.x + q.w);
-        y2 = Math.max(y2, q.y + q.h);
+    if (!p || !this.layout) return;
+    const target = () => {
+      const layout = this.layout!;
+      let b = layout.bounds;
+      if (frame) {
+        let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+        for (const id of frame) {
+          const q = layout.placed.get(id);
+          if (!q) continue;
+          x1 = Math.min(x1, q.x);
+          y1 = Math.min(y1, q.y);
+          x2 = Math.max(x2, q.x + q.w);
+          y2 = Math.max(y2, q.y + q.h);
+        }
+        if (x1 < Infinity) b = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
       }
-      if (x1 < Infinity) b = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
-    }
-    // 演示条占掉的底部：手机上它要躲开底栏（--mm-bottom-inset），按它的实际位置算，镜头别把节点放到它后面
-    const barH = p.bar.offsetHeight ? Math.max(0, this.el.getBoundingClientRect().bottom - p.bar.getBoundingClientRect().top) + 8 : 0;
-    const to = frameView(b, { w: this.el.clientWidth, h: this.el.clientHeight, bottom: barH }, { pad: FIT_PADDING, minK: MIN_ZOOM, maxK: frame ? 1.6 : 1 });
+      // 演示条占掉的底部：手机上它要躲开底栏（--mm-bottom-inset），按它的实际位置算，镜头别把节点放到它后面
+      const barH = p.bar.offsetHeight ? Math.max(0, this.el.getBoundingClientRect().bottom - p.bar.getBoundingClientRect().top) + 8 : 0;
+      return frameView(b, { w: this.el.clientWidth, h: this.el.clientHeight, bottom: barH }, { pad: FIT_PADDING, minK: MIN_ZOOM, maxK: frame ? 1.6 : 1 });
+    };
+    let to = target();
     const win = this.el.win;
     if (p.anim) win.cancelAnimationFrame(p.anim);
     p.anim = 0;
     this.stopPanAnim();
+    // 大图：起飞前把路上要用的节点建好；建出来的尺寸和估的不一样会重新排版，终点按新的排版再算一遍
+    if (animate && this.prepareFlight(to)) to = target();
     if (!animate) {
       this.k = to.k;
       this.tx = to.tx;
@@ -7275,6 +7312,7 @@ export class MindMapCanvas {
       this.ty = cy - wy * k;
       this.applyTransform();
       p.anim = u < 1 ? win.requestAnimationFrame(tick) : 0;
+      if (!p.anim) this.landFlight();
     };
     p.anim = win.requestAnimationFrame(tick);
   }
@@ -10901,10 +10939,12 @@ export class MindMapCanvas {
 
   /** smooth：约 0.2 秒平滑移过去（中途用户自己平移、缩放了就停下，不和他抢） */
   centerOn(node: MindNode, smooth = false): void {
-    const p = this.layout?.placed.get(node.id);
-    if (!p) return;
-    const tx = this.el.clientWidth / 2 - (p.x + p.w / 2) * this.k;
-    const ty = this.el.clientHeight / 2 - (p.y + p.h / 2) * this.k;
+    if (!this.layout?.placed.get(node.id)) return;
+    const aim = () => {
+      const p = this.layout!.placed.get(node.id)!;
+      return { tx: this.el.clientWidth / 2 - (p.x + p.w / 2) * this.k, ty: this.el.clientHeight / 2 - (p.y + p.h / 2) * this.k };
+    };
+    let { tx, ty } = aim();
     this.stopPanAnim();
     if (!smooth || (Math.abs(tx - this.tx) < 1 && Math.abs(ty - this.ty) < 1)) {
       this.tx = tx;
@@ -10912,6 +10952,8 @@ export class MindMapCanvas {
       this.applyTransform();
       return;
     }
+    // 大图：先把路上要用的节点建好（重新排版了终点重算）
+    if (this.prepareFlight({ k: this.k, tx, ty }) && this.layout.placed.get(node.id)) ({ tx, ty } = aim());
     const win = this.el.win;
     const sx = this.tx;
     const sy = this.ty;
@@ -10931,6 +10973,7 @@ export class MindMapCanvas {
       last = { tx: this.tx, ty: this.ty };
       this.applyTransform();
       this.panAnim = t < 1 ? win.requestAnimationFrame(step) : null;
+      if (this.panAnim === null) this.landFlight();
     };
     this.panAnim = win.requestAnimationFrame(step);
   }
