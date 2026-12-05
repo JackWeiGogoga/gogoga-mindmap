@@ -115,6 +115,19 @@ export function markerText(s: string): string {
   return s.replace(/"/g, "").replace(/%{2,}/g, "%").replace(/[\r\n]+/g, " ").trim();
 }
 
+/**
+ * 概要文字 → 标记里的样子：和 markerText 一样只留一行，但文字颜色 <span style="…">、荧光笔 <mark style="…">
+ * 的属性改用单引号（双引号会截断标记，markerText 直接删掉就把颜色弄坏了）
+ */
+export function summaryToMarker(s: string): string {
+  return markerText(s.replace(/<(span|mark) style="([^"<>]*)">/g, "<$1 style='$2'>"));
+}
+
+/** 标记里的概要文字 → 编辑框里的样子：颜色属性换回双引号，格式栏才认得出已经上的颜色 */
+export function summaryFromMarker(s: string): string {
+  return s.replace(/<(span|mark) style='([^'<>]*)'>/g, '<$1 style="$2">');
+}
+
 /** 从标签末尾摘出我们认识的 %% 标记；不认识的注释原样留在文本里 */
 /**
  * 标注文字 → 标记里的样子：换行写成 <br>；英文双引号会截断标记，换成中文引号（左右交替），%% 换成 %

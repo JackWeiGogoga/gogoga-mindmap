@@ -203,6 +203,10 @@ export interface MindMapSettings {
   syncSplit: boolean;
   /** 分屏对照（还没分屏、要新分一屏时）脑图放在哪边：右边（默认）/ 左边 */
   splitMapSide: "right" | "left";
+  /** Markdown 视图右上角的「分屏对照」按钮（和脑图视图那边对称，默认开）：旁边已经显示着这篇的脑图时藏起来 */
+  markdownSideButton: boolean;
+  /** 白板卡片里的脑图笔记：画成脑图，还是照 Obsidian 原样显示 Markdown（#68） */
+  canvasCardAs: "mindmap" | "markdown";
   /** 分屏联动定位到折叠着的节点时，把它展开（会改文件里的 %%fold%%，默认关） */
   followExpand: boolean;
   /** Markdown 跟着脑图折叠：编辑器和阅读视图里对应的节点按脑图的折叠状态折起来（默认关） */
@@ -327,6 +331,8 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   openView: "fit",
   syncSplit: false,
   splitMapSide: "right",
+  markdownSideButton: true,
+  canvasCardAs: "mindmap",
   followExpand: false,
   foldFollow: false,
   review: { ...DEFAULT_REVIEW_PREFS },
@@ -460,6 +466,10 @@ export class MindMapSettingTab extends PluginSettingTab {
         return p.reloadMaps();
       case "notesExpanded":
         return syncNotesExpandedAll();
+      case "markdownSideButton":
+        return p.syncMapButtons();
+      case "canvasCardAs":
+        return p.refreshCanvasCards();
       case "noteCardShow":
       case "taskProgress":
       case "taskProgressPos":
@@ -697,6 +707,7 @@ export class MindMapSettingTab extends PluginSettingTab {
         group(t("settings.group.sync"), [
           toggle("syncSplit", t("settings.syncSplit.name"), t("settings.syncSplit.desc"), ["split", "分屏", "联动"]),
           dropdown("splitMapSide", t("settings.splitMapSide.name"), t("settings.splitMapSide.desc"), { right: t("settings.splitMapSide.right"), left: t("settings.splitMapSide.left") }, ["split", "分屏", "对照", "左边", "右边", "left", "right"]),
+          toggle("markdownSideButton", t("settings.markdownSideButton.name"), t("settings.markdownSideButton.desc"), ["split", "分屏", "对照", "按钮", "button"]),
           toggle("followExpand", t("settings.followExpand.name"), t("settings.followExpand.desc")),
           toggle("foldFollow", t("settings.foldFollow.name"), t("settings.foldFollow.desc"), ["fold", "折叠"]),
           toggle("followActiveNote", t("settings.followActive.name"), t("settings.followActive.desc"), ["sidebar", "侧边栏"]),
@@ -716,6 +727,7 @@ export class MindMapSettingTab extends PluginSettingTab {
           ),
         ]),
         group(t("settings.group.embed"), [
+          dropdown("canvasCardAs", t("settings.canvasCardAs.name"), t("settings.canvasCardAs.desc"), { mindmap: t("settings.canvasCardAs.mindmap"), markdown: t("settings.canvasCardAs.markdown") }, ["canvas", "白板", "画布", "卡片", "markdown", "原文"]),
           toggle("claimMindmapBlock", t("settings.claimBlock.name"), t("settings.claimBlock.desc"), ["code block", "代码块"]),
           {
             name: t("settings.codeBlockHeight.name"),

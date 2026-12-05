@@ -52,13 +52,19 @@ export function registerMindMapEmbeds(plugin: MindMapPlugin): void {
     registry.unregisterExtension("md");
     // 别的插件会拿 file=null 来探测嵌入工厂（#32）：没有文件就交给原来的处理
     registry.registerExtension("md", (ctx, file, subpath) =>
-      file?.path && plugin.isMindMapFile(file.path) ? create(ctx, file, subpath) : original(ctx, file, subpath),
+      file?.path && plugin.isMindMapFile(file.path) && !(plugin.settings.canvasCardAs === "markdown" && inCanvasCard(ctx)) ? create(ctx, file, subpath) : original(ctx, file, subpath),
     );
     plugin.register(() => {
       registry.unregisterExtension("md");
       registry.registerExtension("md", original);
     });
   }
+}
+
+/** 这个嵌入是不是白板卡片本身（拖进白板的笔记）。卡片里文字再嵌的 ![[脑图]] 也在 .canvas-node 里：只认卡片的内容框 */
+function inCanvasCard(ctx: EmbedContext): boolean {
+  const el = ctx.containerEl as HTMLElement | undefined;
+  return !!el?.closest?.(".canvas-node") && !el.closest(".internal-embed");
 }
 
 export class MindMapEmbed extends Component {

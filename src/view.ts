@@ -390,10 +390,13 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       if (this.file) void this.plugin.openAsMarkdown(this.file, this.leaf);
     }).addClass("mm-view-switch");
     // 分屏对照：左边 Markdown、右边脑图。旁边已经开着这篇的 Markdown 时藏起来（见 updateSplitSync）
-    this.sideAction = this.addAction("columns-2", t("command.openPreview"), () => {
-      if (this.file) void this.plugin.openSideBySide(this.file, this.leaf);
-    });
-    this.sideAction.addClass("mm-side-action");
+    // 手机上 Obsidian 不能分屏（只有一组标签页）：不给这个按钮，点了只会多开一个看不见的标签
+    if (!Platform.isPhone) {
+      this.sideAction = this.addAction("columns-2", t("command.openPreview"), () => {
+        if (this.file) void this.plugin.openSideBySide(this.file, this.leaf);
+      });
+      this.sideAction.addClass("mm-side-action");
+    }
     // 分屏对照着的时候：左右互换（群里反馈），没对照时藏起来
     this.swapAction = this.addAction("arrow-left-right", t("command.swapSides"), () => void this.plugin.swapSides(this.leaf));
     this.swapAction.addClass("mm-swap-action");
@@ -449,7 +452,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       },
       onToggleOutline: () => void this.toggleOutline(),
       onZen: (on) => this.zenChrome(on),
-      onSideBySide: () => {
+      onSideBySide: Platform.isPhone ? undefined : () => {
         if (this.file) void this.plugin.openSideBySide(this.file, this.leaf);
       },
       showHidden: () => this.plugin.showHidden,

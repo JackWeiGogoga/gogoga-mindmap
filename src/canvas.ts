@@ -144,7 +144,7 @@ import { spotInSource } from "./note-spot";
 import { addTable, noteOnlyTable, noteRest, noteTable, pastedTable, splitNoteTables, tableSource, withoutTable, withTable } from "./node-table";
 import { type CustomSplit, type SplitRule, splitText } from "./split";
 import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-layout";
-import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, convertLevelKind, MARKER_RE, markerText, newBlockId, normalizeNote, parseClipboard, subtreeToList, unescapeNote } from "./markdown";
+import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, normalizeNote, parseClipboard, subtreeToList, unescapeNote } from "./markdown";
 
 export interface CanvasHost {
   /** 嵌入的图拿到焦点时，截下会和画布按键撞车的 Obsidian 全局热键交给 onKey；返回注销函数 */
@@ -212,6 +212,11 @@ export interface CanvasHost {
   tableSecrets?: () => SecretBox | null;
   /** 节点表格状态列的选项预设：gogoga Table 设置里的（装着才有；没有返回 null，节点表格里就没有预设） */
   tablePresets?: () => { list: OptionPreset[]; save: (p: OptionPreset) => void } | null;
+  /**
+   * 给查看备注时画的表格套上 gogoga Table 设置里的默认值（文字大小、对齐、样式……）：编辑备注时表格是它画的、带着这些设置，
+   * 查看时不套，两边就不一样大、进编辑跳一下（zhiqiang）。没装、没开就什么都不做
+   */
+  styleNoteTable?: (root: HTMLElement) => void;
   /** 确认框（把加密格子解密成明文之前问一下） */
   confirm?: (message: string, ok: string) => Promise<boolean>;
 }
@@ -1101,6 +1106,8 @@ export class MindMapCanvas {
   private nodeEditor: InlineEditor | null = null;
   /** 正在编辑的标注的编辑框：文字颜色、高亮、加粗这些格式也能用在标注上（群里反馈） */
   private calloutEditor: InlineEditor | null = null;
+  /** 正在编辑的概要文字（普通、跨级）：和标注一样能用格式栏；g 取当前这条概要 */
+  private summaryEditing: { ed: InlineEditor; g: () => { text: string } | undefined } | null = null;
 
   constructor(container: HTMLElement, opts: CanvasOptions) {
     this.opts = { ...opts };
@@ -1999,7 +2006,6 @@ export class MindMapCanvas {
     if (this.retryTimer !== null) window.clearTimeout(this.retryTimer);
     if (this.notifyTimer !== null) window.clearTimeout(this.notifyTimer);
     if (this.reflowTimer !== null) window.clearTimeout(this.reflowTimer);
-    if (this.settleTimer !== null) window.clearTimeout(this.settleTimer);
     this.cancelTapCenter();
     this.stopPanAnim();
     if (this.touchPress) window.clearTimeout(this.touchPress.timer);
@@ -3896,6 +3902,7 @@ export class MindMapCanvas {
    */
   startRel(node: MindNode | null = null): void {
     if (!this.opts.editable || !this.layout || (node && !this.layout.placed.get(node.id))) return;
+    if (this.isFileRoot(node)) return this.fileRootNotice();
     this.cancelRel();
     this.relFrom = node;
     let mid: { x: number; y: number } | null = null;
@@ -3950,6 +3957,7 @@ export class MindMapCanvas {
       }
       const hit = nodeAt(ev);
       const from = this.relFrom;
+      if (this.isFileRoot(hit)) return this.fileRootNotice();
       if (!from) {
         if (!hit || !this.layout?.placed.get(hit.id)) return;
         this.relFrom = hit;
@@ -4004,6 +4012,7 @@ export class MindMapCanvas {
   /** mid：连线时点过的位置（画布坐标），线的弧顶正好经过它；默认画直线、折线时，点过位置的这条画成曲线 */
   addRel(from: MindNode, to: MindNode, mid?: { x: number; y: number }): void {
     if (!this.opts.editable || from === to) return;
+    if (this.isFileRoot(from) || this.isFileRoot(to)) return this.fileRootNotice();
     to.anchor ??= this.newRelId();
     const rel: Relation = { to: to.anchor, label: "" };
     const a = this.layout?.placed.get(from.id);
@@ -4247,10 +4256,13 @@ export class MindMapCanvas {
   private dragFromPopover = false;
   /** 单击概要文字 / 外框里的空白处选中的那个外框或概要（起始节点）；点别处、选中节点就取消 */
   private activeGroup: MindNode | null = null;
+  /** activeGroup 是点概要文字选中的还是点外框选中的：一个节点可以同时带外框和概要，按 Delete 要删用户点的那个 */
+  private activeKind: "box" | "summary" = "box";
 
-  private activateGroup(start: MindNode | null): void {
+  private activateGroup(start: MindNode | null, kind: "box" | "summary" = "box"): void {
     if (start) this.select(null, "replace");
     this.activeGroup = start;
+    this.activeKind = kind;
     this.activeX = null;
     this.activateRel(null);
     this.syncRangeHandles();
@@ -4518,7 +4530,7 @@ export class MindMapCanvas {
     el.addEventListener("click", (ev) => {
       ev.stopPropagation();
       const start = this.summaryStart.get(el);
-      if (start && this.opts.editable && this.editingSummary !== start) this.activateGroup(start);
+      if (start && this.opts.editable && this.editingSummary !== start) this.activateGroup(start, "summary");
     });
     el.addEventListener("dblclick", (ev) => {
       ev.stopPropagation();
@@ -5381,6 +5393,7 @@ export class MindMapCanvas {
   /** 原地编辑标注（没有就新加一条）：Enter、Esc 提交，Shift+Enter 换行；清空提交等于删除 */
   editCallout(node: MindNode): void {
     if (!this.opts.editable || !this.doc) return;
+    if (node.callout === undefined && this.isFileRoot(node)) return this.fileRootNotice();
     if (this.editing) this.commitEdit();
     const isNew = node.callout === undefined;
     const before = node.callout ?? "";
@@ -5589,6 +5602,17 @@ export class MindMapCanvas {
     let first: MindNode | null = null;
     for (const [parent, idx] of byParent) {
       idx.sort((a, b) => a - b);
+      // 选的不连续（甲一、甲三）：合成一个，从第一个括到最后一个，中间没选的也括进去（B 站反馈 2026-12-05）。
+      // 中间有已经在别的概要里的、浮动的节点时括不进去，还是按连续的段各做一个
+      const lo = idx[0];
+      const hi = idx[idx.length - 1];
+      const span = parent.children.slice(lo, hi + 1);
+      if (span.every((c) => !this.summaryOf(c) && !this.isFloating(c) && !isSummaryTopic(c))) {
+        const start = parent.children[lo];
+        start.summary = { span: hi - lo + 1, text: "" };
+        first ??= start;
+        continue;
+      }
       for (let i = 0; i < idx.length; ) {
         let j = i;
         while (j + 1 < idx.length && idx[j + 1] === idx[j] + 1) j++;
@@ -5686,22 +5710,25 @@ export class MindMapCanvas {
     label.classList.remove("is-empty");
     delete label.dataset.raw;
     label.classList.add("is-editing");
-    this.editInPlace(el, {
+    const ed = this.editInPlace(el, {
       // 新加的先给个默认字样并全选，打字直接替换
-      text: before || t("canvas.summaryDefault"),
+      text: summaryFromMarker(before) || t("canvas.summaryDefault"),
       selectAll: true,
       multiline: false,
+      format: true,
       // 文字变长变短要重新排位置（括号不动，文字跟着尖走）
       onChange: () => this.reflow(),
       done: (commit, raw, esc) => {
         label.classList.remove("is-editing");
         if (cross) this.editingX = null;
         else this.editingSummary = null;
+        this.summaryEditing = null;
+        this.updateFormatBar();
         const cur = g();
         if (!cur) return;
         // 新加的没打字（还是默认字样）就按 Esc：和新节点一样当没加
         const untouched = isNew && esc && raw === t("canvas.summaryDefault");
-        const text = commit && !untouched ? markerText(raw) : before;
+        const text = commit && !untouched ? summaryToMarker(raw) : before;
         // 概要就是为了那段文字：清空了（或新加的没打字就按了 Esc）就整个去掉
         if (!text && (commit || isNew || untouched)) {
           if (cross) {
@@ -5714,6 +5741,7 @@ export class MindMapCanvas {
         this.refocus();
       },
     });
+    this.summaryEditing = { ed, g };
   }
 
   /** 拖概要文字框外侧的竖条改宽度；朝外拖变宽。组织结构图里文字居中，两边一起长，所以按两倍算 */
@@ -5832,28 +5860,6 @@ export class MindMapCanvas {
     return editor;
   }
 
-  private settleTimer: number | null = null;
-
-  /**
-   * 手机上平移/缩放期间把画布提成独立合成层，停手 200ms 后摘掉（一直挂着的话，放大后看到的是按提层那一刻比例栅格化、
-   * 再被 GPU 拉伸的位图，文字发虚）。电脑上不加：大图（5000 节点）加了反而每帧要 90ms 以上，不加满帧（e2e t_benchpan）；
-   * 手机（iOS 是 WebKit）上没量过，先保持原来的做法
-   */
-  private holdLayer(): void {
-    if (!this.el.ownerDocument.body.classList.contains("is-mobile")) return;
-    // 大图镜头飞行（演示、平滑居中）时不提层：飞之前刚建好一批节点，再边缩放边按合成层重绘，iPhone 上 Obsidian 会崩溃重启
-    if (this.virtual && (this.present?.anim || this.panAnim !== null)) {
-      if (this.viewport.style.willChange) this.viewport.setCssStyles({ willChange: "" });
-      return;
-    }
-    if (this.viewport.style.willChange !== "transform") this.viewport.setCssStyles({ willChange: "transform" });
-    if (this.settleTimer !== null) window.clearTimeout(this.settleTimer);
-    this.settleTimer = window.setTimeout(() => {
-      this.settleTimer = null;
-      this.viewport.setCssStyles({ willChange: "" });
-    }, 200);
-  }
-
   /**
    * 手动平移（拖空白、滚轮）。嵌入的脑图框不大，平移没边界时滚几下整张图就跑出框外、只剩空白（#41）：
    * 嵌入的图至少留一半在框里（图比框小时留图的一半），已经在界外时只拦再往外走的那一步
@@ -5883,7 +5889,6 @@ export class MindMapCanvas {
     this.viewport.style.transform = `translate(${this.tx}px, ${this.ty}px) scale(${this.k})`;
     this.scheduleWindowCheck();
     this.placeMinimapFrame();
-    this.holdLayer();
     this.updateZoomLabel();
     this.positionNodebar();
     this.positionMapReview();
@@ -6907,7 +6912,7 @@ export class MindMapCanvas {
   }
 
   /**
-   * 禅模式：工具栏、节点浮动栏、格式栏、大纲面板都藏起来（CSS 按 is-zen），面包屑平时透明、移到上面才出来；
+   * 禅模式：工具栏、节点浮动栏、大纲面板都藏起来（选中文字出的格式栏照常）（CSS 按 is-zen），面包屑平时透明、移到上面才出来；
    * 键盘、右键菜单照常。鼠标一动右上角淡淡出一个「退出禅模式」，停 2 秒隐去（手机上常驻半透明）。只在这个标签页里、不记住
    */
   /** 格式栏挂在 body 上：body 上记着这个窗口里有没有开着禅模式的脑图，样式按它藏格式栏（不用 :has） */
@@ -7798,7 +7803,9 @@ export class MindMapCanvas {
 
   private applyColor(color: string | null): void {
     if (!this.selected.size) return;
-    for (const n of this.selected) n.color = color ?? undefined;
+    const nodes = [...this.selected].filter((n) => !this.isFileRoot(n));
+    if (!nodes.length) return this.fileRootNotice();
+    for (const n of nodes) n.color = color ?? undefined;
     this.render();
     this.notify();
   }
@@ -8645,6 +8652,18 @@ export class MindMapCanvas {
       if (ev.key === "Enter" || ev.key === "F2") {
         ev.preventDefault();
         this.editSummary(this.activeX, false, true);
+        return;
+      }
+    }
+    // 选中的概要 / 外框：Delete、Backspace 移除它（括住的节点不动）
+    if (this.activeGroup && !this.selected.size && this.opts.editable && (ev.key === "Delete" || ev.key === "Backspace")) {
+      const g = this.activeGroup;
+      const kind = this.activeKind;
+      if (kind === "summary" ? g.summary : g.box) {
+        ev.preventDefault();
+        this.activateGroup(null);
+        if (kind === "summary") this.removeSummary(g);
+        else this.removeBox(g);
         return;
       }
     }
@@ -10520,6 +10539,19 @@ export class MindMapCanvas {
     if (b) this.fitBounds(b, 1.5);
   }
 
+  /**
+   * 「展开到第 N 层」列哪几层：至少列到 3 层；图更深就一直列到倒数第二层（最深一层等于全部展开），最多 9 层（数字键 1–9 对得上）
+   */
+  private foldMenuLevels(): number[] {
+    const top = this.focusRoot ?? this.doc?.root;
+    let deepest = 0;
+    if (top) walkMap(top, (n) => { deepest = Math.max(deepest, n.depth - top.depth); });
+    const last = Math.min(9, Math.max(3, deepest - 1));
+    const out: number[] = [];
+    for (let n = 2; n <= last; n++) out.push(n);
+    return out;
+  }
+
   private toggleFoldMenu(anchor: HTMLElement): void {
     if (this.foldMenu) {
       this.closeFoldMenu();
@@ -10529,8 +10561,7 @@ export class MindMapCanvas {
       [
         { label: `${t("canvas.expandAll")}  0`, run: () => this.setFoldLevel(null) },
         { label: `${t("canvas.mainTopicsOnly")}  1`, run: () => this.setFoldLevel(1) },
-        { label: `${t("canvas.showToLevel", { n: 2 })}  2`, run: () => this.setFoldLevel(2) },
-        { label: `${t("canvas.showToLevel", { n: 3 })}  3`, run: () => this.setFoldLevel(3) },
+        ...this.foldMenuLevels().map((n) => ({ label: `${t("canvas.showToLevel", { n })}  ${n}`, run: () => this.setFoldLevel(n) })),
       ],
       anchor,
       () => this.closeFoldMenu(),
@@ -11221,10 +11252,21 @@ export class MindMapCanvas {
     return this.colorMemory().last(kind) ?? common[0] ?? (kind === "bg" ? THEME_HIGHLIGHT : null);
   }
 
-  /** 能改文字大小的选中节点：用文件名当中心主题时，它在笔记里没有标题，标记没处写，存不下 */
+  /**
+   * 用文件名当中心主题（笔记里没有唯一的一级标题）时，它在笔记里没有自己的一行，颜色、宽度、标注、文字大小、
+   * 关联线这些 %%标记%% 没处写，设了也存不下、切换视图就没了。这些设置对它禁用，点了提示加一级标题
+   */
+  private isFileRoot(n: MindNode | null | undefined): boolean {
+    return !!n && !!this.doc && n === this.doc.root && !this.doc.rootFromHeading;
+  }
+
+  private fileRootNotice(): void {
+    this.opts.host?.notice?.(t("why.fileRoot"));
+  }
+
+  /** 能改文字大小的选中节点：用文件名当中心主题时存不下（见 isFileRoot） */
   private textScaleTargets(): MindNode[] {
-    const fileRoot = this.doc && !this.doc.rootFromHeading ? this.doc.root : null;
-    return [...this.selected].filter((n) => n !== fileRoot);
+    return [...this.selected].filter((n) => !this.isFileRoot(n));
   }
 
   /** 选中节点的文字大小：都一样就返回它（没设过是 1），不一样返回 null */
@@ -11283,6 +11325,7 @@ export class MindMapCanvas {
     this.textColorMenu?.remove();
     this.textColorMenu = null;
     if (was === kind || !this.opts.editable || !this.selected.size) return;
+    if (kind === "node" && !this.textScaleTargets().length) return this.fileRootNotice();
     const mem = this.colorMemory();
     const common = kind === "node" ? this.nodeColors() : ((kind === "text" ? this.opts.textColors?.() : this.opts.highlightColors?.()) ?? []);
     const pick = (c: string | null) => {
@@ -11482,6 +11525,7 @@ export class MindMapCanvas {
     const entries: MenuEntry[] = [];
     // 概要主题不在兄弟里：没有兄弟、前后、父节点这些操作，范围和移除在「概要 ▸」里
     const topic = isSummaryTopic(node);
+    const fileRoot = this.isFileRoot(node);
     if (editable) {
       entries.push(
         { id: "edit", title: `${t("menu.edit")}  F2`, icon: "pencil", run: () => this.startEdit(node) },
@@ -11566,8 +11610,8 @@ export class MindMapCanvas {
                 ...this.calloutColorEntries(node),
               ],
             }
-          : { id: "callout", title: t("menu.addCallout"), icon: "message-square", run: () => this.editCallout(node) },
-        { id: "rel", title: t("menu.addRel"), icon: "spline", run: () => this.startRel(node) },
+          : { id: "callout", title: t("menu.addCallout"), icon: "message-square", disabled: fileRoot, why: t("why.fileRoot"), run: () => this.editCallout(node) },
+        { id: "rel", title: t("menu.addRel"), icon: "spline", disabled: fileRoot, why: t("why.fileRoot"), run: () => this.startRel(node) },
         { id: "markers", title: t("menu.markers"), icon: "star", run: () => this.toggleMarkerPicker(true) },
         { id: "task", title: `${t("menu.task")}  ${sc("Mod", "L")}`, icon: "check-square", checked: /^\[( |x|X)\]\s/.test(splitMarkers(node.text).rest), run: () => this.toggleTaskOnSelected() },
       );
@@ -11577,7 +11621,7 @@ export class MindMapCanvas {
       }
       {
         // 右键的是选中的节点之一：对选中的一起。有折行的可以拉成一行，设过宽度的可以恢复；两样都有时收进「节点宽度」二级菜单，第一层只占一项
-        const group = this.selected.size > 1 && this.selected.has(node) ? [...this.selected] : [node];
+        const group = (this.selected.size > 1 && this.selected.has(node) ? [...this.selected] : [node]).filter((n) => !this.isFileRoot(n));
         const many = group.filter((n) => n.width);
         const wrapped = this.oneLineWidths(group).size > 0;
         const fit = { id: "width", title: t("menu.oneLine"), icon: "move-horizontal", run: () => this.fitOneLine(group) };
@@ -11760,13 +11804,16 @@ export class MindMapCanvas {
       this.noteFormat(fmt);
       return;
     }
-    if (this.editing || this.calloutEditor) {
+    if (this.editing || this.calloutEditor || this.summaryEditing) {
       this.formatEditing(fmt);
       return;
     }
     if (!this.selected.size) return;
+    // 用文件名当中心主题时，它的文字就是文件名：格式标记写不进去（== ~~ 这些还会原样进文件名），跳过它
+    const targets = [...this.selected].filter((n) => !this.isFileRoot(n));
+    if (!targets.length) return this.fileRootNotice();
     let changed = false;
-    for (const n of this.selected) {
+    for (const n of targets) {
       const editable = this.toEdit(n.text);
       // 开头的标记、任务框不加格式（两者谁在前都行，#46）：从正文开始的地方算
       const { rest } = splitMarkers(n.text);
@@ -11791,8 +11838,9 @@ export class MindMapCanvas {
   }
 
   private formatEditing(fmt: InlineFormat): void {
-    const ed = this.nodeEditor ?? this.calloutEditor;
+    const ed = this.nodeEditor ?? this.calloutEditor ?? this.summaryEditing?.ed;
     if (!ed) return;
+    if (ed === this.nodeEditor && this.isFileRoot(this.editing)) return this.fileRootNotice();
     // 选中的只是藏起来的标记、一个看得见的字都没有：不动（不然会当成没选，整段都上格式）
     const raw = ed.selection;
     const { from, to } = ed.visibleSelection;
@@ -11803,7 +11851,7 @@ export class MindMapCanvas {
 
   /** 编辑中选中一段文字时浮在它上面的格式栏（设置里打开才有） */
   private updateFormatBar(): void {
-    const ed = this.nodeEditor ?? this.calloutEditor;
+    const ed = this.nodeEditor ?? this.calloutEditor ?? this.summaryEditing?.ed;
     const rect = ed && this.opts.formatBar?.() ? ed.selectionRect() : null;
     if (!ed || !rect) {
       this.formatBar?.remove();
@@ -11847,10 +11895,22 @@ export class MindMapCanvas {
       onCustom: () => {
         const node = this.editing;
         const callout = this.calloutEditor ? this.editingCallout : null;
-        const sel = (this.nodeEditor ?? this.calloutEditor)?.visibleSelection ?? null;
+        const sum = this.summaryEditing;
+        const sel = (this.nodeEditor ?? this.calloutEditor ?? sum?.ed)?.visibleSelection ?? null;
         return (fmt) => {
-          if ((this.editing && this.editing === node) || (callout && this.editingCallout === callout && this.calloutEditor)) {
+          if ((this.editing && this.editing === node) || (callout && this.editingCallout === callout && this.calloutEditor) || (sum && this.summaryEditing === sum)) {
             this.formatText(fmt);
+            return;
+          }
+          // 概要：和标注一样，取色时已经提交了，在提交后的文字上同一段上色
+          if (sum) {
+            const cur = sum.g();
+            if (!cur || !sel) return;
+            const next = summaryToMarker(applyFormat(summaryFromMarker(cur.text), sel.from, sel.to, fmt).text);
+            if (next === cur.text) return;
+            cur.text = next;
+            this.render();
+            this.notify();
             return;
           }
           // 标注：取色时编辑框失焦、标注已经提交，在提交后的文字上同一段上色
@@ -12341,6 +12401,7 @@ export class MindMapCanvas {
       ev.preventDefault();
       // 框选了好几个、拖的是其中一个：选中的节点（图片、视频节点除外）一起设成同样宽度
       const group = (this.selected.size > 1 && this.selected.has(node) ? [...this.selected] : [node])
+        .filter((n) => !this.isFileRoot(n))
         .map((n) => ({ node: n, el: this.els.get(n.id)! }))
         .filter((g) => g.el && !g.el.querySelector("img.mm-img, iframe.mm-frame, video.mm-media"))
         .map((g) => ({ ...g, w: g.el.offsetWidth }));
@@ -12406,9 +12467,10 @@ export class MindMapCanvas {
   private widthHandleTarget(): MindNode | null {
     if (!this.opts.editable || this.editing || this.drag) return null;
     const hovered = this.hoverNode;
-    if (hovered && this.opts.widthHandleOnHover?.() && this.els.has(hovered.id)) return hovered;
+    // 用文件名当中心主题的宽度存不下（见 isFileRoot），不给手柄
+    if (hovered && this.opts.widthHandleOnHover?.() && this.els.has(hovered.id)) return this.isFileRoot(hovered) ? null : hovered;
     // 框选了好几个：手柄在主选中的那个上，拖它就一起改（见 updateWidthHandle）
-    return this.primary && this.selected.has(this.primary) ? this.primary : null;
+    return this.primary && this.selected.has(this.primary) && !this.isFileRoot(this.primary) ? this.primary : null;
   }
 
   /** 鼠标指着的节点变了：悬停调宽度打开时把手柄挪过去 */
@@ -12426,10 +12488,11 @@ export class MindMapCanvas {
     if (!this.opts.editable) return;
     // 框选了好几个、双击的是其中一个：有折行的就一起拉成一行，都不折行了就一起恢复自动宽度（B 站反馈：一个个拉太慢）
     if (this.selected.size > 1 && this.selected.has(node)) {
-      const group = [...this.selected];
+      const group = [...this.selected].filter((n) => !this.isFileRoot(n));
       if (!this.fitOneLine(group)) this.resetWidths(group);
       return;
     }
+    if (this.isFileRoot(node)) return;
     if (node.width) {
       this.resetWidth(node);
       return;
@@ -13702,7 +13765,19 @@ export class MindMapCanvas {
         editBtn.className = "mm-popover-edit";
         editBtn.textContent = t("menu.edit");
         editBtn.addEventListener("click", () => this.toggleNotePopover(node, true));
-        pop.append(editBtn);
+        // 「编辑」旁边放「删除」：不用进编辑全选再删
+        const actions = createDiv();
+        actions.className = "mm-popover-actions";
+        actions.append(editBtn);
+        if (!this.recite) {
+          const delBtn = createEl("button");
+          delBtn.type = "button";
+          delBtn.className = "mm-popover-delete";
+          delBtn.textContent = t("menu.deleteNote");
+          delBtn.addEventListener("click", () => this.deleteNote(node));
+          actions.append(delBtn);
+        }
+        pop.append(actions);
         // 双击正文也进编辑（和展开的备注卡片一样）；双链、图片单击有自己的用处，双击它们不算
         body.addEventListener("dblclick", (ev) => {
           if ((ev.target as HTMLElement).closest("a, img")) return;
@@ -13997,6 +14072,7 @@ export class MindMapCanvas {
       hoverLink: host?.hoverLink,
       notice: host?.notice,
     });
+    host?.styleNoteTable?.(ed.root);
     this.noteTableEds.add({ el: wrap, ed });
   }
 

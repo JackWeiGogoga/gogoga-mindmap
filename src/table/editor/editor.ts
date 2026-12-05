@@ -59,6 +59,7 @@ function lineIndexAt(v: number, lines: { a: number; b: number }[], rev: boolean,
   return n - 1 + Math.ceil((w - last.b) / Math.max(20, last.b - last.a));
 }
 import { t } from "./i18n";
+import { closeMenus } from "./close-menus";
 
 export interface MenuItem {
   title?: string;
@@ -486,9 +487,10 @@ export class TableEditor {
     this.tableEl.className = "ggt-table";
     this.rangeBox = this.scroller.appendChild(doc.createElement("div"));
     this.rangeBox.className = "ggt-range-box";
-    this.crossBands = [0, 1, 2, 3].map(() => {
+    // 左、右、上、下四条，第五块是那一格自己（颜色更深：B 站反馈，交叉点那格留白看着像配色反了）
+    this.crossBands = [0, 1, 2, 3, 4].map((i) => {
       const band = this.scroller.appendChild(doc.createElement("div"));
-      band.className = "ggt-cross-band";
+      band.className = i === 4 ? "ggt-cross-band is-focus" : "ggt-cross-band";
       return band;
     });
     this.fillPreview = this.scroller.appendChild(doc.createElement("div"));
@@ -629,6 +631,7 @@ export class TableEditor {
       ev.preventDefault();
       this.closeFullscreen();
     });
+    layer.addEventListener("pointerdown", closeMenus, true);
     for (const type of ["keydown", "keyup", "keypress", "pointerdown", "mousedown", "click", "dblclick", "contextmenu", "paste", "copy", "cut"]) {
       layer.addEventListener(type, (ev) => ev.stopPropagation());
     }
@@ -1772,10 +1775,10 @@ export class TableEditor {
 
   /**
    * 十字高亮（设置里开，data-cross = select / hover）：把那一格所在的整行、整列铺一层淡色，看大表不串行。
-   * 合并格按它占的范围算；那一格自己不铺（它有选中框）
+   * 合并格按它占的范围算；那一格自己铺得更深一点（选中框照旧）
    */
   private markCross(): void {
-    for (const el of this.crossed) el.classList.remove("is-cross");
+    for (const el of this.crossed) el.classList.remove("is-cross", "is-cross-focus");
     this.crossed = [];
     const hide = () => {
       for (const b of this.crossBands) b.classList.remove("is-shown");
@@ -1823,12 +1826,19 @@ export class TableEditor {
       for (let r = r1; r <= r2; r++) add(this.grid[r]?.[0]);
       // 高亮的正是冻结的那一列：竖的整列只能逐格加（少见）
       if (c1 === 0) for (let r = 0; r < this.grid.length; r++) add(this.grid[r]?.[0]);
+      // 那一格自己在冻结列里：色块会被它盖住，给格子自己加样式
+      if (own?.classList.contains("is-frozen")) {
+        own.classList.add("is-cross-focus");
+        this.crossed.push(own);
+      }
     }
+    const ownFrozen = frozen && !!this.grid[r1]?.[c1]?.classList.contains("is-frozen");
     const rects: [number, number, number, number][] = [
       [tl, top, left - tl, bottom - top],
       [right, top, tr - right, bottom - top],
       [colLeft, tt, colRight - colLeft, top - tt],
       [colLeft, bottom, colRight - colLeft, tbm - bottom],
+      ownFrozen ? [0, 0, 0, 0] : [left, top, right - left, bottom - top],
     ];
     rects.forEach(([bx, by, bw, bh], i) => {
       const band = this.crossBands[i];
@@ -3774,14 +3784,22 @@ export class TableEditor {
   }
 
   /** 表格菜单里的复制：整张表带样式（粘到别的笔记原样还原），或者只要 Markdown 表格 */
-  private copyWhole(markdownOnly: boolean): void {
+  private copyWhole(markdownOnly: boolean, cut = false): void {
     if (this.editing) this.commit();
     const tb = this.table;
     const lines = markdownOnly ? serializeTable({ ...tb, meta: {} }) : serializeTable(tb);
     const text = lines.join("\n");
     const win = this.root.ownerDocument.defaultView ?? window;
     const clip = win.navigator.clipboard;
-    const done = () => this.host.notice?.(t(markdownOnly ? "copiedMarkdown" : "copiedTable"));
+    const done = () => {
+      // 剪切：写进剪贴板成功了才删表（删表能 ⌘Z 撤回）；写失败就什么都不删
+      if (cut) {
+        this.host.notice?.(t("cutTableDone"));
+        this.host.onDeleteTable?.();
+        return;
+      }
+      this.host.notice?.(t(markdownOnly ? "copiedMarkdown" : "copiedTable"));
+    };
     // Markdown 表格也带一份不带颜色的 HTML 表格：Word、邮件认得出是表格；粘回 Obsidian 用的还是原文（不带设置注释）
     const html = this.styledHTML({ r1: 0, c1: 0, r2: rowCount(tb) - 1, c2: colCount(tb) - 1 }, lines, markdownOnly);
     const item = new win.ClipboardItem({
@@ -4711,6 +4729,8 @@ export class TableEditor {
       ...(Object.keys(tb.meta.bg ?? {}).length || Object.keys(tb.meta.fg ?? {}).length ? [{ title: t("clearAllBg"), icon: "paintbrush", run: () => keep(clearAllBg(this.table)) }] : []),
       { separator: true },
       { title: t("copyTable"), icon: "copy", run: () => this.copyWhole(false) },
+      // 移动表格用：复制整张表（带样式）再删掉。不能删表的地方（没有删除入口）不出现
+      ...(this.host.onDeleteTable ? [{ title: t("cutTable"), icon: "scissors", run: () => this.copyWhole(false, true) }] : []),
       { title: t("copyMarkdown"), icon: "file-code", run: () => this.copyWhole(true) },
       ...(this.host.indentTable
         ? [

@@ -117,7 +117,8 @@ body { --gg-mm-styles-loaded: 1; }
   left: 0;
   top: 0;
   transform-origin: 0 0;
-  /* 不常驻 will-change：会让放大后的文字糊。手机上平移时由 canvas.ts holdLayer 临时加；电脑上不加（大图加了反而卡，t_benchpan） */
+  /* 不加 will-change：常驻会让放大后的文字糊；电脑上大图加了反而卡（t_benchpan）；
+     iPhone 上打开时临时提层，按 1 倍比例栅格化整张图，内存顶满 Obsidian 被杀（2026-12-05） */
 }
 
 .mm-edges {
@@ -1152,6 +1153,15 @@ body { --gg-mm-styles-loaded: 1; }
   cursor: pointer;
 }
 .mm-popover-edit:hover { text-decoration: underline; }
+.mm-popover-actions { display: flex; gap: 14px; align-items: baseline; margin-top: 8px; }
+.mm-popover-actions .mm-popover-edit { margin-top: 0; }
+.mm-popover-delete {
+  all: unset;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.mm-popover-delete:hover { color: var(--text-error); text-decoration: underline; }
 
 /* .xmind 只读视图的工作表切换 */
 /* .xmind 里有插件不支持的内容时的提示条 */
@@ -1270,6 +1280,18 @@ body { --gg-mm-styles-loaded: 1; }
   border-color: var(--mm-selection);
   color: var(--mm-selection);
 }
+.gg-mm-root .mm-popover-actions button.mm-popover-edit { margin: 0; }
+.gg-mm-root button.mm-popover-delete {
+  height: auto;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.gg-mm-root button.mm-popover-delete:hover { color: var(--text-error); }
 .gg-mm-root button.mm-popover-edit {
   height: auto;
   padding: 0;
@@ -3360,11 +3382,15 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .theme-dark .ggt.is-freeze.can-left .ggt-cell.is-frozen:not(.is-selected) { box-shadow: 6px 0 6px -6px rgba(0, 0, 0, 0.5); }
 
 /* 十字高亮（设置里开）：选中格子所在的整行、整列铺一层淡色 */
-.ggt { --ggt-cross: color-mix(in srgb, var(--interactive-accent) 9%, transparent); }
+.ggt { --ggt-cross: color-mix(in srgb, var(--interactive-accent) 9%, transparent); --ggt-cross-focus: color-mix(in srgb, var(--interactive-accent) 20%, transparent); }
 /* 盖在表格上的四条色带（在格子文字上面，颜色很淡）；冻结列的格子在色带上面，它们自己加 is-cross */
 .ggt-cross-band { position: absolute; display: none; z-index: 1; background: var(--ggt-cross); pointer-events: none; }
 .ggt-cross-band.is-shown { display: block; }
 .ggt .ggt-cell.is-cross { box-shadow: inset 0 0 0 999px var(--ggt-cross); }
+/* 交叉的那一格：比整行整列深一点 */
+.ggt-cross-band.is-focus { background: var(--ggt-cross-focus); }
+.ggt .ggt-cell.is-cross-focus { box-shadow: inset 0 0 0 999px var(--ggt-cross-focus); }
+.ggt .ggt-cell.is-selected.is-cross-focus { box-shadow: inset 0 0 0 2px var(--ggt-sel), inset 0 0 0 999px var(--ggt-cross-focus) !important; }
 
 /* 编辑格子时选中文字浮出的格式栏（设置「编辑格子时选中文字显示格式栏」）：挂在 body 上，按视口定位 */
 .ggt-format-bar {
@@ -3929,12 +3955,11 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .mm-map-preview-bar button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 
 /* ---------- 禅模式（#43）：只留脑图本身 ---------- */
+/* 格式栏不藏：选中文字才出来，平时看不见；藏了禅模式下就没法加粗、上色（B 站反馈 2026-12-05） */
 .gg-mm-root.is-zen .gg-mm-toolbar,
 .gg-mm-root.is-zen .mm-nodebar,
 .gg-mm-root.is-zen .mm-wheel-hint,
-.gg-mm-zen .mm-outline,
-.gg-mm-zen .mm-format-bar,
-body.gg-mm-has-zen > .mm-format-bar { display: none !important; }
+.gg-mm-zen .mm-outline { display: none !important; }
 /* 面包屑平时看不见，鼠标移上去才出来（聚焦时还要用 ‹ ›） */
 .gg-mm-root.is-zen .mm-crumbs { opacity: 0; transition: opacity 0.2s; }
 .gg-mm-root.is-zen .mm-crumbs:hover, .gg-mm-root.is-zen .mm-crumbs:focus-within, .gg-mm-root.is-zen.has-crumb-menu .mm-crumbs { opacity: 1; }

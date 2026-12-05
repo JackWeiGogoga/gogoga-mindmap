@@ -4,6 +4,27 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-05
+
+### Added
+- Markdown views now have a **Markdown and mind map side by side** button at the top right too (people couldn't find it; it used to be only at the bottom of the ⋯ menu). Every note gets it, not just mind map notes. It hides itself when the mind map of the same note is already showing next to it, and in mind map notes it sits right to the left of **Open as mind map**. You can turn it off under Settings → Markdown and embeds → Sync.
+- Mind map note cards on a canvas can show as Markdown (#68). Under Settings → Markdown and embeds → Embeds, set **Mind map notes in canvas cards show as** to **Markdown**, and note cards dragged onto a canvas show the text the way Obsidian normally does. The default is still the mind map. Only note cards are affected; `![[map]]` embeds inside notes stay the same. Open canvases switch as soon as you change the setting.
+- Click a summary or boundary and press Backspace / Delete to delete it; ⌘Z brings it back. When a node has both, the one you clicked is deleted.
+- The note popover has a **Delete note** button next to **Edit** (hidden during recitation).
+- Selecting text while editing a summary now shows the format bar; bold and text colour work, and the colour is still there after switching views.
+
+### Improved
+- Adding a summary to several non-adjacent siblings now makes one summary from the first to the last (it used to be split into pieces). If a node in between already has a summary, it is still split there.
+- The **Expand to level** menu lists levels by the map's real depth (at least 3, at most 9), so deep maps can be expanded all the way at once.
+- In zen mode, selecting text shows the format bar as usual; the node toolbar, main toolbar and outline panel stay hidden.
+- Tables in notes now use the defaults from gogoga Table's settings (text size, alignment, style, stripes, density) while viewing too, so they are the same size as when editing and no longer jump when you double-click to edit (updating the mind map alone is enough).
+- On phones the side-by-side button and menu items are gone: Obsidian on phones can't split the screen, and tapping it used to open an invisible tab, so it looked like nothing happened. Running the command shows a hint to use the button at the top right to switch between the mind map and Markdown.
+- Tables in notes and code blocks follow gogoga Table 0.39.0: with the crosshair highlight the selected cell is darker, and clicking a cell closes a menu that was opened outside the table.
+
+### Fixed
+- On iPhone, opening a mind map a few times (for example switching between the home page and a map) made Obsidian quit and reopen. While panning and zooming on phones, the whole map was temporarily promoted to its own compositing layer, and this also happened when a map opened and zoomed out to fit; the iPhone ran out of memory and the system closed Obsidian. Phones no longer do this. Tested on an iPhone: a dozen-plus opens after a cold start with no crash, and dragging, zooming and zoomed-in text all look right.
+- When the central topic is the file name (the note has no level-1 heading), its colour, label, relationship lines and width couldn't be saved and disappeared after switching views, and adding highlight or strikethrough renamed the note to `==name==.md`. These actions are now greyed out with a hint: add one level-1 heading to the note to set them.
+
 ## [1.11.1] - 2026-12-05
 
 ### Fixed
@@ -1573,7 +1594,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.0...HEAD
+[1.12.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.1...1.12.0
 [1.11.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.0...1.11.1
 [1.11.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.10.0...1.11.0
 [1.10.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.9.2...1.10.0

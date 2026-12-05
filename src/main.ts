@@ -286,6 +286,8 @@ export default class MindMapPlugin extends Plugin {
   private markdownOverride = new Set<string>();
   /** 脑图笔记临时以 Markdown 打开时，标签页右上角那个「以思维导图打开」按钮 */
   private mapButtons = new Map<MarkdownView, HTMLElement>();
+  /** Markdown 视图右上角的「分屏对照」按钮（设置 markdownSideButton）；旁边显示着这篇的脑图时藏起来（updateSplitSyncButtons） */
+  private sideButtons = new Map<MarkdownView, HTMLElement>();
 
   private mathReady = false;
   /** 大图节点尺寸的本机缓存（每个库一份） */
@@ -562,6 +564,8 @@ export default class MindMapPlugin extends Plugin {
     this.register(() => {
       for (const el of this.mapButtons.values()) el.remove();
       this.mapButtons.clear();
+      for (const el of this.sideButtons.values()) el.remove();
+      this.sideButtons.clear();
     });
     this.registerEvent(this.app.workspace.on("layout-change", refreshProps));
     this.registerEvent(this.app.workspace.on("active-leaf-change", refreshProps));
@@ -1404,13 +1408,24 @@ export default class MindMapPlugin extends Plugin {
    * 否则只把这个标签页换成脑图视图，不动文件
    */
   /** 和脑图视图右上角的「以 Markdown 打开」对称：带 mindmap: true 的笔记在 Markdown 里显示时给一个回脑图的按钮 */
-  private syncMapButtons(): void {
+  /** 「白板卡片里的脑图笔记显示为」改了：打开着的白板重画一遍，卡片按新设置显示 */
+  refreshCanvasCards(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType("canvas")) (leaf as WorkspaceLeaf & { rebuildView?: () => void }).rebuildView?.();
+  }
+
+  syncMapButtons(): void {
     const live = new Set<MarkdownView>();
+    const sides = new Set<MarkdownView>();
     for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
       const view = leaf.view;
-      if (!(view instanceof MarkdownView) || !view.file || !this.isMindMapFile(view.file.path)) continue;
+      if (!(view instanceof MarkdownView) || !view.file) continue;
+      if (this.settings.markdownSideButton) sides.add(view);
+      if (!this.isMindMapFile(view.file.path)) continue;
       live.add(view);
       if (this.mapButtons.has(view)) continue;
+      // 切到脑图的按钮要在分屏按钮右边（和脑图视图「分屏 · 切到 Markdown · 阅读」一样）：后加的在左边，分屏按钮拿掉重加
+      this.sideButtons.get(view)?.remove();
+      this.sideButtons.delete(view);
       const el = view.addAction(MINDMAP_ICON, t("menu.openAsMindMap"), () => {
         if (view.file) void this.openAsMindMap(view.file, view.leaf);
       });
@@ -1422,6 +1437,22 @@ export default class MindMapPlugin extends Plugin {
       el.remove();
       this.mapButtons.delete(view);
     }
+    // 分屏对照：所有笔记都有（没写 mindmap: true 的笔记也常想对照着看，群友找不到入口）
+    // 手机上不能分屏：不加
+    for (const view of Platform.isPhone ? [] : sides) {
+      if (this.sideButtons.has(view)) continue;
+      const el = view.addAction("columns-2", t("command.openPreview"), () => {
+        if (view.file) void this.openSideBySide(view.file, view.leaf);
+      });
+      el.addClass("mm-md-side-action");
+      this.sideButtons.set(view, el);
+    }
+    for (const [view, el] of this.sideButtons) {
+      if (sides.has(view)) continue;
+      el.remove();
+      this.sideButtons.delete(view);
+    }
+    this.updateSplitSyncButtons();
   }
 
   /**
@@ -1685,6 +1716,11 @@ export default class MindMapPlugin extends Plugin {
       const v = l.view;
       if (v instanceof MindMapView) v.updateSplitSync(!!v.file && shownMd.has(v.file.path));
     }
+    // Markdown 这边的分屏按钮：旁边已经显示着同一篇的脑图就藏起来（和脑图视图那边一样）
+    for (const [view, el] of this.sideButtons) {
+      const path = view.file?.path;
+      el.toggle(!path || !this.visibleMapsOf(path).length);
+    }
   }
 
   private visibleMapsOf(path: string): MindMapView[] {
@@ -1878,6 +1914,11 @@ export default class MindMapPlugin extends Plugin {
    * 没给 leaf、或 leaf 显示的不是这篇：先在当前标签页打开 Markdown
    */
   async openSideBySide(file: TFile, leaf?: WorkspaceLeaf): Promise<void> {
+    // 手机上只有一组标签页，分出去的那边成了看不见的新标签、焦点又切回来：看着没反应，还越点标签越多
+    if (Platform.isPhone) {
+      new Notice(t("notice.noSplitOnPhone"));
+      return;
+    }
     const target = leaf ?? this.app.workspace.getLeaf(false);
     const shows = (l: WorkspaceLeaf, type: string) => l.view.getViewType() === type && (l.view as { file?: TFile }).file?.path === file.path;
     if (!shows(target, VIEW_TYPE_MINDMAP) && !shows(target, "markdown")) await this.openAsMarkdown(file, target);
@@ -2319,7 +2360,7 @@ export default class MindMapPlugin extends Plugin {
         // Markdown 和脑图视图里都能用：当前显示哪一边，另一边就开到右侧
         const view = this.app.workspace.getActiveViewOfType(MarkdownView) ?? this.app.workspace.getActiveViewOfType(MindMapView);
         const file = view?.file;
-        if (!view || !file || file.extension !== "md") return false;
+        if (!view || !file || file.extension !== "md" || Platform.isPhone) return false;
         if (!checking) void this.openSideBySide(file, view.leaf);
         return true;
       },
@@ -2450,13 +2491,14 @@ export default class MindMapPlugin extends Plugin {
           void (isMap ? this.openAsMarkdown(file, target) : this.openAsMindMap(file, target));
         }),
     );
-    // 脑图笔记也给：最想左右对照着看的往往就是它
-    menu.addItem((item) =>
-      item
-        .setTitle(t("command.openPreview"))
-        .setIcon("columns-2")
-        .onClick(() => void this.openSideBySide(file, shown ?? undefined)),
-    );
+    // 脑图笔记也给：最想左右对照着看的往往就是它。手机上不能分屏，不给
+    if (!Platform.isPhone)
+      menu.addItem((item) =>
+        item
+          .setTitle(t("command.openPreview"))
+          .setIcon("columns-2")
+          .onClick(() => void this.openSideBySide(file, shown ?? undefined)),
+      );
     // 间隔复习：脑图笔记才有。加入了的给「复习这张图」「移出」，没加入的给「加入」
     if (!isMap) return;
     if (this.review.isDeck(file.path)) {
@@ -3263,6 +3305,28 @@ export default class MindMapPlugin extends Plugin {
       dailyNote: () => dailyNote(this.app),
       // 节点表格的加密格子：用 gogoga Table 的主密码会话（两边共用主密码、一起锁定）；没装、没开就只能看到 ••••••
       tableSecrets: () => (this.app as unknown as { plugins?: { plugins?: Record<string, { secrets?: SecretBox | null } | undefined> } }).plugins?.plugins?.["gogoga-table"]?.secrets ?? null,
+      // 查看备注时的表格也按 gogoga Table 的设置画（编辑时是它画的）：新版本有 styleTable 就交给它，老版本按设置自己写
+      styleNoteTable: (root) => {
+        type TableSettings = { preset?: string; zebra?: boolean; density?: string; fontSize?: number; align?: string; fullWidth?: boolean; fitCols?: boolean; strictStyle?: boolean; cellPadX?: number };
+        const tp = (this.app as unknown as { plugins?: { plugins?: Record<string, { styleTable?: (root: HTMLElement) => void; settings?: TableSettings } | undefined> } }).plugins?.plugins?.["gogoga-table"];
+        if (!tp) return;
+        if (tp.styleTable) {
+          tp.styleTable(root);
+          return;
+        }
+        const s = tp.settings;
+        if (!s) return;
+        if (s.preset) root.dataset.defPreset = s.preset;
+        root.dataset.defZebra = s.zebra ? "1" : "";
+        if (s.density) root.dataset.defDensity = s.density;
+        if (s.fontSize) root.dataset.defFs = String(s.fontSize);
+        if (s.align) root.dataset.defAlign = s.align;
+        root.dataset.defFull = s.fullWidth ? "1" : "";
+        root.dataset.defFit = s.fitCols ? "1" : "";
+        root.dataset.defStrict = s.strictStyle ? "1" : "";
+        if (s.cellPadX && s.cellPadX !== 10 && [4, 6, 8].includes(s.cellPadX)) root.style.setProperty("--ggt-pad-user", `${s.cellPadX}px`);
+        root.dispatchEvent(new Event("ggt-restyle"));
+      },
       // 节点表格状态列的选项预设（#31，存在 gogoga Table 的设置里）：没装、没开就是 null，节点表格里没有预设，编辑选项照常
       tablePresets: () => {
         const tp = (this.app as unknown as { plugins?: { plugins?: Record<string, { optionPresets?: OptionPreset[]; saveOptionPreset?: (p: OptionPreset) => void } | undefined> } }).plugins?.plugins?.["gogoga-table"];
