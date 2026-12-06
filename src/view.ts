@@ -1,4 +1,4 @@
-import { HoverPopover, Menu, normalizePath, Notice, Platform, resolveSubpath, Scope, TextFileView, TFile, View, WorkspaceLeaf } from "obsidian";
+import { HoverPopover, Menu, normalizePath, Notice, Platform, resolveSubpath, Scope, TextFileView, TFile, View, type ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { mergeLayout, nodebarDefault, TOOLBAR_DEFAULT } from "./bar-layout";
 import { buildSvg, svgToPdf, svgToPng } from "./export";
 import { mergeExternal, preserveFormat } from "./merge";
@@ -56,6 +56,25 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
   private outlineHost: HTMLElement | null = null;
   private history = new History();
   private doc: MindDoc | null = null;
+  /** 这个标签页跟不跟随当前笔记（#56）；null 是没单独设过，按设置里的默认。记在标签页的状态里（重开 Obsidian 还在） */
+  follow: boolean | null = null;
+
+  followsActive(): boolean {
+    return this.follow ?? this.plugin.settings.followActiveNote;
+  }
+
+  getState(): Record<string, unknown> {
+    const s = super.getState();
+    if (this.follow !== null) s.follow = this.follow;
+    return s;
+  }
+
+  async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    const f = (state as { follow?: unknown } | null)?.follow;
+    if (typeof f === "boolean") this.follow = f;
+    await super.setState(state, result);
+    this.canvas?.updateFollowButton();
+  }
 
   constructor(leaf: WorkspaceLeaf, private plugin: MindMapPlugin) {
     super(leaf);
@@ -459,6 +478,13 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       onToggleHidden: () => this.plugin.toggleShowHidden(),
       onLockChange: (locked) => {
         if (this.file) this.plugin.setLocked(this.file.path, locked);
+      },
+      follow: {
+        on: () => this.followsActive(),
+        toggle: () => {
+          this.follow = !this.followsActive();
+          this.app.workspace.requestSaveLayout();
+        },
       },
       splitSync: {
         on: () => this.plugin.settings.syncSplit,

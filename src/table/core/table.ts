@@ -94,6 +94,9 @@ export interface TableMeta {
   fold?: 1;
   /** 锁定列宽：拖动、双击、菜单都改不了列宽（做模板用，电脑和手机一直按这个宽度）。解锁就去掉这个键 */
   lock?: 1;
+  /** 表标题、表注那一行字的指纹（见 caption.ts）：字本身写在表格上面 / 注释下面，关掉插件也看得到 */
+  title?: string;
+  note?: string;
   /** 不认识的键原样保留，新版本加的东西旧版本不会弄丢 */
   [key: string]: unknown;
 }

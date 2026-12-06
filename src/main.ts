@@ -950,6 +950,8 @@ export default class MindMapPlugin extends Plugin {
           on("foldFollow", "settings.foldFollow.name"),
           on("followActiveNote", "settings.followActive.name"),
         ];
+      case "follow":
+        return [on("followActiveNote", "settings.followActive.name")];
       case "structure":
         return [num("spacingScale", "settings.spacing.name", 50, 200, 5, "%")];
       case "palette":
@@ -1559,7 +1561,6 @@ export default class MindMapPlugin extends Plugin {
   private registerFollowActive(): void {
     /** 换一次；换了返回 true（等切换完成） */
     const followOnce = async (): Promise<boolean> => {
-      if (!this.settings.followActiveNote) return false;
       const view = this.app.workspace.getActiveViewOfType(MarkdownView);
       const file = view?.file;
       if (!view || !file || file.extension !== "md") return false;
@@ -1573,12 +1574,18 @@ export default class MindMapPlugin extends Plugin {
           file: (l.view as MindMapView).file?.path ?? null,
           pinned: !!(l as WorkspaceLeaf & { pinned?: boolean }).pinned,
           activeTime: (l as unknown as { activeTime?: number }).activeTime ?? 0,
+          // 每个标签页单独开关（#56），没设过的按设置里的默认
+          follow: (l.view as MindMapView).followsActive(),
         }));
+      // 一张跟随的都没有：不用找
+      if (!maps.some((m) => m.follow)) return false;
       const target = pickFollowTarget(maps, view.containerEl.win, file.path)?.leaf;
       if (!target) return false;
       const mapView = target.view as MindMapView;
       mapView.rememberViewportNow();
-      await target.setViewState({ type: VIEW_TYPE_MINDMAP, state: { file: file.path }, active: false });
+      // 带上这个标签页的跟随开关：换笔记时别丢
+      const follow = mapView.follow;
+      await target.setViewState({ type: VIEW_TYPE_MINDMAP, state: follow === null ? { file: file.path } : { file: file.path, follow }, active: false });
       // 阅读模式没有光标：点的那一下脑图还没换过来，没跟上，换好后停在上次选中的节点。刚点过就补跟一次（#65）。
       // 编辑模式的光标过一会儿会再看一次，不用补
       const pick = this.previewPick.get(view);

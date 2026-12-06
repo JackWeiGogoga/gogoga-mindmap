@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-07
+
+### Added
+- Choose per tab whether a mind map follows the current note ([#56](https://github.com/JackWeiGogoga/gogoga-mindmap/issues/56)). The new chain button in the mind map toolbar turns following on or off for just that tab, and the tab remembers it after Obsidian restarts. The old **Follow the active note** setting is now the default for tabs you haven't set, renamed **New mind map tabs follow the active note**. With it off you can have one map follow; with it on you can keep one map fixed.
+
 ## [1.13.0] - 2026-12-06
 
 ### Added
@@ -1607,7 +1612,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.13.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.0...HEAD
+[1.14.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.13.0...1.14.0
 [1.13.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.1...1.13.0
 [1.12.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.0...1.12.1
 [1.12.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.1...1.12.0

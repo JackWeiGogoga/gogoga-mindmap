@@ -4,6 +4,11 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-07
+
+### 新增
+- 每个脑图标签页单独设跟不跟随当前笔记（[#56](https://github.com/JackWeiGogoga/gogoga-mindmap/issues/56)）。脑图工具栏上新加的锁链按钮只管这一个标签页，开了就跟着切换的笔记走，重启 Obsidian 后还记着。设置里原来的「跟随当前笔记」改成没单独设过的标签页的默认值，叫「新打开的脑图默认跟随当前笔记」：默认关时可以只让一张跟随，默认开时可以只让一张固定不动。
+
 ## [1.13.0] - 2026-12-06
 
 ### 新增
@@ -1607,7 +1612,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.13.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.0...HEAD
+[1.14.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.13.0...1.14.0
 [1.13.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.1...1.13.0
 [1.12.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.0...1.12.1
 [1.12.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.1...1.12.0

@@ -392,6 +392,8 @@ export interface CanvasOptions {
   showNodebar?: () => boolean;
   /** 工具栏的「浮动工具栏」按钮：开关设置 showNodebar（插件那边改设置、重建各张图的工具栏） */
   onToggleNodebar?: () => void;
+  /** 这个标签页跟不跟随当前笔记（#56）；嵌入的脑图没有 */
+  follow?: { on: () => boolean; toggle: () => void };
   /** 浮动工具栏、格式栏放在哪：节点（选中的字）上方 / 下方 / 固定在画布顶部（B 站落尘-书生） */
   barPlacement?: () => "above" | "below" | "top";
   /** 浮动工具栏、主工具栏的按钮：显示哪些、什么顺序（见 bar-layout.ts）；每次建工具栏时读 */
@@ -643,6 +645,7 @@ const ICONS: Record<string, string> = {
   lock: '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
   splitSync: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M6.5 10h3M14.5 10h3M6.5 14h3M14.5 14h3"/></svg>',
   splitSyncOff: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M3 3l18 18"/></svg>',
+  follow: '<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
   unlock: '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.3"/></svg>',
   minus: '<svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
@@ -1828,11 +1831,22 @@ export class MindMapCanvas {
   }
 
   private splitSyncButton: HTMLElement | null = null;
+  private followButton: HTMLElement | null = null;
 
   /** 同一篇的 Markdown 有没有显示着：有才显示分屏联动按钮 */
   setSplitSyncAvailable(available: boolean): void {
     this.splitSyncButton?.classList.toggle("is-hidden", !available);
     this.updateSplitSyncButton();
+  }
+
+  /** 跟随当前笔记按钮：亮着是这个标签页跟随 */
+  updateFollowButton(): void {
+    const b = this.followButton;
+    const f = this.opts.follow;
+    if (!b || !f) return;
+    const on = f.on();
+    b.classList.toggle("is-active", on);
+    this.tip(b, on ? t("canvas.followOn") : t("canvas.followOff"), "toolbar");
   }
 
   /** 按设置刷新分屏联动按钮：开着是高亮的分屏图标，关着加一道斜线 */
@@ -6031,6 +6045,14 @@ export class MindMapCanvas {
       });
       this.splitSyncButton.classList.add("is-hidden");
       this.updateSplitSyncButton();
+    }
+    if (this.opts.follow && !this.opts.embedded) {
+      const f = this.opts.follow;
+      this.followButton = btn("follow", "", () => {
+        f.toggle();
+        this.updateFollowButton();
+      });
+      this.updateFollowButton();
     }
     if (this.opts.embedded && this.opts.onOpenFile) {
       const open = this.opts.onOpenFile;

@@ -3076,6 +3076,9 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt-menu-sizes-label { flex: 1 1 auto; margin-right: 4px; color: var(--text-faint); font-size: 0.92em; white-space: nowrap; }
 .ggt-menu button.ggt-size-chip { display: flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0; border: 1px solid var(--background-modifier-border); border-radius: 5px; background: var(--background-primary); box-shadow: none; color: var(--text-normal); font-size: calc(13px * var(--ggt-chip, 1)); font-weight: 500; line-height: 1; cursor: pointer; }
 .ggt-menu button.ggt-size-chip:hover { border-color: var(--text-muted); }
+/* 表头行数那一排后面接着「表标题」「表注」：隔开一点，按字宽排 */
+.ggt-menu button.ggt-size-chip.is-gap { margin-left: 10px; }
+.ggt-menu button.ggt-size-chip.is-wide { width: auto; padding: 0 7px; font-size: 12px; }
 .ggt-menu button.ggt-size-chip.is-checked { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .ggt-menu button.ggt-size-chip:disabled { opacity: 0.4; cursor: default; }
 .ggt-menu button.ggt-swatch.is-checked { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
@@ -3827,6 +3830,18 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .gg-update-notice-text { margin-top: 6px; color: inherit; opacity: 0.78; font-size: var(--font-ui-small); line-height: 1.5; }
 .gg-update-notice-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 .gg-update-notice-actions button { font-size: var(--font-ui-small); }
+
+/* 表标题、表注（core/caption.ts）：笔记里的普通一行字，只加样式。实时预览是那一行（.cm-line），阅读视图是那一段 */
+.markdown-source-view.mod-cm6 .cm-line.ggt-cap-title,
+.markdown-rendered .ggt-cap-title > p,
+.markdown-rendered p.ggt-cap-title { font-weight: var(--font-semibold, 600); }
+.markdown-rendered .ggt-cap-title > p,
+.markdown-rendered p.ggt-cap-title { margin-bottom: 0.4em; }
+.markdown-source-view.mod-cm6 .cm-line.ggt-cap-note,
+.markdown-rendered .ggt-cap-note > p,
+.markdown-rendered p.ggt-cap-note { color: var(--text-muted); font-size: var(--font-smaller, 0.875em); }
+.markdown-rendered .ggt-cap-note > p,
+.markdown-rendered p.ggt-cap-note { margin-top: 0.3em; }
 /* ==== gogoga-table 同步结束 ==== */
 
 /* 「在笔记里隐藏格式标签」：Markdown 笔记实时预览里藏起标签后的效果 */

@@ -85,6 +85,8 @@ export interface MenuItem {
   rowLabel?: string;
   /** 和文字大小一样排成一排的小按钮，上面写这几个字（表头行数的 1、2、3） */
   chipText?: string;
+  /** 和同一排前面的小按钮隔开一点（表头行数后面接着表标题、表注） */
+  chipGap?: boolean;
   /** 快捷键，灰字写在右边（⌘K）；触屏上不显示 */
   hint?: string;
 }
@@ -113,6 +115,9 @@ export interface EditorHost {
   /** 整张表往里缩（挂到上面最近的列表项下）/ 移出列表：给了才在表格菜单里出现；canIndentTable 决定是不是灰的 */
   indentTable?(dir: 1 | -1): void;
   canIndentTable?(dir: 1 | -1): boolean;
+  /** 表标题、表注（见 core/caption.ts）：现在有没有；给了 captions 才在表格菜单里出现。null 是这张表不能加（列表、引用里的） */
+  captions?(): { title: boolean; note: boolean } | null;
+  setCaption?(kind: "title" | "note", on: boolean, text: string): void;
   /** 弹一条提示（复制好了之类）；不给就不提示 */
   notice?(message: string): void;
   /** 点格子里的双链：打开那篇笔记（ev 带着修饰键，⌘/Ctrl 点在新标签打开）；不给就不管 */
@@ -4705,6 +4710,7 @@ export class TableEditor {
         why: rowCount(tb) - (i + 1) < 1 ? t("whyHeadRowsFew").replace("{n}", String(i + 1)) : t("whyHeadRowsMerge").replace("{n}", String(i + 1)),
         run: () => keep(setTableLook(this.table, { head: i + 1 })),
       })),
+      ...this.captionItems(),
       { separator: true },
       {
         title: t("foldTable"),
@@ -4760,6 +4766,21 @@ export class TableEditor {
             },
           ]
         : []),
+    ];
+  }
+
+  /** 表格菜单里「添加 / 去掉表标题」「添加 / 去掉表注」：宿主支持、这张表能加时才出现 */
+  private captionItems(): MenuItem[] {
+    const caps = this.host.captions?.();
+    if (!caps || !this.host.setCaption) return [];
+    const set = (kind: "title" | "note", on: boolean) => () => {
+      if (this.editing) this.commit();
+      this.host.setCaption?.(kind, on, t(kind === "title" ? "captionTitleText" : "captionNoteText"));
+    };
+    // 接在表头行数那一排后面（隔开一点；亮着 = 有），菜单不加高：矮窗口里整表菜单不用滚
+    return [
+      { chipGap: true, chipText: t("captionTitleChip"), title: t(caps.title ? "removeCaptionTitle" : "addCaptionTitle"), checked: !!caps.title, run: set("title", !caps.title) },
+      { chipGap: false, chipText: t("captionNoteChip"), title: t(caps.note ? "removeCaptionNote" : "addCaptionNote"), checked: !!caps.note, run: set("note", !caps.note) },
     ];
   }
 
@@ -5622,7 +5643,8 @@ export class TableEditor {
         continue;
       }
       if (item.sizeChip || item.chipText) {
-        if (!swatches || !swatches.classList.contains("ggt-menu-sizes")) {
+        // 带行标签的另起一排（表头行数下面接着表标题、表注）
+        if (!swatches || !swatches.classList.contains("ggt-menu-sizes") || item.rowLabel) {
           swatches = pop.appendChild(doc.createElement("div"));
           swatches.className = "ggt-menu-sizes";
           if (item.rowLabel) {
@@ -5635,6 +5657,9 @@ export class TableEditor {
         b.type = "button";
         b.className = "ggt-size-chip" + (item.checked ? " is-checked" : "");
         b.textContent = item.chipText ?? "A";
+        if (item.chipGap) b.classList.add("is-gap");
+        // 写着两个字以上的（表标题、表注）按字宽排
+        if ((item.chipText?.length ?? 0) > 1 && item.chipGap !== undefined) b.classList.add("is-wide");
         if (item.sizeChip) b.setCssProps({ "--ggt-chip": String(item.sizeChip) });
         b.disabled = !!item.disabled;
         b.setAttribute("aria-label", item.title ?? "");

@@ -21,6 +21,8 @@ export const TOOLBAR_DEFAULT = [
   "outline",
   "lock",
   "splitSync",
+  // 这个标签页跟不跟随当前笔记（#56）：亮着是跟随，只管这一个标签页、记在标签页里；设置里的是新标签页的默认值
+  "follow",
   "sep1",
   "structure",
   "palette",

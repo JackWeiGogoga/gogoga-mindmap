@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.14.0",
+  "date": "2026-12-07",
+  "zh": "### 新增\n- 每个脑图标签页单独设跟不跟随当前笔记（[#56](https://github.com/JackWeiGogoga/gogoga-mindmap/issues/56)）。脑图工具栏上新加的锁链按钮只管这一个标签页，开了就跟着切换的笔记走，重启 Obsidian 后还记着。设置里原来的「跟随当前笔记」改成没单独设过的标签页的默认值，叫「新打开的脑图默认跟随当前笔记」：默认关时可以只让一张跟随，默认开时可以只让一张固定不动。",
+  "en": "### Added\n- Choose per tab whether a mind map follows the current note ([#56](https://github.com/JackWeiGogoga/gogoga-mindmap/issues/56)). The new chain button in the mind map toolbar turns following on or off for just that tab, and the tab remembers it after Obsidian restarts. The old **Follow the active note** setting is now the default for tabs you haven't set, renamed **New mind map tabs follow the active note**. With it off you can have one map follow; with it on you can keep one map fixed."
+ },
+ {
   "version": "1.13.0",
   "date": "2026-12-06",
   "zh": "### 新增\n- 只固定显示其中几条备注（B 站反馈）。不打开整张图的「展开备注」，也能挑几条备注一直显示在节点下面，比如只留要记的那几条，导图结构不会因为全部展开而变乱。点节点上的 ≡ 弹出备注，点「固定显示」；或者右键节点选「固定显示备注」，选中几个节点时一起固定，锁定时也能用。固定的备注点 ≡ 或右键「收起备注」就收起。固定了哪几条按文件记住，不改笔记。打开「展开备注」时照旧全部显示，关掉后回到只显示固定的那几条。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-04",
   "zh": "### 新增\n- 脑图里的表格（表格节点、备注里的表格）列宽可以锁定了：表格左上角菜单里打开「锁定列宽」，拖列边、双击列边、平均分布、撑满、恢复自动宽度、设置列宽都改不了，菜单里这几项变灰并说明原因；加列、改内容照常。和表格插件 0.37.0 一致。\n\n### 修复\n- 脑图里的表格，选中的格子里有表头时看不到选中框和底色（群友反馈）。现在选中框画在表头上面。\n- 很大的脑图导出 PNG 没反应，文件生成不出来（群友反馈）。图超过了浏览器画布的尺寸上限，现在会按上限自动缩小导出。\n- 导出的 PDF、PNG 里，带加粗、斜体的单行节点文字会折成两行、跑出节点框（群友反馈）。现在单行节点导出后还是一行。\n- 1.8.0 起，备注里的表格不再跟着备注框变窄，宽表格伸出框外。现在恢复成跟着框宽换行。",
   "en": "### Added\n- Tables in mind maps (table nodes and tables in notes) can lock their column widths: turn on **Lock column widths** in the table menu (top-left corner) and dragging or double-clicking a column edge, distribute, fit, reset to automatic and set column width no longer change them; those menu items are greyed out with the reason. Adding columns and editing content work as usual. Same as gogoga Table 0.37.0.\n\n### Fixed\n- In tables in mind maps, a selection that included header cells showed no outline or tint (user feedback). The selection outline is now drawn above the header.\n- Exporting a very large mind map as PNG did nothing and no file was created (user feedback). The image exceeded the browser's canvas size limit; it is now scaled down to fit.\n- In exported PDF and PNG files, single-line node text with bold or italic parts could wrap onto a second line and spill out of the node (user feedback). Single-line nodes now stay on one line.\n- Since 1.8.0, tables in notes no longer narrowed with the note box, so wide tables stuck out of it. They wrap to the box width again."
- },
- {
-  "version": "1.8.0",
-  "date": "2026-12-04",
-  "zh": "### 新增\n- 脑图里的表格（表格节点、备注里的表格）列宽可以设成具体的数值：列菜单里的「设置列宽…」输入像素数（40～2000）；选中一片跨几列时，右键菜单里的「设置列宽…」把这几列设成一样宽。和表格插件一致。\n\n### 修复\n- 脑图里的表格，格子里列表后面空一行再写顶格的文字，显示时会缩进到列表最后一项里（群友反馈）。现在和编辑时一样顶格显示。",
-  "en": "### Added\n- Tables in mind maps (table nodes and tables in notes) can have exact column widths: **Set column width…** in the column menu takes a number of pixels (40–2000); with a selection spanning several columns, **Set column width…** in the right-click menu gives them all the same width. Matches gogoga Table.\n\n### Fixed\n- In mind map tables, text written flush left after a list and a blank line in a cell was shown indented into the last list item (user feedback). It now shows flush left as it does while editing."
  }
 ];
