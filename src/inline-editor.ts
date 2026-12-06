@@ -10,7 +10,7 @@ import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { dropEmptyColors } from "./format";
 import { formatPreview, insertFormatBreak, visibleSelection } from "./cm-format";
-import { isWebUrl, linkDestination, pastedLink } from "./paste-link";
+import { hasOddBreaks, isWebUrl, linkDestination, normalizeBreaks, pastedLink } from "./paste-link";
 import { scrollInsideEditor } from "./scroll-inside";
 import { pairBackspace, pairInput } from "./auto-pair-core";
 
@@ -112,7 +112,7 @@ export class InlineEditor {
                 return !!opts.onKey?.(ev);
               },
               paste: (ev) => {
-                if (opts.onPaste?.(ev) || this.pasteLink(ev)) {
+                if (opts.onPaste?.(ev) || this.pasteLink(ev) || this.pasteBreaks(ev)) {
                   ev.preventDefault();
                   return true;
                 }
@@ -205,6 +205,16 @@ export class InlineEditor {
 
   get text(): string {
     return this.view.state.doc.toString();
+  }
+
+  /** 剪贴板里是 Word 软回车、\u2028 这类换行：换成 \n 再粘，编辑框才分得出行（见 normalizeBreaks）。处理了返回 true */
+  private pasteBreaks(ev: ClipboardEvent): boolean {
+    const clip = ev.clipboardData?.getData("text/plain") ?? "";
+    if (!hasOddBreaks(clip)) return false;
+    const text = normalizeBreaks(clip);
+    const { from, to } = this.view.state.selection.main;
+    this.view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, userEvent: "input.paste" });
+    return true;
   }
 
   /** 粘贴网址或本地路径：选中了文字就包成链接；没选中、能抓标题的先照常粘上，标题到了再换。处理了返回 true */

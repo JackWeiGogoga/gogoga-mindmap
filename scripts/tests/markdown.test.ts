@@ -895,3 +895,13 @@ test("frontmatter 的值后面跟 # 注释：按 YAML 去掉注释（README 的�
   assert.equal(frontmatterValue(fm, "title"), "C# 入门");
   assert.equal(frontmatterValue(fm, "tag"), "#重点");
 });
+
+test("粘贴：Word 软回车、\\u2028、\\u2029、\\r 分的行，照样一行一个节点（B 站反馈 分好行的文字挤成一个节点）", () => {
+  for (const sep of ["\u000b", "\u2028", "\u2029", "\r", "\r\n", "\u0085"]) {
+    assert.deepEqual(
+      parseClipboard(["第一行", "第二行", "第三行"].join(sep)).map((n) => n.text),
+      ["第一行", "第二行", "第三行"],
+      JSON.stringify(sep),
+    );
+  }
+});

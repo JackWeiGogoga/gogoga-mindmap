@@ -4,6 +4,14 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-06
+
+### 修复
+- 粘贴用 Word 软回车、或者一些 App 和 PDF 用的行分隔符、段分隔符分行的文字时，几行挤成了一行（编辑主题时粘贴、直接粘成新主题都是）。现在这几种换行和普通换行一样处理：编辑时在主题里换行，直接粘贴时一行一个主题。
+- 节点表格的数字列：小数位改小（比如从 3 位改成 1 位）后没有变化。现在多补的 0 会按新的位数去掉；自己输入的数字不会被四舍五入掉。
+- 备注里有长文字的表格时，双击进编辑表格会变窄一截，换行位置变了，看着像字变大了。现在查看和编辑时表格一样宽、位置不动。
+- 节点里带别的样式的颜色标签（比如别的工具写的 `<span style="color: …; font-weight: bold;">`，或者颜色加底色的）整段露成了源码，颜色值还被当成了标签。现在按样式显示，编辑时标签也藏着；只认文字颜色、底色、粗细、斜体、下划线和删除线，原文不改。
+
 ## [1.12.0] - 2026-12-05
 
 ### 新增
@@ -1594,7 +1602,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.1...HEAD
+[1.12.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.0...1.12.1
 [1.12.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.1...1.12.0
 [1.11.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.0...1.11.1
 [1.11.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.10.0...1.11.0

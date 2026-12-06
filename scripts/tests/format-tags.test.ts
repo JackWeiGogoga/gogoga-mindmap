@@ -69,3 +69,17 @@ test("随便选、反复加减格式（选区可以落在标签中间）：标�
   }
   assert.ok(changed > 8000, `只改了 ${changed} 次，这组测试没测到东西`);
 });
+
+test("safeStyle：只留颜色、底色、粗细、斜体、下划线 / 删除线，值要对得上", async () => {
+  const { safeStyle } = await import("../../src/format");
+  assert.equal(safeStyle("color: #1f3a5f; font-weight: bold;"), "color: #1f3a5f; font-weight: bold");
+  assert.equal(safeStyle("color: #d32f2f; background-color: #fff3cd;"), "color: #d32f2f; background-color: #fff3cd");
+  assert.equal(safeStyle("position: fixed; color: red; background: url(x.png); font-style: italic"), "color: red; font-style: italic");
+  assert.equal(safeStyle("color: expression(alert(1)); font-weight: 900"), "font-weight: 900");
+  assert.equal(safeStyle("text-decoration: underline; width: 100px"), "text-decoration: underline");
+});
+
+test("tagScraps：带别的样式的完整标签不算残缺", () => {
+  assert.equal(tagScraps('<span style="color: #1f3a5f; font-weight: bold;">字</span>'), 0);
+  assert.equal(tagScraps('<span style="color: #1f3a5f; font-weight: bold;">字'), 1);
+});

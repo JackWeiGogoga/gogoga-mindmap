@@ -4,10 +4,10 @@
  * 链接、公式、图片、标签这些在编辑时照旧显示源码。不碰 DOM，方便单测。
  */
 
-import { highlightColor, type HighlightColor } from "./format";
+import { highlightColor, safeStyle, type HighlightColor } from "./format";
 import { TOKEN_RE } from "./tokens";
 
-export type SpanKind = "strong" | "em" | "mark" | "del" | "code" | "color" | "bg" | "u";
+export type SpanKind = "strong" | "em" | "mark" | "del" | "code" | "color" | "bg" | "u" | "styled" | "styledMark";
 
 export interface FormatSpan {
   kind: SpanKind;
@@ -19,6 +19,8 @@ export interface FormatSpan {
   innerTo: number;
   /** 文字颜色 / 荧光笔的颜色 */
   color?: string;
+  /** 带别的样式的 <span>、<mark>：safeStyle 留下的样式 */
+  style?: string;
   /** ==🔴文字== 的高亮颜色（emoji 算在开头的标记符里） */
   highlight?: HighlightColor;
   /** 标记是 HTML 标签（颜色、<mark>、<u>）：很长，露出来会把排版整个挤开，编辑时始终藏着 */
@@ -26,7 +28,7 @@ export interface FormatSpan {
 }
 
 /** TOKEN_RE 里带格式的分组：分组号 → 种类、收尾标记的长度、里面能不能再套格式 */
-const GROUPS: { group: number; kind: SpanKind; close: number; nested: boolean; colorGroup?: number; html?: boolean }[] = [
+const GROUPS: { group: number; kind: SpanKind; close: number; nested: boolean; colorGroup?: number; styleGroup?: number; html?: boolean }[] = [
   { group: 10, kind: "strong", close: 2, nested: true },
   { group: 11, kind: "strong", close: 2, nested: true },
   { group: 12, kind: "code", close: 1, nested: false },
@@ -38,6 +40,8 @@ const GROUPS: { group: number; kind: SpanKind; close: number; nested: boolean; c
   { group: 24, kind: "bg", close: "</mark>".length, nested: true, colorGroup: 23, html: true },
   { group: 25, kind: "mark", close: "</mark>".length, nested: true, html: true },
   { group: 26, kind: "u", close: "</u>".length, nested: true, html: true },
+  { group: 28, kind: "styled", close: "</span>".length, nested: true, styleGroup: 27, html: true },
+  { group: 30, kind: "styledMark", close: "</mark>".length, nested: true, styleGroup: 29, html: true },
 ];
 
 /** 编辑框文字（换行是 \n）里所有带格式的段落，外层在前 */
@@ -72,7 +76,7 @@ function scanAcross(flat: string, offset: number, out: FormatSpan[]): void {
     const to = from + m[0].length;
     const innerTo = to - g.close;
     const innerFrom = innerTo - m[g.group].length;
-    out.push({ kind: g.kind, from, to, innerFrom, innerTo, ...(g.colorGroup ? { color: m[g.colorGroup] } : {}), html: true });
+    out.push({ kind: g.kind, from, to, innerFrom, innerTo, ...(g.colorGroup ? { color: m[g.colorGroup] } : {}), ...(g.styleGroup ? { style: safeStyle(m[g.styleGroup]) } : {}), html: true });
     scanAcross(m[g.group], innerFrom, out);
   }
 }
@@ -94,6 +98,7 @@ function scan(text: string, offset: number, out: FormatSpan[]): void {
       innerFrom,
       innerTo,
       ...(g.colorGroup ? { color: m[g.colorGroup] } : {}),
+      ...(g.styleGroup ? { style: safeStyle(m[g.styleGroup]) } : {}),
       ...(hc ? { highlight: hc.color } : {}),
       ...(g.html ? { html: true } : {}),
     });
@@ -260,12 +265,12 @@ export function balancedSlice(text: string, from: number, to: number): string {
 /** 收尾写法一样、不能直接套在一起的算一类：<span>、<mark>（带不带颜色）、<u>、粗体、斜体…… */
 function slotOf(s: FormatSpan): string {
   if (!s.html) return s.kind;
-  return s.kind === "color" ? "<span>" : s.kind === "u" ? "<u>" : "<mark>";
+  return s.kind === "color" || s.kind === "styled" ? "<span>" : s.kind === "u" ? "<u>" : "<mark>";
 }
 
 /** 两段同类的格式看起来一样 */
 function sameLook(a: FormatSpan, b: FormatSpan): boolean {
-  return a.kind === b.kind && (a.color ?? "").toLowerCase() === (b.color ?? "").toLowerCase();
+  return a.kind === b.kind && (a.color ?? "").toLowerCase() === (b.color ?? "").toLowerCase() && (a.style ?? "") === (b.style ?? "");
 }
 
 /**

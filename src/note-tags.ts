@@ -44,6 +44,8 @@ function lineSpans(lineFrom: number, text: string): FormatSpan[] {
 function contentMark(span: FormatSpan): Decoration {
   if (span.kind === "color") return Decoration.mark({ attributes: { style: `color: ${span.color}` } });
   if (span.kind === "bg") return Decoration.mark({ class: "mm-note-mark", attributes: { style: `background: ${span.color}` } });
+  // 带别的样式的标签：style 已经过 safeStyle
+  if (span.kind === "styled" || span.kind === "styledMark") return Decoration.mark({ class: span.kind === "styledMark" ? "mm-note-mark" : undefined, attributes: { style: span.style ?? "" } });
   return span.kind === "u" ? U : MARK;
 }
 

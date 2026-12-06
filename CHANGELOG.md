@@ -4,6 +4,14 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-06
+
+### Fixed
+- Pasting text whose lines were separated by Word soft returns or the line/paragraph separators some apps and PDFs use squashed all the lines together, whether pasted into a topic being edited or as new topics. These line breaks are now treated like ordinary ones: line breaks inside the topic, or one topic per line.
+- Number columns in node tables: lowering the decimal places (say from 3 to 1) didn't take effect. Padded zeros are now dropped down to the new setting; digits you typed are never rounded away.
+- Note tables with long text got narrower when you double-clicked to edit, so lines wrapped differently and the text looked bigger. The table now has the same width and position whether you're viewing or editing.
+- Colour tags carrying other styles in a node (such as `<span style="color: …; font-weight: bold;">` written by other tools, or colour plus background) showed up as raw source, and the colour value was even taken as a tag. They now display with their styles, and the tags stay hidden while you edit. Only text colour, background, weight, italics, underline and strikethrough are applied; your text is left as it is.
+
 ## [1.12.0] - 2026-12-05
 
 ### Added
@@ -1594,7 +1602,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.1...HEAD
+[1.12.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.0...1.12.1
 [1.12.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.1...1.12.0
 [1.11.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.0...1.11.1
 [1.11.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.10.0...1.11.0

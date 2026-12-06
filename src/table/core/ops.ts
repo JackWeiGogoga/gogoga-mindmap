@@ -5,7 +5,7 @@
 
 import { type Align, type Calc, type CellColor, type ColType, cellFromSource, cellRef, parseRange, parseRef, rangeRef, type Rect, type Table, type TableDensity, type TableMeta, type TableStyle, type VAlign } from "./table";
 import { fillSeries } from "./fill";
-import { formatNumber, joinTags, type NumFmt, readDate, reformatDate, reformatNumber, splitTags, type Ymd } from "./coltype";
+import { formatNumber, joinTags, type NumFmt, readDate, reformatDate, reformatNumber, splitTags, trimZeros, type Ymd } from "./coltype";
 import { evalFormula, type FxEmpty, type FxError, type FxNode, formatFx, formulaRefs, fxEmptyOf, fxErrorOf, nameOk, parseFormula, renameInFormula } from "./formula";
 
 export function cloneTable(t: Table): Table {
@@ -956,6 +956,10 @@ export function setColType(t: Table, c: number, ty: ColType | null): Table {
   if (c < 0 || c >= colCount(t)) return t;
   const n = cloneTable(t);
   const a = Array.from({ length: colCount(n) }, (_, i) => n.meta.ty?.[i] ?? null);
+  // 数字列改小数位：先把以前补上的 0 去掉，不然「改成 3 位再改回 1 位」还是 3 位（补的 0 被当成打的位数留着）
+  const old = a[c];
+  if (old?.t === "num" && ty?.t === "num" && old.d !== ty.d && !formulaOf(n, c))
+    for (const r of dataCells(n, c)) n.cells[r][c] = trimZeros(n.cells[r][c], ty.d ?? 0);
   a[c] = ty ? { ...ty } : null;
   if (a.some(Boolean)) n.meta.ty = a;
   else delete n.meta.ty;

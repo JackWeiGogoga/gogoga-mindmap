@@ -3,7 +3,7 @@ import test from "node:test";
 import { formatSpans, guardHiddenMarks, revealed, type TextEdit } from "../../src/live-preview";
 
 /** 每段写成「种类:中间的文字」，方便看 */
-const show = (text: string) => formatSpans(text).map((s) => `${s.kind}:${text.slice(s.innerFrom, s.innerTo)}${s.color ? `@${s.color}` : ""}`);
+const show = (text: string) => formatSpans(text).map((s) => `${s.kind}:${text.slice(s.innerFrom, s.innerTo)}${s.color ? `@${s.color}` : ""}${s.style ? `{${s.style}}` : ""}`);
 
 test("常用格式：认出种类和中间的文字", () => {
   assert.deepEqual(show("a **粗** b *斜* c ==亮== d ~~删~~ e `码`"), ["strong:粗", "em:斜", "mark:亮", "del:删", "code:码"]);
@@ -181,4 +181,9 @@ test("下划线 <u>：认成 u，标签藏着，里面还能套格式", () => {
   const u = spans.find((s) => s.kind === "u")!;
   assert.deepEqual([u.from, u.innerFrom, u.innerTo, u.to, u.html], [1, 4, 10, 14, true]);
   assert.ok(spans.some((s) => s.kind === "strong" && s.innerFrom === 6 && s.innerTo === 8));
+});
+
+test("带别的样式的 <span>、<mark>：编辑框里也藏标签、显示样式，里面的格式照认", () => {
+  assert.deepEqual(show('<span style="color: #1f3a5f; font-weight: bold;">［**修**改］</span>'), ["styled:［**修**改］{color: #1f3a5f; font-weight: bold}", "strong:修"]);
+  assert.deepEqual(show('<mark style="background:#ff9f4399; position: fixed">甲</mark>'), ["styledMark:甲{background: #ff9f4399}"]);
 });

@@ -4,7 +4,7 @@
  * 输出全部用 DOM API 构造，不拼 HTML。
  */
 
-import { highlightColor } from "./format";
+import { highlightColor, safeStyle } from "./format";
 import { t } from "./i18n";
 import { TOKEN_RE } from "./tokens";
 import { formatSpans } from "./live-preview";
@@ -501,6 +501,14 @@ function renderSegment(el: HTMLElement, text: string, opts: InlineOptions, neste
       else e.style.background = m[23];
       e.classList.add(m[21] !== undefined ? "mm-color" : "mm-bg");
       renderSegment(e, m[22] ?? m[24], opts, true);
+      el.appendChild(e);
+    } else if (m[27] !== undefined || m[29] !== undefined) {
+      // 带别的样式的标签：只套 safeStyle 留下的那几项
+      const e = createEl(m[27] !== undefined ? "span" : "mark");
+      const css = safeStyle(m[27] ?? m[29]);
+      if (css) e.setAttribute("style", css);
+      e.classList.add(m[27] !== undefined ? "mm-styled" : "mm-bg");
+      renderSegment(e, m[28] ?? m[30], opts, true);
       el.appendChild(e);
     }
   }

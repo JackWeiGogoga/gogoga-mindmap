@@ -60,6 +60,35 @@ const COLORED_HIGHLIGHT = new RegExp(`==(${EMOJI_ALT})(.+?)==`, "gu");
 const COLOR = String.raw`#[0-9a-fA-F]{3,8}|[a-zA-Z]+|rgba?\([\d\s.,%]+\)`;
 export const COLOR_OPEN_SRC = String.raw`<span style="color:\s*(${COLOR})\s*;?\s*">`;
 export const BG_OPEN_SRC = String.raw`<mark style="background(?:-color)?:\s*(${COLOR})\s*;?\s*">`;
+/**
+ * 带别的样式的 <span style="…">、<mark style="…">（群友 gogoga20：别的工具写的 color 加 font-weight、颜色加底色）：
+ * 只为显示出来，格式栏改颜色这些操作不碰它们（还是只认上面两种），原文一个字不改。分组是整串 style
+ */
+// style 里得是规规矩矩的「属性: 值;」：值里只有字母数字、# % ( ) , . ! / 空格和连字符。
+// 被拆坏的标签（中间插进了 **、| 之类）对不上，还当残缺的看（tagScraps 靠它防格式操作把标签改坏）
+const STYLE_DECL = String.raw`\s*[a-zA-Z-]+\s*:\s*[\w#%(),.!/ -]+?\s*`;
+const STYLE_LIST = String.raw`((?:${STYLE_DECL};)*${STYLE_DECL};?\s*)`;
+export const STYLED_SPAN_OPEN_SRC = String.raw`<span style="${STYLE_LIST}">`;
+export const STYLED_MARK_OPEN_SRC = String.raw`<mark style="${STYLE_LIST}">`;
+const SAFE_COLOR = new RegExp(String.raw`^(?:${COLOR})$`);
+/**
+ * 只留下能安全放进 style 的几项（文字颜色、底色、粗细、斜体、下划线 / 删除线），值都要对得上格式；
+ * 其余的（定位、url()、expression……）一律丢掉
+ */
+export function safeStyle(css: string): string {
+  const out: string[] = [];
+  for (const decl of css.split(";")) {
+    const i = decl.indexOf(":");
+    if (i < 0) continue;
+    const prop = decl.slice(0, i).trim().toLowerCase();
+    const val = decl.slice(i + 1).trim().replace(/\s*!important$/i, "");
+    if ((prop === "color" || prop === "background" || prop === "background-color") && SAFE_COLOR.test(val)) out.push(`${prop}: ${val}`);
+    else if (prop === "font-weight" && /^(?:normal|bold|bolder|lighter|[1-9]00)$/i.test(val)) out.push(`${prop}: ${val}`);
+    else if (prop === "font-style" && /^(?:normal|italic|oblique)$/i.test(val)) out.push(`${prop}: ${val}`);
+    else if ((prop === "text-decoration" || prop === "text-decoration-line") && /^(?:none|underline|line-through|underline line-through|line-through underline)$/i.test(val)) out.push(`${prop}: ${val}`);
+  }
+  return out.join("; ");
+}
 
 type ColorKind = "color" | "bg";
 const TAG_RE: Record<ColorKind, RegExp> = {
@@ -276,7 +305,7 @@ const LEADING_TAG = new RegExp(`^(?:${ANY_TAG})`);
 const TRAILING_TAG = new RegExp(`(?:${ANY_TAG})$`);
 
 /** 会写进文字里的标签，完整的一个 */
-const WHOLE_TAG = new RegExp(`${ANY_TAG}|</?u>|<mark>|<br\\s*/?>`, "g");
+const WHOLE_TAG = new RegExp(`${ANY_TAG}|${STYLED_SPAN_OPEN_SRC}|${STYLED_MARK_OPEN_SRC}|</?u>|<mark>|<br\\s*/?>`, "g");
 
 /** 文字里有几处残缺的标签：去掉完整的标签以后还剩下的半截，加上开头和收尾对不上的个数 */
 export function tagScraps(text: string): number {

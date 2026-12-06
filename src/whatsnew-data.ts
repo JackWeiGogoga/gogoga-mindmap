@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.12.1",
+  "date": "2026-12-06",
+  "zh": "### 修复\n- 粘贴用 Word 软回车、或者一些 App 和 PDF 用的行分隔符、段分隔符分行的文字时，几行挤成了一行（编辑主题时粘贴、直接粘成新主题都是）。现在这几种换行和普通换行一样处理：编辑时在主题里换行，直接粘贴时一行一个主题。\n- 节点表格的数字列：小数位改小（比如从 3 位改成 1 位）后没有变化。现在多补的 0 会按新的位数去掉；自己输入的数字不会被四舍五入掉。\n- 备注里有长文字的表格时，双击进编辑表格会变窄一截，换行位置变了，看着像字变大了。现在查看和编辑时表格一样宽、位置不动。\n- 节点里带别的样式的颜色标签（比如别的工具写的 `<span style=\"color: …; font-weight: bold;\">`，或者颜色加底色的）整段露成了源码，颜色值还被当成了标签。现在按样式显示，编辑时标签也藏着；只认文字颜色、底色、粗细、斜体、下划线和删除线，原文不改。",
+  "en": "### Fixed\n- Pasting text whose lines were separated by Word soft returns or the line/paragraph separators some apps and PDFs use squashed all the lines together, whether pasted into a topic being edited or as new topics. These line breaks are now treated like ordinary ones: line breaks inside the topic, or one topic per line.\n- Number columns in node tables: lowering the decimal places (say from 3 to 1) didn't take effect. Padded zeros are now dropped down to the new setting; digits you typed are never rounded away.\n- Note tables with long text got narrower when you double-clicked to edit, so lines wrapped differently and the text looked bigger. The table now has the same width and position whether you're viewing or editing.\n- Colour tags carrying other styles in a node (such as `<span style=\"color: …; font-weight: bold;\">` written by other tools, or colour plus background) showed up as raw source, and the colour value was even taken as a tag. They now display with their styles, and the tags stay hidden while you edit. Only text colour, background, weight, italics, underline and strikethrough are applied; your text is left as it is."
+ },
+ {
   "version": "1.12.0",
   "date": "2026-12-05",
   "zh": "### 新增\n- Markdown 视图右上角也有「分屏对照」按钮了（群友反馈找不到入口，以前只在 ⋯ 菜单最下面）。所有笔记都有，不只是脑图笔记；旁边已经显示着这篇的脑图时自动藏起来，脑图笔记里它紧挨在「以思维导图打开」左边。设置 →「Markdown 与嵌入」的「同步」里可以关掉。\n- 白板（Canvas）里的脑图笔记卡片可以显示成 Markdown 了（#68）。设置 →「Markdown 与嵌入」→「嵌入」里的「白板卡片里的脑图笔记显示为」选「Markdown」，拖进白板的脑图笔记卡片就照 Obsidian 原样显示文字；默认还是显示脑图。只管笔记卡片，笔记里的 `![[脑图]]` 嵌入照旧；改了设置，打开着的白板马上换过来。\n- 点选概要或外框后按退格 / Delete 就能删除，⌘Z 能恢复；一个节点同时带外框和概要时，删点中的那一个。\n- 备注小窗「编辑」旁边加了「删除备注」按钮（背诵时不显示）。\n- 概要的编辑框里选中文字也出格式栏了，加粗、文字颜色都能用，颜色切换视图后还在。\n\n### 改进\n- 同一父节点下不连续地选了几个节点再加概要，现在合成一个概要，从第一个括到最后一个（以前被拆成几段）。中间夹着已经有概要的节点时，仍按段分开。\n- 「展开到第几层」菜单按图的实际深度列出来（最少 3 层、最多 9 层），层数多的图也能一次展开到底。\n- 禅模式里选中文字时照常出格式栏；节点工具栏、主工具栏和大纲面板还是藏着。\n- 查看备注时，里面的表格也按 gogoga Table 设置里的默认值画（文字大小、对齐、样式、斑马纹、密度），和编辑时一样大，双击进编辑不再跳一下（只升级脑图也行）。\n- 手机上不再显示「分屏对照」的按钮和菜单项：手机上的 Obsidian 不能分屏，以前点了会多开一个看不见的标签页，看着像没反应。直接运行命令时会提示用右上角的按钮在脑图和 Markdown 之间切换。\n- 备注和代码块里的表格跟着 gogoga Table 0.39.0 更新：十字高亮时选中的那一格颜色更深；表格外面弹出的菜单开着时点格子，菜单会关。\n\n### 修复\n- iPhone 上来回打开脑图（比如在首页和脑图之间切换）几次后，Obsidian 会闪退重开。原因是手机上平移、缩放时把整张图临时提成一个合成层，打开时缩小到适应窗口那一下也会这样，iPhone 内存顶满就被系统关掉。现在手机上不再这样做；在 iPhone 上冷启动后来回打开十几次没再闪退，拖动、缩放、放大后的文字都正常。\n- 中心主题是文件名（笔记里没有一级标题）时，给它设的颜色、标注、关联线、宽度存不下来，切换视图后就没了；加高亮、删除线还会把笔记改名成 `==名字==.md`。现在这些操作会灰掉并提示：在笔记里加一个一级标题（只能有一个）就能设置。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-04",
   "zh": "### 改进\n- 脑图里的表格（表格节点、备注里的表格）斑马纹和样式分开了：表格左上角菜单的样式下面多了「斑马纹（隔行换色）」开关，默认、极简线、三线表都能加斑马纹。以前选了斑马纹样式的表格会自动换成「默认样式 + 斑马纹」，看起来和原来一样。和表格插件 0.35.0 一致。",
   "en": "### Changed\n- Tables in mind maps (table nodes and tables in notes) now treat zebra stripes as a separate toggle: the table menu has **Zebra stripes** below the styles, and Default, Minimal and Three-line tables can all have them. Tables that used the Zebra style switch to Default plus zebra stripes and look the same as before. Matches gogoga Table 0.35.0."
- },
- {
-  "version": "1.7.1",
-  "date": "2026-12-03",
-  "zh": "### 改进\n- 编辑节点文字时按 Esc 也保留打的字了，和 Enter 一样退出编辑（群友反馈：用输入法时连按几下 Esc 清掉打错的拼音，多按的那一下把节点里辛苦打的一大段字都丢了）。标注、概要、关联线上的文字、外框标题、大纲里改名也一样。想放弃这次修改，按 ⌘Z。新节点、新概要没打字就按 Esc，照旧不留下。",
-  "en": "### Changed\n- Pressing Esc while editing a node now keeps what you typed and leaves editing, just like Enter (user feedback: pressing Esc a few times to clear a mistyped input-method entry could wipe out a long piece of text with the last press). Callouts, summaries, relationship labels, boundary titles and renaming in the outline work the same way. To throw away an edit, press ⌘Z. A new node or summary left untouched still disappears on Esc."
  }
 ];

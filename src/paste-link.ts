@@ -79,3 +79,17 @@ export function htmlCharset(contentType: string | undefined, head: string): stri
   const fromMeta = /<meta[^>]+charset\s*=\s*["']?([\w-]+)/i.exec(head)?.[1];
   return (fromHeader || fromMeta || "utf-8").toLowerCase();
 }
+
+/**
+ * 剪贴板里各种「换行」统一成 \n：Word 的软回车（\u000b）、苹果 / PDF 等的行分隔符、段分隔符（\u2028、\u2029）、
+ * 老 Mac 的 \r、\u0085。编辑框和 Markdown 只认 \n，别的当成普通字符，显示成空格或者干脆看不见，分好的行挤成一行（B 站反馈）
+ */
+// eslint-disable-next-line no-control-regex -- 要认的就是这几个控制字符
+const ODD_BREAKS = /\r\n?|[\u000b\u000c\u0085\u2028\u2029]/g;
+export function normalizeBreaks(text: string): string {
+  return text.replace(ODD_BREAKS, "\n");
+}
+export function hasOddBreaks(text: string): boolean {
+  // eslint-disable-next-line no-control-regex -- 同上
+  return /[\r\u000b\u000c\u0085\u2028\u2029]/.test(text);
+}

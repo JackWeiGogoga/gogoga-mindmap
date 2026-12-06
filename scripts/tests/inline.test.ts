@@ -285,3 +285,14 @@ test("答案标记可以换：新的、旧的 🙈 都认，半角符号要后�
   assert.deepEqual(MARKER_GROUPS[4].emojis, ["🙈"]);
   assert.equal(isAnswer("🙈 答案"), true);
 });
+
+test("带别的样式的 <span style>、<mark style>（群友 gogoga20）：整段认成一个，不再露源码、不把颜色值当标签", () => {
+  assert.deepEqual(tokens('<span style="color: #1f3a5f; font-weight: bold;">［修改］</span>'), [[27, '<span style="color: #1f3a5f; font-weight: bold;">［修改］</span>']]);
+  assert.deepEqual(tokens('<span style="color: #d32f2f; background-color: #fff3cd;">保障</span>'), [[27, '<span style="color: #d32f2f; background-color: #fff3cd;">保障</span>']]);
+  assert.deepEqual(tokens('<mark style="background:#ff9f4399; font-weight: bold">甲</mark>'), [[29, '<mark style="background:#ff9f4399; font-weight: bold">甲</mark>']]);
+  // 只有颜色的还是原来那种（格式栏认它）
+  assert.deepEqual(tokens('<span style="color: red">红</span>').map((t) => t[0]), [21]);
+  assert.deepEqual(tokens('<mark style="background: #ff0">黄</mark>').map((t) => t[0]), [23]);
+  // style 被拆坏的不认
+  assert.deepEqual(tokens('<span style="color: #1f3a5f; font-we**ight: bold;">字</span>').map((t) => t[0]).includes(27), false);
+});

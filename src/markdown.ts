@@ -13,6 +13,7 @@
  */
 
 import { fontSizeOk } from "./table/core/table";
+import { normalizeBreaks } from "./paste-link";
 import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayout, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, Boundary, createNode, findByPath, FloatPos, HiddenSpan, isAncestor, pathOf, Relation, type RelShape, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes } from "./model";
 
 export const COLOR_NAMES = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"] as const;
@@ -505,7 +506,7 @@ export function subtreeToList(node: MindNode, indent = "\t", plain = false): str
 
 /** 剪贴板文本 → 游离的节点列表：有标题/列表结构就按结构来，纯文本则每行一个节点 */
 export function parseClipboard(text: string): MindNode[] {
-  const trimmed = text.replace(/\r/g, "").trim();
+  const trimmed = normalizeBreaks(text).trim();
   if (!trimmed) return [];
   const quoted = parseQuoteBlocks(trimmed);
   if (quoted) return quoted;

@@ -108,6 +108,8 @@ function contentMark(span: FormatSpan, prefix: string): Decoration {
   if (span.kind === "color") return Decoration.mark({ attributes: { style: `color: ${span.color}` } });
   if (span.highlight) return Decoration.mark({ class: `${prefix}-mark`, attributes: { "data-highlight": span.highlight } });
   if (span.kind === "bg") return Decoration.mark({ class: `${prefix}-mark`, attributes: { style: `background: ${span.color}` } });
+  // 带别的样式的标签：style 已经过 safeStyle
+  if (span.kind === "styled" || span.kind === "styledMark") return Decoration.mark({ class: span.kind === "styledMark" ? `${prefix}-mark` : undefined, attributes: { style: span.style ?? "" } });
   return marksFor(prefix).kinds[span.kind];
 }
 

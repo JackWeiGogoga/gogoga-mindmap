@@ -3,7 +3,7 @@
  * 节点、格子文字里能识别的行内写法：一个大正则 TOKEN_RE，分组含义见末尾。
  */
 
-import { BG_OPEN_SRC, COLOR_OPEN_SRC } from "./format";
+import { BG_OPEN_SRC, COLOR_OPEN_SRC, STYLED_MARK_OPEN_SRC, STYLED_SPAN_OPEN_SRC } from "./format";
 
 /**
  * 裸 URL 自动成链。放在 TOKEN_RE 最后，靠正则的「最左优先」保证
@@ -61,10 +61,14 @@ export const TOKEN_RE = new RegExp(
     // 不带颜色的 <mark>文字</mark>：和 ==高亮== 一样
     `|<mark>${tagBody("mark")}` +
     // 下划线：<u>文字</u>（Markdown 没有下划线语法，Obsidian 里通行这个 HTML 写法）
-    `|<u>${tagBody("u")}`,
+    `|<u>${tagBody("u")}` +
+    // 带别的样式的 <span style="…">、<mark style="…">：放在只有颜色的两种后面，那两种先认（最左同位置时前面的分组优先）
+    `|${STYLED_SPAN_OPEN_SRC}${tagBody("span")}` +
+    `|${STYLED_MARK_OPEN_SRC}${tagBody("mark")}`,
   "gu",
 );
 
 // 分组含义：1-2 ![[图片|参数]]  3-4 ![alt](url)  5 $公式$  6-7 [[链接|别名]]  8-9 [文字](url)
 // 10-11 粗体  12 行内代码  13 删除线  14 高亮  15-16 斜体  17 #标签  18 裸 URL  19 <iframe> 的属性串
 // 20 被反斜杠转义的标点  21-22 文字颜色  23-24 荧光笔颜色  25 <mark> 高亮  26 <u> 下划线
+// 27-28 带别的样式的 <span>（style 串、文字）  29-30 带别的样式的 <mark>

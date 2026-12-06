@@ -13754,6 +13754,11 @@ export class MindMapCanvas {
       }
     } else {
       pop.classList.add("is-view");
+      // 能所见即所得编辑时，查看的边距和编辑时一样（右边留滚动条位置，有表格时左边留手柄位置）：双击进编辑，表格不变窄、换行不变（群友 zhiqiang）
+      if (this.opts.editable && this.opts.noteLiveEdit?.() && this.opts.host?.createNoteEditor) {
+        pop.classList.add("is-live-twin");
+        pop.classList.toggle("has-table", /^[ \t]*\|.*\|[ \t]*$/m.test(unescapeNote(node.note)));
+      }
       const body = createDiv();
       body.className = "mm-popover-body";
       this.wireNoteBody(body);

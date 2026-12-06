@@ -60,6 +60,19 @@ function writeShown(shown: number, f: NumFmt, places: number | null): string {
 }
 
 /**
+ * 改小数位时：把小数末尾多出来的 0 去掉（最多去到 keep 位）。以前补到 3 位的 1.500 改成 1 位时变回 1.5；
+ * 不是 0 的位不动（不四舍五入丢掉）。不是数的原样返回
+ */
+export function trimZeros(text: string, keep: number): string {
+  if (!readNumber(text)) return text;
+  return text.replace(/\.(\d+)(?!.*\d)/, (_all, dec: string) => {
+    let d = dec;
+    while (d.length > keep && d.endsWith("0")) d = d.slice(0, -1);
+    return d ? "." + d : "";
+  });
+}
+
+/**
  * 数字列里提交的一格：是数就按列的格式重写，不是数（空的、文字）原样返回。
  * 百分比列里打 12 就是 12%（和 Excel 一样）；不是百分比的列里写 12% 换成 0.12。
  * 小数位：设了就补到这么多位，但打的位数更多时留着（不四舍五入丢掉）
