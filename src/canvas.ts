@@ -2432,7 +2432,8 @@ export class MindMapCanvas {
         n.addEventListener("click", (ev) => {
           ev.stopPropagation();
           // 展开备注时图标管这一条的收起 / 展开；收起时（或卡片按设置没有可显示的）还是弹窗看
-          if (this.notesExpanded && this.cardText(live())) this.toggleNoteCard(live());
+          // 固定显示着的也是：点图标收起
+          if ((this.notesExpanded || this.cardState.get(live().id)?.pinned) && this.cardText(live())) this.toggleNoteCard(live());
           else this.toggleNotePopover(live());
         });
         el.append(n);
@@ -11582,6 +11583,13 @@ export class MindMapCanvas {
       },
       sep,
     );
+    // 固定显示备注：右键的是选中的节点之一就对选中的一起（学生挑几条要记的一次固定）；不改笔记，锁定、只读时也能用
+    const pinGroup = (this.selected.size > 1 && this.selected.has(node) ? [...this.selected] : [node]).filter((n) => this.canPinNote(n));
+    const pinOpen = pinGroup.every((n) => this.cardOpen(this.cardState.get(n.id)));
+    const pinEntry: MenuEntry | null = pinGroup.length
+      ? { id: "pinNote", title: pinOpen ? t("menu.unpinNote") : t("menu.pinNote"), icon: pinOpen ? "chevron-up" : "pin", run: () => this.setCardsOpen(pinGroup, !pinOpen) }
+      : null;
+    if (!editable && pinEntry) entries.push(pinEntry, sep);
     if (editable) {
       if (link) {
         entries.push(
@@ -11595,6 +11603,7 @@ export class MindMapCanvas {
         { id: "note", title: `${node.note ? t("menu.editNote") : t("menu.addNote")}  ${sc("Mod", "Shift", "M")}`, icon: "sticky-note", run: () => this.toggleNotePopover(node, true) },
       );
       if (this.noteShown(node)) entries.push({ id: "deleteNote", title: t("menu.deleteNote"), icon: "trash-2", run: () => this.deleteNote(node) });
+      if (pinEntry) entries.push(pinEntry);
       entries.push(
         // 带标注的节点：编辑、颜色、删除收进「标注」二级菜单（颜色原来只在气泡上右键才有，不好找，蝈蝈）；
         // 第一层项数不变，菜单才放得进窗口
@@ -13114,10 +13123,11 @@ export class MindMapCanvas {
       const note = this.noteShown(n);
       if (note) {
         const card = this.cardState.get(n.id);
-        const text = this.notesExpanded ? this.cardText(n) : "";
-        const shown = this.notesExpanded && !card?.collapsed && !!text;
+        const text = this.notesExpanded || card?.pinned ? this.cardText(n) : "";
+        const shown = !!text && this.cardOpen(card);
         const icon = this.els.get(n.id)?.querySelector<HTMLElement>(".mm-note-icon");
-        const state = !this.notesExpanded || !text ? "popover" : shown ? "open" : "closed";
+        // 没开「展开备注」、也没固定的：点图标弹窗看
+        const state = !text || (!this.notesExpanded && !shown) ? "popover" : shown ? "open" : "closed";
         if (icon && icon.dataset.state !== state) {
           icon.dataset.state = state;
           icon.classList.toggle("is-expanded", shown);
@@ -13355,11 +13365,36 @@ export class MindMapCanvas {
     }
   }
 
-  /** 展开时单独收起 / 重新展开某一条（按文件记住） */
+  /** 这条备注的卡片该不该显示（不看有没有可显示的文字）：开了「展开备注」就是没单独收起，没开就是固定了 */
+  private cardOpen(card: NoteCardState | undefined): boolean {
+    return this.notesExpanded ? !card?.collapsed : !!card?.pinned;
+  }
+
+  /** 单独收起 / 展开某一条（按文件记住）：开着「展开备注」时改的是单独收起，没开时是固定显示 */
   private toggleNoteCard(node: MindNode): void {
-    const card = this.cardState.get(node.id);
-    this.updateCard(node, { collapsed: card?.collapsed ? undefined : true });
-    this.reflow();
+    this.setCardsOpen([node], !this.cardOpen(this.cardState.get(node.id)));
+  }
+
+  /** 能固定显示：宿主会记下来（嵌入的图不记），卡片也有可显示的内容 */
+  private canPinNote(node: MindNode): boolean {
+    return !!this.opts.onNoteCardsChange && !!this.cardText(node);
+  }
+
+  /**
+   * 几条备注一起显示在节点下面 / 收起。收起时连固定一起去掉：开着「展开备注」时收起的，关掉后也不该冒出来
+   */
+  private setCardsOpen(nodes: MindNode[], open: boolean): void {
+    let changed = false;
+    for (const n of nodes) {
+      if (!this.cardText(n)) continue;
+      const card = this.cardState.get(n.id);
+      if (this.cardOpen(card) === open) continue;
+      if (open) this.updateCard(n, this.notesExpanded ? { collapsed: undefined } : { pinned: true });
+      else this.updateCard(n, { collapsed: this.notesExpanded ? true : undefined, pinned: undefined });
+      if (open && this.popover?.dataset.id === n.id && !this.popover.querySelector("textarea")) this.closePopover();
+      changed = true;
+    }
+    if (changed) this.reflow();
   }
 
   /** 改一条备注的单独状态；全部回到默认就删掉，然后交出去存 */
@@ -13764,6 +13799,15 @@ export class MindMapCanvas {
       this.wireNoteBody(body);
       this.fillNoteBody(body, node.note);
       pop.append(body);
+      // 「固定显示」：关掉弹窗，这条一直显示在节点下面（没开「展开备注」时）
+      const pinBtn = !this.notesExpanded && this.canPinNote(node) ? createEl("button") : null;
+      if (pinBtn) {
+        pinBtn.type = "button";
+        pinBtn.className = "mm-popover-pin";
+        pinBtn.textContent = t("canvas.pinNote");
+        this.tip(pinBtn, t("canvas.pinNoteTip"));
+        pinBtn.addEventListener("click", () => this.setCardsOpen([node], true));
+      }
       if (this.opts.editable) {
         const editBtn = createEl("button");
         editBtn.type = "button";
@@ -13774,6 +13818,7 @@ export class MindMapCanvas {
         const actions = createDiv();
         actions.className = "mm-popover-actions";
         actions.append(editBtn);
+        if (pinBtn) actions.append(pinBtn);
         if (!this.recite) {
           const delBtn = createEl("button");
           delBtn.type = "button";
@@ -13791,6 +13836,12 @@ export class MindMapCanvas {
           if (this.recite) return;
           this.toggleNotePopover(node, true, undefined, this.noteSpot(body, ev, node));
         });
+      }
+      if (pinBtn && !this.opts.editable) {
+        const actions = createDiv();
+        actions.className = "mm-popover-actions";
+        actions.append(pinBtn);
+        pop.append(actions);
       }
       this.el.append(pop);
       this.applyPopoverSize(pop, node, nodeEl);

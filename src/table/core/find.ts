@@ -7,8 +7,8 @@
  * 顶格的表格，加上列表项下面缩进写的表格（脑图节点下的表格就是这样存的）：每行缩进一样，
  * 往上找到的第一行缩进更少的必须是列表项（它就是这张表的主人），表格紧跟在这一项后面或者隔一个空行。
  * Obsidian 自己在列表里：实时预览不显示表格（露出源码），阅读视图只认前面空一行的。
- * 代码块、frontmatter、callout 里的跳过，不在列表里的缩进（缩进代码块）也跳过。
- * 普通引用（> 开头）里的表格：给了 quotes 才找（脑图的备注不找）。Obsidian 的实时预览不显示它们，callout 会显示，所以只管普通引用。
+ * 代码块、frontmatter 里的跳过，不在列表里的缩进（缩进代码块）也跳过。
+ * 引用（> 开头）和 callout 里的表格：给了 quotes 才找（脑图的备注不找）。callout 在标题下面一层，表格紧跟在标题下面也算（小红书反馈）。
  * 每行前面的缩进和 > 必须一模一样，写回时原样补上。
  */
 
@@ -34,6 +34,8 @@ export interface TableBlock {
   blanks: string[];
   /** 列表里的表格：它所属的列表项在第几行；顶格的是 null */
   owner: number | null;
+  /** 在 callout 里（哪一层都算）：实时预览里光标离开 callout，Obsidian 就把整块换成渲染好的样子 */
+  callout?: boolean;
 }
 
 const TBLFM_RE = /^<!--\s*TBLFM:.*-->\s*$/;
@@ -116,15 +118,21 @@ function inner(line: string | undefined, lead: string, k: number): string | null
 }
 
 /**
- * 第 i 行开始的引用里的表格能不能接管：从最外层引用往里一层层看。
- * callout、引用里的代码块、前面是文字（Obsidian 当成同一段）都不行。拿不准的一律不管，交给 Obsidian
+ * 第 i 行开始的引用里的表格能不能接管：从最外层引用往里一层层看，能的话说在不在 callout 里。
+ * 引用里的代码块、前面是文字（Obsidian 当成同一段）都不行。拿不准的一律不管，交给 Obsidian
  */
-function quoteOk(lines: readonly string[], i: number, lead: string, depth: number): boolean {
+function quoteOk(lines: readonly string[], i: number, lead: string, depth: number): "quote" | "callout" | null {
+  let header = -1;
+  let callout = false;
   for (let k = 1; k <= depth; k++) {
     // 这一层引用从哪一行开始
     let start = i;
     while (start > 0 && inner(lines[start - 1], lead, k) !== null) start--;
-    if (CALLOUT_RE.test(inner(lines[start], lead, k)!)) return false;
+    // callout 的标题行：表格紧跟在标题下面也算在开头
+    if (CALLOUT_RE.test(inner(lines[start], lead, k)!)) {
+      callout = true;
+      if (k === depth) header = start;
+    }
     let fence: string | null = null;
     for (let j = start; j < i; j++) {
       const c = inner(lines[j], lead, k)!;
@@ -133,19 +141,19 @@ function quoteOk(lines: readonly string[], i: number, lead: string, depth: numbe
         if (f && f[1][0] === fence[0] && f[1].length >= fence.length && c.trim() === f[1]) fence = null;
       } else if (f) fence = f[1];
     }
-    if (fence) return false;
+    if (fence) return null;
     // 上面紧挨着的几行里还有引用：中间没带 > 的文字是那一段的续行，这一行也接在那一段后面；
     // 写法（缩进）不一样的引用、写在列表项那一行的引用（- > 文字）也是同一个引用
     for (let j = start - 1; j >= 0; j--) {
       const c = k === 1 ? lines[j] : inner(lines[j], lead, k - 1);
       if (c === null || !c.trim()) break;
-      if (QUOTED_LINE.test(c)) return false;
+      if (QUOTED_LINE.test(c)) return null;
       if (LIST_RE.test(c) || /^\s*#{1,6}\s/.test(c)) break;
     }
   }
   // 最里面这一层：表格在引用开头，或者上一行是空行、标题、注释
   const above = inner(lines[i - 1], lead, depth);
-  return above === null || blockBoundary(above);
+  return above === null || header === i - 1 || blockBoundary(above) ? (callout ? "callout" : "quote") : null;
 }
 
 export function findTables(lines: readonly string[], opts: { quotes?: boolean } = {}): TableBlock[] {
@@ -175,6 +183,7 @@ export function findTables(lines: readonly string[], opts: { quotes?: boolean } 
     if (!rowLike(head) || delim === null || !isDelimiterRow(delim)) continue;
     if (splitRow(head).length !== splitRow(delim).length) continue;
     let owner: number | null = null;
+    let callout = false;
     if (quote) {
       const lead = indentOf(line);
       if (lead) {
@@ -182,7 +191,9 @@ export function findTables(lines: readonly string[], opts: { quotes?: boolean } 
         owner = ownerOf(lines, i, lead);
         if (owner === null || indentWidth(lead) <= indentWidth(indentOf(lines[owner]))) continue;
       }
-      if (!quoteOk(lines, i, lead, quote)) continue;
+      const ok = quoteOk(lines, i, lead, quote);
+      if (!ok) continue;
+      callout = ok === "callout";
     } else if (indent) {
       // 列表里的：紧跟在所属的列表项后面，或者隔一个空行；夹着别的文字时 Obsidian 当成那段文字，不动
       owner = ownerOf(lines, i, indent);
@@ -245,7 +256,7 @@ export function findTables(lines: readonly string[], opts: { quotes?: boolean } 
         continue;
       }
     }
-    out.push({ start: i, end, metaLine, meta, stop, tail, indent, quote, blanks, owner });
+    out.push({ start: i, end, metaLine, meta, stop, tail, indent, quote, blanks, owner, ...(callout ? { callout } : {}) });
     i = stop - 1;
   }
   return out;

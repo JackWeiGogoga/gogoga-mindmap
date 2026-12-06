@@ -27,6 +27,7 @@ export const MENU_ITEMS: MenuItemDef[] = [
   { id: "link", place: "top", label: "menu.linkNote" },
   { id: "note", place: "top", label: "menu.addNote" },
   { id: "deleteNote", place: "top", label: "menu.deleteNote" },
+  { id: "pinNote", place: "top", label: "menu.pinNote" },
   { id: "callout", place: "top", label: "menu.addCallout" },
   { id: "rel", place: "top", label: "menu.addRel" },
   { id: "markers", place: "top", label: "menu.markers" },

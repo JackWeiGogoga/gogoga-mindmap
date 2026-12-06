@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-06
+
+### Added
+- Keep just a few notes shown (Bilibili feedback). Without expanding every note in the map, you can now keep chosen notes shown under their nodes, such as only the ones you need to study, so the map doesn't get cluttered. Click ≡ on a node to open its note and click **Keep shown**, or right-click a node and choose **Keep note shown**. With several nodes selected, all of their notes are kept shown at once, and this also works while the map is locked. Click ≡ or choose **Collapse note** to hide one again. The kept notes are remembered per file without changing your notes. Turning on **Expand notes** still shows every note, and turning it off goes back to just the kept ones.
+
 ## [1.12.1] - 2026-12-06
 
 ### Fixed
@@ -1602,7 +1607,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.13.0...HEAD
+[1.13.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.1...1.13.0
 [1.12.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.0...1.12.1
 [1.12.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.1...1.12.0
 [1.11.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.0...1.11.1

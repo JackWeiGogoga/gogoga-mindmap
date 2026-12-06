@@ -4,6 +4,11 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-06
+
+### 新增
+- 只固定显示其中几条备注（B 站反馈）。不打开整张图的「展开备注」，也能挑几条备注一直显示在节点下面，比如只留要记的那几条，导图结构不会因为全部展开而变乱。点节点上的 ≡ 弹出备注，点「固定显示」；或者右键节点选「固定显示备注」，选中几个节点时一起固定，锁定时也能用。固定的备注点 ≡ 或右键「收起备注」就收起。固定了哪几条按文件记住，不改笔记。打开「展开备注」时照旧全部显示，关掉后回到只显示固定的那几条。
+
 ## [1.12.1] - 2026-12-06
 
 ### 修复
@@ -1602,7 +1607,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.13.0...HEAD
+[1.13.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.1...1.13.0
 [1.12.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.0...1.12.1
 [1.12.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.1...1.12.0
 [1.11.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.11.0...1.11.1

@@ -11,6 +11,8 @@ import type { SavedViewport } from "./settings";
 /** 一条展开备注单独的状态：单独收起、拖出来的宽高（像素，未乘节点字号） */
 export interface NoteCardState {
   collapsed?: boolean;
+  /** 没开「展开备注」时也一直显示在节点下面（B 站 飞来峰下点灯人：只固定要记的那几条，全部展开结构就乱了） */
+  pinned?: boolean;
   w?: number;
   h?: number;
   /** 点图标查看备注的弹窗：这条备注单独拖出来的宽高（像素）。没有就用全局记的尺寸，再没有按内容（群友 zhiqiang：各条备注长短不一，共用一个尺寸互相影响） */
@@ -87,6 +89,7 @@ function cleanCards(v: unknown): NoteCards | undefined {
     const r = c as Record<string, unknown>;
     const card: NoteCardState = {};
     if (r.collapsed === true) card.collapsed = true;
+    if (r.pinned === true) card.pinned = true;
     const w = num(r.w, NOTE_CARD_MAX.w);
     const h = num(r.h, NOTE_CARD_MAX.h);
     if (w) card.w = w;

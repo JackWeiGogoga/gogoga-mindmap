@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.13.0",
+  "date": "2026-12-06",
+  "zh": "### 新增\n- 只固定显示其中几条备注（B 站反馈）。不打开整张图的「展开备注」，也能挑几条备注一直显示在节点下面，比如只留要记的那几条，导图结构不会因为全部展开而变乱。点节点上的 ≡ 弹出备注，点「固定显示」；或者右键节点选「固定显示备注」，选中几个节点时一起固定，锁定时也能用。固定的备注点 ≡ 或右键「收起备注」就收起。固定了哪几条按文件记住，不改笔记。打开「展开备注」时照旧全部显示，关掉后回到只显示固定的那几条。",
+  "en": "### Added\n- Keep just a few notes shown (Bilibili feedback). Without expanding every note in the map, you can now keep chosen notes shown under their nodes, such as only the ones you need to study, so the map doesn't get cluttered. Click ≡ on a node to open its note and click **Keep shown**, or right-click a node and choose **Keep note shown**. With several nodes selected, all of their notes are kept shown at once, and this also works while the map is locked. Click ≡ or choose **Collapse note** to hide one again. The kept notes are remembered per file without changing your notes. Turning on **Expand notes** still shows every note, and turning it off goes back to just the kept ones."
+ },
+ {
   "version": "1.12.1",
   "date": "2026-12-06",
   "zh": "### 修复\n- 粘贴用 Word 软回车、或者一些 App 和 PDF 用的行分隔符、段分隔符分行的文字时，几行挤成了一行（编辑主题时粘贴、直接粘成新主题都是）。现在这几种换行和普通换行一样处理：编辑时在主题里换行，直接粘贴时一行一个主题。\n- 节点表格的数字列：小数位改小（比如从 3 位改成 1 位）后没有变化。现在多补的 0 会按新的位数去掉；自己输入的数字不会被四舍五入掉。\n- 备注里有长文字的表格时，双击进编辑表格会变窄一截，换行位置变了，看着像字变大了。现在查看和编辑时表格一样宽、位置不动。\n- 节点里带别的样式的颜色标签（比如别的工具写的 `<span style=\"color: …; font-weight: bold;\">`，或者颜色加底色的）整段露成了源码，颜色值还被当成了标签。现在按样式显示，编辑时标签也藏着；只认文字颜色、底色、粗细、斜体、下划线和删除线，原文不改。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-04",
   "zh": "### 新增\n- 脑图里的表格（表格节点、备注里的表格）列宽可以设成具体的数值：列菜单里的「设置列宽…」输入像素数（40～2000）；选中一片跨几列时，右键菜单里的「设置列宽…」把这几列设成一样宽。和表格插件一致。\n\n### 修复\n- 脑图里的表格，格子里列表后面空一行再写顶格的文字，显示时会缩进到列表最后一项里（群友反馈）。现在和编辑时一样顶格显示。",
   "en": "### Added\n- Tables in mind maps (table nodes and tables in notes) can have exact column widths: **Set column width…** in the column menu takes a number of pixels (40–2000); with a selection spanning several columns, **Set column width…** in the right-click menu gives them all the same width. Matches gogoga Table.\n\n### Fixed\n- In mind map tables, text written flush left after a list and a blank line in a cell was shown indented into the last list item (user feedback). It now shows flush left as it does while editing."
- },
- {
-  "version": "1.7.2",
-  "date": "2026-12-04",
-  "zh": "### 改进\n- 脑图里的表格（表格节点、备注里的表格）斑马纹和样式分开了：表格左上角菜单的样式下面多了「斑马纹（隔行换色）」开关，默认、极简线、三线表都能加斑马纹。以前选了斑马纹样式的表格会自动换成「默认样式 + 斑马纹」，看起来和原来一样。和表格插件 0.35.0 一致。",
-  "en": "### Changed\n- Tables in mind maps (table nodes and tables in notes) now treat zebra stripes as a separate toggle: the table menu has **Zebra stripes** below the styles, and Default, Minimal and Three-line tables can all have them. Tables that used the Zebra style switch to Default plus zebra stripes and look the same as before. Matches gogoga Table 0.35.0."
  }
 ];

@@ -1166,6 +1166,13 @@ body { --gg-mm-styles-loaded: 1; }
   cursor: pointer;
 }
 .mm-popover-delete:hover { color: var(--text-error); text-decoration: underline; }
+.mm-popover-pin {
+  all: unset;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.mm-popover-pin:hover { color: var(--mm-selection); text-decoration: underline; }
 
 /* .xmind 只读视图的工作表切换 */
 /* .xmind 里有插件不支持的内容时的提示条 */
@@ -1296,6 +1303,17 @@ body { --gg-mm-styles-loaded: 1; }
   font-size: 12px;
 }
 .gg-mm-root button.mm-popover-delete:hover { color: var(--text-error); }
+.gg-mm-root button.mm-popover-pin {
+  height: auto;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.gg-mm-root button.mm-popover-pin:hover { color: var(--mm-selection); }
 .gg-mm-root button.mm-popover-edit {
   height: auto;
   padding: 0;
