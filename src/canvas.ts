@@ -60,6 +60,10 @@ import {
   allChildren,
   type RelShape,
   REL_SHAPES,
+  type RelArrow,
+  REL_ARROWS,
+  type RelStroke,
+  REL_STROKES,
 } from "./model";
 import {
   allSpines,
@@ -470,6 +474,9 @@ export interface CanvasOptions {
   taskProgressPos?: () => "end" | "below";
   /** 没单独设线形的关联线用哪种（#53），默认曲线 */
   relShape?: () => RelShape;
+  /** 没单独设的关联线的箭头、线型（#70），默认终点箭头、虚线 */
+  relArrow?: () => RelArrow;
+  relStroke?: () => RelStroke;
   /**
    * 每条展开备注单独的状态（单独收起、拖出来的大小）变了，或者节点改名、挪动让文字路径变了：把整份交回去存。
    * 打开文件时由宿主用 setNoteCards 交进来；不接就只在这次打开有效
@@ -2849,7 +2856,7 @@ export class MindMapCanvas {
       if (child.entry !== undefined && (child.side === "right" || child.side === "left")) {
         straight = ` L${round2(g.x2)},${round2(g.y2)}`;
         g.x2 = child.entry;
-      } else if (child.entry !== undefined && child.side === "down") {
+      } else if (child.entry !== undefined && (child.side === "down" || child.side === "up")) {
         straight = ` L${round2(g.x2)},${round2(g.y2)}`;
         g.y2 = child.entry;
       }
@@ -3413,12 +3420,14 @@ export class MindMapCanvas {
         this.relOf.set(r.hit, { src, rel });
         this.relOf.set(r.label, { src, rel });
         const shape = this.relShapeOf(rel);
-        const geo = relGeometry(a, b, rel.c, relCubic(rel), shape);
+        const geo = relGeometry(a, b, rel.c, relCubic(rel), shape, this.relArrowOf(rel));
         if (r.line.getAttribute("d") !== geo.d) {
           r.line.setAttribute("d", geo.d);
           r.hit.setAttribute("d", geo.d);
           r.arrow.setAttribute("d", geo.arrow);
         }
+        if (r.arrow.getAttribute("d") !== geo.arrow) r.arrow.setAttribute("d", geo.arrow);
+        r.g.classList.toggle("is-solid", this.relStrokeOf(rel) === "solid");
         const active = this.activeRel === rel;
         r.g.classList.toggle("is-active", active);
         if (this.editingRel !== rel && r.label.dataset.raw !== rel.label) {
@@ -3615,12 +3624,34 @@ export class MindMapCanvas {
     const dst = this.relTarget(rel);
     const a = this.layout?.placed.get(src.id);
     const b = dst && this.layout?.placed.get(dst.id);
-    return a && b ? relGeometry(a, b, rel.c, relCubic(rel), this.relShapeOf(rel)) : null;
+    return a && b ? relGeometry(a, b, rel.c, relCubic(rel), this.relShapeOf(rel), this.relArrowOf(rel)) : null;
   }
 
   /** 这条关联线画成什么形状：单独设过的用它，否则按设置里的默认线形 */
   private relShapeOf(rel: Relation): RelShape {
     return rel.shape ?? this.opts.relShape?.() ?? "curve";
+  }
+
+  /** 箭头、线型（#70）：单独设过的用它，否则按设置里的默认 */
+  private relArrowOf(rel: Relation): RelArrow {
+    return rel.arrow ?? this.opts.relArrow?.() ?? "end";
+  }
+  private relStrokeOf(rel: Relation): RelStroke {
+    return rel.stroke ?? this.opts.relStroke?.() ?? "dashed";
+  }
+
+  /** 改一条关联线的箭头、线型；和默认一样就不写进文件（跟着设置走） */
+  setRelArrow(rel: Relation, arrow: RelArrow): void {
+    if (!this.opts.editable || this.relArrowOf(rel) === arrow) return;
+    rel.arrow = arrow === (this.opts.relArrow?.() ?? "end") ? undefined : arrow;
+    this.render();
+    this.notify();
+  }
+  setRelStroke(rel: Relation, stroke: RelStroke): void {
+    if (!this.opts.editable || this.relStrokeOf(rel) === stroke) return;
+    rel.stroke = stroke === (this.opts.relStroke?.() ?? "dashed") ? undefined : stroke;
+    this.render();
+    this.notify();
   }
 
   /** 改一条关联线的线形；和默认线形一样就不写进文件（跟着设置走） */
@@ -3763,6 +3794,16 @@ export class MindMapCanvas {
         title: t("menu.relShape"),
         icon: "waypoints",
         submenu: REL_SHAPES.map((sh) => ({ title: t(`edge.${sh}`), icon: sh === "curve" ? "spline" : sh === "straight" ? "move-up-right" : "corner-down-right", checked: this.relShapeOf(rel) === sh, run: () => this.setRelShape(rel, sh) })),
+      },
+      {
+        title: t("menu.relArrow"),
+        icon: "arrow-right",
+        submenu: REL_ARROWS.map((a) => ({ title: t(`rel.arrow.${a}`), icon: a === "end" ? "move-right" : a === "both" ? "move-horizontal" : "minus", checked: this.relArrowOf(rel) === a, run: () => this.setRelArrow(rel, a) })),
+      },
+      {
+        title: t("menu.relStroke"),
+        icon: "minus",
+        submenu: REL_STROKES.map((s) => ({ title: t(`rel.stroke.${s}`), icon: s === "dashed" ? "ellipsis" : "minus", checked: this.relStrokeOf(rel) === s, run: () => this.setRelStroke(rel, s) })),
       },
       // 没拖过弯度就没有可恢复的：不出现
       ...(this.relShapeOf(rel) === "curve" && (rel.c || rel.c1 || rel.c2) ? [{ title: t("menu.resetRelCurve"), icon: "spline", run: () => this.resetRelCurve(rel) }] : []),
@@ -4218,7 +4259,7 @@ export class MindMapCanvas {
         const segEnd = g.segs.find((x) => x.members.includes(last)) ?? g.segs[g.segs.length - 1];
         const ends = (seg: (typeof g.segs)[number]) => {
           const { x, y, w, h } = seg.rect;
-          const horizontal = seg.side === "down";
+          const horizontal = seg.side === "down" || seg.side === "up";
           const a = horizontal ? { x, y: y + h / 2 } : { x: x + w / 2, y };
           const b = horizontal ? { x: x + w, y: y + h / 2 } : { x: x + w / 2, y: y + h };
           return { a, b, horizontal };
@@ -5455,15 +5496,17 @@ export class MindMapCanvas {
     });
   }
 
-  /** 大括号：right / tree 尖朝右，left 尖朝左，down 横着、尖朝下 */
+  /** 大括号：right / tree 尖朝右，left 尖朝左，down 横着、尖朝下，up（组织结构图向上）横着、尖朝上 */
   private static bracePath(s: Pick<PlacedSummary, "brace" | "side">): string {
     const { x, y, w, h } = s.brace;
     const r = (v: number) => round2(v);
-    if (s.side === "down") {
+    if (s.side === "down" || s.side === "up") {
       const q = Math.min(h / 2, w / 4);
       const ym = y + h / 2;
       const mid = x + w / 2;
-      return `M${r(x)},${r(y)} Q${r(x)},${r(ym)} ${r(x + q)},${r(ym)} L${r(mid - q)},${r(ym)} Q${r(mid)},${r(ym)} ${r(mid)},${r(y + h)} Q${r(mid)},${r(ym)} ${r(mid + q)},${r(ym)} L${r(x + w - q)},${r(ym)} Q${r(x + w)},${r(ym)} ${r(x + w)},${r(y)}`;
+      const open = s.side === "down" ? y : y + h;
+      const tip = s.side === "down" ? y + h : y;
+      return `M${r(x)},${r(open)} Q${r(x)},${r(ym)} ${r(x + q)},${r(ym)} L${r(mid - q)},${r(ym)} Q${r(mid)},${r(ym)} ${r(mid)},${r(tip)} Q${r(mid)},${r(ym)} ${r(mid + q)},${r(ym)} L${r(x + w - q)},${r(ym)} Q${r(x + w)},${r(ym)} ${r(x + w)},${r(open)}`;
     }
     const q = Math.min(w / 2, h / 4);
     const mid = y + h / 2;
@@ -5767,7 +5810,7 @@ export class MindMapCanvas {
     if (!g()) return;
     const side = el.dataset.side;
     const dir = side === "left" ? -1 : 1;
-    const factor = side === "down" ? 2 : 1;
+    const factor = side === "down" || side === "up" ? 2 : 1;
     const startW = el.offsetWidth;
     const before = g()!.width;
     handle.setPointerCapture(down.pointerId);
@@ -6571,7 +6614,8 @@ export class MindMapCanvas {
   /** 画出来的这张图（聚焦时是那个分支）用的结构：聚焦到设了自己结构的分支时用它的 */
   private baseStructure(): Structure {
     const fl = this.focusRoot && ownLayout(this.focusRoot);
-    return fl ? branchStructure(fl, false).structure : this.opts.structure;
+    // 逻辑图（向左）排版时是朝左的逻辑图，单独看这个分支时照样朝左
+    return fl ? (fl === "logic-left" ? fl : branchStructure(fl, false).structure) : this.opts.structure;
   }
 
   /** 子节点分左右两列的根：左右分布的图的根，或者设成左右分布的自由主题 */
@@ -6625,6 +6669,7 @@ export class MindMapCanvas {
     if (why) return [{ title: why, disabled: true }];
     // 挂在父节点左边的分支：横向时间轴的主轴会和连向父节点的线叠在一起，不提供
     const leftward = this.layout?.placed.get(node.id)?.side === "left";
+    const against = (l: BranchLayout): string | null => (this.growsAgainstParent(node, l) ? t("why.branchAgainstParent") : null);
     const label = (l: BranchLayout) => (l === "fishbone" ? t("structure.fishbone") : (STRUCTURES.find((s) => s.id === l)?.label ?? l));
     return [
       { title: t("menu.branchLayoutInherit"), checked: !node.layout, run: () => this.setBranchLayout(undefined) },
@@ -6632,15 +6677,29 @@ export class MindMapCanvas {
       ...BRANCH_LAYOUTS.map((l): MenuEntry => {
         // 左右分布只给自由主题：普通分支往一边长，再往反方向分会撞上连向父节点的线
         if (l === "mindmap") return { title: label(l), checked: node.layout === l, disabled: !this.isFloating(node), why: t("why.mapFloatOnly"), run: () => this.setBranchLayout(l) };
+        const bad = against(l);
+        if (bad) return { title: label(l), checked: node.layout === l, disabled: true, why: bad, run: () => this.setBranchLayout(l) };
         return { title: label(l), checked: node.layout === l, disabled: leftward && l.startsWith("timeline-h"), why: t("why.timelineLeft"), run: () => this.setBranchLayout(l) };
       }),
     ];
   }
 
+  /**
+   * 朝父节点那边长的结构会撞上连向父节点的线：挂在右边的不能向左，挂在下面的不能向上，
+   * 挂在上面（组织结构图向上里，父节点在下）的不能向下（组织结构图、树形图、纵向时间轴都往下长）
+   */
+  private growsAgainstParent(node: MindNode, l: BranchLayout): boolean {
+    const side = this.layout?.placed.get(node.id)?.side;
+    // 树形图的子节点挂在左边的竖干上，往左长也会撞上
+    if (l === "logic-left") return side === "right" || side === "tree" || side === "tree-up";
+    if (l === "org-up") return side === "down";
+    return side === "up" && (l === "org-down" || l === "tree-right" || l.startsWith("timeline-v"));
+  }
+
   /** 选中的分支都设成 layout（undefined = 跟随上级） */
   setBranchLayout(layout: BranchLayout | undefined): void {
     if (!this.opts.editable || !this.doc) return;
-    const targets = [...this.selected].filter((n) => !this.branchLayoutBlocked(n) && n.layout !== layout && (layout !== "mindmap" || this.isFloating(n)));
+    const targets = [...this.selected].filter((n) => !this.branchLayoutBlocked(n) && n.layout !== layout && (layout !== "mindmap" || this.isFloating(n)) && !(layout && this.growsAgainstParent(n, layout)));
     if (!targets.length) return;
     for (const n of targets) n.layout = layout;
     this.render();
@@ -8909,7 +8968,8 @@ export class MindMapCanvas {
     // （时间轴、鱼骨图沿主轴进到主主题，上面已经处理过了）
     // 左右分布的自由主题两边都有子节点，在下面按左右分别进
     if (root && own !== structure && own !== "mindmap" && !isTimeline(own) && !isFishbone(own)) {
-      const into = own === "org-down" ? "ArrowDown" : own === "logic-right" && this.layout.placed.get(visibleChildren(node)[0]?.id ?? "")?.side === "left" ? "ArrowLeft" : "ArrowRight";
+      const into =
+        own === "org-down" ? "ArrowDown" : own === "org-up" ? "ArrowUp" : own === "logic-right" && this.layout.placed.get(visibleChildren(node)[0]?.id ?? "")?.side === "left" ? "ArrowLeft" : "ArrowRight";
       if (key === into) {
         const kids = visibleChildren(node);
         if (kids.length && own === "tree-right") this.select(kids[0]);
@@ -8917,13 +8977,14 @@ export class MindMapCanvas {
         return;
       }
     }
-    if (structure === "org-down") {
-      // 向下结构：上下是父子，左右在兄弟间找最近的
-      if (key === "ArrowDown") {
+    if (structure === "org-down" || structure === "org-up") {
+      // 向下（向上）结构：上下是父子，左右在兄弟间找最近的
+      const down = structure === "org-down";
+      if (key === (down ? "ArrowDown" : "ArrowUp")) {
         forward(visibleChildren(node));
         return;
       }
-      if (key === "ArrowUp") {
+      if (key === (down ? "ArrowUp" : "ArrowDown")) {
         back(node);
         return;
       }

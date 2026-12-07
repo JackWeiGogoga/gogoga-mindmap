@@ -982,6 +982,15 @@ export default class MindMapPlugin extends Plugin {
             ["straight", t("edge.straight")],
             ["elbow", t("edge.elbow")],
           ]),
+          pick("relArrow", "settings.relArrow.name", [
+            ["end", t("rel.arrow.end")],
+            ["both", t("rel.arrow.both")],
+            ["none", t("rel.arrow.none")],
+          ]),
+          pick("relStroke", "settings.relStroke.name", [
+            ["dashed", t("rel.stroke.dashed")],
+            ["solid", t("rel.stroke.solid")],
+          ]),
         ];
       case "notes":
         return [
@@ -2837,6 +2846,8 @@ export default class MindMapPlugin extends Plugin {
       taskProgress: () => this.settings.taskProgress,
       taskProgressPos: () => this.settings.taskProgressPos,
       relShape: () => this.settings.relShape,
+      relArrow: () => this.settings.relArrow,
+      relStroke: () => this.settings.relStroke,
       notePopoverSize: this.notePopoverSize,
     };
   }

@@ -34,14 +34,14 @@ export interface XmindTopic {
 
 /**
  * XMind 的结构 → 插件的结构。标识符照 XMind 官方 xmind-model 的 STRUCTURECLASS。
- * 插件没有的方向（逻辑图向左、组织结构图向上、树形图向左）换成最接近的；横向时间轴不带 up / down 的是上下交错，
+ * 插件没有的方向（树形图向左）换成最接近的；横向时间轴不带 up / down 的是上下交错，
  * 带的是都在一侧（插件只有朝下的一侧）；纵向时间轴按左右交错。电子表格这类插件没有的不认（跟随上级）
  */
 const XMIND_STRUCTURES: Record<string, Structure> = {
   "org.xmind.ui.logic.right": "logic-right",
-  "org.xmind.ui.logic.left": "logic-right",
+  "org.xmind.ui.logic.left": "logic-left",
   "org.xmind.ui.logic-chart.right": "logic-right",
-  "org.xmind.ui.logic-chart.left": "logic-right",
+  "org.xmind.ui.logic-chart.left": "logic-left",
   "org.xmind.ui.map": "mindmap",
   "org.xmind.ui.map.unbalanced": "mindmap",
   "org.xmind.ui.map.clockwise": "mindmap",
@@ -50,7 +50,7 @@ const XMIND_STRUCTURES: Record<string, Structure> = {
   "org.xmind.ui.map.floating.clockwise": "mindmap",
   "org.xmind.ui.map.floating.anticlockwise": "mindmap",
   "org.xmind.ui.org-chart.down": "org-down",
-  "org.xmind.ui.org-chart.up": "org-down",
+  "org.xmind.ui.org-chart.up": "org-up",
   "org.xmind.ui.tree.right": "tree-right",
   "org.xmind.ui.tree.left": "tree-right",
   "org.xmind.ui.timeline.horizontal": "timeline-h-alt",
@@ -558,6 +558,10 @@ export function xmindSheetToDoc(sheet: XmindSheet, style: Partial<DocStyle> = {}
     const own = xmindBranchLayout(t.structure, float);
     if (!own || (axis && !float)) return undefined;
     const same = own === inner || (own === "fishbone" && isFishbone(inner));
+    // 朝父节点那边长、会撞上连向父节点的线的（插件里分支结构菜单不让选），跟随上级
+    if (!float && own === "logic-left" && (inner === "logic-right" || inner === "mindmap" || inner === "tree-right")) return undefined;
+    if (!float && own === "org-up" && inner === "org-down") return undefined;
+    if (!float && inner === "org-up" && (own === "org-down" || own === "tree-right" || own.startsWith("timeline-v"))) return undefined;
     return same ? undefined : own;
   };
   /** s 排在 t 上时，t 下面再往下一层按什么排：时间轴、鱼骨图的分支里面是树形图 / 逻辑图 */
@@ -567,7 +571,7 @@ export function xmindSheetToDoc(sheet: XmindSheet, style: Partial<DocStyle> = {}
     const asHeading = depth + 1 <= maxHeading;
     const isFloat = !!(parent && !parent.parent && t.float);
     // 自由主题跟着整张图的结构单独排（组织结构图、树形图照旧，其余按逻辑图）
-    const ctx: Structure = isFloat ? (inner === "org-down" || inner === "tree-right" ? inner : "logic-right") : inner;
+    const ctx: Structure = isFloat ? (inner === "org-down" || inner === "org-up" || inner === "tree-right" || inner === "logic-left" ? inner : "logic-right") : inner;
     const layout = parent ? layoutOf(t, ctx, axis, isFloat) : undefined;
     const node = createNode({
       parent,

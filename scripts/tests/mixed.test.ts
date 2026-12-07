@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseMarkdown, serializeMarkdown } from "../../src/markdown";
-import { allSpines, Bounds, DEFAULT_LAYOUT, layoutMap, Structure } from "../../src/layout";
+import { allSpines, Bounds, DEFAULT_LAYOUT, edgeGeometry, layoutMap, Structure } from "../../src/layout";
 import { BRANCH_LAYOUTS, visibleChildren, walk, type BranchLayout, type MindNode } from "../../src/model";
 
 test("标记读写：%%layout=…%%", () => {
@@ -258,10 +258,16 @@ test("混合结构：父节点连到分支根的线不从分支里穿过去", ()
             ? { x: Math.min(x1, entry), y: Math.min(y1, cy), w: Math.abs(entry - x1), h: Math.abs(cy - y1) }
             : { x: Math.min(x1, cx), y: Math.min(y1, entry), w: Math.abs(cx - x1), h: Math.abs(entry - y1) };
           const line: Bounds = horiz ? { x: Math.min(entry, end), y: cy - 1, w: Math.abs(end - entry), h: 2 } : { x: cx - 1, y: Math.min(entry, end), w: 2, h: Math.abs(end - entry) };
+          // 树形图：线是竖干 + 一段横线，不是从父节点到子节点的斜线，按这两段查（外接框会把整块上方都算进去）
+          const g = edgeGeometry(parent, p);
+          const tree = p.side === "tree" || p.side === "tree-up";
+          const trunk: Bounds = { x: g.x1 - 1, y: Math.min(g.y1, g.y2), w: 2, h: Math.abs(g.y2 - g.y1) };
+          const arm: Bounds = { x: Math.min(g.x1, g.x2), y: g.y2 - 1, w: Math.abs(g.x2 - g.x1), h: 2 };
           walk(b, (d) => {
             if (d === b) return;
             const q = res.placed.get(d.id)!;
-            assert.ok(!hit(curve, q), `${where}：连线的弯曲段穿过「${d.text}」`);
+            if (tree) assert.ok(!hit(trunk, q) && !hit(arm, q), `${where}：连线的竖干或横线穿过「${d.text}」`);
+            else assert.ok(!hit(curve, q), `${where}：连线的弯曲段穿过「${d.text}」`);
             assert.ok(!hit(line, q), `${where}：连线直着接进根节点的那段穿过「${d.text}」`);
           });
         }

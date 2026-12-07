@@ -168,6 +168,8 @@ export class MindMapEmbed extends Component {
         taskProgress: () => settings.taskProgress,
         taskProgressPos: () => settings.taskProgressPos,
         relShape: () => settings.relShape,
+        relArrow: () => settings.relArrow,
+        relStroke: () => settings.relStroke,
         notePopoverSize: this.plugin.notePopoverSize,
         // 用户自己缩放了（不是适应画布那一下）：记住这次的缩放，下次打开这张嵌入的图还用它（链接里写了 |80% 的以链接为准）
         onViewChange: (state) => {

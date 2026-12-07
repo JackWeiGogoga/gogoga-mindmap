@@ -548,6 +548,8 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       taskProgress: () => this.plugin.settings.taskProgress,
       taskProgressPos: () => this.plugin.settings.taskProgressPos,
       relShape: () => this.plugin.settings.relShape,
+      relArrow: () => this.plugin.settings.relArrow,
+      relStroke: () => this.plugin.settings.relStroke,
       onNotesExpandedChange: (expanded) => {
         if (this.file) this.plugin.setNotesExpanded(this.file.path, expanded);
       },

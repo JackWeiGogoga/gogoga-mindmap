@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseMarkdown } from "../../src/markdown";
-import { DEFAULT_LAYOUT, layoutTree, Placed } from "../../src/layout";
+import { DEFAULT_LAYOUT, edgePath, layoutTree, Placed } from "../../src/layout";
 import { findByPath, walk } from "../../src/model";
 
 const measure = (n: { text: string; depth: number }) => ({ w: 20 + n.text.length * 8, h: n.depth === 0 ? 60 : 30 });
@@ -473,4 +473,20 @@ test("标注：隐藏时（尺寸函数返回 null）排布和没有标注一模
       assert.deepEqual([pa.x, pa.y], [pb.x, pb.y], `${structure} ${path}`);
     }
   }
+});
+
+test("套两层的分支：向上分支里的向左分支，连线入口跟着整块挪到它那一块的底边", () => {
+  const doc = parseMarkdown("# R\n\n## A\n%%layout=org-up%%\n- A1 %%layout=logic-left%%\n\t- x1\n\t- x2\n- A2\n\n## B\n- b1\n\n## C\n- c1\n");
+  const res = layoutTree(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  const by = (t: string) => [...res.placed.values()].find((p) => p.node.text === t)!;
+  const a1 = by("A1");
+  const bottom = Math.max(...["A1", "x1", "x2"].map((t) => by(t).y + by(t).h));
+  assert.equal(a1.side, "up");
+  assert.ok(a1.entry !== undefined && Math.abs(a1.entry - bottom) < 1, `entry ${a1.entry} vs block bottom ${bottom}`);
+});
+
+test("向上的折线：圆角朝上拐，y 一路变小", () => {
+  const d = edgePath({ x1: 0, y1: 0, x2: 40, y2: -60, child: { side: "up" } as unknown as Placed } as never, "elbow", 8);
+  const ys = (d.match(/-?[0-9.]+/g) ?? []).map(Number).filter((_, i) => i % 2 === 1);
+  for (let i = 1; i < ys.length; i++) assert.ok(ys[i] <= ys[i - 1] + 0.01, d);
 });

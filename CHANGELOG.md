@@ -4,6 +4,16 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-07
+
+### Added
+- New structures **Logic chart (leftward)** and **Org chart (upward)** ([#69](https://github.com/JackWeiGogoga/gogoga-mindmap/issues/69)). Pick them for the whole map from the structure menu in the toolbar, or for a single branch with right-click → **More ▸ Branch structure**. In an upward org chart the subtopics sit above their parent, notes still hang below their node, summary braces sit above the branches they cover and boundary titles stay on the top row; arrow keys follow the direction. When importing .xmind files, XMind's leftward logic chart and upward org chart come across as they are.
+- Choose arrows and line style for relationship lines ([#70](https://github.com/JackWeiGogoga/gogoga-mindmap/issues/70)). Right-click a line → **Arrows** for an arrowhead at the end (as before), at both ends or none, and **Line style** for dashed (as before) or solid. New settings **Relationship line arrows** and **Relationship line style** change the default for all lines, also in the toolbar's quick settings. A line set on its own is stored as `arrow=both` or `stroke=solid`; nothing is written when it matches the default. PNG/SVG exports draw lines as set.
+
+### Fixed
+- When a branch with its own structure sat inside another branch with its own structure (say, a timeline branch inside an org chart branch in a logic chart), the line to the inner branch was attached where it had been before the outer branch was moved, leaving an extra segment that doubled back.
+- Branch structures that would grow back into the line to the parent (such as leftward on a branch to the right of its parent) are grayed out in the Branch structure menu; maps written by hand or in older files with such a setting now follow the parent's structure instead of overlapping that line.
+
 ## [1.15.0] - 2026-12-07
 
 ### Added
@@ -1629,7 +1639,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.15.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.0...HEAD
+[1.16.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.15.0...1.16.0
 [1.15.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.1...1.15.0
 [1.14.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.0...1.14.1
 [1.14.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.13.0...1.14.0

@@ -4,6 +4,16 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-07
+
+### 新增
+- 新结构「逻辑图（向左）」和「组织结构图（向上）」（[#69](https://github.com/JackWeiGogoga/gogoga-mindmap/issues/69)）。工具栏结构菜单里能给整张图选，右键分支 →「更多 ▸ 分支结构」也能只给一个分支选。向上的组织结构图里子主题排在上面，备注照旧挂在节点下面，概要括号在被括住的分支上面，外框标题留在上面一行；方向键跟着方向走。导入 .xmind 时，XMind 里的「逻辑图（向左）」「组织结构图（向上）」也按原样转过来。
+- 关联线可以选箭头和线型（[#70](https://github.com/JackWeiGogoga/gogoga-mindmap/issues/70)）。右键线 →「箭头」选终点（和以前一样）、两端或不要箭头，「线型」选虚线（和以前一样）或实线；设置里新增「关联线箭头」「关联线线型」，改所有线的默认样式，工具栏的快捷设置里也能改。单条线设过的写成 `arrow=both`、`stroke=solid`，和默认一样就不写。导出 PNG/SVG 时按设好的样子画。
+
+### 修复
+- 分支里又套了一层单独设结构的分支时（比如逻辑图里一个组织结构图分支，里面又有一个设成时间轴的分支），连向里面那个分支的线接到了挪动前的位置，多出一截折回来的线。
+- 分支结构菜单里会撞上父节点连线的方向（比如挂在父节点右边的分支选向左）是灰的；手写或旧文件里这样设的，现在按跟随上级排，不再和连线叠在一起。
+
 ## [1.15.0] - 2026-12-07
 
 ### 新增
@@ -1629,7 +1639,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.15.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.0...HEAD
+[1.16.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.15.0...1.16.0
 [1.15.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.1...1.15.0
 [1.14.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.0...1.14.1
 [1.14.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.13.0...1.14.0
