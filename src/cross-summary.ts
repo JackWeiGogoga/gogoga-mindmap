@@ -72,12 +72,12 @@ function ownerStructure(n: MindNode, mapStructure: Structure): { owner: MindNode
     if (own) return { owner: c, structure: own };
     if (!c.parent) return { owner: c, structure: mapStructure };
     // 自由主题跟着整张图：组织结构图、树形图照用，其余都按逻辑图排（见 layout.ts 的 addFloats）
-    if (c.float && !c.parent.parent) return { owner: c, structure: mapStructure === "org-down" || mapStructure === "tree-right" ? mapStructure : "logic-right" };
+    if (c.float && !c.parent.parent) return { owner: c, structure: mapStructure === "org-down" || mapStructure === "tree-right" || mapStructure === "logic-left" ? mapStructure : "logic-right" };
   }
   return { owner: n, structure: mapStructure };
 }
 
-const STACKED = new Set(["logic-right", "mindmap", "org-down", "tree-right"]);
+const STACKED = new Set(["logic-right", "logic-left", "mindmap", "org-down", "tree-right"]);
 
 export type CrossProblem = "same" | "root" | "topic" | "float" | "structure";
 

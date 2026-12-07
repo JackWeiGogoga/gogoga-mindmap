@@ -14,7 +14,7 @@
 
 import { fontSizeOk } from "./table/core/table";
 import { normalizeBreaks } from "./paste-link";
-import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayout, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, Boundary, createNode, findByPath, FloatPos, HiddenSpan, isAncestor, pathOf, Relation, type RelShape, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes } from "./model";
+import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayout, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, Boundary, createNode, findByPath, FloatPos, HiddenSpan, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes } from "./model";
 
 export const COLOR_NAMES = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"] as const;
 export type ColorName = (typeof COLOR_NAMES)[number];
@@ -188,6 +188,11 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
     } else if (/^line=(curve|straight|elbow)$/.test(lower) && marker.rels?.length) {
       // 线形跟着前面最近的那条 rel（#53）
       marker.rels[marker.rels.length - 1].shape = lower.slice(5) as RelShape;
+    } else if (/^arrow=(end|both|none)$/.test(lower) && marker.rels?.length) {
+      // 箭头、线型也跟着前面最近的那条 rel（#70）
+      marker.rels[marker.rels.length - 1].arrow = lower.slice(6) as RelArrow;
+    } else if (/^stroke=(dashed|solid)$/.test(lower) && marker.rels?.length) {
+      marker.rels[marker.rels.length - 1].stroke = lower.slice(7) as RelStroke;
     } else if (/^id=/.test(lower) && REL_ID_RE.test(t.slice(3))) {
       marker.anchor = t.slice(3);
     } else if (tok[1] === "box") {
@@ -308,6 +313,8 @@ export function formatMarker(
     if (r.c1 && r.c2) parts.push(`c1=${Math.round(r.c1.x)},${Math.round(r.c1.y)}`, `c2=${Math.round(r.c2.x)},${Math.round(r.c2.y)}`);
     else if (r.c) parts.push(`c=${Math.round(r.c.x)},${Math.round(r.c.y)}`);
     if (r.shape) parts.push(`line=${r.shape}`);
+    if (r.arrow) parts.push(`arrow=${r.arrow}`);
+    if (r.stroke) parts.push(`stroke=${r.stroke}`);
   }
   return parts.length ? ` %%${parts.join(" ")}%%` : "";
 }

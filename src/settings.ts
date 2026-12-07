@@ -13,7 +13,7 @@ import { newCustomThemeId, type CustomTheme } from "./custom-theme";
 import { ConfirmModal, CustomThemeModal, themeFromBase } from "./custom-theme-modal";
 import { THEME_LIST, themeShortLabel, type ThemeName } from "./theme";
 import type MindMapPlugin from "./main";
-import type { RelShape } from "./model";
+import type { RelArrow, RelShape, RelStroke } from "./model";
 import { colorLabel, redrawAllCanvases, refreshAllBars, refreshAllMinimaps, syncAllToolbarAuto, syncNotesExpandedAll, toolIcon } from "./canvas";
 import { type ColorKind, createPalette, paintColor, THEME_HIGHLIGHT } from "./color-palette";
 import { colorTitle } from "./format-bar";
@@ -55,6 +55,9 @@ export interface MindMapSettings {
   taskProgressPos: "end" | "below";
   /** 没单独设线形的关联线画成什么样（#53） */
   relShape: RelShape;
+  /** 没单独设的关联线的箭头、线型（#70） */
+  relArrow: RelArrow;
+  relStroke: RelStroke;
   /** 按层级着色：关 / 跟随 Obsidian 的 H1～H6 标题颜色 / 自定义六色（中心主题对应第一个） */
   levelColors: "off" | "headings" | "custom";
   /** 自定义的层级颜色（逗号隔开）；跟随标题颜色时，主题没给某级标题设颜色就用这里的 */
@@ -364,6 +367,8 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   taskProgress: "off",
   taskProgressPos: "end",
   relShape: "curve",
+  relArrow: "end",
+  relStroke: "dashed",
   levelColors: "off",
   levelPalette: DEFAULT_LEVEL_COLORS,
   pdfBorder: false,
@@ -477,6 +482,8 @@ export class MindMapSettingTab extends PluginSettingTab {
       case "taskProgress":
       case "taskProgressPos":
       case "relShape":
+      case "relArrow":
+      case "relStroke":
       case "crossGuides":
       case "crossHover":
       case "levelColors":
@@ -595,6 +602,8 @@ export class MindMapSettingTab extends PluginSettingTab {
             ["task", "progress", "任务", "进度", "位置", "下方"],
           ),
           dropdown("relShape", t("settings.relShape.name"), t("settings.relShape.desc"), { curve: t("edge.curve"), straight: t("edge.straight"), elbow: t("edge.elbow") }, ["relationship", "关联线", "直线", "line"]),
+          dropdown("relArrow", t("settings.relArrow.name"), t("settings.relArrow.desc"), { end: t("rel.arrow.end"), both: t("rel.arrow.both"), none: t("rel.arrow.none") }, ["relationship", "关联线", "箭头", "arrow"]),
+          dropdown("relStroke", t("settings.relStroke.name"), t("settings.relStroke.desc"), { dashed: t("rel.stroke.dashed"), solid: t("rel.stroke.solid") }, ["relationship", "关联线", "实线", "虚线", "solid", "dashed"]),
           dropdown(
             "levelColors",
             t("settings.levelColors.name"),

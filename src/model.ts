@@ -10,8 +10,10 @@ export type NodeKind = "heading" | "list";
  */
 export type BranchLayout =
   | "logic-right"
+  | "logic-left"
   | "mindmap"
   | "org-down"
+  | "org-up"
   | "tree-right"
   | "timeline-h"
   | "timeline-h-alt"
@@ -19,7 +21,7 @@ export type BranchLayout =
   | "timeline-v-left"
   | "timeline-v-alt"
   | "fishbone";
-export const BRANCH_LAYOUTS: readonly BranchLayout[] = ["logic-right", "mindmap", "org-down", "tree-right", "timeline-h", "timeline-h-alt", "timeline-v-right", "timeline-v-left", "timeline-v-alt", "fishbone"];
+export const BRANCH_LAYOUTS: readonly BranchLayout[] = ["logic-right", "logic-left", "mindmap", "org-down", "org-up", "tree-right", "timeline-h", "timeline-h-alt", "timeline-v-right", "timeline-v-left", "timeline-v-alt", "fishbone"];
 export function isBranchLayout(s: unknown): s is BranchLayout {
   return (BRANCH_LAYOUTS as readonly unknown[]).includes(s);
 }
@@ -174,10 +176,18 @@ export interface Relation {
   c2?: { x: number; y: number };
   /** 线形（#53）：曲线、直线、直角折线；没写就按设置里的默认线形。%%rel=x line=straight%% */
   shape?: RelShape;
+  /** 箭头（#70）：终点、两端、无；没写就按设置里的默认。%%rel=x arrow=both%% */
+  arrow?: RelArrow;
+  /** 线型（#70）：虚线、实线；没写就按设置里的默认。%%rel=x stroke=solid%% */
+  stroke?: RelStroke;
 }
 
 export type RelShape = "curve" | "straight" | "elbow";
 export const REL_SHAPES: RelShape[] = ["curve", "straight", "elbow"];
+export type RelArrow = "end" | "both" | "none";
+export const REL_ARROWS: RelArrow[] = ["end", "both", "none"];
+export type RelStroke = "dashed" | "solid";
+export const REL_STROKES: RelStroke[] = ["dashed", "solid"];
 
 export interface FloatPos {
   x: number;

@@ -176,6 +176,8 @@ body { --gg-mm-styles-loaded: 1; }
   opacity: 0.75;
 }
 .mm-rel-arrow { fill: var(--mm-rel, var(--mm-line)); stroke: none; opacity: 0.75; }
+/* 实线（#70）：单条设的或设置里的默认 */
+.mm-rel.is-solid .mm-rel-line { stroke-dasharray: none; }
 .mm-rel-hit {
   fill: none;
   stroke: transparent;

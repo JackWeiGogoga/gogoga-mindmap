@@ -4,6 +4,9 @@
  *   logic-right  逻辑图（向右）：子节点垂直堆叠在父节点右侧，对父节点居中
  *   mindmap      思维导图：主主题左右分布，顺时针
  *   org-down     组织结构图：子节点水平排在父节点下方
+ *   logic-left   逻辑图（向左）：逻辑图整块朝左长（就是 leftward 的逻辑图）
+ *   org-up       组织结构图（向上）：按组织结构图排好再上下翻过来（mirrorUp），节点连同挂在下面的备注当一个整体翻，
+ *                里面的字、备注、设了自己结构的分支不翻
  *   tree-right   树形图：子节点在父节点下方向右缩进，像文件树
  *   timeline-*   时间轴：主主题按顺序串在一条带箭头的主轴上（横向从左到右、纵向从上到下），
  *                每个主主题连同分支照现成的结构排（横向用树形图、纵向用逻辑图），
@@ -13,13 +16,15 @@
  */
 
 import { t } from "./i18n";
-import { boxGroups, type BranchLayout, isSummaryTopic, MindNode, ownLayout, type RelShape, summaryGroups, visibleChildren, walkMap } from "./model";
+import { boxGroups, type BranchLayout, isSummaryTopic, MindNode, ownLayout, type RelArrow, type RelShape, summaryGroups, visibleChildren, walkMap } from "./model";
 import { placeCrosses, type PlacedCross } from "./cross-summary";
 
 export type Structure =
   | "logic-right"
+  | "logic-left"
   | "mindmap"
   | "org-down"
+  | "org-up"
   | "tree-right"
   | "timeline-h"
   | "timeline-h-alt"
@@ -31,8 +36,10 @@ export type Structure =
 /** label 是 getter：模块加载时界面语言还没定，用到时再取 */
 export const STRUCTURES: { id: Structure; readonly label: string }[] = [
   { id: "logic-right", get label() { return t("structure.logicRight"); } },
+  { id: "logic-left", get label() { return t("structure.logicLeft"); } },
   { id: "mindmap", get label() { return t("structure.mindmap"); } },
   { id: "org-down", get label() { return t("structure.orgDown"); } },
+  { id: "org-up", get label() { return t("structure.orgUp"); } },
   { id: "tree-right", get label() { return t("structure.treeRight"); } },
   { id: "timeline-h", get label() { return t("structure.timelineH"); } },
   { id: "timeline-h-alt", get label() { return t("structure.timelineHAlt"); } },
@@ -80,6 +87,8 @@ export interface LayoutOptions {
   gapMain: number;
   /** 混合结构内部用：逻辑图整块朝左长（分支挂在父节点左边时） */
   leftward?: boolean;
+  /** 混合结构内部用：组织结构图（向上）先按向下排再翻过来，排的时候是 true */
+  upward?: boolean;
   /** 正在拖的自由主题临时排在这里（不改 node.float）；返回 undefined 就按 node.float 排 */
   floatAt?: (node: MindNode) => { x: number; y: number } | undefined;
   /** 跨级概要的文字伸出了共同上级的分支：这些节点（共同上级）在堆叠方向上前后各让出这么多。layoutMap 第二遍排版时填 */
@@ -236,6 +245,9 @@ export function allSpines(r: Pick<LayoutResult, "spine" | "spines">): Spine[] {
 export function branchStructure(layout: BranchLayout, leftward: boolean): { structure: Structure; leftward: boolean; toggle: "right" | "left" | "down" | "up" } {
   if (layout === "fishbone") return leftward ? { structure: "fishbone-right", leftward: false, toggle: "left" } : { structure: "fishbone-left", leftward: false, toggle: "right" };
   if (layout === "logic-right") return { structure: layout, leftward, toggle: leftward ? "left" : "right" };
+  // 逻辑图（向左）：不管挂在父节点哪边都朝左长（挂在右边的会撞上连向父节点的线，菜单里不让选）
+  if (layout === "logic-left") return { structure: "logic-right", leftward: true, toggle: "left" };
+  if (layout === "org-up") return { structure: layout, leftward: false, toggle: "up" };
   // 左右分布（只有自由主题能用）：两边都有子节点，不随左右镜像；折叠按钮照常放右边
   if (layout === "mindmap") return { structure: layout, leftward: false, toggle: "right" };
   return { structure: layout, leftward: false, toggle: layout === "org-down" || layout.startsWith("timeline-v") ? "down" : "right" };
@@ -248,8 +260,27 @@ export function branchStructure(layout: BranchLayout, leftward: boolean): { stru
  */
 function branchOptions(opts: LayoutOptions, b: { structure: Structure; leftward: boolean }): LayoutOptions {
   const axis = isTimeline(b.structure) || isFishbone(b.structure);
-  const gapRoot = b.structure === "org-down" ? Math.ceil((opts.gapLevel + 8) / 0.6) : opts.gapLevel;
-  return { ...opts, structure: b.structure, leftward: b.leftward, gapRoot, gapMain: axis ? opts.gapMain : opts.gapSibling };
+  const gapRoot = b.structure === "org-down" || b.structure === "org-up" ? Math.ceil((opts.gapLevel + 8) / 0.6) : opts.gapLevel;
+  return { ...opts, structure: b.structure, leftward: b.leftward, upward: false, gapRoot, gapMain: axis ? opts.gapMain : opts.gapSibling };
+}
+
+/**
+ * 分支设的结构朝着父节点长、会撞上连向父节点的线（分支结构菜单里是灰的；手写或旧文件里可能有）：排版时当没设，跟随上级。
+ * structure、leftward、upward 是分支所在那一层怎么排
+ */
+export function growsAgainst(own: BranchLayout, structure: Structure, leftward: boolean, upward: boolean): boolean {
+  if (own === "logic-left") return !leftward && (structure === "logic-right" || structure === "mindmap" || structure === "tree-right");
+  if (own === "org-up") return structure === "org-down" && !upward;
+  return upward && structure === "org-down" && (own === "org-down" || own === "tree-right" || own.startsWith("timeline-v"));
+}
+
+/**
+ * 设了自己结构的分支根节点的 entry 跟着整块挪：左右方向是 x（跟着镜像、平移），上下方向是 y。
+ * 以前只挪 x、y，套在别的分支里的分支（两层以上）连线会接到原来的位置上
+ */
+function moveEntry(p: Placed, mapX: (x: number) => number, dy: number): { entry?: number } {
+  if (p.entry === undefined) return {};
+  return { entry: p.side === "down" || p.side === "up" ? p.entry + dy : mapX(p.entry) };
 }
 
 /** 挪动一段线：先（可选）水平镜像，再平移 */
@@ -302,6 +333,9 @@ export function layoutTree(
   /** 展开的备注的尺寸；返回 null（或不给）就当不展开 */
   measureNote?: (node: MindNode) => Size | null,
 ): LayoutResult {
+  // 逻辑图（向左）就是整块朝左长的逻辑图；组织结构图（向上）按向下排好再上下翻过来
+  if (opts.structure === "logic-left") return layoutTree(root, measure, { ...opts, structure: "logic-right", leftward: true }, measureSummary, skip, measureCallout, measureNote);
+  if (opts.structure === "org-up") return mirrorUp(layoutTree(root, measure, { ...opts, structure: "org-down", upward: true }, measureSummary, skip, measureCallout, measureNote), root);
   /** 根的子节点里去掉 skip 的；没有 skip 时原样返回，和以前完全一样 */
   const childrenOf = (p: MindNode): MindNode[] => (skip?.size && p === root ? p.children.filter((c) => !skip.has(c)) : p.children);
   const sizes = new Map<string, Size>();
@@ -515,7 +549,7 @@ export function layoutTree(
    */
   function ownOf(n: MindNode, leftward: boolean): OwnBlock | null {
     const own = ownLayout(n);
-    if (n === root || !own || isSummaryTopic(n)) return null;
+    if (n === root || !own || isSummaryTopic(n) || growsAgainst(own, opts.structure, leftward, !!opts.upward)) return null;
     const key = `${n.id}/${leftward ? "l" : "r"}`;
     let o = ownCache.get(key);
     if (!o) {
@@ -532,7 +566,7 @@ export function layoutTree(
     const mapX = (x: number) => x + cx;
     const at = <T extends Bounds>(b: T): T => ({ ...b, x: b.x + cx, y: b.y + cy });
     for (const q of sub.placed.values()) {
-      const moved: Placed = { ...at(q), ...(q.bone ? { bone: moveSeg(q.bone, mapX, cy) } : {}) };
+      const moved: Placed = { ...at(q), ...moveEntry(q, mapX, cy), ...(q.bone ? { bone: moveSeg(q.bone, mapX, cy) } : {}) };
       if (q.node === n) {
         moved.side = side;
         moved.toggle = o.toggle;
@@ -680,7 +714,7 @@ export function layoutTree(
         if (own(p.node)) side = horiz ? (up ? "up" : "down") : mirror ? "left" : "right";
         else side = up && p.node.parent === c ? "tree-up" : flip(p.side);
         const bone = p.bone && moveSeg(p.bone, (x) => (mirror ? -x : x) + dx, dy + (own(p.node) ? 0 : restDy));
-        placed.set(p.node.id, { ...p, ...at(p, p.node), side, ...(bone ? { bone } : {}) });
+        placed.set(p.node.id, { ...p, ...at(p, p.node), ...moveEntry(p, (x) => (mirror ? -x : x) + dx, dy + (own(p.node) ? 0 : restDy)), side, ...(bone ? { bone } : {}) });
       }
       // 分支里设了自己结构的子分支：它们的主轴跟着分支一起挪
       for (const sp of allSpines(sub)) nestedSpines.push(moveSpine(sp, (x) => (mirror ? -x : x) + dx, dy + restDy));
@@ -810,7 +844,8 @@ export function layoutTree(
         const inner = !own(p.node) && p.bone ? moveSeg(p.bone, (x) => x + restDx + sx, restDy) : undefined;
         // 鱼头向右：二级主题的小骨从右边（靠斜骨那侧）接进来，折叠按钮放到左边
         const toggle = side === "rib" && d < 0 ? ({ toggle: "left" } as const) : {};
-        placed.set(p.node.id, { ...p, ...at(p, p.node), side, ...toggle, ...(own(p.node) ? { bone } : inner ? { bone: inner } : {}) });
+        const ent = own(p.node) ? moveEntry(p, (x) => x + mainDx + sx, mainDy) : moveEntry(p, (x) => x + restDx + sx, restDy);
+        placed.set(p.node.id, { ...p, ...at(p, p.node), ...ent, side, ...toggle, ...(own(p.node) ? { bone } : inner ? { bone: inner } : {}) });
       }
       for (const sp of allSpines(sub)) nestedSpines.push(moveSpine(sp, (x) => x + restDx + sx, restDy));
       for (const x of sub.callouts) addCallout(x.node, at(x, x.node), x.dir);
@@ -1147,7 +1182,7 @@ export function layoutTree(
     const mx = (x: number, w: number) => (mirror ? -(x + w) : x) + dx;
     const flip = (s: Side): Side => (mirror && s === "right" ? "left" : s);
     const mapX = (x: number) => (mirror ? -x : x) + dx;
-    for (const p of sub.placed.values()) placed.set(p.node.id, { ...p, x: mx(p.x, p.w), y: p.y + dy, side: flip(p.side), ...(p.bone ? { bone: moveSeg(p.bone, mapX, dy) } : {}) });
+    for (const p of sub.placed.values()) placed.set(p.node.id, { ...p, x: mx(p.x, p.w), y: p.y + dy, ...moveEntry(p, mapX, dy), side: flip(p.side), ...(p.bone ? { bone: moveSeg(p.bone, mapX, dy) } : {}) });
     for (const sp of allSpines(sub)) nestedSpines.push(moveSpine(sp, mapX, dy));
     for (const x of sub.boxes) boxes.push({ ...x, x: mx(x.x, x.w), y: x.y + dy, side: flip(x.side) });
     for (const c of sub.callouts) callouts.push({ ...c, x: mx(c.x, c.w), y: c.y + dy });
@@ -1290,7 +1325,8 @@ export type LayoutArgs = Parameters<typeof layoutMap> extends [MindNode, ...infe
 
 /** 每个自由主题单独排成一棵小树，加进 main */
 function addFloats(main: LayoutResult, floats: MindNode[], ...[measure, opts, measureSummary, measureCallout, measureNote]: LayoutArgs): LayoutResult {
-  const structure: Structure = opts.structure === "org-down" || opts.structure === "tree-right" ? opts.structure : "logic-right";
+  const keep: Structure[] = ["org-down", "org-up", "tree-right", "logic-left"];
+  const structure: Structure = keep.includes(opts.structure) ? opts.structure : "logic-right";
   let bounds = main.bounds;
   for (const f of floats) {
     const at = opts.floatAt?.(f) ?? f.float!;
@@ -1307,7 +1343,7 @@ function addFloats(main: LayoutResult, floats: MindNode[], ...[measure, opts, me
     const flip = (side: Side): Side => (mirror && side === "right" ? "left" : side);
     const mapX = (x: number) => (mirror ? -x : x) + dx;
     for (const p of sub.placed.values()) {
-      main.placed.set(p.node.id, { ...p, x: mx(p.x, p.w), y: p.y + dy, side: flip(p.side), ...(p.bone ? { bone: moveSeg(p.bone, mapX, dy) } : {}), ...(own && p.node === f ? { toggle: own.toggle } : {}) });
+      main.placed.set(p.node.id, { ...p, x: mx(p.x, p.w), y: p.y + dy, ...moveEntry(p, mapX, dy), side: flip(p.side), ...(p.bone ? { bone: moveSeg(p.bone, mapX, dy) } : {}), ...(own && p.node === f ? { toggle: own.toggle } : {}) });
     }
     for (const sp of allSpines(sub)) (main.spines ??= []).push(moveSpine(sp, mapX, dy));
     for (const b of sub.boxes) main.boxes.push({ ...b, x: mx(b.x, b.w), y: b.y + dy, side: flip(b.side) });
@@ -1328,6 +1364,130 @@ function addFloats(main: LayoutResult, floats: MindNode[], ...[measure, opts, me
     bounds = { x, y, w: Math.max(bounds.x + bounds.w, fb.x + fb.w) - x, h: Math.max(bounds.y + bounds.h, fb.y + fb.h) - y };
   }
   return { ...main, bounds };
+}
+
+/**
+ * 组织结构图（向上）：把按向下排好的结果上下翻过来。翻的轴取在让中心主题不动的位置。
+ * - 节点连同挂在它下面的备注当一个整体翻：节点还在上、备注还在下，连向父节点的线从备注底下出来
+ * - 标注、概要的括号和文字整块翻（括号尖朝上）；外框翻完后标题那一行仍留在上面
+ * - 设了自己结构的分支（连同里面的一切）整块平移，不翻：它里面照它自己的结构排；连线先接到整块的底边再直着接进去
+ */
+function mirrorUp(r: LayoutResult, root: MindNode): LayoutResult {
+  const rp = r.placed.get(root.id);
+  const c = rp ? 2 * rp.y + rp.h + (rp.stem ?? 0) : 0;
+  const flipY = (b: Bounds) => c - (b.y + b.h);
+  const upSide = (s: Side): Side => (s === "down" ? "up" : s);
+  // 设了自己结构的分支：每个节点属于哪一块（最外层的那个分支根）
+  const blockOf = new Map<string, MindNode>();
+  for (const p of r.placed.values()) {
+    let top: MindNode | null = null;
+    for (let a: MindNode | null = p.node; a && a !== root; a = a.parent) {
+      const own = ownLayout(a);
+      if (own && !isSummaryTopic(a) && !growsAgainst(own, "org-down", false, true)) top = a;
+    }
+    if (top) blockOf.set(p.node.id, top);
+  }
+  const blockBounds = new Map<MindNode, Bounds>();
+  const grow = (b: MindNode | undefined, q: Bounds | null) => {
+    if (!b || !q) return;
+    const o = blockBounds.get(b);
+    if (!o) return void blockBounds.set(b, { ...q });
+    const x = Math.min(o.x, q.x);
+    const y = Math.min(o.y, q.y);
+    blockBounds.set(b, { x, y, w: Math.max(o.x + o.w, q.x + q.w) - x, h: Math.max(o.y + o.h, q.y + q.h) - y });
+  };
+  const inBlock = (n: MindNode) => blockOf.get(n.id);
+  const spineBlock = (sp: Spine) => {
+    for (const id of sp.segs.keys()) {
+      const b = blockOf.get(id);
+      if (b) return b;
+    }
+    return undefined;
+  };
+  for (const p of r.placed.values()) grow(inBlock(p.node), p);
+  for (const x of r.callouts) grow(inBlock(x.node), x);
+  for (const x of r.notes) grow(inBlock(x.node), x);
+  for (const x of r.boxes) grow(inBlock(x.start), x);
+  for (const x of r.summaries) {
+    grow(inBlock(x.start), x.brace);
+    grow(inBlock(x.start), x.label);
+  }
+  for (const sp of r.spines ?? []) {
+    const b = spineBlock(sp);
+    for (const sg of [...sp.segs.values(), ...(sp.end ? [sp.end] : [])]) grow(b, { x: Math.min(sg.x1, sg.x2), y: Math.min(sg.y1, sg.y2), w: Math.abs(sg.x2 - sg.x1), h: Math.abs(sg.y2 - sg.y1) });
+  }
+  const shift = new Map<MindNode, number>();
+  for (const [b, q] of blockBounds) shift.set(b, flipY(q) - q.y);
+  const moveBy = <T extends Bounds>(q: T, dy: number): T => ({ ...q, y: q.y + dy });
+  const placed = new Map<string, Placed>();
+  for (const p of r.placed.values()) {
+    const b = inBlock(p.node);
+    if (b) {
+      const q = { ...moveBy(p, shift.get(b)!), ...moveEntry(p, (x) => x, shift.get(b)!) };
+      if (p.node === b) {
+        // 整块的根：连线从下面来，接到整块的底边
+        q.side = upSide(p.side);
+        const bb = blockBounds.get(b)!;
+        const edge = flipY(bb) + bb.h;
+        delete q.entry;
+        if (q.side === "up" && Math.abs(edge - (q.y + q.h + (q.stem ?? 0))) > 1) q.entry = edge;
+      }
+      placed.set(p.node.id, q);
+      continue;
+    }
+    const y = c - (p.y + p.h + (p.stem ?? 0));
+    placed.set(p.node.id, { ...p, y, side: upSide(p.side), ...(p.toggle === "down" ? { toggle: "up" } : {}) });
+  }
+  const notes = r.notes.map((x) => {
+    const b = inBlock(x.node);
+    if (b) return moveBy(x, shift.get(b)!);
+    // 备注跟着自己的节点：还挂在节点下面
+    const before = r.placed.get(x.node.id);
+    const after = placed.get(x.node.id);
+    return before && after ? { ...x, y: after.y + (x.y - before.y) } : { ...x, y: flipY(x) };
+  });
+  const callouts = r.callouts.map((x) => {
+    const b = inBlock(x.node);
+    return b ? moveBy(x, shift.get(b)!) : { ...x, y: flipY(x) };
+  });
+  const boxes = r.boxes.map((x) => {
+    const b = inBlock(x.start);
+    if (b) return moveBy(x, shift.get(b)!);
+    // 原来上面留的是标题那一行、下面是 BOX_PAD；翻过来以后照样标题在上
+    const top = BOX_PAD + (x.start.box?.title ? BOX_TITLE_H : 0);
+    return { ...x, y: flipY(x) + BOX_PAD - top, side: upSide(x.side) };
+  });
+  const summaries = r.summaries.map((x) => {
+    const b = inBlock(x.start);
+    if (b) {
+      const dy = shift.get(b)!;
+      return { ...x, brace: moveBy(x.brace, dy), label: x.label && moveBy(x.label, dy) };
+    }
+    return { ...x, side: upSide(x.side), brace: { ...x.brace, y: flipY(x.brace) }, label: x.label && { ...x.label, y: flipY(x.label) } };
+  });
+  const spines = r.spines?.map((sp) => {
+    const b = spineBlock(sp);
+    return b ? moveSpine(sp, (x) => x, shift.get(b)!) : sp;
+  });
+  let bounds: Bounds | null = null;
+  const add = (q: Bounds | null) => {
+    if (!q) return;
+    if (!bounds) return void (bounds = { ...q });
+    const x = Math.min(bounds.x, q.x);
+    const y = Math.min(bounds.y, q.y);
+    bounds = { x, y, w: Math.max(bounds.x + bounds.w, q.x + q.w) - x, h: Math.max(bounds.y + bounds.h, q.y + q.h) - y };
+  };
+  for (const p of placed.values()) add(p);
+  for (const q of [...notes, ...callouts, ...boxes]) add(q);
+  for (const s of summaries) {
+    add(s.brace);
+    add(s.label);
+  }
+  for (const b of blockBounds.keys()) {
+    const q = blockBounds.get(b)!;
+    add({ ...q, y: q.y + shift.get(b)! });
+  }
+  return { ...r, placed, notes, callouts, boxes, summaries, ...(spines ? { spines } : {}), bounds: bounds ?? { ...r.bounds, y: flipY(r.bounds) } };
 }
 
 export interface EdgeGeometry {
@@ -1359,7 +1519,8 @@ export function edgeGeometry(parent: Placed, child: Placed): EdgeGeometry {
         y2: child.y + child.h / 2,
       };
     case "up":
-      return { parent, child, x1: parent.x + parent.w / 2, y1: parent.y, x2: child.x + child.w / 2, y2: child.y + child.h };
+      // 组织结构图（向上）：子节点的备注挂在它下面，线从备注底下接进来
+      return { parent, child, x1: parent.x + parent.w / 2, y1: parent.y, x2: child.x + child.w / 2, y2: child.y + child.h + (child.stem ?? 0) };
     case "tree-up":
       return { parent, child, x1: parent.x + Math.min(TREE_INDENT / 2, parent.w / 2), y1: parent.y, x2: child.x, y2: child.y + child.h / 2 };
     case "rib":
@@ -1426,12 +1587,14 @@ export function elbowPathVertical(e: EdgeGeometry, radius = 8): string {
   if (Math.abs(dx) < 1) return `M${r(e.x1)},${r(e.y1)} L${r(e.x2)},${r(e.y2)}`;
   const rad = Math.min(radius, Math.abs(dx) / 2, Math.abs(e.y2 - e.y1) / 4);
   const sx = dx > 0 ? 1 : -1;
+  // 组织结构图（向上）的线往上走：圆角也要朝上拐，不然先冲过中线再折回来
+  const sy = e.y2 >= e.y1 ? 1 : -1;
   return [
     `M${r(e.x1)},${r(e.y1)}`,
-    `L${r(e.x1)},${r(midY - rad)}`,
+    `L${r(e.x1)},${r(midY - sy * rad)}`,
     `Q${r(e.x1)},${r(midY)} ${r(e.x1 + sx * rad)},${r(midY)}`,
     `L${r(e.x2 - sx * rad)},${r(midY)}`,
-    `Q${r(e.x2)},${r(midY)} ${r(e.x2)},${r(midY + rad)}`,
+    `Q${r(e.x2)},${r(midY)} ${r(e.x2)},${r(midY + sy * rad)}`,
     `L${r(e.x2)},${r(e.y2)}`,
   ].join(" ");
 }
@@ -1521,12 +1684,14 @@ export function relGeometry(
   c?: Pt,
   cubic?: { c1: Pt; c2: Pt },
   shape: RelShape = "curve",
+  /** 箭头（#70）：终点、两端、无 */
+  arrows: RelArrow = "end",
 ): RelGeometry {
   const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
   const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-  if (shape === "straight") return straightRel(a, b, ca, cb);
-  if (shape === "elbow") return elbowRel(a, b, ca, cb);
-  if (cubic) return cubicRel(a, b, ca, cb, cubic.c1, cubic.c2);
+  if (shape === "straight") return straightRel(a, b, ca, cb, arrows);
+  if (shape === "elbow") return elbowRel(a, b, ca, cb, arrows);
+  if (cubic) return cubicRel(a, b, ca, cb, cubic.c1, cubic.c2, arrows);
   const off = c ?? defaultRelOffset(ca, cb);
   const top = { x: (ca.x + cb.x) / 2 + off.x, y: (ca.y + cb.y) / 2 + off.y };
   const s = rectExit(a, top);
@@ -1543,11 +1708,9 @@ export function relGeometry(
   }
   ux /= ul;
   uy /= ul;
-  const base = { x: e.x - ux * ARROW_LEN, y: e.y - uy * ARROW_LEN };
-  // 线停在箭头底边上，不从尖上戳出去
-  const end = { x: e.x - ux * (ARROW_LEN - 1), y: e.y - uy * (ARROW_LEN - 1) };
-  const d = `M${r2(s.x)},${r2(s.y)} Q${r2(q.x)},${r2(q.y)} ${r2(end.x)},${r2(end.y)}`;
-  const arrow = `M${r2(e.x)},${r2(e.y)} L${r2(base.x - uy * ARROW_HALF)},${r2(base.y + ux * ARROW_HALF)} L${r2(base.x + uy * ARROW_HALF)},${r2(base.y - ux * ARROW_HALF)} Z`;
+  // 线停在箭头底边上，不从尖上戳出去；起点那头的方向是曲线在起点的切线（起点 - 控制点）
+  const { arrow, from, to } = tips(s, unit(s, q, e), e, { x: ux, y: uy }, arrows);
+  const d = `M${r2(from.x)},${r2(from.y)} Q${r2(q.x)},${r2(q.y)} ${r2(to.x)},${r2(to.y)}`;
   // 同一条线的三次曲线控制点（二次升三次：各取到控制点的 2/3）
   const h1 = { x: s.x + ((q.x - s.x) * 2) / 3, y: s.y + ((q.y - s.y) * 2) / 3 };
   const h2 = { x: e.x + ((q.x - e.x) * 2) / 3, y: e.y + ((q.y - e.y) * 2) / 3 };
@@ -1560,13 +1723,15 @@ export function relOffset(a: { x: number; y: number; w: number; h: number }, b: 
 }
 
 /** 直线（#53）：两头从节点中心朝对方出发，文字在中点；没有弯曲，手柄不用 */
-function straightRel(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, ca: Pt, cb: Pt): RelGeometry {
+function straightRel(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, ca: Pt, cb: Pt, arrows: RelArrow): RelGeometry {
   const s = rectExit(a, cb);
   const e = rectExit(b, ca);
   const l = Math.hypot(e.x - s.x, e.y - s.y) || 1;
-  const { arrow, end } = arrowAt(e, (e.x - s.x) / l, (e.y - s.y) / l);
+  const ux = (e.x - s.x) / l;
+  const uy = (e.y - s.y) / l;
+  const { arrow, from, to } = tips(s, { x: -ux, y: -uy }, e, { x: ux, y: uy }, arrows);
   const top = { x: (s.x + e.x) / 2, y: (s.y + e.y) / 2 };
-  const d = `M${r2(s.x)},${r2(s.y)} L${r2(end.x)},${r2(end.y)}`;
+  const d = `M${r2(from.x)},${r2(from.y)} L${r2(to.x)},${r2(to.y)}`;
   return { d, arrow, top, c: { x: top.x - (ca.x + cb.x) / 2, y: top.y - (ca.y + cb.y) / 2 }, s, e, h1: s, h2: e };
 }
 
@@ -1574,7 +1739,7 @@ function straightRel(a: { x: number; y: number; w: number; h: number }, b: { x: 
  * 直角折线（#53）：左右离得远就从侧边出发「横—竖—横」，上下离得远（或左右叠在一起）就从上下边出发「竖—横—竖」，
  * 文字在中间那一段的中点
  */
-function elbowRel(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, ca: Pt, cb: Pt): RelGeometry {
+function elbowRel(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, ca: Pt, cb: Pt, arrows: RelArrow): RelGeometry {
   const dx = cb.x - ca.x;
   const dy = cb.y - ca.y;
   const sx = Math.sign(dx) || 1;
@@ -1594,20 +1759,53 @@ function elbowRel(a: { x: number; y: number; w: number; h: number }, b: { x: num
     e = { x: sx > 0 ? b.x - REL_GAP : b.x + b.w + REL_GAP, y: cb.y };
     ux = sx;
     const mx = (s.x + e.x) / 2;
-    const { end } = arrowAt(e, ux, 0);
-    d = `M${r2(s.x)},${r2(s.y)} H${r2(mx)} V${r2(e.y)} H${r2(end.x)}`;
+    const { from, to } = tips(s, { x: -sx, y: 0 }, e, { x: ux, y: 0 }, arrows);
+    d = `M${r2(from.x)},${r2(from.y)} H${r2(mx)} V${r2(e.y)} H${r2(to.x)}`;
     top = { x: mx, y: (s.y + e.y) / 2 };
   } else {
     s = { x: ca.x, y: sy > 0 ? a.y + a.h + REL_GAP : a.y - REL_GAP };
     e = { x: cb.x, y: sy > 0 ? b.y - REL_GAP : b.y + b.h + REL_GAP };
     uy = sy;
     const my = (s.y + e.y) / 2;
-    const { end } = arrowAt(e, 0, uy);
-    d = `M${r2(s.x)},${r2(s.y)} V${r2(my)} H${r2(e.x)} V${r2(end.y)}`;
+    const { from, to } = tips(s, { x: 0, y: -sy }, e, { x: 0, y: uy }, arrows);
+    d = `M${r2(from.x)},${r2(from.y)} V${r2(my)} H${r2(e.x)} V${r2(to.y)}`;
     top = { x: (s.x + e.x) / 2, y: my };
   }
-  const { arrow } = arrowAt(e, ux, uy);
+  const { arrow } = tips(s, { x: horiz ? -sx : 0, y: horiz ? 0 : -sy }, e, { x: ux, y: uy }, arrows);
   return { d, arrow, top, c: { x: top.x - (ca.x + cb.x) / 2, y: top.y - (ca.y + cb.y) / 2 }, s, e, h1: s, h2: e };
+}
+
+/** p 指向 from 的单位向量（p 和 from 重合时退到 alt） */
+function unit(from: Pt, p: Pt, alt: Pt): Pt {
+  let x = from.x - p.x;
+  let y = from.y - p.y;
+  if (Math.hypot(x, y) < 1e-6) {
+    x = from.x - alt.x;
+    y = from.y - alt.y;
+  }
+  const l = Math.hypot(x, y) || 1;
+  return { x: x / l, y: y / l };
+}
+
+/**
+ * 两头的箭头（#70）：us、ue 是线在起点、终点朝外的方向。有箭头的一头线停在箭头底边上，没有的一头画到节点边上。
+ * 返回箭头的路径（两端时两个三角）和线实际的起点、终点
+ */
+function tips(s: Pt, us: Pt, e: Pt, ue: Pt, arrows: RelArrow): { arrow: string; from: Pt; to: Pt } {
+  let arrow = "";
+  let from = s;
+  let to = e;
+  if (arrows !== "none") {
+    const a = arrowAt(e, ue.x, ue.y);
+    arrow = a.arrow;
+    to = a.end;
+  }
+  if (arrows === "both") {
+    const a = arrowAt(s, us.x, us.y);
+    arrow += ` ${a.arrow}`;
+    from = a.end;
+  }
+  return { arrow, from, to };
 }
 
 /** 箭头：尖在 e，方向是 u（单位向量）；线停在箭头底边上 */
@@ -1622,7 +1820,7 @@ function arrowAt(e: Pt, ux: number, uy: number): { arrow: string; end: Pt } {
  * 两个控制点的关联线（#28）：控制点各自相对起点、终点节点中心；两头从节点中心朝各自的控制点出发。
  * 文字在曲线 t=0.5 处，不会挡住靠近两头的手柄
  */
-function cubicRel(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, ca: Pt, cb: Pt, c1: Pt, c2: Pt): RelGeometry {
+function cubicRel(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, ca: Pt, cb: Pt, c1: Pt, c2: Pt, arrows: RelArrow): RelGeometry {
   const h1 = { x: ca.x + c1.x, y: ca.y + c1.y };
   const h2 = { x: cb.x + c2.x, y: cb.y + c2.y };
   const s = rectExit(a, h1);
@@ -1641,8 +1839,9 @@ function cubicRel(a: { x: number; y: number; w: number; h: number }, b: { x: num
   const ul = Math.hypot(ux, uy) || 1;
   ux /= ul;
   uy /= ul;
-  const { arrow, end } = arrowAt(e, ux, uy);
-  const d = `M${r2(s.x)},${r2(s.y)} C${r2(h1.x)},${r2(h1.y)} ${r2(h2.x)},${r2(h2.y)} ${r2(end.x)},${r2(end.y)}`;
+  const us = unit(s, h1, Math.hypot(s.x - h2.x, s.y - h2.y) > 1e-6 ? h2 : e);
+  const { arrow, from, to } = tips(s, us, e, { x: ux, y: uy }, arrows);
+  const d = `M${r2(from.x)},${r2(from.y)} C${r2(h1.x)},${r2(h1.y)} ${r2(h2.x)},${r2(h2.y)} ${r2(to.x)},${r2(to.y)}`;
   const top = { x: (s.x + 3 * h1.x + 3 * h2.x + e.x) / 8, y: (s.y + 3 * h1.y + 3 * h2.y + e.y) / 8 };
   const c = { x: top.x - (ca.x + cb.x) / 2, y: top.y - (ca.y + cb.y) / 2 };
   return { d, arrow, top, c, s, e, h1, h2 };
