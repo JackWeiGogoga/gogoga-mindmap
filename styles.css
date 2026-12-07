@@ -984,6 +984,9 @@ body { --gg-mm-styles-loaded: 1; }
   stroke-width: 3;
   pointer-events: none;
 }
+/* 拖普通节点：原来的连线藏起来，换成从父节点连到影子的线 */
+.mm-edge.is-drag-hidden { opacity: 0; }
+.mm-drag-edge { pointer-events: none; opacity: 0.7; }
 .gg-mm-node.is-dragging { opacity: 0.35; }
 .gg-mm-node.is-drop-target {
   box-shadow: 0 0 0 2px var(--mm-bg), 0 0 0 4px var(--mm-selection);
