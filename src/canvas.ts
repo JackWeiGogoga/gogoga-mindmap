@@ -13356,14 +13356,48 @@ export class MindMapCanvas {
   private editNoteCard(node: MindNode, card: HTMLElement, spot?: { at: number; y: number }): void {
     const r = card.getBoundingClientRect();
     const host = this.el.getBoundingClientRect();
-    const w = Math.min(Math.max(r.width, 260), Math.max(160, host.width - 16));
-    const h = Math.min(Math.max(r.height, 140), Math.max(80, host.height - 16));
-    const left = Math.max(8, Math.min(r.left - host.left, host.width - w - 8));
-    const top = Math.max(8, Math.min(r.top - host.top, host.height - h - 8));
-    // 画布放大时卡片里的字跟着变大，编辑框盖在卡片上也按同样的比例放大，不然一进编辑字就缩小（群友反馈）。
-    // 缩小时不跟：字太小没法编辑，编辑框最小也有 260×140
+    // 编辑框按卡片排版时的大小和字号开（卡片在缩放的画布里，offsetWidth 是没缩放的宽度），画布放大时整个编辑框按同样的比例放大：
+    // 段落、表格的列宽行高、换行都和卡片上看到的一样（以前只放大字号，列宽不跟，换行就变了；zhiqiang 12-07）。
+    // 缩小时不跟：字太小没法编辑，按没缩放的大小开，换行位置还是一样。编辑框最小 260×140（屏幕上）
     const scale = Math.min(Math.max(this.k, 1), 3);
-    this.toggleNotePopover(node, true, { left: `${left}px`, top: `${top}px`, w, h, scale }, spot);
+    const room = { w: Math.max(160, host.width - 16) / scale, h: Math.max(80, host.height - 16) / scale };
+    const w = Math.min(Math.max(card.offsetWidth, 260 / scale), room.w);
+    const h = Math.min(Math.max(card.offsetHeight, 140 / scale), room.h);
+    const left = Math.max(8, Math.min(r.left - host.left, host.width - w * scale - 8));
+    const top = Math.max(8, Math.min(r.top - host.top, host.height - h * scale - 8));
+    const body = card.querySelector<HTMLElement>(".mm-note-card-body");
+    const noteSize = body ? parseFloat(this.el.win.getComputedStyle(body).fontSize) || undefined : undefined;
+    this.toggleNotePopover(node, true, { left: `${left}px`, top: `${top}px`, w, h, scale, noteSize }, spot);
+    this.matchCardWidth(card, scale);
+  }
+
+  /**
+   * 所见即所得编辑框盖在卡片上时，让写字的区域和卡片正文一样宽、左边对齐：编辑器左边要给表格手柄留位置、右边留滚动条，
+   * 弹窗和卡片一样宽时表格会窄一截、换行变了，拖列宽也和退出后看到的对不上（群友 zhiqiang，12-07）。
+   * scale：编辑框整体放大的比例（画布放大时），宽度都按没缩放的算
+   */
+  private matchCardWidth(card: HTMLElement, scale: number): void {
+    const pop = this.popover;
+    const body = card.querySelector<HTMLElement>(".mm-note-card-body");
+    const content = pop?.querySelector<HTMLElement>(".mm-note-live .cm-content");
+    if (!pop || !body || !content || !pop.isConnected) return;
+    const win = this.el.win;
+    // 正文区域：宽度是没缩放的；左边是屏幕上的位置（各自乘自己的缩放）
+    const inner = (e: HTMLElement, k: number) => {
+      const cs = win.getComputedStyle(e);
+      const pl = parseFloat(cs.paddingLeft) || 0;
+      const r = e.getBoundingClientRect();
+    // 用小数宽度量：clientWidth 取整会让编辑区比卡片窄零点几像素，按内容收的列刚好放不下、多换一行
+    return { w: r.width / k - (e.offsetWidth - e.clientWidth) - pl - (parseFloat(cs.paddingRight) || 0), x: r.left + (e.clientLeft + pl) * k };
+    };
+    const want = inner(body, this.k);
+    const cur = inner(content, scale);
+    const host = this.el.getBoundingClientRect();
+    const w = Math.ceil(Math.max(260 / scale, Math.min(pop.offsetWidth + want.w - cur.w, (host.width - 16) / scale)) - 0.01);
+    if (!(w > 0) || Math.abs(w - pop.offsetWidth) < 1) return;
+    const pr = pop.getBoundingClientRect();
+    const left = Math.round(Math.max(8, Math.min(pr.left - host.left - (cur.x - want.x), host.width - w * scale - 8)));
+    pop.setCssStyles({ width: `${w}px`, left: `${left}px` });
   }
 
   /** 内容超出卡片、还没滚到底时，底部渐隐提示下面还有 */
@@ -13599,7 +13633,10 @@ export class MindMapCanvas {
    * spot：双击查看中的备注进来时，双击的字在原文里的位置和鼠标的高度。编辑框打开后光标放在那里、那一行留在鼠标原来的高度，
    * 不用在长备注里重新找刚才看到哪
    */
-  private toggleNotePopover(node: MindNode, edit = false, at?: { left: string; top: string; w: number; h: number; scale?: number }, spot?: { at: number; y: number }): void {
+  private toggleNotePopover(node: MindNode, edit = false, at?: { left: string; top: string; w: number; h: number; scale?: number; noteSize?: number }, spot?: { at: number; y: number }): void {
+    // 没先看就直接编辑（快捷键、右键菜单、浮动工具条）：先按查看窗口的大小摆好再切成编辑，和查看时一样宽、换行一样
+    // （以前直接开 460px 宽，查看窗口是按内容最宽 520px 或记下的大小，宽表格进编辑换行就变了）
+    if (edit && !at && node.note && this.popover?.dataset.id !== node.id && this.opts.editable && this.opts.noteLiveEdit?.() && this.opts.host?.createNoteEditor) this.toggleNotePopover(node, false);
     const sameNode = this.popover?.dataset.id === node.id;
     const alreadyEditing = !!this.popover?.querySelector("textarea");
     // 再点一次图标就收起；但「编辑」请求要把查看态切成编辑态，不能当成收起
@@ -13617,10 +13654,9 @@ export class MindMapCanvas {
     pop.className = "mm-popover";
     pop.dataset.id = node.id;
     // 从放大了的备注卡片进编辑：备注字号（表格字号跟着它）按画布比例放大，和卡片上看到的一样大
-    if (at?.scale && at.scale !== 1) {
-      const base = parseFloat(this.el.win.getComputedStyle(this.el).getPropertyValue("--mm-note-size")) || 13;
-      pop.setCssProps({ "--mm-note-size": `${Math.round(base * at.scale * 100) / 100}px` });
-    }
+    // 从卡片进编辑：字号和卡片一样（卡片按「备注字号」「脑图字号」算），画布放大时整个编辑框按比例放大（见 editNoteCard）
+    if (at?.noteSize) pop.setCssProps({ "--mm-note-text": `${at.noteSize}px` });
+    if (at?.scale && at.scale !== 1) pop.setCssStyles({ transform: `scale(${at.scale})`, transformOrigin: "0 0" });
     pop.addEventListener("pointerdown", (ev) => ev.stopPropagation());
     pop.addEventListener("wheel", (ev) => ev.stopPropagation());
     pop.addEventListener("dragstart", () => (this.dragFromPopover = true));

@@ -4,6 +4,13 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.14.1] - 2026-12-07
+
+### Fixed
+- Editing a note card expanded on the canvas (double-click, or right-click > Edit note) made its tables narrower and shifted them right, so long text wrapped differently and looked bigger, and column widths dragged while editing didn't match what you saw afterwards. The editing area now has the same width as the card's text and lines up with it, so tables keep their column widths, row heights and line breaks. When the canvas is zoomed in, the whole editor is scaled by the same amount (before, only the text got bigger and the columns didn't); when zoomed out, the text stays readable but lines still break in the same places. The card's text size (from **Note text size** and **Node text size**) is kept in the editor too.
+- When viewing a note (popup or card), each table row was half a line taller than while editing, so the table jumped when you started editing.
+- Editing a note straight away with the shortcut or right-click menu, without opening it first, opened an editor narrower than the note popup, so wide tables and long paragraphs wrapped differently. It now opens at the popup's size.
+
 ## [1.14.0] - 2026-12-07
 
 ### Added
@@ -1612,7 +1619,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.1...HEAD
+[1.14.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.0...1.14.1
 [1.14.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.13.0...1.14.0
 [1.13.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.1...1.13.0
 [1.12.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.0...1.12.1
