@@ -293,6 +293,41 @@ export function hardBreaks(md: string): string {
     .join("\n");
 }
 
+/**
+ * 格子里换行后在行首打的空格（群友 zhiqiang：备注里的表格，编辑时有、渲染出来没了）：交给 Markdown 渲染时，
+ * 段落里一行开头的空格会被当成缩进去掉。渲染前换成不换行空格（前面垫一个零宽空格），看到的和编辑时一样（只改显示，不改文件）。
+ * 列表、引用后面缩进的行（子项、续行）和代码块里的不动，那里的缩进是有意思的
+ */
+export function keepLeadSpaces(md: string): string {
+  if (!md.includes("\n")) return md;
+  const MARK = /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)|^\s*>/;
+  let fence = false;
+  let inList = false;
+  return md
+    .split("\n")
+    .map((l, i, lines) => {
+      if (/^\s*(```|~~~)/.test(l)) {
+        fence = !fence;
+        return l;
+      }
+      if (fence || !l.trim()) return l;
+      if (MARK.test(l)) {
+        inList = true;
+        return l;
+      }
+      const lead = /^[ \t]+/.exec(l)?.[0];
+      if (!lead) {
+        // 空一行后顶格写的才离开列表（紧挨着的顶格行还是列表项的续行）
+        if (i > 0 && !lines[i - 1].trim()) inList = false;
+        return l;
+      }
+      if (inList) return l;
+      // Obsidian 换行后会吞掉行首的一个空白（不换行空格的字符整串都吞），前面垫一个零宽空格就都留下了
+      return "&#8203;" + "&nbsp;".repeat(lead.replace(/\t/g, "    ").length) + l.slice(lead.length);
+    })
+    .join("\n");
+}
+
 const LINE_BLOCKS = "ul, ol, li, p, pre, blockquote, table, div, hr, h1, h2, h3, h4, h5, h6";
 
 /**
@@ -1399,7 +1434,7 @@ export class TableEditor {
         if (box.checked) wrapCheckedLine(span, below);
       };
       if (this.host.renderMarkdown) {
-        const p = this.host.renderMarkdown(span, hardBreaks(keepBlankLines(rest)));
+        const p = this.host.renderMarkdown(span, hardBreaks(keepBlankLines(keepLeadSpaces(rest))));
         if (p) void p.then(done, done);
         else done();
       } else {
@@ -1412,7 +1447,7 @@ export class TableEditor {
       return;
     }
     // 纯文字、数字直接放进去：渲染出来和走 Markdown 一样，大表格里能省掉几万次渲染
-    if (this.host.renderMarkdown && !isPlainText(md)) void this.host.renderMarkdown(el, hardBreaks(keepBlankLines(md)));
+    if (this.host.renderMarkdown && !isPlainText(md)) void this.host.renderMarkdown(el, hardBreaks(keepBlankLines(keepLeadSpaces(md))));
     else {
       el.textContent = md;
       // 渲染出来的段落带 dir="auto"（阿拉伯文、希伯来文靠右），直接放的文字也一样

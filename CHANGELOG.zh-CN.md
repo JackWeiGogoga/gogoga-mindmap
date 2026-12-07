@@ -4,6 +4,11 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.16.1] - 2026-12-07
+
+### 修复
+- 节点、备注里的表格，格子里换行后在行首打的空格显示时被吞掉了；现在照原样显示（用户反馈）。
+
 ## [1.16.0] - 2026-12-07
 
 ### 新增
@@ -1639,7 +1644,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.1...HEAD
+[1.16.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.0...1.16.1
 [1.16.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.15.0...1.16.0
 [1.15.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.1...1.15.0
 [1.14.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.0...1.14.1
