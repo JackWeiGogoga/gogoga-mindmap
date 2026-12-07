@@ -47,6 +47,8 @@ export interface MindMapSettings {
   notesExpanded: boolean;
   /** 展开的备注卡片里显示什么（#31）：全部 / 只显示列表项 / 有序列表 / 无序列表；只管显示，不改文件 */
   noteCardShow: "all" | "list" | "ordered" | "unordered";
+  /** 在展开的备注卡片上编辑时编辑框多大：readable = 画布缩小时按原大打开、至少 260×140（默认）；same = 和卡片在屏幕上一样大（#58） */
+  noteEditSize: "readable" | "same";
   /** 清单上一级的节点显示任务完成度（默认关） */
   taskProgress: TaskProgressMode;
   /** 完成度放在文字后面还是下面单独一行 */
@@ -358,6 +360,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   fontScale: 100,
   notesExpanded: false,
   noteCardShow: "all",
+  noteEditSize: "readable",
   taskProgress: "off",
   taskProgressPos: "end",
   relShape: "curve",
@@ -688,6 +691,13 @@ export class MindMapSettingTab extends PluginSettingTab {
           t("settings.noteCardShow.desc"),
           { all: t("settings.noteCardShow.all"), list: t("settings.noteCardShow.list"), ordered: t("settings.noteCardShow.ordered"), unordered: t("settings.noteCardShow.unordered") },
           ["list", "列表", "有序", "无序", "结论", "备注卡片"],
+        ),
+        dropdown(
+          "noteEditSize",
+          t("settings.noteEditSize.name"),
+          t("settings.noteEditSize.desc"),
+          { readable: t("settings.noteEditSize.readable"), same: t("settings.noteEditSize.same") },
+          ["编辑", "放大", "缩放", "大小", "edit", "zoom", "size"],
         ),
         toggle("quoteListNotes", t("settings.quoteListNotes.name"), t("settings.quoteListNotes.desc"), ["blockquote", "引用", ">", "首行缩进"]),
         this.sliderWithReset("noteFontSize", t("settings.noteFontSize.name"), t("settings.noteFontSize.desc"), 11, 22, 1, DEFAULT_SETTINGS.noteFontSize, t("settings.resetNoteFontSize"), () => this.plugin.applyDisplayScale()),

@@ -4,6 +4,16 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-07
+
+### 新增
+- 新命令「插入节点内换行（`<br>`）」：在 Markdown 笔记里直接写脑图时，Enter 是新节点、Shift+Enter 是 Obsidian 的换行（下一行成了备注），节点里的换行以前只能手打 `<br>`。这个命令插入 `<br>`（选中了文字就替换掉），可以在快捷键设置里绑一个键，比如 Alt+Enter；只在脑图笔记里生效，不影响别的笔记。
+- 设置「编辑展开的备注时编辑框多大」：「方便看字」（默认，和以前一样，画布缩小时编辑框按原大打开、至少 260 × 140）或「和备注一样大」（编辑框就是备注在屏幕上的大小，跟着画布缩放，不挡别的节点）。工具栏的快捷设置里也能改（用户反馈）。
+
+### 修复
+- 节点里的上标、下标 `<sup>…</sup>`、`<sub>…</sub>` 露出源码（备注里本来正常）。现在节点里也显示成上标、下标，里面还能套加粗这些格式（用户反馈）。
+- 用 OnePage 这类单独设了 callout 字号的主题时，备注卡片里的 callout 字号比卡片正文大一倍，撑破卡片。现在备注里的 callout 跟着备注字号（用户反馈）。
+
 ## [1.14.1] - 2026-12-07
 
 ### 修复
@@ -1619,7 +1629,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.15.0...HEAD
+[1.15.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.1...1.15.0
 [1.14.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.0...1.14.1
 [1.14.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.13.0...1.14.0
 [1.13.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.1...1.13.0

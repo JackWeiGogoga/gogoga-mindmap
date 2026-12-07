@@ -226,7 +226,7 @@ export function applyTask(texts: string[], op: "add" | "remove" | "done"): strin
 const WIKILINK_ONLY = /^\s*\[\[([^\]|]+)(?:\|([^\]]+))?\]\]\s*$/;
 
 /** 格式记号：颜色、荧光笔、下划线的标签，换行，加粗、斜体、高亮、删除线的符号 */
-const MARKUP_RE = /(<\/?(?:span|mark|u)\b[^>]*>|<br\s*\/?>|\*\*|\*|==(?:🔴|🟠|🟡|🟢|🔵|🟣)?|~~)/u;
+const MARKUP_RE = /(<\/?(?:span|mark|u|sup|sub)\b[^>]*>|<br\s*\/?>|\*\*|\*|==(?:🔴|🟠|🟡|🟢|🔵|🟣)?|~~)/u;
 const WIKILINK_G = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
 /** Markdown 链接 [文字](地址)：文字里可以有转义的方括号 */
 const MDLINK_G = /\[((?:\\.|[^\]\\])+)\]\(([^)\s]+)\)/g;
@@ -288,7 +288,7 @@ function linkPlain(text: string, target: string): string {
     .join("");
 }
 
-const HTML_TAG = /<(span|mark|u)\b[^>]*>|<\/(span|mark|u)>/gi;
+const HTML_TAG = /<(span|mark|u|sup|sub)\b[^>]*>|<\/(span|mark|u|sup|sub)>/gi;
 
 /**
  * 把一段文字做成指向 target 的链接，保留格式：
@@ -341,7 +341,7 @@ export function linkRange(text: string, from: number, to: number, target: string
   const linked = html.length ? `[${escLabel(opens + part + closes)}](${mdHref(target)})` : linkWholeText(part, target);
   const joined = text.slice(0, from) + closes + linked + opens + text.slice(to);
   // 断开时两头可能留下空的标签对：<span …></span>
-  return joined.replace(/<(span|mark|u)\b[^>]*><\/\1>/gi, "");
+  return joined.replace(/<(span|mark|u|sup|sub)\b[^>]*><\/\1>/gi, "");
 }
 
 /** 取消链接：指向 target 的 [[target|文字]] 换回文字，[[target]] 换回 target，[文字](target.md) 换回文字；格式原样留着 */
@@ -353,7 +353,7 @@ export function unlinkText(text: string, target: string): string {
 
 const BR_RE = /<br\s*\/?>/i;
 
-const TAG_RE = /<(span|mark|u)\b[^>]*>|<\/(span|mark|u)>/gi;
+const TAG_RE = /<(span|mark|u|sup|sub)\b[^>]*>|<\/(span|mark|u|sup|sub)>/gi;
 const MD_DELIMS = ["**", "==", "~~"];
 
 /**
@@ -485,6 +485,8 @@ function renderSegment(el: HTMLElement, text: string, opts: InlineOptions, neste
       el.appendChild(nest("mark", m[25], opts));
     } else if (m[26] !== undefined) {
       el.appendChild(nest("u", m[26], opts));
+    } else if (m[31] !== undefined || m[32] !== undefined) {
+      el.appendChild(nest(m[31] !== undefined ? "sup" : "sub", m[31] ?? m[32], opts));
     } else if (m[15] !== undefined || m[16] !== undefined) {
       el.appendChild(nest("em", m[15] ?? m[16], opts));
     } else if (m[17] !== undefined) {
@@ -916,7 +918,7 @@ export function plainText(text: string): string {
   return text
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/&nbsp;/gi, " ")
-    .replace(/<\/?(?:span|mark)\b[^>]*>/gi, "")
+    .replace(/<\/?(?:span|mark|u|sup|sub)\b[^>]*>/gi, "")
     .replace(/!\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g, "$1")
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
     .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_: string, a: string, b?: string) => b ?? a)

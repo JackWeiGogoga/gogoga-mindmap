@@ -992,6 +992,10 @@ export default class MindMapPlugin extends Plugin {
             ["ordered", t("settings.noteCardShow.ordered")],
             ["unordered", t("settings.noteCardShow.unordered")],
           ]),
+          pick("noteEditSize", "settings.noteEditSize.name", [
+            ["readable", t("settings.noteEditSize.readable")],
+            ["same", t("settings.noteEditSize.same")],
+          ]),
           num("noteFontSize", "settings.noteFontSize.name", 11, 22, 1, "px"),
           num("noteMaxWidth", "settings.noteMaxWidth.name", 160, 960, 20, "px"),
           num("noteMaxHeight", "settings.noteMaxHeight.name", 120, 800, 20, "px"),
@@ -2315,6 +2319,18 @@ export default class MindMapPlugin extends Plugin {
         return true;
       },
     });
+    // Markdown 里写脑图：Enter 是新节点、Shift+Enter 是 Obsidian 的换行（下一行成了备注），节点里的换行存成 <br>，
+    // 以前只能手打。这个命令插一个 <br>（选中了文字就换掉），用户自己绑快捷键；不改 Obsidian 的 Shift+Enter（别的笔记也用它）
+    this.addCommand({
+      id: "insert-node-break",
+      name: t("command.insertNodeBreak"),
+      editorCheckCallback: (checking, editor, info) => {
+        const view = info instanceof MarkdownView ? info : null;
+        if (!view?.file || !this.isMindMapFile(view.file.path)) return false;
+        if (!checking) editor.replaceSelection("<br>");
+        return true;
+      },
+    });
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, info) => {
         const view = info instanceof MarkdownView ? info : null;
@@ -2790,6 +2806,7 @@ export default class MindMapPlugin extends Plugin {
       wheelZoom: () => this.settings.wheelAction === "zoom",
       notePreview: () => this.settings.notePreview,
       noteLiveEdit: () => this.settings.noteLiveEdit,
+      noteEditSize: () => this.settings.noteEditSize,
       formatBar: () => this.settings.formatBar,
       split: () => this.splitPrefs(),
       keepBlankLines: () => this.settings.keepBlankLines,
