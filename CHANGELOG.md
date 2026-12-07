@@ -4,6 +4,16 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-07
+
+### Added
+- New command **Insert a line break inside the node (`<br>`)**. When you write a mind map in the Markdown note itself, Enter starts a new node and Shift+Enter is Obsidian's own line break (the next line becomes a note), so a line break inside a node meant typing `<br>` by hand. The command inserts `<br>` (replacing any selected text); give it a hotkey such as Alt+Enter in the Hotkeys settings. It only works in mind map notes and doesn't affect other notes.
+- **Edit box size for expanded notes** setting: **Easy to read** (default, as before: when the map is zoomed out the box opens at full size, at least 260 × 140) or **Same as the note** (the box is exactly the note's size on screen, follows the zoom and covers nothing else). Also in the toolbar's quick settings.
+
+### Fixed
+- Superscript and subscript (`<sup>…</sup>`, `<sub>…</sub>`) showed as raw tags in nodes (they already worked in notes). Nodes now show them too, and they can contain other formatting such as bold (user feedback).
+- With themes that give callouts their own text size, such as OnePage, callouts in note cards were twice the size of the card's text and overflowed the card. Callouts in notes now follow the note text size (user feedback).
+
 ## [1.14.1] - 2026-12-07
 
 ### Fixed
@@ -1619,7 +1629,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.15.0...HEAD
+[1.15.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.1...1.15.0
 [1.14.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.0...1.14.1
 [1.14.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.13.0...1.14.0
 [1.13.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.1...1.13.0

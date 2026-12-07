@@ -386,6 +386,8 @@ export interface CanvasOptions {
   notePreview?: () => boolean;
   /** 编辑备注时所见即所得（嵌入 Obsidian 的编辑器）；关掉是普通输入框 */
   noteLiveEdit?: () => boolean;
+  /** 在展开的备注卡片上编辑时编辑框的大小（见 settings.noteEditSize） */
+  noteEditSize?: () => "readable" | "same";
   /** 复制节点时剪贴板里不带 %%…%% 标记 */
   copyPlain?: () => boolean;
   /** 选中节点时显示浮动工具栏（关掉后这些操作在右键菜单里） */
@@ -13302,16 +13304,18 @@ export class MindMapCanvas {
     // 编辑框按卡片排版时的大小和字号开（卡片在缩放的画布里，offsetWidth 是没缩放的宽度），画布放大时整个编辑框按同样的比例放大：
     // 段落、表格的列宽行高、换行都和卡片上看到的一样（以前只放大字号，列宽不跟，换行就变了；zhiqiang 12-07）。
     // 缩小时不跟：字太小没法编辑，按没缩放的大小开，换行位置还是一样。编辑框最小 260×140（屏幕上）
-    const scale = Math.min(Math.max(this.k, 1), 3);
+    // 选了「和备注一样大」（#58）：缩小时也跟着画布缩，不保底 260×140，编辑框正好盖住卡片、不挡别的节点
+    const same = this.opts.noteEditSize?.() === "same";
+    const scale = same ? Math.min(Math.max(this.k, 0.1), 3) : Math.min(Math.max(this.k, 1), 3);
     const room = { w: Math.max(160, host.width - 16) / scale, h: Math.max(80, host.height - 16) / scale };
-    const w = Math.min(Math.max(card.offsetWidth, 260 / scale), room.w);
-    const h = Math.min(Math.max(card.offsetHeight, 140 / scale), room.h);
+    const w = Math.min(same ? card.offsetWidth : Math.max(card.offsetWidth, 260 / scale), room.w);
+    const h = Math.min(same ? card.offsetHeight : Math.max(card.offsetHeight, 140 / scale), room.h);
     const left = Math.max(8, Math.min(r.left - host.left, host.width - w * scale - 8));
     const top = Math.max(8, Math.min(r.top - host.top, host.height - h * scale - 8));
     const body = card.querySelector<HTMLElement>(".mm-note-card-body");
     const noteSize = body ? parseFloat(this.el.win.getComputedStyle(body).fontSize) || undefined : undefined;
-    this.toggleNotePopover(node, true, { left: `${left}px`, top: `${top}px`, w, h, scale, noteSize }, spot);
-    this.matchCardWidth(card, scale);
+    this.toggleNotePopover(node, true, { left: `${left}px`, top: `${top}px`, w, h, scale, noteSize, exact: same }, spot);
+    this.matchCardWidth(card, scale, same);
   }
 
   /**
@@ -13319,7 +13323,7 @@ export class MindMapCanvas {
    * 弹窗和卡片一样宽时表格会窄一截、换行变了，拖列宽也和退出后看到的对不上（群友 zhiqiang，12-07）。
    * scale：编辑框整体放大的比例（画布放大时），宽度都按没缩放的算
    */
-  private matchCardWidth(card: HTMLElement, scale: number): void {
+  private matchCardWidth(card: HTMLElement, scale: number, exact = false): void {
     const pop = this.popover;
     const body = card.querySelector<HTMLElement>(".mm-note-card-body");
     const content = pop?.querySelector<HTMLElement>(".mm-note-live .cm-content");
@@ -13336,7 +13340,7 @@ export class MindMapCanvas {
     const want = inner(body, this.k);
     const cur = inner(content, scale);
     const host = this.el.getBoundingClientRect();
-    const w = Math.ceil(Math.max(260 / scale, Math.min(pop.offsetWidth + want.w - cur.w, (host.width - 16) / scale)) - 0.01);
+    const w = Math.ceil(Math.max(exact ? 0 : 260 / scale, Math.min(pop.offsetWidth + want.w - cur.w, (host.width - 16) / scale)) - 0.01);
     if (!(w > 0) || Math.abs(w - pop.offsetWidth) < 1) return;
     const pr = pop.getBoundingClientRect();
     const left = Math.round(Math.max(8, Math.min(pr.left - host.left - (cur.x - want.x), host.width - w * scale - 8)));
@@ -13576,7 +13580,7 @@ export class MindMapCanvas {
    * spot：双击查看中的备注进来时，双击的字在原文里的位置和鼠标的高度。编辑框打开后光标放在那里、那一行留在鼠标原来的高度，
    * 不用在长备注里重新找刚才看到哪
    */
-  private toggleNotePopover(node: MindNode, edit = false, at?: { left: string; top: string; w: number; h: number; scale?: number; noteSize?: number }, spot?: { at: number; y: number }): void {
+  private toggleNotePopover(node: MindNode, edit = false, at?: { left: string; top: string; w: number; h: number; scale?: number; noteSize?: number; exact?: boolean }, spot?: { at: number; y: number }): void {
     // 没先看就直接编辑（快捷键、右键菜单、浮动工具条）：先按查看窗口的大小摆好再切成编辑，和查看时一样宽、换行一样
     // （以前直接开 460px 宽，查看窗口是按内容最宽 520px 或记下的大小，宽表格进编辑换行就变了）
     if (edit && !at && node.note && this.popover?.dataset.id !== node.id && this.opts.editable && this.opts.noteLiveEdit?.() && this.opts.host?.createNoteEditor) this.toggleNotePopover(node, false);
@@ -13915,7 +13919,7 @@ export class MindMapCanvas {
    * 和普通输入框一样：边打边存、点到外面或 Esc / ⌘↵ 关掉、顶上一排格式按钮、⌘B ⌘⇧H 这些只改选中的字、粘贴拖入图片存成附件。
    * 编辑器建不起来（Obsidian 改了内部结构）返回 false，调用方用普通输入框
    */
-  private openLiveNote(node: MindNode, pop: HTMLElement, nodeEl: HTMLElement, keep: { left: string; top: string; w: number; h: number } | null, spot?: { at: number; y: number }): boolean {
+  private openLiveNote(node: MindNode, pop: HTMLElement, nodeEl: HTMLElement, keep: { left: string; top: string; w: number; h: number; exact?: boolean } | null, spot?: { at: number; y: number }): boolean {
     const host = this.opts.host!;
     const initial = node.note;
     let ed: LiveNoteEditor | null = null;
@@ -14068,7 +14072,8 @@ export class MindMapCanvas {
     // 所见即所得的编辑框要地方：默认比普通输入框大一些，沿用查看窗口的位置大小
     const room = this.el.getBoundingClientRect();
     pop.classList.add("is-sized");
-    if (keep) pop.setCssStyles({ width: `${Math.max(keep.w, 320)}px`, height: `${Math.max(keep.h, 200)}px`, left: keep.left, top: keep.top });
+    // exact：「和备注一样大」（#58），不保底 320×200
+    if (keep) pop.setCssStyles({ width: `${keep.exact ? keep.w : Math.max(keep.w, 320)}px`, height: `${keep.exact ? keep.h : Math.max(keep.h, 200)}px`, left: keep.left, top: keep.top });
     else {
       pop.setCssStyles({ width: `${Math.round(Math.max(200, Math.min(460, room.width - 16)))}px`, height: `${Math.round(Math.max(140, Math.min(320, room.height - 16)))}px` });
       this.placePopover(pop, nodeEl);

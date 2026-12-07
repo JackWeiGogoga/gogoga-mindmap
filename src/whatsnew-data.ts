@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.15.0",
+  "date": "2026-12-07",
+  "zh": "### 新增\n- 新命令「插入节点内换行（`<br>`）」：在 Markdown 笔记里直接写脑图时，Enter 是新节点、Shift+Enter 是 Obsidian 的换行（下一行成了备注），节点里的换行以前只能手打 `<br>`。这个命令插入 `<br>`（选中了文字就替换掉），可以在快捷键设置里绑一个键，比如 Alt+Enter；只在脑图笔记里生效，不影响别的笔记。\n- 设置「编辑展开的备注时编辑框多大」：「方便看字」（默认，和以前一样，画布缩小时编辑框按原大打开、至少 260 × 140）或「和备注一样大」（编辑框就是备注在屏幕上的大小，跟着画布缩放，不挡别的节点）。工具栏的快捷设置里也能改（用户反馈）。\n\n### 修复\n- 节点里的上标、下标 `<sup>…</sup>`、`<sub>…</sub>` 露出源码（备注里本来正常）。现在节点里也显示成上标、下标，里面还能套加粗这些格式（用户反馈）。\n- 用 OnePage 这类单独设了 callout 字号的主题时，备注卡片里的 callout 字号比卡片正文大一倍，撑破卡片。现在备注里的 callout 跟着备注字号（用户反馈）。",
+  "en": "### Added\n- New command **Insert a line break inside the node (`<br>`)**. When you write a mind map in the Markdown note itself, Enter starts a new node and Shift+Enter is Obsidian's own line break (the next line becomes a note), so a line break inside a node meant typing `<br>` by hand. The command inserts `<br>` (replacing any selected text); give it a hotkey such as Alt+Enter in the Hotkeys settings. It only works in mind map notes and doesn't affect other notes.\n- **Edit box size for expanded notes** setting: **Easy to read** (default, as before: when the map is zoomed out the box opens at full size, at least 260 × 140) or **Same as the note** (the box is exactly the note's size on screen, follows the zoom and covers nothing else). Also in the toolbar's quick settings.\n\n### Fixed\n- Superscript and subscript (`<sup>…</sup>`, `<sub>…</sub>`) showed as raw tags in nodes (they already worked in notes). Nodes now show them too, and they can contain other formatting such as bold (user feedback).\n- With themes that give callouts their own text size, such as OnePage, callouts in note cards were twice the size of the card's text and overflowed the card. Callouts in notes now follow the note text size (user feedback)."
+ },
+ {
   "version": "1.14.1",
   "date": "2026-12-07",
   "zh": "### 修复\n- 展开在画布上的备注卡片，双击（或右键「编辑备注」）进编辑时表格窄了一截、往右挪，长文字换行变了，看着像字变大；在编辑时拖的列宽，退出后看到的也不一样。现在编辑框写字的区域和卡片正文一样宽、左边对齐，表格列宽、行高、换行都和卡片上一样。画布放大时整个编辑框按同样的比例放大（以前只放大字号，列宽不跟）；画布缩小时字不跟着缩小，但换行位置一样。卡片上的正文字号（跟着「备注字号」和「节点字号」）进编辑后也一样。\n- 查看备注（弹窗和卡片）时，表格每一行比编辑时高半行，进编辑表格跳一下。\n- 没先打开备注，直接用快捷键、右键菜单编辑备注时，编辑框比查看窗口窄，宽表格、长段落换行和查看时不一样。现在按查看窗口的大小打开。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-04",
   "zh": "### 修复\n- 安卓手机、平板上长按节点想拖动时，会同时弹出右键菜单，挡住拖动（群友反馈）。现在长按后移动手指就是拖节点，不弹菜单；长按不动直接松手才弹菜单。",
   "en": "### Fixed\n- On Android phones and tablets, long-pressing a node to drag it also opened the right-click menu, which covered the map and got in the way of the drag (user feedback). Now long-press and move the finger to drag the node, with no menu; long-press and lift without moving to open the menu."
- },
- {
-  "version": "1.9.1",
-  "date": "2026-12-04",
-  "zh": "### 修复\n- 很大的脑图导出 PDF 后，在 Obsidian 里打开这个 PDF 会卡住，鼠标点哪里都没反应（群友反馈）。以前整张图打成一页，又长又窄的图会变成几十英寸高的一页，PDF 查看器一次画完要很久，字也被缩得很小。现在很长的图按 A4 竖版比例分成多页，切口放在节点之间，不会把节点切成两半，字是正常大小；不长的图照旧一页。",
-  "en": "### Fixed\n- After exporting a very large mind map as PDF, opening that PDF in Obsidian froze the app and clicks did nothing (user feedback). The whole map used to go on one page, so a long, narrow map became a single page tens of inches tall that PDF viewers took a long time to draw, with tiny text. Long maps are now split into pages with A4 portrait proportions, cut between nodes so no node is split in half, with text at normal size; maps that aren't long still export as one page."
  }
 ];
