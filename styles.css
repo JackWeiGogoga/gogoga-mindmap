@@ -939,6 +939,8 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) ol { margin: 0.2em 0 0.5em; padding-left: 1.4em; }
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) li { margin: 0.1em 0; }
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) li > p { margin: 0; }
+/* 表格格子里的段落不留下边距（表格插件编辑时就是 0）：不然查看备注时每行表格高半行，进编辑跳一下（群友 zhiqiang，12-07） */
+.gg-mm-root :is(.mm-popover-body, .mm-note-card-body) .ggt-content p { margin: 0; }
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) h1,
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) h2,
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) h3,
@@ -1100,7 +1102,7 @@ body { --gg-mm-styles-loaded: 1; }
   outline: none;
   background: transparent;
   color: inherit;
-  font: var(--mm-note-size, 13px)/1.55 var(--mm-font);
+  font: var(--mm-note-text, var(--mm-note-size, 13px))/1.55 var(--mm-font);
   resize: vertical;
 }
 /* 从查看切过来的编辑框：外框沿用查看窗口的大小，文字区铺满，还能继续拖右下角 */
@@ -1118,7 +1120,8 @@ body { --gg-mm-styles-loaded: 1; }
 /* 所见即所得的备注编辑框（Obsidian 的实时预览编辑器）：铺满弹窗、自己滚动；字号跟着设置里的备注字号 */
 /* 边距、行高和查看时（.mm-popover 的 10px 12px、1.55）一样：从查看切到编辑，字留在原地、换行位置不变 */
 .mm-popover.is-live { overflow: hidden; padding: 10px 0 8px 0; }
-.mm-popover.is-live .mm-note-live { flex: 1; min-height: 0; overflow: auto; font-size: var(--mm-note-size, 13px); background: transparent; }
+/* --mm-note-text：从卡片进编辑时正文用卡片的字号（卡片按「备注字号」×「脑图字号」算）；表格还是按 --mm-note-size，和卡片里一样 */
+.mm-popover.is-live .mm-note-live { flex: 1; min-height: 0; overflow: auto; font-size: var(--mm-note-text, var(--mm-note-size, 13px)); background: transparent; }
 /* Obsidian 的编辑器里面还套着一层 markdown-source-view，字号是正文字号（--font-text-size），要跟回备注字号 */
 .mm-popover.is-live .mm-note-live .markdown-source-view { font-size: inherit; }
 .mm-popover.is-live .mm-note-live .cm-editor { min-height: 100%; background: transparent; font-size: inherit; }

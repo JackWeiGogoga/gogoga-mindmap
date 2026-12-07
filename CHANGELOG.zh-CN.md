@@ -4,6 +4,13 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.14.1] - 2026-12-07
+
+### 修复
+- 展开在画布上的备注卡片，双击（或右键「编辑备注」）进编辑时表格窄了一截、往右挪，长文字换行变了，看着像字变大；在编辑时拖的列宽，退出后看到的也不一样。现在编辑框写字的区域和卡片正文一样宽、左边对齐，表格列宽、行高、换行都和卡片上一样。画布放大时整个编辑框按同样的比例放大（以前只放大字号，列宽不跟）；画布缩小时字不跟着缩小，但换行位置一样。卡片上的正文字号（跟着「备注字号」和「节点字号」）进编辑后也一样。
+- 查看备注（弹窗和卡片）时，表格每一行比编辑时高半行，进编辑表格跳一下。
+- 没先打开备注，直接用快捷键、右键菜单编辑备注时，编辑框比查看窗口窄，宽表格、长段落换行和查看时不一样。现在按查看窗口的大小打开。
+
 ## [1.14.0] - 2026-12-07
 
 ### 新增
@@ -1612,7 +1619,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.1...HEAD
+[1.14.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.0...1.14.1
 [1.14.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.13.0...1.14.0
 [1.13.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.1...1.13.0
 [1.12.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.12.0...1.12.1

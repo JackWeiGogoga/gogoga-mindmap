@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.14.1",
+  "date": "2026-12-07",
+  "zh": "### 修复\n- 展开在画布上的备注卡片，双击（或右键「编辑备注」）进编辑时表格窄了一截、往右挪，长文字换行变了，看着像字变大；在编辑时拖的列宽，退出后看到的也不一样。现在编辑框写字的区域和卡片正文一样宽、左边对齐，表格列宽、行高、换行都和卡片上一样。画布放大时整个编辑框按同样的比例放大（以前只放大字号，列宽不跟）；画布缩小时字不跟着缩小，但换行位置一样。卡片上的正文字号（跟着「备注字号」和「节点字号」）进编辑后也一样。\n- 查看备注（弹窗和卡片）时，表格每一行比编辑时高半行，进编辑表格跳一下。\n- 没先打开备注，直接用快捷键、右键菜单编辑备注时，编辑框比查看窗口窄，宽表格、长段落换行和查看时不一样。现在按查看窗口的大小打开。",
+  "en": "### Fixed\n- Editing a note card expanded on the canvas (double-click, or right-click > Edit note) made its tables narrower and shifted them right, so long text wrapped differently and looked bigger, and column widths dragged while editing didn't match what you saw afterwards. The editing area now has the same width as the card's text and lines up with it, so tables keep their column widths, row heights and line breaks. When the canvas is zoomed in, the whole editor is scaled by the same amount (before, only the text got bigger and the columns didn't); when zoomed out, the text stays readable but lines still break in the same places. The card's text size (from **Note text size** and **Node text size**) is kept in the editor too.\n- When viewing a note (popup or card), each table row was half a line taller than while editing, so the table jumped when you started editing.\n- Editing a note straight away with the shortcut or right-click menu, without opening it first, opened an editor narrower than the note popup, so wide tables and long paragraphs wrapped differently. It now opens at the popup's size."
+ },
+ {
   "version": "1.14.0",
   "date": "2026-12-07",
   "zh": "### 新增\n- 每个脑图标签页单独设跟不跟随当前笔记（[#56](https://github.com/JackWeiGogoga/gogoga-mindmap/issues/56)）。脑图工具栏上新加的锁链按钮只管这一个标签页，开了就跟着切换的笔记走，重启 Obsidian 后还记着。设置里原来的「跟随当前笔记」改成没单独设过的标签页的默认值，叫「新打开的脑图默认跟随当前笔记」：默认关时可以只让一张跟随，默认开时可以只让一张固定不动。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-04",
   "zh": "### 修复\n- 很大的脑图导出 PDF 后，在 Obsidian 里打开这个 PDF 会卡住，鼠标点哪里都没反应（群友反馈）。以前整张图打成一页，又长又窄的图会变成几十英寸高的一页，PDF 查看器一次画完要很久，字也被缩得很小。现在很长的图按 A4 竖版比例分成多页，切口放在节点之间，不会把节点切成两半，字是正常大小；不长的图照旧一页。",
   "en": "### Fixed\n- After exporting a very large mind map as PDF, opening that PDF in Obsidian froze the app and clicks did nothing (user feedback). The whole map used to go on one page, so a long, narrow map became a single page tens of inches tall that PDF viewers took a long time to draw, with tiny text. Long maps are now split into pages with A4 portrait proportions, cut between nodes so no node is split in half, with text at normal size; maps that aren't long still export as one page."
- },
- {
-  "version": "1.9.0",
-  "date": "2026-12-04",
-  "zh": "### 新增\n- 脑图里的表格（表格节点、备注里的表格）列宽可以锁定了：表格左上角菜单里打开「锁定列宽」，拖列边、双击列边、平均分布、撑满、恢复自动宽度、设置列宽都改不了，菜单里这几项变灰并说明原因；加列、改内容照常。和表格插件 0.37.0 一致。\n\n### 修复\n- 脑图里的表格，选中的格子里有表头时看不到选中框和底色（群友反馈）。现在选中框画在表头上面。\n- 很大的脑图导出 PNG 没反应，文件生成不出来（群友反馈）。图超过了浏览器画布的尺寸上限，现在会按上限自动缩小导出。\n- 导出的 PDF、PNG 里，带加粗、斜体的单行节点文字会折成两行、跑出节点框（群友反馈）。现在单行节点导出后还是一行。\n- 1.8.0 起，备注里的表格不再跟着备注框变窄，宽表格伸出框外。现在恢复成跟着框宽换行。",
-  "en": "### Added\n- Tables in mind maps (table nodes and tables in notes) can lock their column widths: turn on **Lock column widths** in the table menu (top-left corner) and dragging or double-clicking a column edge, distribute, fit, reset to automatic and set column width no longer change them; those menu items are greyed out with the reason. Adding columns and editing content work as usual. Same as gogoga Table 0.37.0.\n\n### Fixed\n- In tables in mind maps, a selection that included header cells showed no outline or tint (user feedback). The selection outline is now drawn above the header.\n- Exporting a very large mind map as PNG did nothing and no file was created (user feedback). The image exceeded the browser's canvas size limit; it is now scaled down to fit.\n- In exported PDF and PNG files, single-line node text with bold or italic parts could wrap onto a second line and spill out of the node (user feedback). Single-line nodes now stay on one line.\n- Since 1.8.0, tables in notes no longer narrowed with the note box, so wide tables stuck out of it. They wrap to the box width again."
  }
 ];
