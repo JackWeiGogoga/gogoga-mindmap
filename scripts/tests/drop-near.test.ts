@@ -1,7 +1,7 @@
 /** 拖自由主题：多近才挂上去，挂上去之前的预览线 */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { anchorAbove, attachPoint, boxGap, dragEdgePath, dropLink, nearReach, touchedIndex } from "../../src/drop-near";
+import { boxGap, dragEdgePath, dropLink, nearReach } from "../../src/drop-near";
 
 test("距离：放大时按屏幕像素算，缩小时按画布算，两边都不超过 24", () => {
   for (const k of [0.2, 0.45, 0.8, 1, 1.25, 2, 3]) {
@@ -58,48 +58,4 @@ test("拖拽连线：左右按影子所在侧换边，鱼骨小骨/向上不画"
   assert.ok(dragEdgePath(parent, box(-200, "right"), "curve", 8)?.startsWith("M0,15"));
   assert.ok(dragEdgePath(parent, box(200, "down"), "curve", 8)?.startsWith("M40,"));
   for (const s of ["rib", "up", "tree-up"]) assert.equal(dragEdgePath(parent, box(200, s), "curve", 8), null);
-});
-
-test("连到哪一级：影子的边框越过父节点同一条边连祖父，再越过连曾祖父，到根为止", () => {
-  // 右侧：根 x=0，祖父 x=100，父 x=200
-  const right = [200, 100, 0].map((x) => ({ x, y: 0, w: 60, h: 30 }));
-  const at = (x: number, y: number, side: string) => ({ x, y, w: 40, h: 20, side }) as never;
-  assert.equal(anchorAbove(right, at(300, 0, "right")), 0);
-  assert.equal(anchorAbove(right, at(200, 0, "right")), 0);
-  assert.equal(anchorAbove(right, at(150, 0, "right")), 1);
-  assert.equal(anchorAbove(right, at(50, 0, "right")), 2);
-  assert.equal(anchorAbove(right, at(-500, 0, "right")), 2);
-  // 左侧镜像：看右边框
-  const left = [-200, -100, 0].map((x) => ({ x, y: 0, w: 60, h: 30 }));
-  assert.equal(anchorAbove(left, at(-300, 0, "left")), 0);
-  assert.equal(anchorAbove(left, at(-150, 0, "left")), 1);
-  assert.equal(anchorAbove(left, at(-50, 0, "left")), 2);
-  // 向下看上边框，树形看左边框
-  const down = [200, 100, 0].map((y) => ({ x: 0, y, w: 60, h: 30 }));
-  assert.equal(anchorAbove(down, at(0, 250, "down")), 0);
-  assert.equal(anchorAbove(down, at(0, 150, "down")), 1);
-  const tree = [200, 100, 0].map((x) => ({ x, y: 0, w: 60, h: 30 }));
-  assert.equal(anchorAbove(tree, at(150, 0, "tree")), 1);
-  assert.equal(anchorAbove(right, at(-500, 0, "rib")), 0);
-});
-
-test("影子碰到节点：越过同一条边 margin 才算，多个取相叠最大的，鱼骨小骨不算", () => {
-  const at = (x: number, y: number, side: string) => ({ x, y, w: 40, h: 20, side }) as never;
-  const boxes = [{ x: 100, y: 0, w: 60, h: 30 }, { x: 100, y: 25, w: 60, h: 30 }];
-  assert.equal(touchedIndex(boxes, at(100, 0, "right")), -1); // 和兄弟同列排序，不算
-  assert.equal(touchedIndex(boxes, at(108, 0, "right")), -1);
-  assert.equal(touchedIndex(boxes, at(120, 0, "right")), 0);
-  assert.equal(touchedIndex(boxes, at(120, 20, "right")), 1); // 和第二个相叠更多
-  assert.equal(touchedIndex(boxes, at(300, 0, "right")), -1); // 不相叠
-  assert.equal(touchedIndex(boxes, at(100, 0, "left")), 0); // 左侧看右边框：140 < 160-8
-  assert.equal(touchedIndex(boxes, at(100, 40, "down")), 1);
-  assert.equal(touchedIndex(boxes, at(120, 0, "rib")), -1);
-});
-
-test("影子的出线点：右左上各取对应边的中点", () => {
-  const h = (side: string) => ({ x: 10, y: 20, w: 40, h: 20, side }) as never;
-  assert.deepEqual(attachPoint(h("right")), { x: 10, y: 30 });
-  assert.deepEqual(attachPoint(h("left")), { x: 50, y: 30 });
-  assert.deepEqual(attachPoint(h("down")), { x: 30, y: 20 });
-  assert.deepEqual(attachPoint(h("tree")), { x: 30, y: 20 });
 });

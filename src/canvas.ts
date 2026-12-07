@@ -3,7 +3,8 @@
  * 内联编辑、备注编辑、键盘操作。不依赖 obsidian 模块，浏览器调试页和代码块渲染器共用。
  */
 
-import { anchorAbove, attachPoint, boxGap, dragEdgePath, dropLink, nearReach, touchedIndex } from "./drop-near";
+import { boxGap, dragEdgePath, dropLink, nearReach } from "./drop-near";
+import { dropSlot, nodeZone } from "./drop-slot";
 import { anchorMap, crossCovered, crossProblem, type PlacedCross } from "./cross-summary";
 import { BAR_MARGIN, dragBar, fromFraction, inBarZone, nearestEdge, toFraction } from "./bar-drag";
 import { SETTLE_STEP, settleWatch } from "./settle";
@@ -1072,8 +1073,10 @@ export class MindMapCanvas {
     indicator: HTMLElement;
     /** 拖自由主题时，从要挂上去的节点连到它的预览线 */
     link: SVGPathElement | null;
-    /** 拖普通节点时，从父节点（悬停到新目标时是新父节点）连到影子的线 */
+    /** 拖普通节点时，从候选父节点连到占位块的预览线 */
     edge: SVGPathElement | null;
+    /** 占位块：松手后节点会在的位置（和被拖节点一样大的虚线框） */
+    slot: HTMLElement | null;
     /** 按下点相对按住节点中心的偏移（世界坐标），放到空白处时用来算自由主题的位置 */
     grab: { x: number; y: number };
     /** 最后一次指针位置（世界坐标） */
@@ -2869,7 +2872,7 @@ export class MindMapCanvas {
       const stroke = levelStroke ?? (branch !== undefined ? `var(--mm-branch-${branch})` : "");
       if (path.style.stroke !== stroke) path.style.stroke = stroke;
       if (path.style.display) path.setCssStyles({ display: "" });
-      if (this.drag?.edge) path.classList.toggle("is-drag-hidden", child.node === this.drag.node);
+      if (this.drag?.edge) path.classList.toggle("is-drag-faded", child.node === this.drag.node);
     }
     // 时间轴主轴的最后一段：带箭头，颜色跟最后一个主主题
     for (const sp of spines) {
@@ -9185,10 +9188,15 @@ export class MindMapCanvas {
       edge.setAttribute("class", "mm-edge mm-drag-edge");
       this.svg.append(edge);
     }
+    const slot = ghost ? createDiv() : null;
+    if (slot) {
+      slot.className = "mm-drop-slot";
+      this.overlay.append(slot);
+    }
     const c0 = this.centerOf(node);
     const grab = c0 ? { x: press.x - c0.x, y: press.y - c0.y } : { x: 0, y: 0 };
-    this.drag = { node, movers, ghost, live, subtree, target: null, indicator, link, edge, grab, last: null, at: { clientX: ev.clientX, clientY: ev.clientY } };
-    this.hideDragOrigEdge();
+    this.drag = { node, movers, ghost, live, subtree, target: null, indicator, link, edge, slot, grab, last: null, at: { clientX: ev.clientX, clientY: ev.clientY } };
+    this.fadeDragOrigEdge();
     this.collectLive();
     this.el.classList.add("is-dragging-node");
     this.positionNodebar();
@@ -9205,64 +9213,87 @@ export class MindMapCanvas {
     if (ghost) this.placeGhost(ghost, ev);
     const held = live && this.layout ? this.livePlaced(this.layout, this.drag.node) : undefined;
     const reach = nearReach(this.k);
-    const target = this.findDropTarget(w.x, w.y, this.drag.subtree, held && ((...boxes) => boxes.some((b) => boxGap(held, b) <= reach)), this.ghostRect());
+    const target = this.findDropTarget(w.x, w.y, this.drag.subtree, held && ((...boxes) => boxes.some((b) => boxGap(held, b) <= reach)));
     this.drag.target = target;
     this.drawDropLink(target, held);
-    this.drawDragEdge();
     // 正对着能挂上去的地方：拖着的东西变淡，看得见底下的节点和插入线
     this.el.classList.toggle("is-over-target", !!target);
     for (const el of this.els.values()) el.classList.remove("is-drop-target");
     for (const el of this.summaryLabels.values()) el.classList.remove("is-drop-target");
     const ind = this.drag.indicator;
     ind.setCssStyles({ display: "none" });
+    this.drag.slot?.setCssStyles({ display: "none" });
+    this.drag.edge?.setAttribute("d", "");
     if (!target || !this.layout) return;
     if (target.kind === "summary") {
       this.summaryLabels.get(target.parent.id)?.classList.add("is-drop-target");
       return;
     }
-    if (target.kind === "node") {
-      this.els.get(target.parent.id)?.classList.add("is-drop-target");
-      return;
-    }
     // 自由主题：插到子节点之间也标出会挂到谁下面（空着的一侧没有插入线，只能看这个和预览线）
-    if (live) this.els.get(target.parent.id)?.classList.add("is-drop-target");
+    if (target.kind === "node" || live) this.els.get(target.parent.id)?.classList.add("is-drop-target");
     if (target.at) {
       ind.classList.add("is-vertical");
       ind.setCssStyles({ display: "block", left: `${target.at.x - 2}px`, top: `${target.at.y - 20}px` });
       return;
     }
-    const kids = visibleChildren(target.parent)
+    this.showSlot(target);
+  }
+
+  /** 候选父节点在排版里的那一列兄弟（去掉被拖的和自由主题），沿堆叠方向排好 */
+  private slotKids(target: DropTarget): Placed[] {
+    return visibleChildren(target.parent)
       .filter((c) => !this.drag!.subtree.has(c) && !this.isFloating(c))
       .map((c) => this.layout!.placed.get(c.id)!)
       .filter((k) => k && (!target.side || k.side === target.side))
       .sort((a, b) => (target.side ? a.y - b.y : 0));
-    if (!kids.length) return;
-    const gap = target.parent.depth === 0 ? DEFAULT_LAYOUT.gapMain : DEFAULT_LAYOUT.gapSibling;
-    const side = kids[0].side;
+  }
+
+  /** 画插入线（自由主题拖拽时）或占位块 + 候选父节点到它的预览线（普通拖拽） */
+  private showSlot(target: DropTarget): void {
+    const d = this.drag;
+    const layout = this.layout;
+    const parent = layout?.placed.get(target.parent.id);
+    const p = layout?.placed.get(d?.node.id ?? "");
+    if (!d || !layout || !parent || !p) return;
+    const kids = this.slotKids(target);
     const pos =
-      target.slot !== undefined
-        ? target.slot >= kids.length
-          ? -1
-          : target.slot
-        : kids.findIndex((k) => target.parent.children.indexOf(k.node) >= target.index);
-    const across = side === "down" || side === "up";
-    ind.classList.toggle("is-vertical", across);
-    // 展开的备注挂在节点下面：横线画在备注框外面，不压在备注上（B 站晓兔）
-    const box = (k: Placed) => this.dropBox(k);
-    if (across) {
-      let x: number;
-      if (pos === -1) x = box(kids[kids.length - 1]).x + box(kids[kids.length - 1]).w + gap;
-      else if (pos === 0) x = kids[0].x - gap;
-      else x = (box(kids[pos - 1]).x + box(kids[pos - 1]).w + kids[pos].x) / 2;
-      ind.setCssStyles({ display: "block", left: `${x - 2}px`, top: `${kids[0].y}px` });
+      target.kind === "node"
+        ? -1
+        : target.slot !== undefined
+          ? target.slot >= kids.length
+            ? -1
+            : target.slot
+          : kids.findIndex((k) => target.parent.children.indexOf(k.node) >= target.index);
+    // 子节点长的方向：有兄弟看兄弟；叶子节点沿用自己的方向；中心主题没有子节点时只认拖到哪一侧
+    const side = kids[0]?.side ?? target.side ?? (this.isStructureRoot(target.parent) || this.isMapRoot(target.parent) ? null : parent.side);
+    const base = this.focusRoot ?? this.doc!.root;
+    const slot = dropSlot({
+      parent,
+      kids,
+      pos,
+      side,
+      held: p,
+      box: (k) => this.dropBox(k),
+      gap: target.parent === base ? DEFAULT_LAYOUT.gapMain : DEFAULT_LAYOUT.gapSibling,
+      gapLevel: target.parent === base ? DEFAULT_LAYOUT.gapRoot : DEFAULT_LAYOUT.gapLevel,
+    });
+    // 有占位块就用占位块 + 预览线；鱼骨、向上这些画不出来的结构，普通拖拽退回插入线，自由主题拖拽一直用插入线
+    const rect = d.ghost ? slot.rect : null;
+    if (rect && d.slot && d.edge) {
+      d.slot.setCssStyles({ display: "block", left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
+      const theme = resolveTheme(this.opts.theme);
+      const style = this.opts.edge?.shape ?? (target.parent === base ? theme.rootEdge : theme.edge);
+      d.edge.setAttribute("d", dragEdgePath(parent, { ...p, ...rect }, style, (this.opts.edge?.sharp ?? theme.sharp) ? 0 : 8) ?? "");
+      // 线的颜色和粗细按新父分支、新层级来（落定后 render 也是这么算的）
+      const branch = this.branchById.get(target.parent.id) ?? this.branchById.get(d.node.id);
+      d.edge.style.stroke = branch !== undefined ? `var(--mm-branch-${branch})` : "";
+      d.edge.dataset.depth = String(Math.min(target.parent.depth + 1 - base.depth, 3));
       return;
     }
-    let y: number;
-    if (pos === -1) y = box(kids[kids.length - 1]).y + box(kids[kids.length - 1]).h + gap / 2;
-    else if (pos === 0) y = kids[0].y - gap / 2;
-    else y = (box(kids[pos - 1]).y + box(kids[pos - 1]).h + kids[pos].y) / 2;
-    const x = side === "left" ? kids[0].x + kids[0].w - 48 : kids[0].x;
-    ind.setCssStyles({ display: "block", left: `${x}px`, top: `${y - 2}px` });
+    if (target.kind === "node" || !slot.bar) return;
+    const ind = d.indicator;
+    ind.classList.toggle("is-vertical", slot.bar.vertical);
+    ind.setCssStyles({ display: "block", left: `${slot.bar.vertical ? slot.bar.x - 2 : slot.bar.x}px`, top: `${slot.bar.vertical ? slot.bar.y : slot.bar.y - 2}px` });
   }
 
   /** 挂上去之前先画出连线：有线就会挂上去，没有线就留在原地（叠在节点上时没有空隙可画，看节点的高亮） */
@@ -9274,44 +9305,10 @@ export class MindMapCanvas {
     link.setAttribute("d", l ? `M ${round2(l.x1)} ${round2(l.y1)} L ${round2(l.x2)} ${round2(l.y2)}` : "");
   }
 
-  /** 拖普通节点：原来那条连线藏起来（重画连线后也要藏），换成 drawDragEdge 画的那条 */
-  private hideDragOrigEdge(): void {
+  /** 拖普通节点：原来那条连线跟着节点一起变淡（重画连线后也要变淡） */
+  private fadeDragOrigEdge(): void {
     const id = this.drag?.edge ? this.drag.node.id : null;
-    for (const p of this.edgePaths) p.classList.toggle("is-drag-hidden", p.dataset.child === id);
-  }
-
-  /** 影子现在占的方框（世界坐标）；自由主题拖拽没有影子 */
-  private ghostRect(): Placed | undefined {
-    const d = this.drag;
-    const p = d && this.layout?.placed.get(d.node.id);
-    return d?.ghost && d.last && p ? { ...p, x: d.last.x - d.grab.x - p.w / 2, y: d.last.y - d.grab.y - p.h / 2 } : undefined;
-  }
-
-  /**
-   * 从父节点连到影子，样式和平时的连线一样。影子碰到别的节点、或停在它后面时连那个节点（也就是松手后挂到的节点）；
-   * 否则影子的边框越过父节点的同一条边就改连祖先，逐级往上
-   */
-  private drawDragEdge(): void {
-    const d = this.drag;
-    if (!d?.edge || !d.last || !this.layout) return;
-    const held = this.ghostRect();
-    const chain: Placed[] = [];
-    for (let n = d.node.parent; n; n = n.parent) {
-      const q = this.layout.placed.get(n.id);
-      if (!q) break;
-      chain.push(q);
-    }
-    const hit = d.target?.kind === "node" ? this.layout.placed.get(d.target.parent.id) : undefined;
-    const parent = hit ?? (held && chain.length ? chain[anchorAbove(chain, held)] : undefined);
-    let path: string | null = null;
-    if (held && parent) {
-      const theme = resolveTheme(this.opts.theme);
-      const style = this.opts.edge?.shape ?? (parent.node === (this.focusRoot ?? this.doc!.root) ? theme.rootEdge : theme.edge);
-      path = dragEdgePath(parent, held, style, (this.opts.edge?.sharp ?? theme.sharp) ? 0 : 8);
-      const branch = this.branchById.get(d.node.id);
-      d.edge.style.stroke = branch !== undefined ? `var(--mm-branch-${branch})` : "";
-    }
-    d.edge.setAttribute("d", path ?? "");
+    for (const p of this.edgePaths) p.classList.toggle("is-drag-faded", p.dataset.child === id);
   }
 
   /**
@@ -9416,7 +9413,7 @@ export class MindMapCanvas {
    *
    * 拖自由主题时传 near：第 2～4 步还要离要挂的节点（或要插在旁边的兄弟）足够近，不然就放在原地。
    */
-  private findDropTarget(wx: number, wy: number, exclude: Set<MindNode>, near: (...boxes: Bounds[]) => boolean = () => true, ghost?: Placed): DropTarget | null {
+  private findDropTarget(wx: number, wy: number, exclude: Set<MindNode>, near: (...boxes: Bounds[]) => boolean = () => true): DropTarget | null {
     if (!this.layout) return null;
     const placed = [...this.layout.placed.values()].filter((p) => !exclude.has(p.node));
     // 概要文字上：挂到这个概要后面（还没有概要主题的先变成概要主题）。被括住的节点拖到自己的概要上不算
@@ -9425,16 +9422,17 @@ export class MindMapCanvas {
       if (!b || s.topic || !s.start.summary || exclude.has(s.start) || s.members.some((m) => exclude.has(m))) continue;
       if (wx >= b.x - 4 && wx <= b.x + b.w + 4 && wy >= b.y - 4 && wy <= b.y + b.h + 4) return { parent: s.start, index: 0, kind: "summary" };
     }
-    // 影子（普通拖拽）碰到别的节点就挂到它下面，松手落点和连线预览按影子的边框算
-    if (ghost) {
-      const t = placed[touchedIndex(placed, ghost)];
-      if (t) return { parent: t.node, index: t.node.children.length, kind: "node" };
-    }
     let hit: Placed | null = null;
     for (const p of placed) {
       if (wx >= p.x && wx <= p.x + p.w && wy >= p.y && wy <= p.y + p.h && (!hit || p.w * p.h < hit.w * hit.h)) hit = p;
     }
-    if (hit) return { parent: hit.node, index: hit.node.children.length, kind: "node" };
+    if (hit) {
+      // 压在节点上：靠父节点那半边的两头是前 / 后一个兄弟，其余是末尾子节点。根、概要主题、自由主题、设了自己结构的分支只能当父节点
+      const root = hit.node === (this.focusRoot ?? this.doc?.root) || isSummaryTopic(hit.node) || this.isFloating(hit.node) || this.isStructureRoot(hit.node);
+      const zone = root ? "child" : nodeZone(hit, wx, wy);
+      const sibling = zone === "child" ? null : this.siblingDrop(hit, zone, exclude);
+      return sibling ?? { parent: hit.node, index: hit.node.children.length, kind: "node" };
+    }
     // 鱼骨图的主骨上：先于「节点屁股后面」判断，二级主题下面挂子节点的那块空白一直延伸到主骨边上。
     // 混合结构里每个设成鱼骨图的分支都有自己的主骨
     const fishRoots = placed.filter((p) => this.isStructureRoot(p.node) && isFishbone(this.kidsStructure(p.node)));
@@ -9442,8 +9440,7 @@ export class MindMapCanvas {
       const t = this.fishboneDropTarget(fr.node, wx, wy, exclude, this.kidsStructure(fr.node), near);
       if (t) return t;
     }
-    const anchor = ghost ? attachPoint(ghost) : { x: wx, y: wy };
-    const behind = this.behindTarget(placed, anchor.x, anchor.y, near);
+    const behind = this.behindTarget(placed, wx, wy, near);
     if (behind) return behind;
 
     const base = this.focusRoot ?? this.doc?.root;
@@ -9596,6 +9593,22 @@ export class MindMapCanvas {
     return { x, y, w: Math.max(k.x + k.w, n.x + n.w) - x, h: Math.max(k.y + k.h, n.y + n.h) - y };
   }
 
+  /** 插到节点 hit 的前面或后面成为它的兄弟；左右分布的中心主题下面按它那一侧的一列算位置 */
+  private siblingDrop(hit: Placed, zone: "before" | "after", exclude: Set<MindNode>): DropTarget | null {
+    const parent = hit.node.parent;
+    const rp = parent && this.layout?.placed.get(parent.id);
+    if (!parent || !rp) return null;
+    if (this.isMapRoot(parent)) {
+      const kids = visibleChildren(parent)
+        .filter((c) => !exclude.has(c) && !this.isFloating(c))
+        .map((c) => this.layout!.placed.get(c.id))
+        .filter((k): k is Placed => !!k);
+      return this.sideDropTarget(rp, kids, hit.side === "left" ? rp.x - 1 : rp.x + rp.w + 1, zone === "before" ? hit.y - 1 : hit.y + hit.h + 1);
+    }
+    const at = parent.children.indexOf(hit.node);
+    return at < 0 ? null : { parent, index: zone === "before" ? at : at + 1, kind: "gap" };
+  }
+
   private sideDropTarget(p: Placed, kids: Placed[], wx: number, wy: number): DropTarget {
     const side: "left" | "right" = wx < p.x + p.w / 2 ? "left" : "right";
     const list = kids.filter((k) => k.side === side).sort((a, b) => a.y - b.y);
@@ -9619,9 +9632,10 @@ export class MindMapCanvas {
     let target = this.drag.target;
     link?.remove();
     this.drag.edge?.remove();
+    this.drag.slot?.remove();
     ghost?.remove();
     indicator.remove();
-    for (const p of this.edgePaths) p.classList.remove("is-drag-hidden");
+    for (const p of this.edgePaths) p.classList.remove("is-drag-faded");
     for (const el of this.els.values()) el.classList.remove("is-dragging", "is-drop-target");
     for (const el of this.summaryLabels.values()) el.classList.remove("is-drop-target");
     // 落在概要文字上：普通概要先变成概要主题，再当作落在概要主题上（成为它的末尾子节点）
