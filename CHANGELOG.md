@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.16.1] - 2026-12-07
+
+### Fixed
+- Spaces at the start of a line inside a table cell (after a line break), in node tables and note tables, were dropped when displayed; they now show as typed (user feedback).
+
 ## [1.16.0] - 2026-12-07
 
 ### Added
@@ -1639,7 +1644,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.1...HEAD
+[1.16.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.0...1.16.1
 [1.16.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.15.0...1.16.0
 [1.15.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.1...1.15.0
 [1.14.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.0...1.14.1

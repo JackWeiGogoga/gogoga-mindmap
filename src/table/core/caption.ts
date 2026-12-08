@@ -6,7 +6,8 @@
  *   | 月份 | 金额 |
  *   | --- | --- |
  *   <!-- gogoga-table: {"title":"k3j9a","note":"1x0pz"} -->
- *   数据来源：财务部               ← 表注：紧贴在注释下面一行（注释一结束，下一行自然是新的一段）
+ *   数据来源：财务部               ← 表注：紧贴在注释下面的一段（注释一结束，下一行自然是新的一段）
+ *   单位：万元                     ← 表注可以写好几行（B 站 ZhangLe 2026-12-07）：整段的指纹，几行之间用换行连起来算
  *
  * 注释里记的是那一行字的指纹，不是「有没有」：只记有没有的话，标题那行连同空行被删掉后，上面那段正文就会被当成标题，
  * 「去掉表标题」还会把正文删掉。指纹对不上就不算（只是不再按标题显示，不会动内容）。
@@ -18,10 +19,10 @@ import { blockTable, type TableBlock, writeBlock } from "./find";
 
 export type CapKind = "title" | "note";
 
-/** 一行字的指纹（去掉两头空白；FNV-1a，36 进制） */
+/** 一段字的指纹（每行去掉两头空白、用换行连起来；FNV-1a，36 进制）。只有一行时和以前一样 */
 export function capHash(s: string): string {
   let h = 0x811c9dc5;
-  for (const ch of s.trim()) {
+  for (const ch of s.split("\n").map((l) => l.trim()).join("\n").trim()) {
     h ^= ch.codePointAt(0)!;
     h = Math.imul(h, 0x01000193) >>> 0;
   }
@@ -35,9 +36,12 @@ export function canCaption(b: TableBlock): boolean {
 
 const blank = (l: string | undefined) => l === undefined || l.trim() === "";
 
-/** 这张表的表标题、表注在第几行（从 0 开始）；没有是 null */
-export function captionLines(lines: readonly string[], b: TableBlock): { title: number | null; note: number | null } {
-  const out = { title: null as number | null, note: null as number | null };
+/** 几行连成一段的指纹 */
+export const capHashLines = (ls: readonly string[]): string => capHash(ls.join("\n"));
+
+/** 这张表的表标题、表注在第几行（从 0 开始）；没有是 null。表注可以是好几行：note 到 noteEnd（含） */
+export function captionLines(lines: readonly string[], b: TableBlock): { title: number | null; note: number | null; noteEnd: number | null } {
+  const out = { title: null as number | null, note: null as number | null, noteEnd: null as number | null };
   if (!canCaption(b) || !b.meta) return out;
   const { title, note } = b.meta;
   // 标题：表格上面隔一个空行；标题那一行上面也得是空行或笔记开头（不然是一段话的最后一行）。
@@ -46,10 +50,19 @@ export function captionLines(lines: readonly string[], b: TableBlock): { title: 
   if (typeof title === "string" && i >= 0 && blank(lines[b.start - 1]) && (i === 0 || blank(lines[i - 1])) && capHash(lines[i]) === title) {
     if (lines[i].trim() !== "" || title === capHash("")) out.title = i;
   }
-  // 表注：紧贴在我们的注释下面
+  // 表注：紧贴在我们的注释下面的一段，从长往短找指纹对得上的（老笔记表注下面紧贴着别的字时，照旧只算第一行）
   const j = b.metaLine === null ? -1 : b.metaLine + 1;
-  if (typeof note === "string" && j > 0 && j < lines.length && capHash(lines[j]) === note) {
-    if (lines[j].trim() !== "" || note === capHash("")) out.note = j;
+  if (typeof note === "string" && j > 0 && j < lines.length) {
+    let end = j;
+    while (end + 1 < lines.length && !blank(lines[end + 1])) end++;
+    for (let e = blank(lines[j]) ? j : end; e >= j; e--) {
+      if (capHashLines(lines.slice(j, e + 1)) !== note) continue;
+      if (e > j || lines[j].trim() !== "" || note === capHash("")) {
+        out.note = j;
+        out.noteEnd = e;
+      }
+      break;
+    }
   }
   return out;
 }
@@ -87,5 +100,5 @@ export function setCaption(lines: readonly string[], b: TableBlock, kind: CapKin
     const metaAt = before.length + block.length;
     return { lines: [...before, ...block, text, ...gap, ...after], select: metaAt };
   }
-  return { lines: [...before, ...block, ...after.slice(1)], select: null };
+  return { lines: [...before, ...block, ...after.slice(cap.noteEnd! - at! + 1)], select: null };
 }

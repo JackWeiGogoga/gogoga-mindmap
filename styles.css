@@ -3863,6 +3863,12 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .markdown-rendered p.ggt-cap-note { color: var(--text-muted); font-size: var(--font-smaller, 0.875em); }
 .markdown-rendered .ggt-cap-note > p,
 .markdown-rendered p.ggt-cap-note { margin-top: 0.3em; }
+/* 设置「表格居中」时表标题、表注跟着表格的左右边框走（src/obsidian/cap-align.ts 量好写进这两个变量，只在居中时有）。
+   用内边距：实时预览里 Obsidian 给每行的外边距是 0 !important */
+.markdown-source-view.mod-cm6 .cm-line.ggt-cap-title[style*="--ggt-cap-l"],
+.markdown-source-view.mod-cm6 .cm-line.ggt-cap-note[style*="--ggt-cap-l"],
+.markdown-rendered .ggt-cap-title[style*="--ggt-cap-l"],
+.markdown-rendered .ggt-cap-note[style*="--ggt-cap-l"] { padding-inline-start: var(--ggt-cap-l) !important; padding-inline-end: var(--ggt-cap-r) !important; }
 /* ==== gogoga-table 同步结束 ==== */
 
 /* 「在笔记里隐藏格式标签」：Markdown 笔记实时预览里藏起标签后的效果 */
