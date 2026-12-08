@@ -52,13 +52,30 @@ export function registerMindMapEmbeds(plugin: MindMapPlugin): void {
     registry.unregisterExtension("md");
     // 别的插件会拿 file=null 来探测嵌入工厂（#32）：没有文件就交给原来的处理
     registry.registerExtension("md", (ctx, file, subpath) =>
-      file?.path && plugin.isMindMapFile(file.path) && !(plugin.settings.canvasCardAs === "markdown" && inCanvasCard(ctx)) ? create(ctx, file, subpath) : original(ctx, file, subpath),
+      file?.path && plugin.isMindMapFile(file.path) && embedSpot(ctx, plugin) === "mindmap" ? create(ctx, file, subpath) : original(ctx, file, subpath),
     );
     plugin.register(() => {
       registry.unregisterExtension("md");
       registry.registerExtension("md", original);
     });
   }
+}
+
+/**
+ * 这一处脑图笔记按设置该画成脑图还是交给 Obsidian 显示 Markdown：白板卡片本身看 canvasCardAs，
+ * 按住 Ctrl 悬停链接的预览看 hoverPreviewAs（#74），其余（笔记、白板文字卡片里的 ![[ ]]）看 embedAs（#74）
+ */
+function embedSpot(ctx: EmbedContext, plugin: MindMapPlugin): "mindmap" | "markdown" {
+  const s = plugin.settings;
+  if (inCanvasCard(ctx)) return s.canvasCardAs;
+  if (inHoverPreview(ctx)) return s.hoverPreviewAs;
+  return s.embedAs;
+}
+
+/** 这个嵌入是不是悬停预览本身（按住 Ctrl 悬停链接弹出的窗口）。预览里的笔记再嵌的 ![[脑图]] 在 .internal-embed 里，算嵌入 */
+function inHoverPreview(ctx: EmbedContext): boolean {
+  const el = ctx.containerEl as HTMLElement | undefined;
+  return !!el?.closest?.(".hover-popover") && !el.closest(".internal-embed");
 }
 
 /** 这个嵌入是不是白板卡片本身（拖进白板的笔记）。卡片里文字再嵌的 ![[脑图]] 也在 .canvas-node 里：只认卡片的内容框 */

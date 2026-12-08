@@ -1474,6 +1474,13 @@ export default class MindMapPlugin extends Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType("canvas")) (leaf as WorkspaceLeaf & { rebuildView?: () => void }).rebuildView?.();
   }
 
+  /** 「嵌入的脑图笔记显示为」改了：打开着的笔记、白板重画一遍，里面的 ![[脑图笔记]] 按新设置显示 */
+  refreshEmbeds(): void {
+    for (const type of ["markdown", "canvas"]) {
+      for (const leaf of this.app.workspace.getLeavesOfType(type)) (leaf as WorkspaceLeaf & { rebuildView?: () => void }).rebuildView?.();
+    }
+  }
+
   syncMapButtons(): void {
     const live = new Set<MarkdownView>();
     const sides = new Set<MarkdownView>();

@@ -217,6 +217,10 @@ export interface MindMapSettings {
   markdownSideButton: boolean;
   /** 白板卡片里的脑图笔记：画成脑图，还是照 Obsidian 原样显示 Markdown（#68） */
   canvasCardAs: "mindmap" | "markdown";
+  /** 按住 Ctrl / ⌘ 悬停链接时，预览里的脑图笔记：画成脑图，还是照 Obsidian 原样显示 Markdown（#74） */
+  hoverPreviewAs: "mindmap" | "markdown";
+  /** 笔记里 ![[脑图笔记]] 的嵌入：画成脑图，还是照 Obsidian 原样嵌入 Markdown（#74）。.xmind 文件不受影响 */
+  embedAs: "mindmap" | "markdown";
   /** 分屏联动定位到折叠着的节点时，把它展开（会改文件里的 %%fold%%，默认关） */
   followExpand: boolean;
   /** Markdown 跟着脑图折叠：编辑器和阅读视图里对应的节点按脑图的折叠状态折起来（默认关） */
@@ -344,6 +348,8 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   splitMapSide: "right",
   markdownSideButton: true,
   canvasCardAs: "mindmap",
+  hoverPreviewAs: "mindmap",
+  embedAs: "mindmap",
   followExpand: false,
   foldFollow: false,
   review: { ...DEFAULT_REVIEW_PREFS },
@@ -487,6 +493,8 @@ export class MindMapSettingTab extends PluginSettingTab {
         return p.syncMapButtons();
       case "canvasCardAs":
         return p.refreshCanvasCards();
+      case "embedAs":
+        return p.refreshEmbeds();
       case "noteCardShow":
       case "taskProgress":
       case "taskProgressPos":
@@ -765,6 +773,8 @@ export class MindMapSettingTab extends PluginSettingTab {
           ),
         ]),
         group(t("settings.group.embed"), [
+          dropdown("hoverPreviewAs", t("settings.hoverPreviewAs.name"), t("settings.hoverPreviewAs.desc"), { mindmap: t("settings.canvasCardAs.mindmap"), markdown: t("settings.canvasCardAs.markdown") }, ["hover", "page preview", "悬停", "预览", "页面预览", "ctrl", "markdown", "原文"]),
+          dropdown("embedAs", t("settings.embedAs.name"), t("settings.embedAs.desc"), { mindmap: t("settings.canvasCardAs.mindmap"), markdown: t("settings.canvasCardAs.markdown") }, ["embed", "嵌入", "![[", "markdown", "原文"]),
           dropdown("canvasCardAs", t("settings.canvasCardAs.name"), t("settings.canvasCardAs.desc"), { mindmap: t("settings.canvasCardAs.mindmap"), markdown: t("settings.canvasCardAs.markdown") }, ["canvas", "白板", "画布", "卡片", "markdown", "原文"]),
           toggle("claimMindmapBlock", t("settings.claimBlock.name"), t("settings.claimBlock.desc"), ["code block", "代码块"]),
           {
