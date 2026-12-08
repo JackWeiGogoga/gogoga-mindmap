@@ -599,6 +599,8 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-format-bar .mm-format-btn.is-italic { font-style: italic; font-family: Georgia, serif; }
 .mm-format-bar .mm-format-btn.is-strike { text-decoration: line-through; }
 .mm-format-bar .mm-format-btn.is-underline { text-decoration: underline; }
+/* 高亮 ==文字==：字母 H 垫主题的高亮色，看得出是哪种高亮 */
+.mm-format-bar .mm-format-btn.is-mark mark { padding: 0 2px; border-radius: 2px; color: inherit; background-color: var(--text-highlight-bg, rgba(255, 208, 0, 0.4)); }
 .mm-format-bar .mm-format-btn.is-color { font-weight: 700; }
 .mm-format-bar .mm-format-btn.is-bg { width: 20px; min-width: 20px; height: 18px; margin: 0 2px; font-size: 11px; font-weight: 600; }
 .mm-format-bar .mm-format-btn .mm-icon { font-size: 15px; }

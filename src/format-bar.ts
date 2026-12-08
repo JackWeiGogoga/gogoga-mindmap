@@ -65,6 +65,8 @@ export function createFormatBar(doc: Document, o: FormatBarOptions): HTMLElement
   btn("is-italic", t("format.italic"), { kind: "italic" }, (b) => (b.textContent = "I"));
   btn("is-strike", t("format.strike"), { kind: "strike" }, (b) => (b.textContent = "S"));
   btn("is-underline", t("format.underline", { key: o.underlineKey }), { kind: "underline" }, (b) => (b.textContent = "U"));
+  // Markdown 自己的高亮 ==文字==（和 Typora 的「高亮」一样），和 B I S U 一组；荧光笔色板里的「主题高亮」是同一个写法
+  btn("is-mark", t("format.highlight"), { kind: "highlight" }, (b) => b.append(Object.assign(doc.createElement("mark"), { textContent: "H" })));
   sep();
   // 文字颜色、荧光笔：左半边套用上次的颜色，▾ 打开色板（和节点浮动工具栏一样）
   const local: Record<string, string> = {};
