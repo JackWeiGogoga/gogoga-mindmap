@@ -146,7 +146,8 @@ import type { OptionPreset } from "./table/core/options";
 import { type BarItem, isSep, mergeLayout, NODEBAR_DEFAULT, TOOLBAR_DEFAULT, visibleSeps } from "./bar-layout";
 import { isWebUrl, linkDestination } from "./paste-link";
 import { spotInSource } from "./note-spot";
-import { addTable, noteOnlyTable, noteRest, noteTable, pastedTable, splitNoteTables, tableSource, withoutTable, withTable } from "./node-table";
+import { addTable, moveTableNote, noteOnlyTable, noteRest, noteTable, pastedTable, splitNoteTables, tableSource, withoutTable, withTable } from "./node-table";
+import { moveImageWithin, putImage, type Side, takeImage } from "./node-carry";
 import { type CustomSplit, type SplitRule, splitText } from "./split";
 import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-layout";
 import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, normalizeNote, parseClipboard, subtreeToList, unescapeNote } from "./markdown";
@@ -582,6 +583,9 @@ function shiftPart(el: HTMLElement | SVGElement, x: number, y: number): void {
 }
 
 const DRAG_THRESHOLD = 4;
+
+/** 按住节点里的图片或表格拖走：图片按原文和第几个找，表格就是节点里那张 */
+type CarryWhat = { kind: "img"; raw: string; nth: number; src: string } | { kind: "table" };
 
 /** 设置里的「节点间距」：所有画布的间距按这个倍数放大缩小（1 = 主题原样） */
 let spacingScale = 1;
@@ -1023,7 +1027,9 @@ export class MindMapCanvas {
   private suppressMenuUntil = 0;
   private pinch: { dist: number; k: number } | null = null;
   /** world：按下那一刻的画布坐标。移动 4 像素才算拖动，落点从按下的位置算起，这一段才不会丢 */
-  private pendingDrag: { node: MindNode; x: number; y: number; world: { x: number; y: number } } | null = null;
+  private pendingDrag: { node: MindNode; x: number; y: number; world: { x: number; y: number }; carry?: CarryWhat } | null = null;
+  /** 正在把节点里的图片 / 表格拖去别的节点（见 startCarry） */
+  private carry: { what: CarryWhat; node: MindNode; ghost: HTMLElement; mark: HTMLElement; drop: { node: MindNode; side: Side } | null; onKey: (ev: KeyboardEvent) => void } | null = null;
   private lastTap: { node: MindNode; time: number } | null = null;
   /** 这次触摸按下时点到的元素：松手的 touchend 总是发给它，哪怕它已经从页面上拿掉了 */
   private touchTarget: EventTarget | null = null;
@@ -8000,6 +8006,8 @@ export class MindMapCanvas {
           this.pan = { x: ev.clientX, y: ev.clientY, tx: this.tx, ty: this.ty, moved: false, onNode: true, button: 2, menuNode: node };
           return;
         }
+        // 已经单独选中的节点再按住里面的图片：拖的是这张图（拖到别的节点、换到文字另一边），不是整个节点
+        const carryImg = ev.pointerType === "mouse" && ev.button === 0 && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey && this.selected.size === 1 && this.selected.has(node) ? this.carryImage(node, this.downOnImage) : null;
         if (this.editing) this.commitEdit();
         this.closePopover();
         // 先拿焦点再选中：选中会通知分屏联动，联动见旁边的 Markdown 编辑器还有焦点会当成用户在那边打字、不跳过去
@@ -8026,7 +8034,7 @@ export class MindMapCanvas {
           this.pan = { x: ev.clientX, y: ev.clientY, tx: this.tx, ty: this.ty, moved: false, onNode: true };
         } else if (ev.button === 0 && !isSummaryTopic(node)) {
           // 概要主题跟着括住的范围走，不能拖去排序（往它下面拖别的节点照常）
-          this.pendingDrag = { node, x: ev.clientX, y: ev.clientY, world: this.toWorld(ev.clientX, ev.clientY) };
+          this.pendingDrag = { node, x: ev.clientX, y: ev.clientY, world: this.toWorld(ev.clientX, ev.clientY), carry: carryImg ?? undefined };
         }
         return;
       }
@@ -8051,7 +8059,7 @@ export class MindMapCanvas {
       // 松手事件丢了（按住时切走窗口、弹出了对话框……）：鼠标其实没按着，画布还以为在拖。
       // 不收掉的话，之后鼠标一动就按「按下时的位置 + 移动距离」重设视口，滚轮滚的位移马上被拉回去，看起来像滚轮失效、
       // 图还跟着鼠标走，点一下才好。只对鼠标这样判断（触屏、手写笔的 buttons 不可靠）
-      if (ev.pointerType === "mouse" && ev.buttons === 0 && (this.pan || this.drag || this.marquee || this.pendingDrag)) {
+      if (ev.pointerType === "mouse" && ev.buttons === 0 && (this.pan || this.drag || this.marquee || this.pendingDrag || this.carry)) {
         endPointer(ev);
         return;
       }
@@ -8078,11 +8086,18 @@ export class MindMapCanvas {
       if (this.touchPress && this.pan && Math.hypot(ev.clientX - this.pan.x, ev.clientY - this.pan.y) >= DRAG_THRESHOLD) {
         this.cancelTouchPress();
       }
+      if (this.carry) {
+        this.updateCarry(ev);
+        return;
+      }
       if (this.pendingDrag) {
         if (Math.hypot(ev.clientX - this.pendingDrag.x, ev.clientY - this.pendingDrag.y) >= DRAG_THRESHOLD) {
-          const { node, world } = this.pendingDrag;
+          const { node, world, carry } = this.pendingDrag;
           this.pendingDrag = null;
-          if (this.opts.editable && node.depth > 0) {
+          if (carry && this.opts.editable) {
+            this.startCarry(node, carry, ev);
+            if (this.carry) this.capture(ev);
+          } else if (this.opts.editable && node.depth > 0) {
             this.startDrag(node, ev, world);
             if (this.drag) this.capture(ev);
           }
@@ -8098,6 +8113,12 @@ export class MindMapCanvas {
     });
 
     const endPointer = (ev: PointerEvent) => {
+      if (this.carry) {
+        this.endCarry(ev.type === "pointerup");
+        this.pointers.delete(ev.pointerId);
+        if (el.hasPointerCapture(ev.pointerId)) el.releasePointerCapture(ev.pointerId);
+        return;
+      }
       this.pointers.delete(ev.pointerId);
       if (this.pointers.size < 2) this.pinch = null;
       if (this.marquee) {
@@ -8125,7 +8146,8 @@ export class MindMapCanvas {
       }
       const touched = this.touchPress?.node ?? null;
       this.cancelTouchPress();
-      const tapped = this.pendingDrag?.node ?? touched;
+      // 按表格角上的按钮没拖动：那是点开表格菜单，不算点了节点（不然连点两下会进编辑）
+      const tapped = (this.pendingDrag?.carry?.kind === "table" ? null : this.pendingDrag?.node) ?? touched;
       this.pendingDrag = null;
       if (tapped && ev.type === "pointerup") {
         const now = performance.now();
@@ -8448,6 +8470,110 @@ export class MindMapCanvas {
   }
 
   /** 双击节点：可编辑就进入编辑；只读的嵌入图先打开编辑开关 */
+  /** 按在已经选中的节点里的这张图上，能不能把它单独拖走：拿掉以后节点还得剩点东西（只有一张图的节点照旧拖整个节点） */
+  private carryImage(node: MindNode, img: HTMLImageElement | null): CarryWhat | null {
+    const raw = img?.dataset.mmRaw;
+    if (!img || !raw || !this.opts.editable || node.depth === 0 || img.closest(".mm-map-preview") || !img.closest(".mm-label")) return null;
+    const label = img.closest(".mm-label")!;
+    const same = [...label.querySelectorAll<HTMLImageElement>("img.mm-img")].filter((x) => x.dataset.mmRaw === raw);
+    const nth = Math.max(0, same.indexOf(img));
+    const taken = takeImage(node.text, raw, nth);
+    if (!taken) return null;
+    return { kind: "img", raw, nth, src: img.currentSrc || img.src };
+  }
+
+  /** 开始把图片 / 表格拖去别的节点：跟着鼠标的小图、落点提示（节点上沿或下沿一条线，表格是整个节点一圈框） */
+  private startCarry(node: MindNode, what: CarryWhat, ev: PointerEvent): void {
+    const doc = this.el.ownerDocument;
+    const ghost = doc.body.createDiv({ cls: "mm-carry-ghost" });
+    if (what.kind === "img") ghost.createEl("img", { attr: { src: what.src } });
+    else ghost.addClass("is-table");
+    const mark = doc.body.createDiv({ cls: "mm-carry-mark" });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.endCarry(false);
+    };
+    doc.addEventListener("keydown", onKey, true);
+    this.carry = { what, node, ghost, mark, drop: null, onKey };
+    this.el.classList.add("is-carrying");
+    this.updateCarry(ev);
+  }
+
+  private updateCarry(ev: { clientX: number; clientY: number }): void {
+    const c = this.carry;
+    if (!c) return;
+    c.ghost.setCssProps({ "--x": `${ev.clientX}px`, "--y": `${ev.clientY}px` });
+    // 穿过盖在上面的浮动工具栏、图片手柄找节点（选中节点的工具栏常常压着旁边节点的上沿）
+    const nodeEl =
+      this.el.ownerDocument
+        .elementsFromPoint(ev.clientX, ev.clientY)
+        .map((e) => (this.el.contains(e) ? (e as HTMLElement).closest<HTMLElement>(".gg-mm-node") : null))
+        .find((e) => !!e) ?? null;
+    const target = nodeEl ? this.nodeFromEl(nodeEl) : null;
+    let drop: { node: MindNode; side: Side } | null = null;
+    if (nodeEl && target && target.depth > 0) {
+      const r = nodeEl.getBoundingClientRect();
+      if (c.what.kind === "img") drop = { node: target, side: ev.clientY < r.top + r.height / 2 ? "top" : "bottom" };
+      else if (target !== c.node && !target.table) drop = { node: target, side: "top" };
+      if (drop) {
+        const m = c.mark;
+        m.toggleClass("is-box", c.what.kind === "table");
+        const box = c.what.kind === "table";
+        m.setCssProps({
+          "--l": `${r.left}px`,
+          "--w": `${r.width}px`,
+          "--t": `${box ? r.top : drop.side === "top" ? r.top - 4 : r.bottom + 1}px`,
+          "--h": `${box ? r.height : 3}px`,
+        });
+      }
+    }
+    c.mark.toggleClass("is-shown", !!drop);
+    c.drop = drop;
+  }
+
+  /** 松手：落在节点上就挪过去（一步撤销），否则什么都不改；Esc 取消 */
+  private endCarry(commit: boolean): void {
+    const c = this.carry;
+    if (!c) return;
+    this.carry = null;
+    c.ghost.remove();
+    c.mark.remove();
+    this.el.ownerDocument.removeEventListener("keydown", c.onKey, true);
+    this.el.classList.remove("is-carrying");
+    if (!commit || !c.drop || !this.opts.editable) return;
+    const src = this.nodeById.get(c.node.id) ?? c.node;
+    const dst = this.nodeById.get(c.drop.node.id) ?? c.drop.node;
+    if (c.what.kind === "img") {
+      const { raw, nth } = c.what;
+      if (dst === src) {
+        const next = moveImageWithin(src.text, raw, nth, c.drop.side);
+        if (next === null || next === src.text) return;
+        src.text = next;
+      } else {
+        const taken = takeImage(src.text, raw, nth);
+        if (!taken) return;
+        src.text = taken;
+        dst.text = putImage(dst.text, raw, c.drop.side);
+      }
+    } else {
+      if (dst === src || dst.table) return;
+      const moved = moveTableNote(src.note, src.kind === "list", dst.note, dst.kind === "list");
+      if (!moved) return;
+      src.note = moved.from;
+      src.table = undefined;
+      dst.note = moved.to;
+      dst.table = true;
+      // 只放表格的节点（表格子节点）：表格拿走就空了，一起删掉
+      if (!src.text.trim() && !noteRest(src.note).trim() && !src.children.length) removeNode(src);
+    }
+    this.select(dst, "replace");
+    this.render();
+    this.reflow();
+    this.notify();
+  }
+
   /**
    * 指针下的节点图片。图片设了 pointer-events: none（免得浏览器原生拖图片和拖节点抢），
    * 事件目标永远是外面的 label，所以按坐标判断落没落在图片上
@@ -13070,7 +13196,7 @@ export class MindMapCanvas {
     // 捕获阶段先选中节点：表格编辑器在格子上自己会拦下 pointerdown，冒泡阶段等不到
     wrap.addEventListener(
       "pointerdown",
-      () => {
+      (ev: PointerEvent) => {
         // 只读时按普通节点处理：点一下选中、按住拖动
         if (!editable) return;
         this.cancelTapCenter();
@@ -13082,6 +13208,10 @@ export class MindMapCanvas {
           if (!(this.selected.size === 1 && this.selected.has(node))) this.select(node, "replace");
         }
         this.positionNodebar();
+        // 按住表格左上角的按钮拖：把表格挪到别的节点（没拖动就是点开表格菜单）
+        if (ev.pointerType === "mouse" && ev.button === 0 && (ev.target as HTMLElement).closest(".ggt-corner") && wrap.parentElement?.closest(".gg-mm-node")) {
+          this.pendingDrag = { node: live(), x: ev.clientX, y: ev.clientY, world: this.toWorld(ev.clientX, ev.clientY), carry: { kind: "table" } };
+        }
       },
       true,
     );

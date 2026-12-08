@@ -451,12 +451,13 @@ function renderSegment(el: HTMLElement, text: string, opts: InlineOptions, neste
     const idx = m.index ?? 0;
     if (idx > last) el.appendChild(plainNode(rest.slice(last, idx)));
     last = idx + m[0].length;
-    if (m[1] !== undefined) {
-      el.appendChild(image(m[1], m[2], m[1], opts));
-    } else if (m[3] !== undefined) {
+    if (m[1] !== undefined || m[3] !== undefined) {
       // Obsidian 的 Markdown 图片用 ![alt|宽度](url) 表示尺寸
-      const [alt, param] = splitAltParam(m[3]);
-      el.appendChild(image(m[4], param, alt, opts));
+      const [alt, param] = m[1] !== undefined ? [m[1], m[2]] : splitAltParam(m[3]);
+      const e = image(m[1] ?? m[4], param, alt, opts);
+      // 记下原文：按住图片拖到别的节点时，按它在节点文字里找到这一段（见 node-carry.ts）
+      if (e.tagName === "IMG") e.dataset.mmRaw = m[0];
+      el.appendChild(e);
     } else if (m[5] !== undefined) {
       el.appendChild(math(m[0].startsWith("$$") && m[0].endsWith("$$") ? `\\displaystyle ${m[5]}` : m[5], opts));
     } else if (m[6] !== undefined) {

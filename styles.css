@@ -1562,6 +1562,14 @@ body { --gg-mm-styles-loaded: 1; }
    图片比最大宽度还宽时，min-width（最宽那张图）压过 max-width，节点按图片宽度来 */
 .mm-label img.mm-img.has-size { max-width: none; max-height: none; }
 .gg-mm-node.has-image { align-items: flex-start; min-width: min-content; }
+/* 按住节点里的图片 / 表格拖到别的节点：跟着鼠标的小图，落点是节点上沿或下沿一条线（表格是整个节点一圈框） */
+.mm-carry-ghost { position: fixed; left: 0; top: 0; z-index: var(--layer-tooltip); pointer-events: none; transform: translate(calc(var(--x) + 10px), calc(var(--y) + 10px)); opacity: 0.75; }
+.mm-carry-ghost img { display: block; max-width: 120px; max-height: 90px; border-radius: 4px; box-shadow: var(--shadow-s); }
+.mm-carry-ghost.is-table { width: 36px; height: 28px; border-radius: 4px; border: 2px solid var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 15%, transparent); }
+.mm-carry-mark { position: fixed; left: var(--l); top: var(--t); width: var(--w); height: var(--h); z-index: var(--layer-tooltip); pointer-events: none; display: none; border-radius: 2px; background: var(--interactive-accent); }
+.mm-carry-mark.is-shown { display: block; }
+.mm-carry-mark.is-box { background: transparent; outline: 2px solid var(--interactive-accent); outline-offset: 2px; border-radius: 8px; }
+.gg-mm-root.is-carrying, .gg-mm-root.is-carrying * { cursor: grabbing !important; }
 .gg-mm-node.has-image .mm-label { display: block; text-align: center; }
 .gg-mm-node[data-depth="0"] img.mm-img { max-width: calc(var(--mm-img-thumb-w, 240px) * 4 / 3); }
 /* PDF 截区（PDF++ 画的裁切图）：外面包着 MarkdownRenderer 的段落和嵌入容器，去掉它们的边距，

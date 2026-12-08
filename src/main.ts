@@ -109,6 +109,8 @@ const FRONTMATTER_KEY = "mindmap";
 /** Enhancing Mindmap（obsidian-enhancing-mindmap）的脑图文件标记：mindmap-plugin: basic */
 const ENHANCING_KEY = "mindmap-plugin";
 const ENHANCING_ID = "obsidian-enhancing-mindmap";
+/** 同一作者的 Markmind 也用 mindmap-plugin 标记文件（basic / rich），启用着就让它打开 */
+const MARKMIND_ID = "obsidian-markmind";
 const truthyKey = (v: unknown): boolean => v === true || v === "true" || (typeof v === "string" && v.length > 0 && v !== "false");
 /** 页面预览的来源 id；注册后「页面预览」设置里会出现本插件的开关，默认和 Obsidian 一样按住 ⌘ 才弹 */
 const HOVER_SOURCE = "gogoga-mindmap";
@@ -1285,11 +1287,14 @@ export default class MindMapPlugin extends Plugin {
 
   /**
    * 要用脑图打开的笔记：带 mindmap: true 的；还有 Enhancing Mindmap 的文件（mindmap-plugin: basic），
-   * 但只在那个插件没启用时才算 —— 启用着就让它自己打开，不抢；想用这边看，文件菜单里「以思维导图打开」
+   * 但只认 basic，且只在 Enhancing Mindmap 和 Markmind 都没启用时才算 —— 启用着就让它自己打开，不抢；
+   * rich 是 Markmind 自己的格式，从不接管。想用这边看，文件菜单里「以思维导图打开」
    */
   isMindMapFile(path: string): boolean {
     const fm = this.app.metadataCache.getCache(path)?.frontmatter;
-    return truthyKey(fm?.[FRONTMATTER_KEY]) || (truthyKey(fm?.[ENHANCING_KEY]) && !this.enhancingEnabled());
+    if (truthyKey(fm?.[FRONTMATTER_KEY])) return true;
+    const other: unknown = fm?.[ENHANCING_KEY];
+    return typeof other === "string" && other.trim().toLowerCase() === "basic" && !this.otherMapPluginEnabled();
   }
 
   /** Enhancing Mindmap 的文件（frontmatter 有 mindmap-plugin）：不往里写 mindmap: true、icon 这些属性 */
@@ -1297,9 +1302,10 @@ export default class MindMapPlugin extends Plugin {
     return truthyKey(this.app.metadataCache.getCache(path)?.frontmatter?.[ENHANCING_KEY]);
   }
 
-  private enhancingEnabled(): boolean {
-    const plugins = (this.app as unknown as { plugins?: { enabledPlugins?: Set<string> } }).plugins;
-    return !!plugins?.enabledPlugins?.has(ENHANCING_ID);
+  private otherMapPluginEnabled(): boolean {
+    // enabledPlugins 是存盘的集合；plugins 是已加载的（临时启用的也在里面）
+    const p = (this.app as unknown as { plugins?: { enabledPlugins?: Set<string>; plugins?: Record<string, unknown> } }).plugins;
+    return [ENHANCING_ID, MARKMIND_ID].some((id) => !!p?.enabledPlugins?.has(id) || !!p?.plugins?.[id]);
   }
 
   private patchSetViewState(): void {
