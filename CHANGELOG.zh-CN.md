@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.17.2] - 2026-12-08
+
 ### 改进
 - 「按层级着色」新增设置「层级颜色用在」（#72）：可以选「背景和连线」（原来的样子）、「文字」或「都用」。选「文字」时主题文字用这一层的颜色，配合「跟随 Obsidian 标题颜色」，节点文字就和笔记里 H1～H6 标题同色。实心底色的中心主题保留原来的文字颜色。
 - 格式栏在 B I S U 后面加了「高亮」按钮（群友反馈），写成 Markdown 自己的 `==文字==`，不是 HTML 标签；再点一次去掉。笔记里的格式栏、节点和备注的格式栏都有。
@@ -1666,7 +1668,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.2...HEAD
+[1.17.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.1...1.17.2
 [1.17.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.0...1.17.1
 [1.17.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.1...1.17.0
 [1.16.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.0...1.16.1

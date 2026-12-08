@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.17.2] - 2026-12-08
+
 ### Changed
 - "Color by level" has a new setting, "Use level colors for" (#72): "Background and lines" (as before), "Text", or "Both". With "Text", topic text takes its level's color, so together with "Follow Obsidian heading colors" topics match your note's H1–H6 headings. A central topic with a filled background keeps its own text color.
 - The format bar has a Highlight button after B I S U (user feedback). It writes Markdown's own `==text==`, not an HTML tag; click again to remove it. It's in the format bar for notes as well as for topics and topic notes.
@@ -1666,7 +1668,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.2...HEAD
+[1.17.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.1...1.17.2
 [1.17.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.0...1.17.1
 [1.17.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.1...1.17.0
 [1.16.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.0...1.16.1
