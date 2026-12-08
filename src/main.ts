@@ -430,9 +430,11 @@ export default class MindMapPlugin extends Plugin {
     this.applyCustomThemes();
     // 按层级着色、PDF++ 外框（设置里）：画布渲染节点时来问颜色；换主题、改 CSS 片段时标题颜色可能变了，重新取
     nodeDecor.levelColor = (depth) => this.levelColor(depth);
+    nodeDecor.levelTarget = () => this.settings.levelColorTarget;
     nodeDecor.pdfBorder = (text) => this.pdfBorderColor(text);
     this.register(() => {
       nodeDecor.levelColor = undefined;
+      nodeDecor.levelTarget = undefined;
       nodeDecor.pdfBorder = undefined;
     });
     this.registerEvent(

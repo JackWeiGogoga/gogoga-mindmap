@@ -5,6 +5,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 ## [Unreleased]
 
 ### Changed
+- "Color by level" has a new setting, "Use level colors for" (#72): "Background and lines" (as before), "Text", or "Both". With "Text", topic text takes its level's color, so together with "Follow Obsidian heading colors" topics match your note's H1–H6 headings. A central topic with a filled background keeps its own text color.
 - The format bar has a Highlight button after B I S U (user feedback). It writes Markdown's own `==text==`, not an HTML tag; click again to remove it. It's in the format bar for notes as well as for topics and topic notes.
 - The outline panel now has indentation guides (user feedback): like Obsidian's own outline, a vertical line runs under each parent's arrow so the levels are easier to tell apart. On by default; turn off "Indentation guides in the outline" in settings if you don't want them.
 - The expand / collapse arrows in the outline panel now use the same icon as gogoga Outline: larger and easier to click, with a hover background, and a bigger tap area on phones.

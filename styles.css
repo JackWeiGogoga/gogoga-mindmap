@@ -444,6 +444,9 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-node.has-level-color:not(.is-underline) {
   background-image: linear-gradient(color-mix(in srgb, var(--mm-level) 12%, transparent), color-mix(in srgb, var(--mm-level) 12%, transparent));
 }
+/* 层级颜色用在文字上（#72）：中心主题是实心深底时保留原来的文字色（标题颜色在深底上看不清），下划线式的中心主题照样换 */
+.gg-mm-node.has-level-text:not([data-depth="0"]),
+.gg-mm-node.has-level-text.is-underline { color: var(--mm-level); }
 /* PDF++ 标注颜色的外框（设置里）：用 outline，不占位置、不改排版，选中框照常 */
 .gg-mm-node.has-pdf-border { outline: 2px solid var(--mm-pdf-border); outline-offset: 0; }
 

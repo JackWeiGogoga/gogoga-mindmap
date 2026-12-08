@@ -60,6 +60,8 @@ export interface MindMapSettings {
   relStroke: RelStroke;
   /** 按层级着色：关 / 跟随 Obsidian 的 H1～H6 标题颜色 / 自定义六色（中心主题对应第一个） */
   levelColors: "off" | "headings" | "custom";
+  /** 层级颜色用在哪（#72）：背景和连线 / 文字 / 都用 */
+  levelColorTarget: "bg" | "text" | "both";
   /** 自定义的层级颜色（逗号隔开）；跟随标题颜色时，主题没给某级标题设颜色就用这里的 */
   levelPalette: string;
   /** 按 PDF++ 标注颜色给节点画外框 */
@@ -373,6 +375,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   relArrow: "end",
   relStroke: "dashed",
   levelColors: "off",
+  levelColorTarget: "bg",
   levelPalette: DEFAULT_LEVEL_COLORS,
   pdfBorder: false,
   pdfBorderFade: 30,
@@ -490,6 +493,7 @@ export class MindMapSettingTab extends PluginSettingTab {
       case "crossGuides":
       case "crossHover":
       case "levelColors":
+      case "levelColorTarget":
       case "pdfBorder":
         p.resetNodeDecor();
         return redrawAllCanvases();
@@ -614,6 +618,13 @@ export class MindMapSettingTab extends PluginSettingTab {
             t("settings.levelColors.desc"),
             { off: t("settings.levelColors.off"), headings: t("settings.levelColors.headings"), custom: t("settings.levelColors.custom") },
             ["level", "depth", "heading", "层级", "标题颜色", "配色", "着色"],
+          ),
+          dropdown(
+            "levelColorTarget",
+            t("settings.levelColorTarget.name"),
+            t("settings.levelColorTarget.desc"),
+            { bg: t("settings.levelColorTarget.bg"), text: t("settings.levelColorTarget.text"), both: t("settings.levelColorTarget.both") },
+            ["level", "层级", "文字颜色", "text color", "标题颜色", "着色"],
           ),
           this.colorListSetting("levelPalette", "text", t("settings.levelPalette.name"), t("settings.levelPalette.desc"), ["level", "层级", "配色"]),
           toggle("pdfBorder", t("settings.pdfBorder.name"), t("settings.pdfBorder.desc"), ["pdf", "pdf++", "标注", "外框", "颜色"]),

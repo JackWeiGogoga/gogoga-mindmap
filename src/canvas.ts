@@ -599,9 +599,14 @@ export function setSpacingScale(scale: number): void {
 /**
  * 跟着设置走的节点装饰（宿主在启动时挂上，画布里不碰 Obsidian）：
  * levelColor：按层级着色，第 depth 层（中心主题 0）的颜色，关着时 null；
+ * levelTarget：层级颜色用在哪（背景和连线 / 文字 / 都用），没挂上时当背景和连线；
  * pdfBorder：节点文字里 PDF++ 链接的标注颜色（color=…）对应的外框颜色，没有或关着时 null
  */
-export const nodeDecor: { levelColor?: (depth: number) => string | null; pdfBorder?: (text: string) => string | null } = {};
+export const nodeDecor: {
+  levelColor?: (depth: number) => string | null;
+  levelTarget?: () => "bg" | "text" | "both";
+  pdfBorder?: (text: string) => string | null;
+} = {};
 
 /** 缩略图的设置变了：开着的脑图都重画缩略图 */
 export function refreshAllMinimaps(): void {
@@ -2341,8 +2346,11 @@ export class MindMapCanvas {
       // 按层级着色（设置里）：节点背景混一点这一层的颜色，自己设过颜色的节点不动
       const level = node.color ? null : (nodeDecor.levelColor?.(node.depth) ?? null);
       if (level) {
+        // 用在背景（连同连线）还是文字（#72）
+        const target = nodeDecor.levelTarget?.() ?? "bg";
         el.style.setProperty("--mm-level", level);
-        el.classList.add("has-level-color");
+        if (target !== "text") el.classList.add("has-level-color");
+        if (target !== "bg") el.classList.add("has-level-text");
       }
       // PDF++ 标注颜色的外框（设置里）：自己设过颜色的节点不动
       const pdf = node.color ? null : (nodeDecor.pdfBorder?.(node.text) ?? null);
@@ -2878,7 +2886,7 @@ export class MindMapCanvas {
       const branch = this.branchById.get(child.node.id);
       if (this.presentOn) path.classList.toggle("is-present-on", this.presentOn(child.node.id));
       // 按层级着色开着时连线听层级（连到这一层的线用这一层的颜色），盖过「分支各一色」
-      const levelStroke = nodeDecor.levelColor?.(child.node.depth) ?? null;
+      const levelStroke = nodeDecor.levelTarget?.() === "text" ? null : (nodeDecor.levelColor?.(child.node.depth) ?? null);
       const stroke = levelStroke ?? (branch !== undefined ? `var(--mm-branch-${branch})` : "");
       if (path.style.stroke !== stroke) path.style.stroke = stroke;
       if (path.style.display) path.setCssStyles({ display: "" });
