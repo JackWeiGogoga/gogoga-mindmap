@@ -4,6 +4,11 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.17.1] - 2026-12-08
+
+### 修复
+- Markmind 的笔记（属性里有 `mindmap-plugin: rich` 或 `basic`）被脑图抢着打开（用户反馈）。现在 `rich` 的笔记一律交给 Markmind；`basic` 的笔记在 Markmind 或 Enhancing Mindmap 启用时交给它们打开。想用脑图看，在文件菜单里选「以思维导图打开」，不会往文件里写属性。
+
 ## [1.17.0] - 2026-12-08
 
 ### 新增
@@ -1651,7 +1656,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.1...HEAD
+[1.17.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.0...1.17.1
 [1.17.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.1...1.17.0
 [1.16.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.0...1.16.1
 [1.16.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.15.0...1.16.0

@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.17.1] - 2026-12-08
+
+### Fixed
+- Markmind notes (with `mindmap-plugin: rich` or `basic` in their properties) were opened as mind maps by this plugin (user feedback). Notes marked `rich` are now always left to Markmind, and `basic` notes are left to Markmind or Enhancing Mindmap while either is enabled. To view one here, choose "Open as mind map" in the file menu; nothing is written to the file.
+
 ## [1.17.0] - 2026-12-08
 
 ### Added
@@ -1651,7 +1656,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.1...HEAD
+[1.17.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.0...1.17.1
 [1.17.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.1...1.17.0
 [1.16.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.0...1.16.1
 [1.16.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.15.0...1.16.0
