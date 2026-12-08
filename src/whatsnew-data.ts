@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.18.0",
+  "date": "2026-12-08",
+  "zh": "### 新增\n- 支持 Extended Headings 插件的 H7～H12 标题（爱发电用户反馈）：开着它时，7～12 个 # 开头的行也是标题节点，最深到它设置的级数。新建子节点、「本级转为标题」都能写出 H7 以下的标题，「标题的最深级别」能选到 H12，「按层级着色」跟随标题颜色时第 7 层以下用它的标题颜色。没装或停用它时，7 个 # 开头的行和以前一样是普通文字，笔记不受影响；启用、停用它或者改它的最大级数后，开着的脑图会自己更新。\n\n### 改进\n- 改「标题的最深级别」后，开着的脑图马上按新的级别新建节点，不用再重开。",
+  "en": "### Added\n- Support for H7–H12 headings from the Extended Headings plugin (user feedback): while it's enabled, lines starting with 7–12 # are heading topics too, up to the maximum level set there. Adding child topics and \"Convert level to headings\" can write headings below H6, \"Deepest heading level\" goes up to H12, and \"Color by level\" with heading colors uses its heading colors for levels 7 and below. Without the plugin (or with it disabled) lines starting with 7 # stay plain text as before, so notes aren't affected; open mind maps update by themselves when you enable or disable it or change its maximum level.\n\n### Changed\n- Changing \"Deepest heading level\" now applies to open mind maps right away, without reopening them."
+ },
+ {
   "version": "1.17.2",
   "date": "2026-12-08",
   "zh": "### 改进\n- 「按层级着色」新增设置「层级颜色用在」（#72）：可以选「背景和连线」（原来的样子）、「文字」或「都用」。选「文字」时主题文字用这一层的颜色，配合「跟随 Obsidian 标题颜色」，节点文字就和笔记里 H1～H6 标题同色。实心底色的中心主题保留原来的文字颜色。\n- 格式栏在 B I S U 后面加了「高亮」按钮（群友反馈），写成 Markdown 自己的 `==文字==`，不是 HTML 标签；再点一次去掉。笔记里的格式栏、节点和备注的格式栏都有。\n- 大纲面板加了缩进竖线（群友反馈）：像 Obsidian 自带的大纲那样，每一级上级的箭头下面画一条竖线，层级看得更清楚。默认打开，不想要可以在设置「大纲显示缩进竖线」里关掉。\n- 大纲面板的展开 / 折叠箭头换成和 gogoga Outline 一样的图标，比原来大、好点，鼠标移上去有底色；手机上点击区更大。\n- 大纲面板里备注的标记换成便签图标，标题栏「显示层级」按钮换成树状图标，两个不再长得一样；关闭按钮也换成图标。\n\n### 修复\n- 只放了一张表格、没写文字的节点，在大纲面板里是一行空白（群友反馈）；现在显示成「表格：表头几列」，颜色淡一点。备注里只有这张表时，也不再画备注标记。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-06",
   "zh": "### 新增\n- 只固定显示其中几条备注（B 站反馈）。不打开整张图的「展开备注」，也能挑几条备注一直显示在节点下面，比如只留要记的那几条，导图结构不会因为全部展开而变乱。点节点上的 ≡ 弹出备注，点「固定显示」；或者右键节点选「固定显示备注」，选中几个节点时一起固定，锁定时也能用。固定的备注点 ≡ 或右键「收起备注」就收起。固定了哪几条按文件记住，不改笔记。打开「展开备注」时照旧全部显示，关掉后回到只显示固定的那几条。",
   "en": "### Added\n- Keep just a few notes shown (Bilibili feedback). Without expanding every note in the map, you can now keep chosen notes shown under their nodes, such as only the ones you need to study, so the map doesn't get cluttered. Click ≡ on a node to open its note and click **Keep shown**, or right-click a node and choose **Keep note shown**. With several nodes selected, all of their notes are kept shown at once, and this also works while the map is locked. Click ≡ or choose **Collapse note** to hide one again. The kept notes are remembered per file without changing your notes. Turning on **Expand notes** still shows every note, and turning it off goes back to just the kept ones."
- },
- {
-  "version": "1.12.1",
-  "date": "2026-12-06",
-  "zh": "### 修复\n- 粘贴用 Word 软回车、或者一些 App 和 PDF 用的行分隔符、段分隔符分行的文字时，几行挤成了一行（编辑主题时粘贴、直接粘成新主题都是）。现在这几种换行和普通换行一样处理：编辑时在主题里换行，直接粘贴时一行一个主题。\n- 节点表格的数字列：小数位改小（比如从 3 位改成 1 位）后没有变化。现在多补的 0 会按新的位数去掉；自己输入的数字不会被四舍五入掉。\n- 备注里有长文字的表格时，双击进编辑表格会变窄一截，换行位置变了，看着像字变大了。现在查看和编辑时表格一样宽、位置不动。\n- 节点里带别的样式的颜色标签（比如别的工具写的 `<span style=\"color: …; font-weight: bold;\">`，或者颜色加底色的）整段露成了源码，颜色值还被当成了标签。现在按样式显示，编辑时标签也藏着；只认文字颜色、底色、粗细、斜体、下划线和删除线，原文不改。",
-  "en": "### Fixed\n- Pasting text whose lines were separated by Word soft returns or the line/paragraph separators some apps and PDFs use squashed all the lines together, whether pasted into a topic being edited or as new topics. These line breaks are now treated like ordinary ones: line breaks inside the topic, or one topic per line.\n- Number columns in node tables: lowering the decimal places (say from 3 to 1) didn't take effect. Padded zeros are now dropped down to the new setting; digits you typed are never rounded away.\n- Note tables with long text got narrower when you double-clicked to edit, so lines wrapped differently and the text looked bigger. The table now has the same width and position whether you're viewing or editing.\n- Colour tags carrying other styles in a node (such as `<span style=\"color: …; font-weight: bold;\">` written by other tools, or colour plus background) showed up as raw source, and the colour value was even taken as a tag. They now display with their styles, and the tags stay hidden while you edit. Only text colour, background, weight, italics, underline and strikethrough are applied; your text is left as it is."
  }
 ];
