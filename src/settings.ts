@@ -133,6 +133,8 @@ export interface MindMapSettings {
   outlineOpen: boolean;
   /** 大纲面板里的标题换行显示全文（默认一行，放不下就省略） */
   outlineWrap: boolean;
+  /** 大纲面板的缩进竖线（像 Obsidian 自带大纲那样，每级上级的箭头下面画一条线） */
+  outlineGuides: boolean;
   /** 大纲面板的折叠同步到脑图（以前的做法）；默认大纲自己折叠 */
   outlineFoldSync: boolean;
   /**
@@ -301,6 +303,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   rememberViewport: true,
   outlineOpen: false,
   outlineWrap: false,
+  outlineGuides: true,
   outlineFoldSync: false,
   toolbarPosition: "bottom",
   toolbarHidden: false,
@@ -514,6 +517,7 @@ export class MindMapSettingTab extends PluginSettingTab {
         this.refresh();
         return;
       case "outlineWrap":
+      case "outlineGuides":
       case "touchToggles":
         return p.applyEmbedToolbar();
       case "customMarkers":
@@ -731,6 +735,7 @@ export class MindMapSettingTab extends PluginSettingTab {
           toggle("foldFollow", t("settings.foldFollow.name"), t("settings.foldFollow.desc"), ["fold", "折叠"]),
           toggle("followActiveNote", t("settings.followActive.name"), t("settings.followActive.desc"), ["sidebar", "侧边栏"]),
           toggle("outlineWrap", t("settings.outlineWrap.name"), t("settings.outlineWrap.desc"), ["outline", "大纲"]),
+          toggle("outlineGuides", t("settings.outlineGuides.name"), t("settings.outlineGuides.desc"), ["outline", "大纲", "guide", "竖线", "缩进"]),
           toggle("outlineFoldSync", t("settings.outlineFoldSync.name"), t("settings.outlineFoldSync.desc"), ["outline", "大纲", "fold", "折叠"]),
         ]),
         group(t("settings.group.noteDisplay"), [

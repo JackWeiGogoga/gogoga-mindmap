@@ -5,6 +5,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 ## [Unreleased]
 
 ### Changed
+- The outline panel now has indentation guides (user feedback): like Obsidian's own outline, a vertical line runs under each parent's arrow so the levels are easier to tell apart. On by default; turn off "Indentation guides in the outline" in settings if you don't want them.
 - The expand / collapse arrows in the outline panel now use the same icon as gogoga Outline: larger and easier to click, with a hover background, and a bigger tap area on phones.
 - In the outline panel, the note marker is now a sticky-note icon and the "Show levels" button a tree icon, so the two no longer look alike; the close button is an icon too.
 

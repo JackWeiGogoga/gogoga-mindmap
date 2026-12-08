@@ -665,6 +665,8 @@ export default class MindMapPlugin extends Plugin {
       d.body.classList.toggle("gg-mm-embed-toolbar-autohide", on && this.settings.embedToolbar === "autohide");
       // 大纲面板显示完整标题（换行），默认一行放不下就省略
       d.body.classList.toggle("gg-mm-outline-wrap", on && this.settings.outlineWrap);
+      // 大纲面板的缩进竖线（默认开）
+      d.body.classList.toggle("gg-mm-outline-guides", on && this.settings.outlineGuides);
       // 触屏上的折叠按钮只在选中、已折叠时显示（和电脑上一样）；默认一直显示
       d.body.classList.toggle("gg-mm-touch-toggle-auto", on && this.settings.touchToggles === "selected");
     }
@@ -941,7 +943,7 @@ export default class MindMapPlugin extends Plugin {
     });
     switch (id) {
       case "outline":
-        return [on("outlineWrap", "settings.outlineWrap.name"), on("outlineFoldSync", "settings.outlineFoldSync.name")];
+        return [on("outlineWrap", "settings.outlineWrap.name"), on("outlineGuides", "settings.outlineGuides.name"), on("outlineFoldSync", "settings.outlineFoldSync.name")];
       case "splitSync":
         return [
           pick("splitMapSide", "settings.splitMapSide.name", [
