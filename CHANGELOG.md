@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-08
+
+### Added
+- Settings "Mind map notes in hover previews" and "Embedded mind map notes" (#74): when you hold Ctrl (⌘ on Mac) and hover a link to a mind map note, or embed one with ![[note]] in another note, you can choose to show the note's Markdown text as Obsidian does instead of a mind map. Both are in the Embed group and still default to Mind map; they work independently, and changing the embed setting updates open notes right away.
+
 ### Fixed
 - The fold button no longer gets partly hidden behind child nodes when Spacing is turned down: if the default position doesn't fit, it sits in the middle of the gap between the node and its children, and always stays on top of them. Nothing changes at normal spacing.
 - Search: when a hit is in a note, the snippet in the result list no longer shows tags such as `<span style="color:…">`, table divider rows or table comments, only the text you see; words inside tag attributes (such as style) no longer count as hits. Matching words are now highlighted in node text, expanded note cards (including tables in notes) and the note viewer, with the current one in a darker color; closing search clears them.
@@ -1681,7 +1686,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.18.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.19.0...HEAD
+[1.19.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.18.0...1.19.0
 [1.18.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.2...1.18.0
 [1.17.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.1...1.17.2
 [1.17.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.0...1.17.1

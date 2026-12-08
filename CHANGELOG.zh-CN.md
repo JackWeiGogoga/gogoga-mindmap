@@ -4,6 +4,11 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-08
+
+### 新增
+- 设置「悬停预览里的脑图笔记显示为」和「嵌入的脑图笔记显示为」（#74）：按住 Ctrl（Mac 上是 ⌘）悬停指向脑图笔记的链接时，以及在别的笔记里用 ![[笔记]] 嵌入脑图笔记时，可以选择照 Obsidian 原样显示 Markdown 文字，不画成脑图。都在设置的「嵌入」一组里，默认仍是脑图；两个各管各的，改了嵌入的设置，打开着的笔记马上换。
+
 ### 修复
 - 折叠按钮被子节点挡住（zhiqiang 反馈）：把「间距」调小后，子节点离得近，按钮会压到子节点上、被挡住一块。现在放不下时按钮落在节点和子节点之间的空当正中，并且始终显示在子节点上面；间距正常时位置不变。
 - 搜索（群友反馈）：命中在备注里时，命中列表的摘要不再露出 `<span style="color:…">` 这类标签、表格分隔行和表格注释，按看到的字显示；标签属性里的字（比如 style）不再算命中。命中的字现在会在节点文字、展开的备注卡片（含备注里的表格）、备注查看窗口里标出来，当前这一个颜色更深，关掉搜索就清掉。
@@ -1681,7 +1686,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.18.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.19.0...HEAD
+[1.19.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.18.0...1.19.0
 [1.18.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.2...1.18.0
 [1.17.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.1...1.17.2
 [1.17.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.0...1.17.1

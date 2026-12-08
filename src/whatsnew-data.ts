@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.19.0",
+  "date": "2026-12-08",
+  "zh": "### 新增\n- 设置「悬停预览里的脑图笔记显示为」和「嵌入的脑图笔记显示为」（#74）：按住 Ctrl（Mac 上是 ⌘）悬停指向脑图笔记的链接时，以及在别的笔记里用 ![[笔记]] 嵌入脑图笔记时，可以选择照 Obsidian 原样显示 Markdown 文字，不画成脑图。都在设置的「嵌入」一组里，默认仍是脑图；两个各管各的，改了嵌入的设置，打开着的笔记马上换。\n\n### 修复\n- 折叠按钮被子节点挡住（zhiqiang 反馈）：把「间距」调小后，子节点离得近，按钮会压到子节点上、被挡住一块。现在放不下时按钮落在节点和子节点之间的空当正中，并且始终显示在子节点上面；间距正常时位置不变。\n- 搜索（群友反馈）：命中在备注里时，命中列表的摘要不再露出 `<span style=\"color:…\">` 这类标签、表格分隔行和表格注释，按看到的字显示；标签属性里的字（比如 style）不再算命中。命中的字现在会在节点文字、展开的备注卡片（含备注里的表格）、备注查看窗口里标出来，当前这一个颜色更深，关掉搜索就清掉。",
+  "en": "### Added\n- Settings \"Mind map notes in hover previews\" and \"Embedded mind map notes\" (#74): when you hold Ctrl (⌘ on Mac) and hover a link to a mind map note, or embed one with ![[note]] in another note, you can choose to show the note's Markdown text as Obsidian does instead of a mind map. Both are in the Embed group and still default to Mind map; they work independently, and changing the embed setting updates open notes right away.\n\n### Fixed\n- The fold button no longer gets partly hidden behind child nodes when Spacing is turned down: if the default position doesn't fit, it sits in the middle of the gap between the node and its children, and always stays on top of them. Nothing changes at normal spacing.\n- Search: when a hit is in a note, the snippet in the result list no longer shows tags such as `<span style=\"color:…\">`, table divider rows or table comments, only the text you see; words inside tag attributes (such as style) no longer count as hits. Matching words are now highlighted in node text, expanded note cards (including tables in notes) and the note viewer, with the current one in a darker color; closing search clears them."
+ },
+ {
   "version": "1.18.0",
   "date": "2026-12-08",
   "zh": "### 新增\n- 支持 Extended Headings 插件的 H7～H12 标题（爱发电用户反馈）：开着它时，7～12 个 # 开头的行也是标题节点，最深到它设置的级数。新建子节点、「本级转为标题」都能写出 H7 以下的标题，「标题的最深级别」能选到 H12，「按层级着色」跟随标题颜色时第 7 层以下用它的标题颜色。没装或停用它时，7 个 # 开头的行和以前一样是普通文字，笔记不受影响；启用、停用它或者改它的最大级数后，开着的脑图会自己更新。\n\n### 改进\n- 改「标题的最深级别」后，开着的脑图马上按新的级别新建节点，不用再重开。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-07",
   "zh": "### 新增\n- 每个脑图标签页单独设跟不跟随当前笔记（[#56](https://github.com/JackWeiGogoga/gogoga-mindmap/issues/56)）。脑图工具栏上新加的锁链按钮只管这一个标签页，开了就跟着切换的笔记走，重启 Obsidian 后还记着。设置里原来的「跟随当前笔记」改成没单独设过的标签页的默认值，叫「新打开的脑图默认跟随当前笔记」：默认关时可以只让一张跟随，默认开时可以只让一张固定不动。",
   "en": "### Added\n- Choose per tab whether a mind map follows the current note ([#56](https://github.com/JackWeiGogoga/gogoga-mindmap/issues/56)). The new chain button in the mind map toolbar turns following on or off for just that tab, and the tab remembers it after Obsidian restarts. The old **Follow the active note** setting is now the default for tabs you haven't set, renamed **New mind map tabs follow the active note**. With it off you can have one map follow; with it on you can keep one map fixed."
- },
- {
-  "version": "1.13.0",
-  "date": "2026-12-06",
-  "zh": "### 新增\n- 只固定显示其中几条备注（B 站反馈）。不打开整张图的「展开备注」，也能挑几条备注一直显示在节点下面，比如只留要记的那几条，导图结构不会因为全部展开而变乱。点节点上的 ≡ 弹出备注，点「固定显示」；或者右键节点选「固定显示备注」，选中几个节点时一起固定，锁定时也能用。固定的备注点 ≡ 或右键「收起备注」就收起。固定了哪几条按文件记住，不改笔记。打开「展开备注」时照旧全部显示，关掉后回到只显示固定的那几条。",
-  "en": "### Added\n- Keep just a few notes shown (Bilibili feedback). Without expanding every note in the map, you can now keep chosen notes shown under their nodes, such as only the ones you need to study, so the map doesn't get cluttered. Click ≡ on a node to open its note and click **Keep shown**, or right-click a node and choose **Keep note shown**. With several nodes selected, all of their notes are kept shown at once, and this also works while the map is locked. Click ≡ or choose **Collapse note** to hide one again. The kept notes are remembered per file without changing your notes. Turning on **Expand notes** still shows every note, and turning it off goes back to just the kept ones."
  }
 ];
