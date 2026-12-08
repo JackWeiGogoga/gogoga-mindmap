@@ -43,13 +43,14 @@ export class OutlinePanel {
     close.type = "button";
     close.className = "mm-tool mm-outline-close";
     canvas.tipFor(close, t("outline.close"), "left");
-    close.textContent = "×";
+    setIcon(close, "x");
     close.addEventListener("click", onClose);
     const levels = createEl("button");
     levels.type = "button";
     levels.className = "mm-tool mm-outline-levels";
     canvas.tipFor(levels, t("outline.levels"), "left");
-    levels.textContent = "≣";
+    // 以前是 ≣ 字符，和行尾的备注标记 ≡ 几乎一样（用户反馈）
+    setIcon(levels, "list-tree");
     levels.addEventListener("click", (ev) => {
       ev.stopPropagation();
       this.openLevelMenu(ev);
@@ -123,7 +124,8 @@ export class OutlinePanel {
       if (node.note) {
         const n = createSpan();
         n.className = "mm-outline-note";
-        n.textContent = "≡";
+        // 和右键「添加备注」同一个图标，不再和标题栏的层级按钮撞
+        setIcon(n, "sticky-note");
         row.append(n);
       }
 

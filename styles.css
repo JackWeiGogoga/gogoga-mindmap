@@ -1737,7 +1737,10 @@ body.gg-mm-outline-wrap .mm-outline-row > :not(.mm-outline-text) { margin-top: 0
 .mm-outline-row[style*="--depth: 0"] .mm-outline-text { font-weight: 600; }
 .mm-outline-row[style*="--depth: 1"] .mm-outline-text { font-weight: 500; }
 .mm-outline-row.is-editing .mm-outline-text { white-space: pre-wrap; user-select: text; -webkit-user-select: text; background: var(--background-primary, #fff); border-radius: 3px; padding: 0 3px; }
-.mm-outline-note { flex: none; color: var(--text-faint, #999); font-size: 11px; }
+.mm-outline-note { flex: none; display: inline-flex; align-items: center; color: var(--text-faint, #999); }
+.mm-outline-note svg { width: 13px; height: 13px; }
+.mm-outline button.mm-outline-levels, .mm-outline button.mm-outline-close { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.mm-outline button.mm-outline-levels svg, .mm-outline button.mm-outline-close svg { width: 15px; height: 15px; }
 
 /* ---------- 工具栏位置 ---------- */
 
