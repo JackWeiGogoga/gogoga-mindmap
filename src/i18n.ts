@@ -711,6 +711,9 @@ const en = {
   "outline.title": "Outline",
   "outline.close": "Close outline panel",
   "outline.levels": "Show levels",
+  "outline.table": "Table",
+  "outline.tableWith": "Table: {cols}",
+  "outline.tableSep": ", ",
   "outline.foldSync": "Folding also folds the map",
 
   // 选择器
@@ -1823,6 +1826,9 @@ const zh: Record<Key, string> = {
   "outline.title": "大纲",
   "outline.close": "关闭大纲面板",
   "outline.levels": "显示层级",
+  "outline.table": "表格",
+  "outline.tableWith": "表格：{cols}",
+  "outline.tableSep": "、",
   "outline.foldSync": "折叠时脑图跟着折叠",
 
   "picker.navigate": "选择",

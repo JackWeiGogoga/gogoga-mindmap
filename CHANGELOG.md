@@ -8,6 +8,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 - The expand / collapse arrows in the outline panel now use the same icon as gogoga Outline: larger and easier to click, with a hover background, and a bigger tap area on phones.
 - In the outline panel, the note marker is now a sticky-note icon and the "Show levels" button a tree icon, so the two no longer look alike; the close button is an icon too.
 
+### Fixed
+- A topic holding only a table and no text showed up as a blank row in the outline panel (user feedback). It now reads "Table: " followed by the header cells, in a lighter color, and no longer shows a note marker when the note holds nothing but that table.
+
 ## [1.17.1] - 2026-12-08
 
 ### Fixed

@@ -115,13 +115,19 @@ export class OutlinePanel {
       const text = createSpan();
       text.className = "mm-outline-text";
       if (plainText(node.text)) this.canvas.renderOutlineText(text, node.text);
-      else text.textContent = node.depth === 0 ? t("canvas.centralTopic") : "";
+      else if (node.depth === 0) text.textContent = t("canvas.centralTopic");
+      else if (node.table) {
+        // 只放了一张表格的节点（没写文字）：以前大纲里是一行空白（zhiqiang 反馈），现在写「表格：表头几列」
+        text.classList.add("is-placeholder");
+        text.textContent = tableLabel(node.note);
+      }
       // 同级编号：和脑图里一样显示在前面
       const num = numberLabel(node);
       if (num) text.prepend(createSpan({ cls: "mm-num", text: `${num} ` }));
       row.append(text);
 
-      if (node.note) {
+      // 节点里显示的表格也存在备注里：备注里只有这张表时不算有备注，不画标记
+      if (node.note && !(node.table && onlyTable(node.note))) {
         const n = createSpan();
         n.className = "mm-outline-note";
         // 和右键「添加备注」同一个图标，不再和标题栏的层级按钮撞
@@ -340,4 +346,23 @@ export class OutlinePanel {
     else this.refresh();
     this.el.focus({ preventScroll: true });
   }
+}
+
+/** 只有表格的节点在大纲里的名字：「表格：甲、乙、丙」（取备注里第一张表的表头）；读不出表头就只写「表格」 */
+export function tableLabel(note: string | undefined): string {
+  const head = (note ?? "").split("\n").find((l) => /^\s*\|/.test(l));
+  const cells = head
+    ? head
+        .trim()
+        .replace(/^\||\|$/g, "")
+        .split(/(?<!\\)\|/)
+        .map((c) => plainText(c.trim()))
+        .filter(Boolean)
+    : [];
+  return cells.length ? t("outline.tableWith", { cols: cells.join(t("outline.tableSep")) }) : t("outline.table");
+}
+
+/** 备注里除了表格行（和 gogoga-table 注释、空行）没有别的 */
+function onlyTable(note: string): boolean {
+  return note.split("\n").every((l) => !l.trim() || /^\s*\|/.test(l) || /^\s*<!--\s*gogoga-table:/.test(l));
 }
