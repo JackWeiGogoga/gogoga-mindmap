@@ -33,12 +33,11 @@ export function dropLink(a: Bounds, b: Bounds): { x1: number; y1: number; x2: nu
 }
 
 /**
- * 拖普通节点时，从父节点连到影子的连线（和平时的连线同样式）。左右分布按影子在父节点的哪一侧换边；
- * 鱼骨小骨、向上、向上的树形图不画（返回 null）
+ * 拖普通节点时，从候选父节点连到占位块的预览线（和平时的连线同样式）。左右分布按占位块在父节点的哪一侧换边；
+ * 鱼骨小骨是从斜骨横着接过来的直线（parent 要带 bone，没有就从父节点边上接）
  */
-export function dragEdgePath(parent: Placed, held: Placed, style: "curve" | "elbow" | "straight", radius: number): string | null {
+export function dragEdgePath(parent: Placed, held: Placed, style: "curve" | "elbow" | "straight", radius: number): string {
   let side = held.side;
-  if (side === "rib" || side === "up" || side === "tree-up") return null;
   if (side === "right" || side === "left") side = held.x + held.w / 2 >= parent.x + parent.w / 2 ? "right" : "left";
   const child = { ...held, side };
   return edgePath(edgeGeometry(parent, child), style, radius);

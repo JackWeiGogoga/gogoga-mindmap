@@ -759,9 +759,8 @@ export function layoutTree(
     const slope = 1 / Math.tan(Math.PI / 3);
     const boneX = (y: number) => d * Math.abs(y) * slope;
     /** 主骨到分支、分支到主主题、小骨最短的长度 */
-    const gapSpine = opts.gapSibling + 8;
-    const gapTip = Math.round(opts.gapLevel / 2);
-    const gapRib = Math.round(opts.gapLevel / 2);
+    const { spine: gapSpine, rib: gapRib } = fishGaps(opts);
+    const gapTip = gapRib;
     const rp = placed.get(parent.id)!;
     /** 已经放好的部分（含鱼头）；新的大骨沿主骨往鱼尾推，直到和它们都隔开 */
     const olds: Bounds[] = [{ x: rp.x, y: rp.y, w: rp.w, h: rp.h }];
@@ -1488,6 +1487,11 @@ function mirrorUp(r: LayoutResult, root: MindNode): LayoutResult {
     add({ ...q, y: q.y + shift.get(b)! });
   }
   return { ...r, placed, notes, callouts, boxes, summaries, ...(spines ? { spines } : {}), bounds: bounds ?? { ...r.bounds, y: flipY(r.bounds) } };
+}
+
+/** 鱼骨图：主骨到分支的距离（spine）、小骨最短的长度（rib）。拖拽的占位块也按它算，免得和排版漂移 */
+export function fishGaps(o: { gapSibling: number; gapLevel: number }): { spine: number; rib: number } {
+  return { spine: o.gapSibling + 8, rib: Math.round(o.gapLevel / 2) };
 }
 
 export interface EdgeGeometry {

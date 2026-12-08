@@ -51,11 +51,18 @@ test("预览线：两头正好在方框边上，不穿过方框；叠着时不�
   assert.ok(drawn > 200 && none > 200, `${drawn} ${none}`);
 });
 
-test("拖拽连线：左右按影子所在侧换边，鱼骨小骨/向上不画", () => {
+test("拖拽连线：左右按占位块所在侧换边，向上、向上的树形图、鱼骨小骨也能画", () => {
   const box = (x: number, side: string) => ({ node: {} as never, x, y: 0, w: 80, h: 30, side }) as never;
   const parent = box(0, "right");
-  assert.ok(dragEdgePath(parent, box(200, "right"), "curve", 8)?.startsWith("M80,15"));
-  assert.ok(dragEdgePath(parent, box(-200, "right"), "curve", 8)?.startsWith("M0,15"));
-  assert.ok(dragEdgePath(parent, box(200, "down"), "curve", 8)?.startsWith("M40,"));
-  for (const s of ["rib", "up", "tree-up"]) assert.equal(dragEdgePath(parent, box(200, s), "curve", 8), null);
+  assert.ok(dragEdgePath(parent, box(200, "right"), "curve", 8).startsWith("M80,15"));
+  assert.ok(dragEdgePath(parent, box(-200, "right"), "curve", 8).startsWith("M0,15"));
+  assert.ok(dragEdgePath(parent, box(200, "down"), "curve", 8).startsWith("M40,"));
+  // 组织结构图（向上）：竖线从父节点顶边中点出发
+  assert.ok(dragEdgePath(parent, box(200, "up"), "curve", 8).startsWith("M40,0"));
+  // 鱼骨小骨：从斜骨（在 y=15 处 x=107.5）横着接到小骨靠斜骨的一边
+  const bone = { x1: 100, y1: 0, x2: 60, y2: -80 };
+  const rib = dragEdgePath({ ...(parent as object), bone } as never, box(20, "rib"), "curve", 8);
+  assert.equal(rib, "M107.5,15 L100,15");
+  // 横向时间轴朝上的分支：竖干从主主题顶边（左起半个缩进，宽 80 取 16）往上
+  assert.ok(dragEdgePath(parent, box(200, "tree-up"), "curve", 8).startsWith("M16,0"));
 });

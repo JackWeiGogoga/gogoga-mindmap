@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Changed
+- Dragging a node onto another node now shows a dashed placeholder where it will land, with a preview line from the new parent. Dropping on the top or bottom edge of a node (only the thin strip on the side facing its parent) inserts it before or after that node as a sibling; anywhere else on the node, including the middle and the side facing its children, still makes it the last child, as before. The central topic, summary topics and floating topics can only take children. The placeholder and preview line also work in org charts (upward), fishbone diagrams and branches that grow upward in the horizontal timeline; on a fishbone, drop onto a main bone to add a rib, or onto the main spine to add a new main bone as before.
+
 ## [1.17.1] - 2026-12-08
 
 ### Fixed

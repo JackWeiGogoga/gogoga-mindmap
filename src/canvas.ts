@@ -4,7 +4,7 @@
  */
 
 import { boxGap, dragEdgePath, dropLink, nearReach } from "./drop-near";
-import { dropSlot, nodeZone } from "./drop-slot";
+import { childSide, dropSlot, nodeZone, slotGaps } from "./drop-slot";
 import { anchorMap, crossCovered, crossProblem, type PlacedCross } from "./cross-summary";
 import { BAR_MARGIN, dragBar, fromFraction, inBarZone, nearestEdge, toFraction } from "./bar-drag";
 import { SETTLE_STEP, settleWatch } from "./settle";
@@ -74,6 +74,7 @@ import {
   CALLOUT_GAP,
   DEFAULT_LAYOUT,
   edgeGeometry,
+  fishGaps,
   ribGeometry,
   isFishbone,
   edgePath,
@@ -9453,9 +9454,20 @@ export class MindMapCanvas {
             ? -1
             : target.slot
           : kids.findIndex((k) => target.parent.children.indexOf(k.node) >= target.index);
-    // 子节点长的方向：有兄弟看兄弟；叶子节点沿用自己的方向；中心主题没有子节点时只认拖到哪一侧
-    const side = kids[0]?.side ?? target.side ?? (this.isStructureRoot(target.parent) || this.isMapRoot(target.parent) ? null : parent.side);
     const base = this.focusRoot ?? this.doc!.root;
+    // 时间轴 / 鱼骨图的根：主主题之间连的是主轴（主骨）线段，不是树线，不画占位块和预览线（退回插入条）
+    const rootStructure = this.isStructureRoot(target.parent) ? this.kidsStructure(target.parent) : null;
+    const axis = !!rootStructure && (isTimeline(rootStructure) || isFishbone(rootStructure));
+    // 子节点长的方向：有兄弟看兄弟，否则按父节点是什么推。
+    // 横向时间轴 / 鱼骨图的主主题自己是 down / up，它的子节点却按树形图排：朝上的是 tree-up，鱼骨的是小骨；小骨的子节点是 tree
+    const grand = target.parent.parent;
+    const hang = grand && this.isStructureRoot(grand) ? this.kidsStructure(grand) : null;
+    const leaf: Placed["side"] | null = hang && isFishbone(hang) ? "rib" : hang && isTimelineH(hang) ? (parent.side === "up" ? "tree-up" : parent.side === "down" ? "tree" : parent.side) : parent.side === "rib" ? "tree" : parent.side;
+    // 结构根还没有子节点：按结构定方向（思维导图看拖到哪一侧，时间轴、鱼骨图本身不画）
+    const left = target.parent !== base && (ownLayout(target.parent) === "logic-left" || parent.side === "left");
+    const empty = rootStructure === "logic-right" && left ? "left" : rootStructure ? childSide(rootStructure) : null;
+    const side = kids[0]?.side ?? target.side ?? (this.isMapRoot(target.parent) ? null : rootStructure ? empty : leaf);
+    const gaps = side ? slotGaps(side, target.parent === base, DEFAULT_LAYOUT) : { gap: DEFAULT_LAYOUT.gapSibling, gapLevel: DEFAULT_LAYOUT.gapLevel };
     const slot = dropSlot({
       parent,
       kids,
@@ -9463,16 +9475,16 @@ export class MindMapCanvas {
       side,
       held: p,
       box: (k) => this.dropBox(k),
-      gap: target.parent === base ? DEFAULT_LAYOUT.gapMain : DEFAULT_LAYOUT.gapSibling,
-      gapLevel: target.parent === base ? DEFAULT_LAYOUT.gapRoot : DEFAULT_LAYOUT.gapLevel,
+      ...gaps,
+      fish: fishGaps(DEFAULT_LAYOUT),
     });
     // 有占位块就用占位块 + 预览线；鱼骨、向上这些画不出来的结构，普通拖拽退回插入线，自由主题拖拽一直用插入线
-    const rect = d.ghost ? slot.rect : null;
+    const rect = d.ghost && !axis ? slot.rect : null;
     if (rect && d.slot && d.edge) {
       d.slot.setCssStyles({ display: "block", left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
       const theme = resolveTheme(this.opts.theme);
       const style = this.opts.edge?.shape ?? (target.parent === base ? theme.rootEdge : theme.edge);
-      d.edge.setAttribute("d", dragEdgePath(parent, { ...p, ...rect }, style, (this.opts.edge?.sharp ?? theme.sharp) ? 0 : 8) ?? "");
+      d.edge.setAttribute("d", dragEdgePath(parent, { ...p, ...rect }, style, (this.opts.edge?.sharp ?? theme.sharp) ? 0 : 8));
       // 线的颜色和粗细按新父分支、新层级来（落定后 render 也是这么算的）
       const branch = this.branchById.get(target.parent.id) ?? this.branchById.get(d.node.id);
       d.edge.style.stroke = branch !== undefined ? `var(--mm-branch-${branch})` : "";
@@ -9617,8 +9629,10 @@ export class MindMapCanvas {
     }
     if (hit) {
       // 压在节点上：靠父节点那半边的两头是前 / 后一个兄弟，其余是末尾子节点。根、概要主题、自由主题、设了自己结构的分支只能当父节点
-      const root = hit.node === (this.focusRoot ?? this.doc?.root) || isSummaryTopic(hit.node) || this.isFloating(hit.node) || this.isStructureRoot(hit.node);
-      const zone = root ? "child" : nodeZone(hit, wx, wy);
+      // 鱼骨图的大骨沿主骨重排（拖到主骨上），压在它上面只能挂成小骨；小骨靠斜骨的那半边算「靠父节点」（toggle: left 是斜骨在右边）
+      const mainBone = !!hit.node.parent && this.isStructureRoot(hit.node.parent) && isFishbone(this.kidsStructure(hit.node.parent));
+      const root = hit.node === (this.focusRoot ?? this.doc?.root) || isSummaryTopic(hit.node) || this.isFloating(hit.node) || this.isStructureRoot(hit.node) || mainBone;
+      const zone = root ? "child" : nodeZone(hit.side === "rib" ? { ...hit, side: hit.toggle === "left" ? "left" : "right" } : hit, wx, wy);
       const sibling = zone === "child" ? null : this.siblingDrop(hit, zone, exclude);
       return sibling ?? { parent: hit.node, index: hit.node.children.length, kind: "node" };
     }
