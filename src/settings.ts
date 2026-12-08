@@ -60,6 +60,8 @@ export interface MindMapSettings {
   relStroke: RelStroke;
   /** 按层级着色：关 / 跟随 Obsidian 的 H1～H6 标题颜色 / 自定义六色（中心主题对应第一个） */
   levelColors: "off" | "headings" | "custom";
+  /** 层级颜色用在哪（#72）：背景和连线 / 文字 / 都用 */
+  levelColorTarget: "bg" | "text" | "both";
   /** 自定义的层级颜色（逗号隔开）；跟随标题颜色时，主题没给某级标题设颜色就用这里的 */
   levelPalette: string;
   /** 按 PDF++ 标注颜色给节点画外框 */
@@ -133,6 +135,8 @@ export interface MindMapSettings {
   outlineOpen: boolean;
   /** 大纲面板里的标题换行显示全文（默认一行，放不下就省略） */
   outlineWrap: boolean;
+  /** 大纲面板的缩进竖线（像 Obsidian 自带大纲那样，每级上级的箭头下面画一条线） */
+  outlineGuides: boolean;
   /** 大纲面板的折叠同步到脑图（以前的做法）；默认大纲自己折叠 */
   outlineFoldSync: boolean;
   /**
@@ -301,6 +305,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   rememberViewport: true,
   outlineOpen: false,
   outlineWrap: false,
+  outlineGuides: true,
   outlineFoldSync: false,
   toolbarPosition: "bottom",
   toolbarHidden: false,
@@ -370,6 +375,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   relArrow: "end",
   relStroke: "dashed",
   levelColors: "off",
+  levelColorTarget: "bg",
   levelPalette: DEFAULT_LEVEL_COLORS,
   pdfBorder: false,
   pdfBorderFade: 30,
@@ -487,6 +493,7 @@ export class MindMapSettingTab extends PluginSettingTab {
       case "crossGuides":
       case "crossHover":
       case "levelColors":
+      case "levelColorTarget":
       case "pdfBorder":
         p.resetNodeDecor();
         return redrawAllCanvases();
@@ -514,6 +521,7 @@ export class MindMapSettingTab extends PluginSettingTab {
         this.refresh();
         return;
       case "outlineWrap":
+      case "outlineGuides":
       case "touchToggles":
         return p.applyEmbedToolbar();
       case "customMarkers":
@@ -610,6 +618,13 @@ export class MindMapSettingTab extends PluginSettingTab {
             t("settings.levelColors.desc"),
             { off: t("settings.levelColors.off"), headings: t("settings.levelColors.headings"), custom: t("settings.levelColors.custom") },
             ["level", "depth", "heading", "层级", "标题颜色", "配色", "着色"],
+          ),
+          dropdown(
+            "levelColorTarget",
+            t("settings.levelColorTarget.name"),
+            t("settings.levelColorTarget.desc"),
+            { bg: t("settings.levelColorTarget.bg"), text: t("settings.levelColorTarget.text"), both: t("settings.levelColorTarget.both") },
+            ["level", "层级", "文字颜色", "text color", "标题颜色", "着色"],
           ),
           this.colorListSetting("levelPalette", "text", t("settings.levelPalette.name"), t("settings.levelPalette.desc"), ["level", "层级", "配色"]),
           toggle("pdfBorder", t("settings.pdfBorder.name"), t("settings.pdfBorder.desc"), ["pdf", "pdf++", "标注", "外框", "颜色"]),
@@ -731,6 +746,7 @@ export class MindMapSettingTab extends PluginSettingTab {
           toggle("foldFollow", t("settings.foldFollow.name"), t("settings.foldFollow.desc"), ["fold", "折叠"]),
           toggle("followActiveNote", t("settings.followActive.name"), t("settings.followActive.desc"), ["sidebar", "侧边栏"]),
           toggle("outlineWrap", t("settings.outlineWrap.name"), t("settings.outlineWrap.desc"), ["outline", "大纲"]),
+          toggle("outlineGuides", t("settings.outlineGuides.name"), t("settings.outlineGuides.desc"), ["outline", "大纲", "guide", "竖线", "缩进"]),
           toggle("outlineFoldSync", t("settings.outlineFoldSync.name"), t("settings.outlineFoldSync.desc"), ["outline", "大纲", "fold", "折叠"]),
         ]),
         group(t("settings.group.noteDisplay"), [

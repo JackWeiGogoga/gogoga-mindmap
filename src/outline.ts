@@ -4,7 +4,7 @@
  * 所有改动都通过画布的方法进行，Markdown 与画布随之更新。
  */
 
-import { Menu } from "obsidian";
+import { Menu, setIcon } from "obsidian";
 import type { MindMapCanvas } from "./canvas";
 import { t } from "./i18n";
 import { InlineEditor } from "./inline-editor";
@@ -43,13 +43,14 @@ export class OutlinePanel {
     close.type = "button";
     close.className = "mm-tool mm-outline-close";
     canvas.tipFor(close, t("outline.close"), "left");
-    close.textContent = "×";
+    setIcon(close, "x");
     close.addEventListener("click", onClose);
     const levels = createEl("button");
     levels.type = "button";
     levels.className = "mm-tool mm-outline-levels";
     canvas.tipFor(levels, t("outline.levels"), "left");
-    levels.textContent = "≣";
+    // 以前是 ≣ 字符，和行尾的备注标记 ≡ 几乎一样（用户反馈）
+    setIcon(levels, "list-tree");
     levels.addEventListener("click", (ev) => {
       ev.stopPropagation();
       this.openLevelMenu(ev);
@@ -95,7 +96,8 @@ export class OutlinePanel {
 
       const chevron = createSpan();
       chevron.className = "mm-outline-chevron" + (node.children.length ? "" : " is-leaf") + (this.isFolded(node) ? " is-folded" : "");
-      chevron.textContent = node.children.length ? "▾" : "";
+      // 和 gogoga Outline 一样用 chevron-right 图标（以前是 11px 的 ▾ 字符，太小不好点）；没有子节点的行留空位，文字对齐
+      if (node.children.length) setIcon(chevron, "chevron-right");
       chevron.addEventListener("click", (ev) => {
         ev.stopPropagation();
         this.toggle(node);
@@ -113,16 +115,23 @@ export class OutlinePanel {
       const text = createSpan();
       text.className = "mm-outline-text";
       if (plainText(node.text)) this.canvas.renderOutlineText(text, node.text);
-      else text.textContent = node.depth === 0 ? t("canvas.centralTopic") : "";
+      else if (node.depth === 0) text.textContent = t("canvas.centralTopic");
+      else if (node.table) {
+        // 只放了一张表格的节点（没写文字）：以前大纲里是一行空白（zhiqiang 反馈），现在写「表格：表头几列」
+        text.classList.add("is-placeholder");
+        text.textContent = tableLabel(node.note);
+      }
       // 同级编号：和脑图里一样显示在前面
       const num = numberLabel(node);
       if (num) text.prepend(createSpan({ cls: "mm-num", text: `${num} ` }));
       row.append(text);
 
-      if (node.note) {
+      // 节点里显示的表格也存在备注里：备注里只有这张表时不算有备注，不画标记
+      if (node.note && !(node.table && onlyTable(node.note))) {
         const n = createSpan();
         n.className = "mm-outline-note";
-        n.textContent = "≡";
+        // 和右键「添加备注」同一个图标，不再和标题栏的层级按钮撞
+        setIcon(n, "sticky-note");
         row.append(n);
       }
 
@@ -337,4 +346,23 @@ export class OutlinePanel {
     else this.refresh();
     this.el.focus({ preventScroll: true });
   }
+}
+
+/** 只有表格的节点在大纲里的名字：「表格：甲、乙、丙」（取备注里第一张表的表头）；读不出表头就只写「表格」 */
+export function tableLabel(note: string | undefined): string {
+  const head = (note ?? "").split("\n").find((l) => /^\s*\|/.test(l));
+  const cells = head
+    ? head
+        .trim()
+        .replace(/^\||\|$/g, "")
+        .split(/(?<!\\)\|/)
+        .map((c) => plainText(c.trim()))
+        .filter(Boolean)
+    : [];
+  return cells.length ? t("outline.tableWith", { cols: cells.join(t("outline.tableSep")) }) : t("outline.table");
+}
+
+/** 备注里除了表格行（和 gogoga-table 注释、空行）没有别的 */
+function onlyTable(note: string): boolean {
+  return note.split("\n").every((l) => !l.trim() || /^\s*\|/.test(l) || /^\s*<!--\s*gogoga-table:/.test(l));
 }

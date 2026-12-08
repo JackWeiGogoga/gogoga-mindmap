@@ -444,6 +444,9 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-node.has-level-color:not(.is-underline) {
   background-image: linear-gradient(color-mix(in srgb, var(--mm-level) 12%, transparent), color-mix(in srgb, var(--mm-level) 12%, transparent));
 }
+/* 层级颜色用在文字上（#72）：中心主题是实心深底时保留原来的文字色（标题颜色在深底上看不清），下划线式的中心主题照样换 */
+.gg-mm-node.has-level-text:not([data-depth="0"]),
+.gg-mm-node.has-level-text.is-underline { color: var(--mm-level); }
 /* PDF++ 标注颜色的外框（设置里）：用 outline，不占位置、不改排版，选中框照常 */
 .gg-mm-node.has-pdf-border { outline: 2px solid var(--mm-pdf-border); outline-offset: 0; }
 
@@ -599,6 +602,8 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-format-bar .mm-format-btn.is-italic { font-style: italic; font-family: Georgia, serif; }
 .mm-format-bar .mm-format-btn.is-strike { text-decoration: line-through; }
 .mm-format-bar .mm-format-btn.is-underline { text-decoration: underline; }
+/* 高亮 ==文字==：字母 H 垫主题的高亮色，看得出是哪种高亮 */
+.mm-format-bar .mm-format-btn.is-mark mark { padding: 0 2px; border-radius: 2px; color: inherit; background-color: var(--text-highlight-bg, rgba(255, 208, 0, 0.4)); }
 .mm-format-bar .mm-format-btn.is-color { font-weight: 700; }
 .mm-format-bar .mm-format-btn.is-bg { width: 20px; min-width: 20px; height: 18px; margin: 0 2px; font-size: 11px; font-weight: 600; }
 .mm-format-bar .mm-format-btn .mm-icon { font-size: 15px; }
@@ -1718,13 +1723,28 @@ body { --gg-mm-styles-loaded: 1; }
   cursor: default;
   white-space: nowrap;
 }
-.mm-outline-row:hover { background: var(--background-modifier-hover, #ececee); }
-.mm-outline-row.is-selected { background: color-mix(in srgb, var(--interactive-accent, #155dff) 14%, transparent); color: var(--text-normal, #1f1f1f); }
+.mm-outline-row:hover { background-color: var(--background-modifier-hover, #ececee); }
+.mm-outline-row.is-selected { background-color: color-mix(in srgb, var(--interactive-accent, #155dff) 14%, transparent); color: var(--text-normal, #1f1f1f); }
+/* 缩进竖线（设置里，默认开）：每行在它每一级上级的箭头中心（6 + 层级×14 − 4 + 9 = 11px 起，每级 14px）画一段竖线，
+   上下行接起来就是一条线，和 gogoga Outline、Obsidian 自带大纲一样用 --nav-indentation-guide-color */
+body.gg-mm-outline-guides .mm-outline-row {
+  background-image: repeating-linear-gradient(to right, var(--nav-indentation-guide-color, var(--background-modifier-border, #ddd)) 0 1px, transparent 1px 14px);
+  background-size: calc(var(--depth, 0) * 14px) 100%;
+  background-position: 11px 0;
+  background-repeat: no-repeat;
+}
+/* 只有表格、没写文字的节点：大纲里显示「表格：表头」，颜色淡一点，看得出不是节点文字 */
+.mm-outline-text.is-placeholder { color: var(--text-muted, #888); }
 /* 概要主题：文字前面加一个大括号，看得出它是前面几项的概要 */
 .mm-outline-row.is-summary-topic .mm-outline-text::before { content: "} "; color: var(--text-faint, #999); }
-.mm-outline-chevron { flex: none; width: 14px; color: var(--text-faint, #999); font-size: 11px; text-align: center; cursor: pointer; transition: transform 0.12s ease; }
-.mm-outline-chevron.is-folded { transform: rotate(-90deg); }
-.mm-outline-chevron:hover { color: var(--text-normal, #1f1f1f); }
+/* 折叠箭头：和 gogoga Outline 的面板一致（18px 点击区、14px chevron-right，展开时转 90°） */
+.mm-outline-chevron { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-inline-start: -4px; border-radius: var(--radius-s, 4px); color: var(--text-muted, #888); cursor: pointer; }
+.mm-outline-chevron svg { width: 14px; height: 14px; stroke-width: 2.25; transform: rotate(90deg); transition: transform 120ms ease; }
+.mm-outline-chevron.is-folded svg { transform: none; }
+.mm-outline-chevron:not(.is-leaf):hover { color: var(--text-normal, #1f1f1f); background-color: var(--background-modifier-hover, #ececee); }
+.mm-outline-chevron.is-leaf { pointer-events: none; }
+.is-mobile .mm-outline-chevron { width: 24px; height: 24px; }
+.is-mobile .mm-outline-chevron svg { width: 16px; height: 16px; }
 .mm-outline-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mm-node-bg, #ccc); }
 .mm-outline-dot[data-color="red"] { background: var(--mm-c-red, #f9a3a3); }
 .mm-outline-dot[data-color="orange"] { background: var(--mm-c-orange, #fbc98d); }
@@ -1744,7 +1764,10 @@ body.gg-mm-outline-wrap .mm-outline-row > :not(.mm-outline-text) { margin-top: 0
 .mm-outline-row[style*="--depth: 0"] .mm-outline-text { font-weight: 600; }
 .mm-outline-row[style*="--depth: 1"] .mm-outline-text { font-weight: 500; }
 .mm-outline-row.is-editing .mm-outline-text { white-space: pre-wrap; user-select: text; -webkit-user-select: text; background: var(--background-primary, #fff); border-radius: 3px; padding: 0 3px; }
-.mm-outline-note { flex: none; color: var(--text-faint, #999); font-size: 11px; }
+.mm-outline-note { flex: none; display: inline-flex; align-items: center; color: var(--text-faint, #999); }
+.mm-outline-note svg { width: 13px; height: 13px; }
+.mm-outline button.mm-outline-levels, .mm-outline button.mm-outline-close { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.mm-outline button.mm-outline-levels svg, .mm-outline button.mm-outline-close svg { width: 15px; height: 15px; }
 
 /* ---------- 工具栏位置 ---------- */
 

@@ -4,8 +4,17 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.17.2] - 2026-12-08
+
 ### Changed
-- Dragging a node onto another node now shows a dashed placeholder where it will land, with a preview line from the new parent. Dropping on the top or bottom edge of a node (only the thin strip on the side facing its parent) inserts it before or after that node as a sibling; anywhere else on the node, including the middle and the side facing its children, still makes it the last child, as before. The central topic, summary topics and floating topics can only take children. The placeholder and preview line also work in org charts (upward), fishbone diagrams and branches that grow upward in the horizontal timeline; on a fishbone, drop onto a main bone to add a rib, or onto the main spine to add a new main bone as before.
+- "Color by level" has a new setting, "Use level colors for" (#72): "Background and lines" (as before), "Text", or "Both". With "Text", topic text takes its level's color, so together with "Follow Obsidian heading colors" topics match your note's H1–H6 headings. A central topic with a filled background keeps its own text color.
+- The format bar has a Highlight button after B I S U (user feedback). It writes Markdown's own `==text==`, not an HTML tag; click again to remove it. It's in the format bar for notes as well as for topics and topic notes.
+- The outline panel now has indentation guides (user feedback): like Obsidian's own outline, a vertical line runs under each parent's arrow so the levels are easier to tell apart. On by default; turn off "Indentation guides in the outline" in settings if you don't want them.
+- The expand / collapse arrows in the outline panel now use the same icon as gogoga Outline: larger and easier to click, with a hover background, and a bigger tap area on phones.
+- In the outline panel, the note marker is now a sticky-note icon and the "Show levels" button a tree icon, so the two no longer look alike; the close button is an icon too.
+
+### Fixed
+- A topic holding only a table and no text showed up as a blank row in the outline panel (user feedback). It now reads "Table: " followed by the header cells, in a lighter color, and no longer shows a note marker when the note holds nothing but that table.
 
 ## [1.17.1] - 2026-12-08
 
