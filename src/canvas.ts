@@ -132,6 +132,7 @@ import {
   linkRange,
   linkWholeText,
   unlinkText,
+  noteSearchText,
 } from "./inline";
 import { baseThemeOf, BRANCH_COLOR_COUNT, EdgeOptions, EdgeStyle, isThemeName, isUnderlineAt, resolveTheme, ThemeId, themeIds, themeLabel, themeShortLabel } from "./theme";
 import { Key, paletteText, t } from "./i18n";
@@ -11022,6 +11023,7 @@ export class MindMapCanvas {
     bar.remove();
     this.setSearchQuiet(false);
     for (const el of this.els.values()) el.classList.remove("is-match", "is-current-match");
+    this.paintSearchHits();
     this.el.focus({ preventScroll: true });
   }
 
@@ -11032,7 +11034,7 @@ export class MindMapCanvas {
     const list: MindNode[] = [];
     if (q) {
       walkMap(this.doc.root, (n) => {
-        if (plainText(n.text).toLowerCase().includes(q) || unescapeNote(n.note).toLowerCase().includes(q) || (n.callout ?? "").toLowerCase().includes(q)) list.push(n);
+        if (plainText(n.text).toLowerCase().includes(q) || noteSearchText(unescapeNote(n.note)).toLowerCase().includes(q) || plainText(n.callout ?? "").toLowerCase().includes(q)) list.push(n);
       });
     }
     s.list = list;
@@ -11084,8 +11086,8 @@ export class MindMapCanvas {
       const title = plainText(n.text).replace(/\s+/g, " ").trim();
       mark(row.createDiv({ cls: "mm-search-title" }), title || t("canvas.searchEmptyNode"));
       if (!title.toLowerCase().includes(q)) {
-        const note = unescapeNote(n.note);
-        const src = note.toLowerCase().includes(q) ? note : n.callout ?? "";
+        const note = noteSearchText(unescapeNote(n.note));
+        const src = note.toLowerCase().includes(q) ? note : plainText(n.callout ?? "");
         if (src) mark(row.createDiv({ cls: "mm-search-sub" }), snippet(src));
       }
     });
@@ -11124,6 +11126,63 @@ export class MindMapCanvas {
     s.count.textContent = `${s.index + 1}/${s.list.length}`;
     for (const row of Array.from(s.results.children)) row.classList.toggle("is-current", (row as HTMLElement).dataset.index === String(s.index));
     this.scrollCurrentRow();
+    this.markSearchHits();
+  }
+
+  private searchHitTimers: number[] = [];
+
+  /**
+   * 命中的字在画布上标出来：节点文字、标注、展开的备注卡片（含备注里的表格）、打开着的备注窗口（群友反馈：命中在备注里时看不出在哪）。
+   * 用 CSS 自定义高亮（CSS.highlights），不改 DOM，不碰备注的渲染结果；备注卡片、公式是异步画好的，过一会儿再标一次
+   */
+  private markSearchHits(): void {
+    for (const id of this.searchHitTimers) window.clearTimeout(id);
+    this.searchHitTimers = [];
+    const run = () => this.paintSearchHits();
+    run();
+    for (const ms of [120, 500, 1200]) this.searchHitTimers.push(window.setTimeout(run, ms));
+  }
+
+  private paintSearchHits(): void {
+    // 画布所在的窗口（弹出窗口里各有一套）
+    const win = this.el.ownerDocument.defaultView as unknown as { CSS?: { highlights?: Map<string, unknown> }; Highlight?: new (...r: Range[]) => unknown } | null;
+    const reg = win?.CSS?.highlights;
+    const Ctor = win?.Highlight;
+    if (!reg || !Ctor) return;
+    const s = this.search;
+    const q = s?.input.value.trim().toLowerCase() ?? "";
+    if (!s || !q || !s.list.length) {
+      reg.delete("gg-mm-search");
+      reg.delete("gg-mm-search-current");
+      return;
+    }
+    const current = s.index >= 0 ? s.list[s.index] : null;
+    const all: Range[] = [];
+    const cur: Range[] = [];
+    const scan = (root: Element | null | undefined, out: Range[]) => {
+      if (!root) return;
+      const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let t = walker.nextNode() as Text | null; t; t = walker.nextNode() as Text | null) {
+        const text = (t.data ?? "").toLowerCase();
+        if (!text.includes(q) || t.parentElement?.closest("mjx-container, .math, style, script")) continue;
+        for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + q.length)) {
+          const r = root.ownerDocument.createRange();
+          r.setStart(t, i);
+          r.setEnd(t, i + q.length);
+          out.push(r);
+        }
+      }
+    };
+    for (const n of s.list) {
+      const out = n === current ? cur : all;
+      const el = this.els.get(n.id);
+      scan(el?.querySelector(".mm-label"), out);
+      scan(this.calloutEls.get(n.id)?.querySelector(".mm-callout-text"), out);
+      scan(this.noteEls.get(n.id)?.querySelector(".mm-note-card-body"), out);
+    }
+    this.el.ownerDocument.querySelectorAll(".mm-popover.is-view .mm-popover-body").forEach((b) => scan(b, current ? cur : all));
+    reg.set("gg-mm-search", new Ctor(...all));
+    reg.set("gg-mm-search-current", new Ctor(...cur));
   }
 
   /** 节点收在折叠分支里就展开它的上级（会写回文件里的折叠标记），返回有没有展开 */

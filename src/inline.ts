@@ -914,6 +914,30 @@ export function fromEditableText(text: string, keepBlankLines = false, keepEdgeS
   return lines.join("<br>");
 }
 
+/**
+ * 备注的纯文本版本，搜索用：看到的字才算命中，命中列表里的摘要也不露源码（群友反馈：备注表格里变过色的字，
+ * 摘要里露出 <span style="color:…">）。注释（表格插件的 <!-- gogoga-table: … -->、%% %%）、表格分隔行去掉；
+ * 表格一行的格子用「 | 」隔开；行首的标题、引用、列表、任务记号去掉；每行里的格式按节点文字的规则去掉
+ */
+export function noteSearchText(note: string): string {
+  return note
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/%%[\s\S]*?%%/g, "")
+    .split("\n")
+    .filter((l) => !/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l))
+    .map((l) => {
+      let s = l.replace(/^\s*(?:>\s*)*/, "").replace(/^\[![^\]]*\][+-]?\s*/, "");
+      s = s.replace(/^#{1,6}\s+/, "").replace(/^(?:[-*+]|\d+[.)])\s+/, "").replace(/^\[[ xX]\]\s+/, "");
+      if (/^\|.*\|\s*$/.test(s.trim())) {
+        const cells = s.trim().slice(1, -1).split(/(?<!\\)\|/);
+        return cells.map((c) => plainText(c.replace(/\\\|/g, "|")).trim()).join(" | ");
+      }
+      return plainText(s);
+    })
+    .join("\n")
+    .trimEnd();
+}
+
 /** 节点标签的纯文本版本，用于测量和搜索 */
 export function plainText(text: string): string {
   return text

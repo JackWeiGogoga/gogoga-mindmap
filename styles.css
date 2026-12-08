@@ -1420,6 +1420,9 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-node.is-match { box-shadow: 0 0 0 2px color-mix(in srgb, #f5b400 70%, transparent); }
 .gg-mm-node.is-current-match,
 .gg-mm-node.is-current-match.is-selected { box-shadow: 0 0 0 2px var(--mm-bg), 0 0 0 4px #f5b400; }
+/* 搜索命中的字（CSS.highlights，见 canvas.paintSearchHits）：节点文字、标注、备注卡片、备注窗口里都标出来，当前这一个更深 */
+::highlight(gg-mm-search) { background-color: rgba(245, 180, 0, 0.35); color: inherit; }
+::highlight(gg-mm-search-current) { background-color: rgba(245, 150, 0, 0.75); color: inherit; }
 
 /* ---------- 折叠菜单 ---------- */
 
