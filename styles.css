@@ -750,7 +750,9 @@ body { --gg-mm-styles-loaded: 1; }
   position: absolute;
   top: 50%;
   left: 100%;
-  transform: translate(10px, -50%);
+  /* 离节点的距离：默认 10px；子节点离得近（「间距」调小）时落在空当正中，见 canvas toggleSpace */
+  --mm-toggle-off: clamp(0px, calc((var(--mm-toggle-space, 999px) - 16px) / 2), 10px);
+  transform: translate(var(--mm-toggle-off), -50%);
   width: 16px;
   height: 16px;
   box-sizing: border-box;
@@ -767,13 +769,15 @@ body { --gg-mm-styles-loaded: 1; }
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.12s ease;
+  /* 盖在子节点上面：空当比按钮还窄时也不被挡住 */
+  z-index: 1;
 }
 .mm-toggle::before {
   content: "";
   position: absolute;
   right: 100%;
   top: 50%;
-  width: 10px;
+  width: var(--mm-toggle-off);
   height: 1.5px;
   margin-top: -0.75px;
   background: var(--mm-toggle-border);
@@ -791,7 +795,7 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-node[data-toggle="left"] .mm-toggle {
   left: auto;
   right: 100%;
-  transform: translate(-10px, -50%);
+  transform: translate(calc(-1 * var(--mm-toggle-off)), -50%);
 }
 .gg-mm-node[data-toggle="left"] .mm-toggle::before {
   right: auto;
@@ -1489,9 +1493,9 @@ body { --gg-mm-styles-loaded: 1; }
 /* ---------- 触屏：放大点击目标 ---------- */
 
 @media (pointer: coarse) {
-  .gg-mm-root button.mm-toggle { width: 22px; height: 22px; font-size: 12px; transform: translate(12px, -50%); }
-  .gg-mm-node[data-toggle="left"] .mm-toggle { transform: translate(-12px, -50%); }
-  .mm-toggle::before { width: 12px; }
+  .gg-mm-root button.mm-toggle { --mm-toggle-off: clamp(0px, calc((var(--mm-toggle-space, 999px) - 22px) / 2), 12px); width: 22px; height: 22px; font-size: 12px; transform: translate(var(--mm-toggle-off), -50%); }
+  .gg-mm-node[data-toggle="left"] .mm-toggle { transform: translate(calc(-1 * var(--mm-toggle-off)), -50%); }
+  .mm-toggle::before { width: var(--mm-toggle-off); }
   body:not(.gg-mm-touch-toggle-auto) .gg-mm-node:not(:hover) .mm-toggle { opacity: 1; }
   .gg-mm-root button.mm-tool { width: 34px; height: 34px; }
   .gg-mm-root .mm-nodebar button.mm-tool { width: 30px; height: 30px; }
@@ -1505,7 +1509,7 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-node[data-toggle="down"] .mm-toggle {
   left: 50%;
   top: 100%;
-  transform: translate(-50%, 10px);
+  transform: translate(-50%, var(--mm-toggle-off));
 }
 .gg-mm-node[data-toggle="down"] .mm-toggle::before {
   right: auto;
@@ -1513,7 +1517,7 @@ body { --gg-mm-styles-loaded: 1; }
   top: auto;
   bottom: 100%;
   width: 1.5px;
-  height: 10px;
+  height: var(--mm-toggle-off);
   margin: 0 0 0 -0.75px;
 }
 /* 横向时间轴里朝上长的分支：折叠按钮在主主题上面 */
@@ -1521,14 +1525,14 @@ body { --gg-mm-styles-loaded: 1; }
   left: 50%;
   top: auto;
   bottom: 100%;
-  transform: translate(-50%, -10px);
+  transform: translate(-50%, calc(-1 * var(--mm-toggle-off)));
 }
 .gg-mm-node[data-toggle="up"] .mm-toggle::before {
   right: auto;
   left: 50%;
   top: 100%;
   width: 1.5px;
-  height: 10px;
+  height: var(--mm-toggle-off);
   margin: 0 0 0 -0.75px;
 }
 /* 折叠按钮的位置由排版给出（data-toggle：子节点长的方向）：鱼头向右的鱼骨图二级主题在左边（小骨从右边接进来，

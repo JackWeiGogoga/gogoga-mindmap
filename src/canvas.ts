@@ -2816,6 +2816,14 @@ export class MindMapCanvas {
       if (el.dataset.side !== p.side) el.dataset.side = p.side;
       const toggle = p.toggle ?? (p.side === "left" || p.side === "down" || p.side === "up" ? p.side : "right");
       if (el.dataset.toggle !== toggle) el.dataset.toggle = toggle;
+      // 折叠按钮默认离节点 10px；「间距」调小后子节点离得近，按钮会压到子节点上、被挡住一块（zhiqiang 反馈）。
+      // 这里给出空当有多宽，放不下默认距离时样式把按钮放到空当正中（按钮大小桌面、触屏不同，在样式里算）
+      const space = toggleSpace(p, toggle, this.layout);
+      const spaceCss = space === null ? "" : `${space}px`;
+      if (el.style.getPropertyValue("--mm-toggle-space") !== spaceCss) {
+        if (spaceCss) el.style.setProperty("--mm-toggle-space", spaceCss);
+        else el.style.removeProperty("--mm-toggle-space");
+      }
     }
     // 中心主题的主轴和设了自己结构（时间轴、鱼骨图）的分支各自的主轴
     const spines = allSpines(this.layout);
@@ -14554,4 +14562,19 @@ function edgeInRect(a: { x: number; y: number; w: number; h: number }, b: { x: n
   const x2 = Math.max(a.x + a.w, b.x + b.w);
   const y2 = Math.max(a.y + a.h, b.y + b.h);
   return x1 < r.x + r.w && x2 > r.x && y1 < r.y + r.h && y2 > r.y;
+}
+
+/**
+ * 节点和朝折叠按钮那一边最近的子节点之间的空当（排版坐标）。空当够宽（默认距离放得下最大的按钮）或没有展开的子节点时返回 null
+ */
+export function toggleSpace(p: Placed, toggle: string, layout: LayoutResult): number | null {
+  let gap = Infinity;
+  for (const c of p.node.children) {
+    const q = layout.placed.get(c.id);
+    if (!q || layout.floating?.has(c)) continue;
+    const d =
+      toggle === "left" ? p.x - (q.x + q.w) : toggle === "down" ? q.y - (p.y + p.h) : toggle === "up" ? p.y - (q.y + q.h) : q.x - (p.x + p.w);
+    if (d >= 0) gap = Math.min(gap, d);
+  }
+  return Number.isFinite(gap) && gap < 48 ? Math.round(gap) : null;
 }

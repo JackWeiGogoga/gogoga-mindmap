@@ -5,6 +5,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 ## [Unreleased]
 
 ### Fixed
+- The fold button no longer gets partly hidden behind child nodes when Spacing is turned down: if the default position doesn't fit, it sits in the middle of the gap between the node and its children, and always stays on top of them. Nothing changes at normal spacing.
 - Search: when a hit is in a note, the snippet in the result list no longer shows tags such as `<span style="color:…">`, table divider rows or table comments, only the text you see; words inside tag attributes (such as style) no longer count as hits. Matching words are now highlighted in node text, expanded note cards (including tables in notes) and the note viewer, with the current one in a darker color; closing search clears them.
 
 ## [1.18.0] - 2026-12-08
