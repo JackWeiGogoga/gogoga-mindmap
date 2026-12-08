@@ -475,10 +475,10 @@ export class MindMapSettingTab extends PluginSettingTab {
   private afterChange(key: Key, value: unknown): void {
     const p = this.plugin;
     switch (key) {
+      // 标题的最深级别也在这：开着的脑图新建节点马上按新的级别写（以前要重开）
       case "fileNameAsRoot":
       case "headingsOnly":
       case "quoteListNotes":
-      // 标题的最深级别：开着的脑图新建节点马上按新的级别写（以前要重开）
       case "maxHeadingLevel":
         return p.reloadMaps();
       case "notesExpanded":
