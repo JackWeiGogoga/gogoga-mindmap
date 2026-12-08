@@ -4,7 +4,7 @@
  * 所有改动都通过画布的方法进行，Markdown 与画布随之更新。
  */
 
-import { Menu } from "obsidian";
+import { Menu, setIcon } from "obsidian";
 import type { MindMapCanvas } from "./canvas";
 import { t } from "./i18n";
 import { InlineEditor } from "./inline-editor";
@@ -95,7 +95,8 @@ export class OutlinePanel {
 
       const chevron = createSpan();
       chevron.className = "mm-outline-chevron" + (node.children.length ? "" : " is-leaf") + (this.isFolded(node) ? " is-folded" : "");
-      chevron.textContent = node.children.length ? "▾" : "";
+      // 和 gogoga Outline 一样用 chevron-right 图标（以前是 11px 的 ▾ 字符，太小不好点）；没有子节点的行留空位，文字对齐
+      if (node.children.length) setIcon(chevron, "chevron-right");
       chevron.addEventListener("click", (ev) => {
         ev.stopPropagation();
         this.toggle(node);
