@@ -4,6 +4,13 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Support for H7–H12 headings from the Extended Headings plugin (user feedback): while it's enabled, lines starting with 7–12 # are heading topics too, up to the maximum level set there. Adding child topics and "Convert level to headings" can write headings below H6, "Deepest heading level" goes up to H12, and "Color by level" with heading colors uses its heading colors for levels 7 and below. Without the plugin (or with it disabled) lines starting with 7 # stay plain text as before, so notes aren't affected; open mind maps update by themselves when you enable or disable it or change its maximum level.
+
+### Changed
+- Changing "Deepest heading level" now applies to open mind maps right away, without reopening them.
+
+
 ## [1.17.2] - 2026-12-08
 
 ### Changed

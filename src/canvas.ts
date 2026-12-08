@@ -150,6 +150,7 @@ import { moveImageWithin, putImage, type Side, takeImage } from "./node-carry";
 import { type CustomSplit, type SplitRule, splitText } from "./split";
 import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-layout";
 import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, normalizeNote, parseClipboard, subtreeToList, unescapeNote } from "./markdown";
+import { maxHeading } from "./heading-limit";
 
 export interface CanvasHost {
   /** 嵌入的图拿到焦点时，截下会和画布按键撞车的 Obsidian 全局热键交给 onKey；返回注销函数 */
@@ -11882,7 +11883,7 @@ export class MindMapCanvas {
     const more: MenuEntry[] = [];
     if (editable) {
       const parent = node.parent;
-      const canHeading = !!parent && parent.kind === "heading" && parent.level + 1 <= 6;
+      const canHeading = !!parent && parent.kind === "heading" && parent.level + 1 <= maxHeading();
       more.push(
         // 已经是标题 / 列表的那一项不出现；别的原因转不了的灰着、说原因
         ...(node.kind === "heading" ? [] : [{ id: "convert", title: t("menu.toHeading"), icon: "heading", disabled: !parent || topic || !canHeading, why: !parent ? t("why.rootConvert") : topic ? t("why.topicConvert") : t("why.toHeading"), run: () => this.convertLevel(node, "heading") }]),

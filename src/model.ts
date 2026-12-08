@@ -3,6 +3,8 @@
  * 所有编辑操作先改树，再整棵序列化回 Markdown。
  */
 
+import { maxHeading } from "./heading-limit";
+
 export type NodeKind = "heading" | "list";
 
 /**
@@ -656,7 +658,7 @@ function refreshDepth(node: MindNode): void {
 export function kindForNewChild(parent: MindNode, style: DocStyle): { kind: NodeKind; level: number } {
   const sibling = parent.children[0];
   if (sibling) return { kind: sibling.kind, level: sibling.level };
-  if (parent.kind === "heading" && parent.level + 1 <= Math.min(6, style.maxHeadingLevel)) {
+  if (parent.kind === "heading" && parent.level + 1 <= Math.min(maxHeading(), style.maxHeadingLevel)) {
     return { kind: "heading", level: parent.level + 1 };
   }
   return { kind: "list", level: 0 };
@@ -942,7 +944,7 @@ function toHeading(node: MindNode, level: number): void {
 
 /** 父节点之下应当用什么写法：不看兄弟，只看父节点 */
 function kindBelow(parent: MindNode, style: DocStyle): { kind: NodeKind; level: number } {
-  if (parent.kind === "heading" && parent.level + 1 <= Math.min(6, style.maxHeadingLevel)) {
+  if (parent.kind === "heading" && parent.level + 1 <= Math.min(maxHeading(), style.maxHeadingLevel)) {
     return { kind: "heading", level: parent.level + 1 };
   }
   return { kind: "list", level: 0 };

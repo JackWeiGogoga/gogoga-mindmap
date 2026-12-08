@@ -15,6 +15,7 @@
 import { EditorSelection, EditorState, type Extension, Prec, type Text, Transaction, type TransactionSpec, findClusterBreak } from "@codemirror/state";
 import { fencedLines } from "./fence";
 import { MARKER_RE, splitMarker } from "./markdown";
+import { headingRe } from "./heading-limit";
 
 export interface MarkerRange {
   /** 藏起来的那段在文档里的开头、结尾（行尾标记：含前面的空格到行尾；标题的标记行：标题行尾到标记行尾） */
@@ -28,7 +29,6 @@ export interface MarkerRange {
   own: boolean;
 }
 
-const HEADING_LINE = /^#{1,6}(?:[ \t]|$)/;
 
 /** 一行行尾有没有脑图认得的标记（只看这一行的文字） */
 export function markerInLine(text: string, lineFrom: number): MarkerRange | null {
@@ -47,7 +47,7 @@ function ownMarkerLine(doc: Text, n: number): MarkerRange | null {
   const t = line.text;
   if (!t.trimStart().startsWith("%%") || splitMarker(t.trim()).text !== "") return null;
   const prev = doc.line(n - 1);
-  if (!HEADING_LINE.test(prev.text)) return null;
+  if (!headingRe("^#{H}(?:[ \\t]|$)").test(prev.text)) return null;
   return { from: prev.to, to: line.to, inner: line.from + t.indexOf("%%") + 2, owner: prev.from, own: true };
 }
 

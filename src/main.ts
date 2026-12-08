@@ -104,6 +104,7 @@ import { MindMapEmbed, registerMindMapEmbeds } from "./embed";
 import { AttachmentJanitor } from "./attachment-cleanup";
 import { scrollEditorLineToCenter, scrollParentWithin, scrollWithin } from "./scroll-inside";
 import { FileStateStore, LEGACY_KEYS, LegacyFileState, NoteCards, ViewportStore } from "./state";
+import { headingLimit, maxHeading } from "./heading-limit";
 
 const FRONTMATTER_KEY = "mindmap";
 /** Enhancing Mindmap（obsidian-enhancing-mindmap）的脑图文件标记：mindmap-plugin: basic */
@@ -111,6 +112,8 @@ const ENHANCING_KEY = "mindmap-plugin";
 const ENHANCING_ID = "obsidian-enhancing-mindmap";
 /** 同一作者的 Markmind 也用 mindmap-plugin 标记文件（basic / rich），启用着就让它打开 */
 const MARKMIND_ID = "obsidian-markmind";
+/** Extended Headings：H7～H12 标题（7～12 个 #） */
+const EXTENDED_HEADINGS_ID = "extended-headings";
 const truthyKey = (v: unknown): boolean => v === true || v === "true" || (typeof v === "string" && v.length > 0 && v !== "false");
 /** 页面预览的来源 id；注册后「页面预览」设置里会出现本插件的开关，默认和 Obsidian 一样按住 ⌘ 才弹 */
 const HOVER_SOURCE = "gogoga-mindmap";
@@ -324,16 +327,19 @@ export default class MindMapPlugin extends Plugin {
 
   /** 按层级着色：每一层的颜色（算一次存起来，设置或主题变了清掉） */
   private levelCache: string[] | null = null;
+  /** 算 levelCache 时标题有几级（Extended Headings 开关、改级数后要重算） */
+  private levelCacheMax = 0;
 
   resetNodeDecor(): void {
     this.levelCache = null;
   }
 
-  /** 第 depth 层（中心主题 0）的颜色；关着时 null。跟随标题颜色：超过 H6 用 H6；自定义：六色循环 */
+  /** 第 depth 层（中心主题 0）的颜色；关着时 null。跟随标题颜色：超过最深一级标题（H6，开着 Extended Headings 时到它的上限）用最深那级；自定义：六色循环 */
   levelColor(depth: number): string | null {
     const mode = this.settings.levelColors;
     if (mode !== "headings" && mode !== "custom") return null;
-    if (!this.levelCache) {
+    if (!this.levelCache || this.levelCacheMax !== maxHeading()) {
+      this.levelCacheMax = maxHeading();
       const palette = parseColorList(this.settings.levelPalette);
       const own = palette.length ? palette : parseColorList(DEFAULT_LEVEL_COLORS);
       this.levelCache = mode === "custom" ? own : this.headingColors(own);
@@ -354,8 +360,11 @@ export default class MindMapPlugin extends Plugin {
     try {
       const body = getComputedStyle(box.createEl("p", { text: "x" })).color;
       const out: string[] = [];
-      for (let i = 1; i <= 6; i++) {
-        const c = getComputedStyle(box.createEl(`h${i}` as "h1", { text: "x" })).color;
+      for (let i = 1; i <= maxHeading(); i++) {
+        // H7～H12 是 Extended Headings 的：颜色在它的变量里（没单独设时等于正文颜色，下面就用自定义的）
+        const el = i <= 6 ? box.createEl(`h${i}` as "h1", { text: "x" }) : box.createDiv({ text: "x" });
+        if (i > 6) el.style.setProperty("color", `var(--extended-h${i}-color, var(--extended-heading-color, inherit))`);
+        const c = getComputedStyle(el).color;
         out.push(c && c !== body ? c : fallback[(i - 1) % fallback.length]);
       }
       return out;
@@ -429,6 +438,24 @@ export default class MindMapPlugin extends Plugin {
     this.register(() => this.pdfExcerpt.stop());
     this.applyCustomThemes();
     // 按层级着色、PDF++ 外框（设置里）：画布渲染节点时来问颜色；换主题、改 CSS 片段时标题颜色可能变了，重新取
+    // Extended Headings 开着时标题认到它设的级数（H7～H12）：解析、写回、转标题都问这里
+    headingLimit.get = () => this.extendedHeadingMax();
+    this.register(() => {
+      headingLimit.get = () => 6;
+    });
+    // 启用 / 停用 Extended Headings、改它的最大级数都没有事件：隔一会儿看一眼，变了就把开着的脑图重新解析一遍
+    let lastMax = maxHeading();
+    this.registerInterval(
+      window.setInterval(() => {
+        const now = maxHeading();
+        if (now === lastMax) return;
+        lastMax = now;
+        this.resetNodeDecor();
+        this.reloadMaps();
+        // 「标题的最深级别」的选项跟着变（设置清单是缓存着的）
+        this.settingTab?.refresh();
+      }, 1500),
+    );
     nodeDecor.levelColor = (depth) => this.levelColor(depth);
     nodeDecor.levelTarget = () => this.settings.levelColorTarget;
     nodeDecor.pdfBorder = (text) => this.pdfBorderColor(text);
@@ -1306,6 +1333,15 @@ export default class MindMapPlugin extends Plugin {
     return truthyKey(this.app.metadataCache.getCache(path)?.frontmatter?.[ENHANCING_KEY]);
   }
 
+  /** Extended Headings 开着时它设的最大级数（7～12，没读到设置按它的默认 12）；没开时 6 */
+  extendedHeadingMax(): number {
+    const p = (this.app as unknown as { plugins?: { enabledPlugins?: Set<string>; plugins?: Record<string, { settings?: { maximumLevel?: unknown } }> } }).plugins;
+    const loaded = p?.plugins?.[EXTENDED_HEADINGS_ID];
+    if (!loaded && !p?.enabledPlugins?.has(EXTENDED_HEADINGS_ID)) return 6;
+    const m = Number(loaded?.settings?.maximumLevel);
+    return Number.isFinite(m) && m >= 7 && m <= 12 ? Math.floor(m) : 12;
+  }
+
   private otherMapPluginEnabled(): boolean {
     // enabledPlugins 是存盘的集合；plugins 是已加载的（临时启用的也在里面）
     const p = (this.app as unknown as { plugins?: { enabledPlugins?: Set<string>; plugins?: Record<string, unknown> } }).plugins;
@@ -2106,7 +2142,7 @@ export default class MindMapPlugin extends Plugin {
       dir: this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`,
       prefs: () => this.settings.review,
       rootRule: () => this.rootRule(),
-      style: () => ({ maxHeadingLevel: this.settings.headingsOnly ? 6 : this.settings.maxHeadingLevel, indent: indentString(this.settings.indent) }),
+      style: () => ({ maxHeadingLevel: this.settings.headingsOnly ? maxHeading() : this.settings.maxHeadingLevel, indent: indentString(this.settings.indent) }),
     });
   }
 

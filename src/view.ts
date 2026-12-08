@@ -26,6 +26,7 @@ import { BACKGROUND_KEY, edgeFromFrontmatter, isThemeId } from "./theme";
 import type MindMapPlugin from "./main";
 import type { ExcerptTarget } from "./pdf-excerpt";
 import { indentString, type SavedViewport, ToolbarPosition } from "./settings";
+import { maxHeading } from "./heading-limit";
 
 /**
  * 脑图视图的类型名。一直用的是 "mindmap"，但 Mind Map（lynchjames）等插件也叫这个名字：
@@ -1392,7 +1393,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       fallbackTitle: this.file?.basename ?? "",
       ...this.plugin.rootRule(),
       // 只把标题当节点时新节点一律写成标题，能写到六级
-      style: { maxHeadingLevel: this.plugin.settings.headingsOnly ? 6 : this.plugin.settings.maxHeadingLevel, indent: indentString(this.plugin.settings.indent) },
+      style: { maxHeadingLevel: this.plugin.settings.headingsOnly ? maxHeading() : this.plugin.settings.maxHeadingLevel, indent: indentString(this.plugin.settings.indent) },
     });
   }
 

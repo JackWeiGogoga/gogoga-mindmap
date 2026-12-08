@@ -9,6 +9,8 @@
  * - 钉住的节点（选中、编辑中、播放中的视频……）不管在不在范围里都留着。
  */
 
+import { headingRe } from "./heading-limit";
+
 export const VIRTUAL_THRESHOLD = 300;
 export const WINDOW_MARGIN = 0.75;
 export const REFRESH_MARGIN = 0.15;
@@ -265,7 +267,7 @@ export function displayText(text: string): { text: string; mathEm: number } {
     .replace(/(\*\*|__|~~|==|`)/g, "")
     .replace(/(^|\s)[*_]([^*_]+)[*_]/g, "$1$2")
     .replace(/^\s*(?:[-*+]|\d+[.)])\s+(\[[ xX]\]\s*)?/gm, "")
-    .replace(/^#{1,6}\s+/gm, "");
+    .replace(headingRe("^#{H}\\s+", "gm"), "");
   return { text: s, mathEm };
 }
 
