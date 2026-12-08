@@ -8,6 +8,7 @@ import { Text } from "@codemirror/state";
 import { fencedLines } from "./fence";
 import { COLOR_NAMES, splitMarker } from "./markdown";
 import { lineContentRange } from "./note-format-core";
+import { headingRe } from "./heading-limit";
 
 export interface NodeColor {
   /** 命名颜色（red…gray）或 #hex */
@@ -16,7 +17,6 @@ export interface NodeColor {
 }
 
 const LIST_LINE = /^\s*(?:>\s?)*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
-const HEADING_LINE = /^\s*#{1,6}(?:[ \t]|$)/;
 const BLOCK_ID = /\s+\^[A-Za-z0-9-]+\s*$/;
 
 export function isNamedColor(c: string): boolean {
@@ -33,7 +33,7 @@ export function lineColors(doc: Text, upTo = doc.lines): Map<number, NodeColor> 
     if (fenced[n - 1]) continue;
     const text = doc.line(n).text;
     // 标题下面单独一行的标记：颜色算上一行（标题）的
-    if (HEADING_LINE.test(text) && n < doc.lines && !fenced[n]) {
+    if (headingRe("^\\s*#{H}(?:[ \\t]|$)").test(text) && n < doc.lines && !fenced[n]) {
       const next = doc.line(n + 1).text.trim();
       if (next.startsWith("%%") && splitMarker(next).text === "") {
         const color = splitMarker(next).marker.color;
@@ -75,7 +75,7 @@ export function sectionColors(fullText: string, lineStart: number, lineEnd: numb
   for (let i = lineStart; i <= lineEnd && i < doc.lines; i++) {
     const text = doc.line(i + 1).text;
     const c = colors.get(i + 1);
-    if (HEADING_LINE.test(text)) {
+    if (headingRe("^\\s*#{H}(?:[ \\t]|$)").test(text)) {
       if (c) headings.set(h, c);
       h++;
     } else if (LIST_LINE.test(text)) {

@@ -6,10 +6,11 @@ import { type ChangeSpec, EditorSelection, EditorState } from "@codemirror/state
 import { fencedLines } from "./fence";
 import { type InlineFormat } from "./format";
 import { applyFormat } from "./format-apply";
+import { headingRe } from "./heading-limit";
 
 /** 一行里能加格式的那一段 [起, 止)：去掉开头的引用、标题、列表、任务框，和行尾的 ^块编号、%%…%% 标记 */
 export function lineContentRange(text: string): [number, number] {
-  const head = /^\s*(?:>\s?)*(?:\[![^\]\s]*\][+-]?\s*)?(?:#{1,6}\s+|(?:[-*+]|\d{1,9}[.)])\s+(?:\[.\]\s+)?)?/.exec(text);
+  const head = headingRe("^\\s*(?:>\\s?)*(?:\\[![^\\]\\s]*\\][+-]?\\s*)?(?:#{H}\\s+|(?:[-*+]|\\d{1,9}[.)])\\s+(?:\\[.\\]\\s+)?)?").exec(text);
   const start = head ? head[0].length : 0;
   let end = text.length;
   let rest = text.slice(start, end);

@@ -4,6 +4,16 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+
+## [1.18.0] - 2026-12-08
+
+### Added
+- Support for H7–H12 headings from the Extended Headings plugin (user feedback): while it's enabled, lines starting with 7–12 # are heading topics too, up to the maximum level set there. Adding child topics and "Convert level to headings" can write headings below H6, "Deepest heading level" goes up to H12, and "Color by level" with heading colors uses its heading colors for levels 7 and below. Without the plugin (or with it disabled) lines starting with 7 # stay plain text as before, so notes aren't affected; open mind maps update by themselves when you enable or disable it or change its maximum level.
+
+### Changed
+- Changing "Deepest heading level" now applies to open mind maps right away, without reopening them.
+
+
 ## [1.17.2] - 2026-12-08
 
 ### Changed
@@ -1668,7 +1678,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.2...HEAD
+[1.17.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.1...1.17.2
 [1.17.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.0...1.17.1
 [1.17.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.1...1.17.0
 [1.16.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.0...1.16.1

@@ -82,7 +82,7 @@ export function paintNoteColors(el: HTMLElement, ctx: MarkdownPostProcessorConte
   const { headings, items } = sectionColors(text, info.lineStart, info.lineEnd);
   if (!headings.size && !items.size) return;
   if (headings.size) {
-    const hs = el.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6");
+    const hs = el.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6, .extended-heading-reading");
     headings.forEach((c, i) => hs[i] && paint(hs[i], c));
   }
   if (items.size) {

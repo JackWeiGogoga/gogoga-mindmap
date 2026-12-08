@@ -18,6 +18,7 @@ import { colorLabel, redrawAllCanvases, refreshAllBars, refreshAllMinimaps, sync
 import { type ColorKind, createPalette, paintColor, THEME_HIGHLIGHT } from "./color-palette";
 import { colorTitle } from "./format-bar";
 import { cleanLayout, MENU_ITEMS, type MenuPlace, placeOf } from "./menu-layout";
+import { maxHeading } from "./heading-limit";
 import { type BarItem, EMBED_TOOLBAR_DEFAULT, encodeLayout, isSep, mergeLayout, moveItem, moveTo, nodebarDefault, sameAsDefault, TOOLBAR_DEFAULT } from "./bar-layout";
 
 /** 嵌入的脑图选了「自定义」就用自己那份按钮清单，否则和打开的脑图一样 */
@@ -451,7 +452,7 @@ export class MindMapSettingTab extends PluginSettingTab {
    * 列表变了（自定义主题增删）之后重画。新版用 update()：重新取清单、刷新搜索、只重画当前这一页，
    * 人还停在子页面里；display() 会把子页面画空。旧版没有 update()，整页重画
    */
-  private refresh(): void {
+  refresh(): void {
     const tab = this as unknown as { update?: () => void };
     if (declarative() && typeof tab.update === "function") tab.update();
     else this.display();
@@ -474,9 +475,11 @@ export class MindMapSettingTab extends PluginSettingTab {
   private afterChange(key: Key, value: unknown): void {
     const p = this.plugin;
     switch (key) {
+      // 标题的最深级别也在这：开着的脑图新建节点马上按新的级别写（以前要重开）
       case "fileNameAsRoot":
       case "headingsOnly":
       case "quoteListNotes":
+      case "maxHeadingLevel":
         return p.reloadMaps();
       case "notesExpanded":
         return syncNotesExpandedAll();
@@ -736,7 +739,7 @@ export class MindMapSettingTab extends PluginSettingTab {
       page(t("settings.group.markdown"), t("settings.page.markdown"), [
         group(t("settings.group.parse"), [
           toggle("headingsOnly", t("settings.headingsOnly.name"), t("settings.headingsOnly.desc")),
-          dropdown("maxHeadingLevel", t("settings.headingLevel.name"), t("settings.headingLevel.desc"), { "2": t("settings.headingLevel.h2"), "3": "H3", "4": "H4", "5": "H5", "6": "H6" }),
+          dropdown("maxHeadingLevel", t("settings.headingLevel.name"), t("settings.headingLevel.desc"), headingLevelOptions()),
         ]),
         group(t("settings.group.sync"), [
           toggle("syncSplit", t("settings.syncSplit.name"), t("settings.syncSplit.desc"), ["split", "分屏", "联动"]),
@@ -1583,4 +1586,11 @@ function dragRow(ev: PointerEvent, row: HTMLElement, key: string, total: number,
   grip.addEventListener("pointermove", move);
   grip.addEventListener("pointerup", end);
   grip.addEventListener("pointercancel", end);
+}
+
+/** 「标题的最深级别」的选项：H2～H6；Extended Headings 开着时到它的上限（最多 H12） */
+function headingLevelOptions(): Record<string, string> {
+  const out: Record<string, string> = { "2": t("settings.headingLevel.h2") };
+  for (let i = 3; i <= maxHeading(); i++) out[String(i)] = `H${i}`;
+  return out;
 }

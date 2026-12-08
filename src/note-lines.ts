@@ -1,8 +1,9 @@
 import { type FormatResult, type InlineFormat } from "./format";
 import { applyFormat } from "./format-apply";
+import { headingRe } from "./heading-limit";
 
 /** 行首不该包进格式的记号：缩进、列表符号（带任务框）、编号、引用、标题 */
-const LINE_PREFIX = /^[ \t]*(?:(?:>[ \t]?)+)?(?:[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|\d+[.)][ \t]+|#{1,6}[ \t]+)?/;
+const linePrefix = () => headingRe("^[ \\t]*(?:(?:>[ \\t]?)+)?(?:[-*+][ \\t]+(?:\\[[ xX]\\][ \\t]+)?|\\d+[.)][ \\t]+|#{H}[ \\t]+)?");
 
 /**
  * 多行文字（备注）里给选中的一段上格式：按行分开套（** 、<span> 跨行在 Markdown 里不成立），
@@ -21,7 +22,7 @@ export function formatLines(text: string, from: number, to: number, fmt: InlineF
     const lineEnd = pos + line.length;
     let next = line;
     if (lineEnd >= a && pos <= b) {
-      const prefix = LINE_PREFIX.exec(line)?.[0].length ?? 0;
+      const prefix = linePrefix().exec(line)?.[0].length ?? 0;
       const s = Math.max(a - pos, prefix);
       const e = Math.min(b - pos, line.length);
       if (s < e && line.slice(s, e).trim()) {

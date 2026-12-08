@@ -14,12 +14,12 @@
 
 import { fontSizeOk } from "./table/core/table";
 import { normalizeBreaks } from "./paste-link";
+import { headingRe, maxHeading } from "./heading-limit";
 import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayout, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, Boundary, createNode, findByPath, FloatPos, HiddenSpan, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes } from "./model";
 
 export const COLOR_NAMES = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"] as const;
 export type ColorName = (typeof COLOR_NAMES)[number];
 
-const HEADING_RE = /^(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const LIST_RE = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
 const FENCE_RE = /^[ \t]{0,3}(`{3,}|~{3,})/;
 // 标记里允许单个 %（概要文字里的链接会有 %E4 这种编码），只有 %% 才是注释的结尾
@@ -372,7 +372,7 @@ function tokenize(lines: string[]): Token[] {
       out.push({ t: "line", raw });
       continue;
     }
-    const h = HEADING_RE.exec(raw);
+    const h = headingRe("^(#{H})(?:[ \\t]+(.*?))?(?:[ \\t]+#+)?[ \\t]*$").exec(raw);
     if (h) {
       out.push({ t: "heading", level: h[1].length, text: h[2] ?? "" });
       continue;
@@ -1006,7 +1006,7 @@ export function serializeMarkdown(doc: MindDoc): string {
       pushBlock(normalizeNote(node.note, false, style.headingsOnly));
     }
     const kids = fileChildren(node);
-    const headingKids = kids.filter((c) => c.kind === "heading" && level < 6);
+    const headingKids = kids.filter((c) => c.kind === "heading" && level < maxHeading());
     // 列表子节点先于标题子节点写出（标题会吞掉后面所有列表，顺序只能如此）
     const listKids = kids.filter((c) => !headingKids.includes(c));
     if (listKids.length) {
@@ -1100,18 +1100,18 @@ export function serializeMarkdown(doc: MindDoc): string {
       ensureBlank();
       pushBlock(normalizeNote(root.tail, false, style.headingsOnly));
     }
-    for (const c of headingKids) emitHeading(c, Math.min(level, 6));
+    for (const c of headingKids) emitHeading(c, Math.min(level, maxHeading()));
   }
 
   while (out.length && out[out.length - 1].trim() === "") out.pop();
   return out.join("\n") + "\n";
 }
 
-/** 让树里每个节点的 kind/level 与其位置一致：标题不能深过 6 级，标题下的列表保持列表 */
+/** 让树里每个节点的 kind/level 与其位置一致：标题不能深过 6 级（Extended Headings 开着时到它的上限），标题下的列表保持列表 */
 export function normalizeKinds(doc: MindDoc): void {
   const fix = (node: MindNode, parentLevel: number, parentIsHeading: boolean) => {
     if (node.kind === "heading") {
-      if (!parentIsHeading || parentLevel >= 6) node.kind = "list";
+      if (!parentIsHeading || parentLevel >= maxHeading()) node.kind = "list";
       else node.level = parentLevel + 1;
     }
     for (const c of fileChildren(node)) fix(c, node.level, node.kind === "heading");
@@ -1132,8 +1132,8 @@ export function promoteRoot(doc: MindDoc): "ok" | "noop" | "full" {
   // 升格后中心主题是 1 级；原来的标题按它们在树里的深度往下排。原来就因为太深而写成列表的不算
   const kidsLevel = (node: MindNode, oldLevel: number, newLevel: number) => {
     for (const c of fileChildren(node)) {
-      if (c.kind !== "heading" || oldLevel >= 6) continue;
-      if (newLevel + 1 > 6) full = true;
+      if (c.kind !== "heading" || oldLevel >= maxHeading()) continue;
+      if (newLevel + 1 > maxHeading()) full = true;
       kidsLevel(c, oldLevel + 1, newLevel + 1);
     }
   };
@@ -1149,7 +1149,7 @@ export function convertLevelKind(node: MindNode, kind: NodeKind, style: DocStyle
   const parent = node.parent;
   if (!parent) return false;
   if (kind === "heading") {
-    if (parent.kind !== "heading" || parent.level + 1 > 6) return false;
+    if (parent.kind !== "heading" || parent.level + 1 > maxHeading()) return false;
     for (const c of parent.children) {
       c.kind = "heading";
       c.level = parent.level + 1;

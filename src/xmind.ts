@@ -7,6 +7,7 @@ import { t } from "./i18n";
 import { type BranchLayout, createNode, DocStyle, MindDoc, MindNode } from "./model";
 import { isFishbone, isTimeline, isTimelineH, type Structure } from "./layout";
 import { DEFAULT_STYLE, serializeMarkdown } from "./markdown";
+import { maxHeading as headingMax } from "./heading-limit";
 
 export interface XmindTopic {
   id?: string;
@@ -546,7 +547,7 @@ function withImage(title: string, image: XmindTopic["image"], link: string | nul
  */
 export function xmindSheetToDoc(sheet: XmindSheet, style: Partial<DocStyle> = {}, imageLink?: (src: string) => string | null): MindDoc {
   const st: DocStyle = { ...DEFAULT_STYLE, ...style };
-  const maxHeading = Math.min(6, Math.max(1, st.maxHeadingLevel));
+  const maxHeading = Math.min(headingMax(), Math.max(1, st.maxHeadingLevel));
   const byId = new Map<string, MindNode>();
   const rootStructure = xmindRootStructure(sheet.root.structure);
   /**

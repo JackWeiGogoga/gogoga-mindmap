@@ -744,7 +744,7 @@ const en = {
   "settings.fileNameAsRoot.desc": "Off: a note's only level-1 heading becomes the central topic. On: the central topic is always the file name and the level-1 heading becomes a first-level branch. Only changes how notes are shown; the file stays the same.",
   "settings.headingLevel.name": "Deepest heading level",
   "settings.headingLevel.desc":
-    "When adding nodes, levels deeper than this are written back as list items instead of headings. Existing content keeps its format.",
+    "When adding nodes, levels deeper than this are written back as list items instead of headings. Existing content keeps its format. With the Extended Headings plugin enabled, H7–H12 (7–12 #) are headings too, up to the maximum set there.",
   "settings.headingLevel.h2": "H2 (main topics)",
   "settings.template.name": "Template for new mind maps",
   "settings.template.desc": "Pick a note whose content becomes the starting content of every new mind map. Supports {{title}}, {{date}} and {{time}} (also {{date:YYYY-MM-DD}} with a format), like the core Templates plugin. Leave empty to start with Topic 1/2/3.",
@@ -1862,7 +1862,7 @@ const zh: Record<Key, string> = {
   "notice.renameWithRootSkipped": "笔记没有跟着改名成「{name}」：{why}",
   "settings.fileNameAsRoot.desc": "关闭时，笔记里唯一的一级标题就是中心主题；打开后中心主题始终是文件名，一级标题作为第一级分支。只改变显示方式，不改文件内容。",
   "settings.headingLevel.name": "标题的最深级别",
-  "settings.headingLevel.desc": "新建节点时，比这更深的层级用列表而不是标题写回。已有内容的写法不受影响。",
+  "settings.headingLevel.desc": "新建节点时，比这更深的层级用列表而不是标题写回。已有内容的写法不受影响。开着 Extended Headings 插件时，H7～H12（7～12 个 #）也算标题，最深到它设置的级数。",
   "settings.headingLevel.h2": "H2（主主题）",
   "settings.template.name": "新建思维导图的模板",
   "settings.template.desc": "选一篇笔记，新建思维导图时用它的内容作为初始内容。支持 {{title}}、{{date}}、{{time}}，也可以写 {{date:YYYY-MM-DD}} 指定格式，和核心插件「模板」一样。留空就用默认的「主题 1/2/3」。",
