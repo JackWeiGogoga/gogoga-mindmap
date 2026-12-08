@@ -4,7 +4,6 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
-
 ## [1.18.0] - 2026-12-08
 
 ### Added
