@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.17.0",
+  "date": "2026-12-08",
+  "zh": "### 新增\n- 节点里的图片可以单独拖到别的节点（用户反馈）：先点一下节点选中它，再按住里面的图片拖，松在目标节点的上半部分，图片放到文字上面，下半部分放到文字下面；同一个节点里这样拖，能把图片换到文字的另一边。没选中时按住图片照旧拖整个节点，节点里只有这一张图时也一样。\n- 节点里的表格可以拖到别的节点（用户反馈）：按住表格左上角的按钮拖过去，表格连同它的列宽、颜色一起挪到那个节点的备注里，显示在节点里；只点一下照常弹表格菜单。已经有表格的节点不能放；只放表格的子节点，表格拖走后这个空节点一起删掉。\n- 拖的时候有小图跟着鼠标，落点处显示一条线（表格是整个节点一圈框）；拖到空白处或按 Esc 不改，⌘Z 一步撤销。",
+  "en": "### Added\n- An image in a node can be dragged to another node on its own (user feedback): click the node to select it, then press and drag the image. Drop it on the top half of a node to put it above the text, or the bottom half to put it below; dragging within the same node moves it to the other side of the text. Without selecting the node first, pressing an image still drags the whole node, as it does when the image is the only thing in the node.\n- A table in a node can be dragged to another node (user feedback): press the button at the table's top-left corner and drag. The table, with its column widths and colors, moves into that node's note and shows in the node; a plain click still opens the table menu. Nodes that already have a table don't accept one, and a table-only child node is removed once its table is dragged away.\n- While dragging, a small preview follows the pointer and a line marks the drop spot (an outline around the node for tables). Dropping on empty space or pressing Esc changes nothing, and ⌘Z undoes it in one step."
+ },
+ {
   "version": "1.16.1",
   "date": "2026-12-07",
   "zh": "### 修复\n- 节点、备注里的表格，格子里换行后在行首打的空格显示时被吞掉了；现在照原样显示（用户反馈）。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-05",
   "zh": "### 修复\n- iPhone 上大图（开着「大图优化」）放演示，常常走几步 Obsidian 就闪退重开，现在不会了。在 iPhone 上用 800、3000（满是公式）、5000 个节点的图来回演示近百步、反复进出演示、切全图测过；淡入淡出照旧。\n\n### 改进\n- 大图上演示翻页、跳到搜索结果时，镜头移动更顺。",
   "en": "### Fixed\n- On iPhone, presenting a large map (with **Speed up large maps** on) often made Obsidian quit and reopen after a few steps. This no longer happens. Tested on an iPhone by presenting back and forth for close to a hundred steps on 800-, 3,000- (full of formulas) and 5,000-node maps, entering and leaving presentation and switching to the whole map; fades work as before.\n\n### Improved\n- On large maps, the camera moves more smoothly between presentation steps and when jumping to a search result."
- },
- {
-  "version": "1.11.0",
-  "date": "2026-12-05",
-  "zh": "### 改进\n- 大图快了很多（群友反馈几千个节点、满是公式的图打开要好几秒，拖动、缩放一卡一卡的）。看得见的节点超过 300 个时，只给屏幕附近的节点建出来，拖到哪建到哪，屏幕上看得见的节点一个不少，大小和位置都是实际量出来的。在测试机上：群友那张 1500 个节点的公式图，第一次打开从 3.8 秒降到 0.4 秒，再次打开从 1.4 秒降到 0.1 秒，拖动、缩放从每帧约 50 毫秒降到 19 毫秒左右（流畅）；1 万个节点的图打开从 1.8 秒降到 0.13 秒，新建子节点、撤销从约 1 秒降到 0.1 秒以内，全部展开从 2.5 秒降到 0.5 秒。\n- 屏幕外的节点在空闲时悄悄量好大小，存在本机（不写进笔记、不跟着同步），下次打开直接用，排版不会跳。\n- 同样的公式只渲染一次，公式多的图打开、编辑都更快。\n- 设置 →「打开与显示」里新加「大图优化」开关，默认打开。关掉就和以前一样，所有节点都建出来。\n\n### 修复\n- 重新加载或更新脑图插件后，Excalidraw 这类也改了打开方式的插件会失效（Excalidraw 笔记打开成一堆 Markdown 原文）。现在卸载脑图时不会把别的插件的改动一起撤掉。\n\n### 说明\n- 搜索、方向键、全选、编辑、拖动、折叠展开、演示、背诵、导出这些功能在大图上照常可用。导出图片、PDF 时要临时把整张图都建出来，超大的图导出会比以前多等一会儿（1 万个节点约多 2～3 秒）。",
-  "en": "### Improved\n- Large maps are much faster (user feedback: a map with thousands of nodes full of formulas took seconds to open and stuttered when panning and zooming). When more than 300 nodes are visible, only the nodes near the screen are built, more are built as you pan, and every node you can see is there, with its real measured size and position. On the test machine, a 1,500-node formula map opens in 0.4 s instead of 3.8 s the first time and 0.1 s instead of 1.4 s after that, and panning and zooming went from about 50 ms to about 19 ms per frame (smooth). A 10,000-node map opens in 0.13 s instead of 1.8 s, adding a child or undoing takes under 0.1 s instead of about 1 s, and expanding everything takes 0.5 s instead of 2.5 s.\n- Nodes off screen are measured quietly while idle and their sizes are kept on this device (not in the note, not synced), so the layout does not jump the next time you open the map.\n- Each formula is rendered once and reused, so formula-heavy maps open and edit faster.\n- New **Speed up large maps** toggle in Settings → Opening and display, on by default. Turn it off to build every node as before.\n\n### Fixed\n- After reloading or updating the mind map plugin, plugins that also change how files open, such as Excalidraw, stopped working (Excalidraw notes opened as raw Markdown). Unloading the mind map no longer undoes their changes.\n\n### Notes\n- Search, arrow keys, select all, editing, dragging, folding, presenting, recite mode and export all work as before on large maps. Exporting an image or PDF builds the whole map temporarily, so exporting a very large map takes a little longer than before (about 2–3 s more for 10,000 nodes)."
  }
 ];

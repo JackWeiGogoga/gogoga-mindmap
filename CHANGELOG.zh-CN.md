@@ -4,6 +4,13 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-08
+
+### 新增
+- 节点里的图片可以单独拖到别的节点（用户反馈）：先点一下节点选中它，再按住里面的图片拖，松在目标节点的上半部分，图片放到文字上面，下半部分放到文字下面；同一个节点里这样拖，能把图片换到文字的另一边。没选中时按住图片照旧拖整个节点，节点里只有这一张图时也一样。
+- 节点里的表格可以拖到别的节点（用户反馈）：按住表格左上角的按钮拖过去，表格连同它的列宽、颜色一起挪到那个节点的备注里，显示在节点里；只点一下照常弹表格菜单。已经有表格的节点不能放；只放表格的子节点，表格拖走后这个空节点一起删掉。
+- 拖的时候有小图跟着鼠标，落点处显示一条线（表格是整个节点一圈框）；拖到空白处或按 Esc 不改，⌘Z 一步撤销。
+
 ## [1.16.1] - 2026-12-07
 
 ### 修复
@@ -1644,7 +1651,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.0...HEAD
+[1.17.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.1...1.17.0
 [1.16.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.0...1.16.1
 [1.16.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.15.0...1.16.0
 [1.15.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.1...1.15.0

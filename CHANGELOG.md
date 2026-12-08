@@ -4,6 +4,13 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-08
+
+### Added
+- An image in a node can be dragged to another node on its own (user feedback): click the node to select it, then press and drag the image. Drop it on the top half of a node to put it above the text, or the bottom half to put it below; dragging within the same node moves it to the other side of the text. Without selecting the node first, pressing an image still drags the whole node, as it does when the image is the only thing in the node.
+- A table in a node can be dragged to another node (user feedback): press the button at the table's top-left corner and drag. The table, with its column widths and colors, moves into that node's note and shows in the node; a plain click still opens the table menu. Nodes that already have a table don't accept one, and a table-only child node is removed once its table is dragged away.
+- While dragging, a small preview follows the pointer and a line marks the drop spot (an outline around the node for tables). Dropping on empty space or pressing Esc changes nothing, and ⌘Z undoes it in one step.
+
 ## [1.16.1] - 2026-12-07
 
 ### Fixed
@@ -1644,7 +1651,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.0...HEAD
+[1.17.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.1...1.17.0
 [1.16.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.16.0...1.16.1
 [1.16.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.15.0...1.16.0
 [1.15.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.14.1...1.15.0

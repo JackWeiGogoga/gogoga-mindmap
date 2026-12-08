@@ -128,6 +128,21 @@ export function splitNoteTables(md: string, slot?: (n: number) => string): NoteP
   return out.length ? out : [{ md }];
 }
 
+/**
+ * 把 from 备注里的第一张表（连同注释）挪到 to 备注的最前面（原来的文字空一行接在后面）。
+ * 拖节点里的表格到别的节点用（群友 12-08）；from 没有表返回 null
+ */
+export function moveTableNote(from: string, fromList: boolean, to: string, toList: boolean): { from: string; to: string } | null {
+  const nt = noteTable(from);
+  if (!nt) return null;
+  const block = nt.lines.slice(nt.start, nt.stop).map((l) => (nt.indent && l.startsWith(nt.indent) ? l.slice(nt.indent.length) : l));
+  const rest = unescapeNote(to);
+  return {
+    from: withoutTable(from, fromList),
+    to: normalizeNote(rest.trim() ? [...block, "", rest].join("\n") : block.join("\n"), toList),
+  };
+}
+
 /** 表格的 Markdown（比较是不是同一张用） */
 export function tableSource(table: Table): string {
   return serializeBlock(table, []).join("\n");
