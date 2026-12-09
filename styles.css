@@ -164,7 +164,8 @@ body { --gg-mm-styles-loaded: 1; }
 }
 .mm-summary-guide.is-active { stroke: var(--mm-selection); opacity: 0.9; }
 .mm-summary-brace.is-cross.is-active { stroke: var(--mm-selection); }
-.gg-mm-node.is-xsum-covered:not(.is-selected) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mm-selection) 45%, transparent); }
+/* 和选中节点同一种高亮（zhiqiang 2026-12-09：以前半透明的细框颜色和别处不一样） */
+.gg-mm-node.is-xsum-covered:not(.is-selected) { box-shadow: 0 0 0 2px var(--mm-bg), 0 0 0 4px var(--mm-selection); }
 
 /* 关联线：虚线箭头，压在节点下面；加宽的透明路径负责点选 */
 .mm-rel-line {
