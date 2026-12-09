@@ -160,6 +160,8 @@ export interface PlacedBox extends Bounds {
   start: MindNode;
   members: MindNode[];
   side: Side;
+  /** 多个自由主题共用的外框（frame=id）：start 是第一个显示着的成员，members 是显示着的全部成员 */
+  frame?: string;
 }
 
 /**
@@ -206,6 +208,8 @@ export interface LayoutResult {
   bounds: Bounds;
   /** 按自由主题排的节点（中心主题的直接子节点）：不和中心主题连线 */
   floating?: Set<MindNode>;
+  /** 每个自由主题连同分支占的范围（自由主题 id →）：算框住几个自由主题的外框用 */
+  floatBounds?: Map<string, Bounds>;
   /**
    * 时间轴的主轴：segs 是每个主主题前面那一段（从上一个主主题或中心主题连过来，代替它和中心主题的连线），
    * end 是最后一个主主题后面带箭头的那一段。
@@ -1307,7 +1311,8 @@ export function relayoutFloats(prev: LayoutResult, floats: MindNode[], ...args: 
   const rest: LayoutResult = {
     ...prev,
     placed: new Map([...prev.placed].filter(([id]) => !mine.has(id))),
-    boxes: prev.boxes.filter((b) => !mine.has(b.start.id)),
+    boxes: prev.boxes.filter((b) => !b.frame && !mine.has(b.start.id)),
+    ...(prev.floatBounds ? { floatBounds: new Map(prev.floatBounds) } : {}),
     summaries: prev.summaries.filter((s) => !mine.has(s.start.id)),
     callouts: prev.callouts.filter((c) => !mine.has(c.node.id)),
     notes: prev.notes.filter((c) => !mine.has(c.node.id)),
@@ -1328,6 +1333,7 @@ function addFloats(main: LayoutResult, floats: MindNode[], ...[measure, opts, me
   const keep: Structure[] = ["org-down", "org-up", "tree-right", "logic-left"];
   const structure: Structure = keep.includes(opts.structure) ? opts.structure : "logic-right";
   let bounds = main.bounds;
+  const floatBounds = main.floatBounds ?? new Map<string, Bounds>();
   for (const f of floats) {
     const at = opts.floatAt?.(f) ?? f.float!;
     // 自由主题是主主题那一层：它和子节点之间按普通层级的间距，不用中心主题那么宽
@@ -1359,11 +1365,50 @@ function addFloats(main: LayoutResult, floats: MindNode[], ...[measure, opts, me
     }
     const b = sub.bounds;
     const fb = { x: mx(b.x, b.w), y: b.y + dy, w: b.w, h: b.h };
+    floatBounds.set(f.id, fb);
     const x = Math.min(bounds.x, fb.x);
     const y = Math.min(bounds.y, fb.y);
     bounds = { x, y, w: Math.max(bounds.x + bounds.w, fb.x + fb.w) - x, h: Math.max(bounds.y + bounds.h, fb.y + fb.h) - y };
   }
-  return { ...main, bounds };
+  return placeFrames({ ...main, bounds, floatBounds });
+}
+
+/** 框住几块范围的外框：四周留 BOX_PAD，有标题时上面再留一行 */
+export function frameBounds(list: readonly Bounds[], titled: boolean): Bounds {
+  let x = Infinity, y = Infinity, r = -Infinity, b = -Infinity;
+  for (const e of list) {
+    x = Math.min(x, e.x);
+    y = Math.min(y, e.y);
+    r = Math.max(r, e.x + e.w);
+    b = Math.max(b, e.y + e.h);
+  }
+  const top = BOX_PAD + (titled ? BOX_TITLE_H : 0);
+  return { x: x - BOX_PAD, y: y - top, w: r - x + 2 * BOX_PAD, h: b - y + top + BOX_PAD };
+}
+
+/**
+ * 框住几个自由主题的外框（frame=id）：按显示着的成员连同分支的范围画，成员挪动、增删、折叠都跟着变。
+ * 外框在最外层，排在 boxes 最后；不推开别的东西（自由主题本来就是想放哪放哪）
+ */
+function placeFrames(r: LayoutResult): LayoutResult {
+  const boxes = r.boxes.filter((b) => !b.frame);
+  const groups = new Map<string, MindNode[]>();
+  for (const f of r.floating ?? []) {
+    if (!f.frame || !r.floatBounds?.has(f.id)) continue;
+    const g = groups.get(f.frame.id);
+    if (g) g.push(f);
+    else groups.set(f.frame.id, [f]);
+  }
+  if (!groups.size && boxes.length === r.boxes.length) return r;
+  let bounds = r.bounds;
+  for (const [id, members] of groups) {
+    const rect = frameBounds(members.map((m) => r.floatBounds!.get(m.id)!), !!members[0].frame?.title);
+    boxes.push({ ...rect, start: members[0], members, side: "right", frame: id });
+    const x = Math.min(bounds.x, rect.x);
+    const y = Math.min(bounds.y, rect.y);
+    bounds = { x, y, w: Math.max(bounds.x + bounds.w, rect.x + rect.w) - x, h: Math.max(bounds.y + bounds.h, rect.y + rect.h) - y };
+  }
+  return { ...r, boxes, bounds };
 }
 
 /**

@@ -48,6 +48,10 @@ import {
   type BranchLayout,
   ownLayout,
   clearFloat,
+  addFrame,
+  frameMembers,
+  removeFrame,
+  setFrameTitle,
   topicsOf,
   visibleTopics,
   fixTopics,
@@ -73,6 +77,7 @@ import {
 import {
   allSpines,
   BOX_PAD,
+  frameBounds,
   branchStructure,
   Bounds,
   CALLOUT_GAP,
@@ -4189,6 +4194,7 @@ export class MindMapCanvas {
   private drawBoxes(): void {
     const boxes = [...this.layout!.boxes].reverse();
     const titled = new Set<string>();
+    this.frameRects.clear();
     boxes.forEach((b, i) => {
       let rect = this.boxRects[i];
       if (!rect) {
@@ -4205,16 +4211,20 @@ export class MindMapCanvas {
       if (rect.style.getPropertyValue("--mm-box-color") !== color) rect.style.setProperty("--mm-box-color", color);
       if (rect.style.display) rect.setCssStyles({ display: "" });
       if (rect.dataset.start !== b.start.id) rect.dataset.start = b.start.id;
-      this.partOwner.set(rect, b.start.id);
+      rect.classList.toggle("is-frame", !!b.frame);
+      // 自由主题外框不归哪个成员：拖着成员时不整块跟着平移，按成员的新位置重画（moveFrames）
+      this.partOwner.set(rect, b.frame ? `frame:${b.frame}` : b.start.id);
+      if (b.frame) this.frameRects.set(b.frame, rect);
 
       // 思维导图结构里一组兄弟可能被左右拆开，标题只挂第一段
-      const title = b.start.box?.title ?? "";
-      if (!title || titled.has(b.start.id)) return;
-      titled.add(b.start.id);
-      let el = this.boxTitles.get(b.start.id);
+      const title = this.boxTitleOf(b.start);
+      const key = this.boxKey(b.start);
+      if (!title || titled.has(key)) return;
+      titled.add(key);
+      let el = this.boxTitles.get(key);
       if (!el) {
         el = this.createBoxTitle();
-        this.boxTitles.set(b.start.id, el);
+        this.boxTitles.set(key, el);
       }
       this.boxTitleStart.set(el, b.start);
       if (this.editingBox !== b.start && el.textContent !== title) el.textContent = title;
@@ -4269,10 +4279,83 @@ export class MindMapCanvas {
     return hit?.start ?? null;
   }
 
-  /** node 所在外框的起始节点 */
+  /** node 所在外框的起始节点；自由主题是它所在外框（frame）显示着的第一个成员 */
   private boxOf(node: MindNode): MindNode | null {
-    if (!node.parent || this.isFloating(node)) return null;
+    if (!node.parent) return null;
+    if (this.isFloating(node)) return node.frame ? (this.frameShown(node.frame.id)[0] ?? null) : null;
     return boxGroups(this.groupSiblings(node.parent)).get(node.id) ?? null;
+  }
+
+  // ---------- 多个自由主题的外框（frame） ----------
+
+  /** 外框的 rect（frame id →），拖着成员时就地改它 */
+  private frameRects = new Map<string, SVGRectElement>();
+
+  /** start 是不是自由主题外框的起始节点（自由主题身上的 box 标记不生效，只看 frame） */
+  private frameIdOf(start: MindNode): string | null {
+    return start.frame && this.isFloating(start) ? start.frame.id : null;
+  }
+
+  /** 外框显示着的成员（按笔记里的顺序） */
+  private frameShown(id: string): MindNode[] {
+    const floating = this.layout?.floating;
+    return this.doc && floating ? frameMembers(this.doc.root, id).filter((m) => floating.has(m)) : [];
+  }
+
+  /** 外框标题元素的键：普通外框用起始节点 id，自由主题外框用 frame id（起始节点会随增删换人） */
+  private boxKey(start: MindNode): string {
+    const f = this.frameIdOf(start);
+    return f ? `frame:${f}` : start.id;
+  }
+
+  private boxTitleOf(start: MindNode): string {
+    return this.frameIdOf(start) ? (start.frame?.title ?? "") : (start.box?.title ?? "");
+  }
+
+  private hasBox(start: MindNode): boolean {
+    return !!this.frameIdOf(start) || !!start.box;
+  }
+
+  private setBoxTitle(start: MindNode, title: string): void {
+    const f = this.frameIdOf(start);
+    if (f && this.doc) setFrameTitle(this.doc.root, f, title);
+    else if (start.box) start.box.title = title;
+  }
+
+  /** 去掉外框，不重画（成员不动） */
+  private unBox(start: MindNode): void {
+    const f = this.frameIdOf(start);
+    if (f && this.doc) removeFrame(this.doc.root, f);
+    else start.box = undefined;
+  }
+
+  /** 拖着自由主题时：外框按成员现在的位置重画（成员的平移 = 拖动的位移减去已经画进排版的那部分） */
+  private moveFrames(): void {
+    const layout = this.layout;
+    const live = this.drag?.live;
+    if (!layout?.floatBounds || !live) return;
+    const dx = live.d.x - live.drawn.x;
+    const dy = live.d.y - live.drawn.y;
+    for (const b of layout.boxes) {
+      if (!b.frame) continue;
+      const rect = this.frameRects.get(b.frame);
+      if (!rect) continue;
+      const list = b.members.map((m) => {
+        const r = layout.floatBounds!.get(m.id)!;
+        return live.start.has(m) ? { ...r, x: r.x + dx, y: r.y + dy } : r;
+      });
+      const f = frameBounds(list, !!b.start.frame?.title);
+      rect.setAttribute("x", String(round2(f.x)));
+      rect.setAttribute("y", String(round2(f.y)));
+      rect.setAttribute("width", String(round2(f.w)));
+      rect.setAttribute("height", String(round2(f.h)));
+      const el = this.boxTitles.get(`frame:${b.frame}`);
+      if (el) {
+        el.style.left = `${round2(f.x + BOX_PAD)}px`;
+        el.style.top = `${round2(f.y + 4)}px`;
+        el.style.maxWidth = `${round2(Math.max(40, f.w - 2 * BOX_PAD))}px`;
+      }
+    }
   }
 
   /** 算外框 / 概要分组用的兄弟列表：和布局一致，中心主题下的自由主题不算在内 */
@@ -4282,6 +4365,8 @@ export class MindMapCanvas {
   }
 
   private boxMembers(start: MindNode): MindNode[] {
+    const f = this.frameIdOf(start);
+    if (f) return this.frameShown(f);
     const siblings = start.parent?.children ?? [start];
     const i = siblings.indexOf(start);
     return siblings.slice(i, i + Math.max(1, start.box?.span ?? 1));
@@ -4294,12 +4379,46 @@ export class MindMapCanvas {
     this.positionNodebar();
   }
 
-  private boxMenuEntries(start: MindNode): MenuEntry[] {
+  /** member：右键的是外框里的哪个节点（自由主题外框给「移出外框」用） */
+  private boxMenuEntries(start: MindNode, member?: MindNode): MenuEntry[] {
+    const frame = this.frameIdOf(start);
+    // 自由主题外框没有前后之分，不给多括 / 少括：选中别的自由主题「加进外框」，右键成员「移出外框」
+    const joining = frame ? this.selectedFloats().filter((n) => n.frame?.id !== frame) : [];
+    const frameEntries: MenuEntry[] = frame
+      ? [
+          ...(joining.length ? [{ title: t("menu.joinFrame"), icon: "square-plus", run: () => this.joinFrame(joining, start) }] : []),
+          ...(member && member.frame?.id === frame && this.isFloating(member)
+            ? [{ title: t("menu.leaveFrame"), icon: "square-minus", disabled: this.frameShown(frame).length < 2, why: t("why.frameOne"), run: () => this.leaveFrame(member) }]
+            : []),
+        ]
+      : this.rangeMenuEntries(start, "box");
     return [
-      { title: start.box?.title ? t("menu.editBoxTitle") : t("menu.addBoxTitle"), icon: "type", run: () => this.editBoxTitle(start) },
-      ...this.rangeMenuEntries(start, "box"),
+      { title: this.boxTitleOf(start) ? t("menu.editBoxTitle") : t("menu.addBoxTitle"), icon: "type", run: () => this.editBoxTitle(start) },
+      ...frameEntries,
       { title: t("menu.removeBox"), icon: "square-dashed", run: () => this.removeBox(start) },
     ];
+  }
+
+  /** 选中的自由主题（按笔记里的顺序） */
+  private selectedFloats(): MindNode[] {
+    const root = this.doc?.root;
+    return root ? root.children.filter((c) => this.selected.has(c) && this.isFloating(c)) : [];
+  }
+
+  /** 这几个自由主题加进 start 所在的外框（原来在别的外框里的挪过来） */
+  private joinFrame(floats: MindNode[], start: MindNode): void {
+    if (!this.opts.editable || !start.frame) return;
+    for (const f of floats) f.frame = { ...start.frame };
+    this.render();
+    this.notify();
+  }
+
+  /** 自由主题移出它所在的外框（外框只剩它一个时不给移：那就是去掉外框） */
+  private leaveFrame(node: MindNode): void {
+    if (!this.opts.editable || !node.frame || this.frameShown(node.frame.id).length < 2) return;
+    node.frame = undefined;
+    this.render();
+    this.notify();
   }
 
   /** 外框 / 概要菜单里的「范围多括一个 / 少括一个」：都从末尾那一端改，拖两端的手柄可以随意改 */
@@ -4346,7 +4465,7 @@ export class MindMapCanvas {
         if (!g) groups.push((g = { kind, start, segs: [] }));
         g.segs.push({ rect, side, members });
       };
-      for (const b of layout.boxes) add("box", b.start, b, b.side, b.members);
+      for (const b of layout.boxes) if (!b.frame) add("box", b.start, b, b.side, b.members);
       for (const sm of layout.summaries) add("summary", sm.start, sm.brace, sm.side, sm.members);
       for (const g of groups) {
         const sibs = g.start.parent?.children ?? [];
@@ -4621,16 +4740,24 @@ export class MindMapCanvas {
     const byParent = new Map<MindNode, number[]>();
     // 祖先自己加不了外框（中心主题、自由主题、概要主题）时不算，子节点照常加
     const ancestorSelected = (n: MindNode) => {
-      for (let p = n.parent; p; p = p.parent) if (this.selected.has(p) && p.parent && !this.isFloating(p) && !isSummaryTopic(p)) return true;
+      for (let p = n.parent; p; p = p.parent) if (this.selected.has(p) && p.parent && !isSummaryTopic(p)) return true;
       return false;
     };
+    // 选中的自由主题：一起框进一个外框（frame）；有的已经在外框里，其余的加进那个外框
+    const floats = this.selectedFloats();
+    const framing = this.needsFrame(floats);
+    if (framing && this.doc) {
+      const root = this.doc.root;
+      const existing = floats.find((c) => c.frame)?.frame;
+      if (existing) for (const f of floats) f.frame = { ...existing };
+      else addFrame(root, floats);
+    }
     for (const n of this.selected) {
       if (!n.parent || this.boxOf(n) || this.isFloating(n) || isSummaryTopic(n) || ancestorSelected(n)) continue;
       const arr = byParent.get(n.parent) ?? [];
       arr.push(n.parent.children.indexOf(n));
       byParent.set(n.parent, arr);
     }
-    if (!byParent.size) return;
     for (const [parent, idx] of byParent) {
       idx.sort((a, b) => a - b);
       for (let i = 0; i < idx.length; ) {
@@ -4640,8 +4767,16 @@ export class MindMapCanvas {
         i = j + 1;
       }
     }
+    if (!byParent.size && !framing) return;
     this.render();
     this.notify();
+  }
+
+  /** 这几个自由主题还没都在同一个外框里（要加外框 / 加进外框） */
+  private needsFrame(floats: MindNode[]): boolean {
+    if (!floats.length) return false;
+    const id = floats[0].frame?.id;
+    return !id || floats.some((f) => f.frame?.id !== id);
   }
 
   /**
@@ -4651,16 +4786,22 @@ export class MindMapCanvas {
   private boxButton(ev: MouseEvent): void {
     if (!this.opts.editable || !this.selected.size) return;
     const start = [...this.selected].map((n) => this.boxOf(n)).find((s): s is MindNode => !!s);
-    if (!start) {
+    // 选了几个自由主题、还没都在同一个外框里：直接框起来（有在外框里的，其余的加进去）
+    if (!start || this.needsFrame(this.selectedFloats())) {
       this.addBoxToSelected();
       return;
     }
-    this.showContextMenu(this.boxMenuEntries(start), ev);
+    this.showContextMenu(this.boxMenuEntries(start, this.selected.size === 1 ? [...this.selected][0] : undefined), ev);
   }
 
   /** 工具栏按钮 / ⌘⇧B：选中的节点有在外框里的就移除这些外框，否则加外框 */
   toggleBoxOnSelected(): void {
     if (!this.opts.editable || !this.selected.size) return;
+    // 选中的自由主题还没都在同一个外框里：先框起来（多选几个自由主题再按一次，是把它们并进一个外框）
+    if (this.needsFrame(this.selectedFloats())) {
+      this.addBoxToSelected();
+      return;
+    }
     const starts = new Set<MindNode>();
     for (const n of this.selected) {
       const s = this.boxOf(n);
@@ -4670,14 +4811,14 @@ export class MindMapCanvas {
       this.addBoxToSelected();
       return;
     }
-    for (const s of starts) s.box = undefined;
+    for (const s of starts) this.unBox(s);
     this.render();
     this.notify();
   }
 
   removeBox(start: MindNode): void {
-    if (!this.opts.editable || !start.box) return;
-    start.box = undefined;
+    if (!this.opts.editable || !this.hasBox(start)) return;
+    this.unBox(start);
     this.render();
     this.notify();
   }
@@ -6200,27 +6341,27 @@ export class MindMapCanvas {
 
   /** 原地编辑外框标题；没有标题时先给个默认字样并全选，清空即去掉标题 */
   editBoxTitle(start: MindNode): void {
-    if (!this.opts.editable || !start.box) return;
-    const before = start.box.title;
+    if (!this.opts.editable || !this.hasBox(start)) return;
+    const before = this.boxTitleOf(start);
     if (!before) {
-      start.box.title = t("canvas.boxTitleDefault");
+      this.setBoxTitle(start, t("canvas.boxTitleDefault"));
       this.render();
     }
-    const el = this.boxTitles.get(start.id);
+    const el = this.boxTitles.get(this.boxKey(start));
     if (!el) return;
     this.editingBox = start;
     el.classList.add("is-editing");
     this.editInPlace(el, {
-      text: start.box.title,
+      text: this.boxTitleOf(start),
       selectAll: true,
       multiline: false,
       done: (commit, raw) => {
         el.classList.remove("is-editing");
         this.editingBox = null;
-        if (!start.box) return;
+        if (!this.hasBox(start)) return;
         const text = commit ? raw.replace(/["%\r\n]/g, "").trim() : before;
         const changed = text !== before;
-        start.box.title = text;
+        this.setBoxTitle(start, text);
         el.textContent = text;
         this.render();
         if (changed) this.notify();
@@ -9391,7 +9532,7 @@ export class MindMapCanvas {
     if (this.activeGroup && !this.selected.size && this.opts.editable && (ev.key === "Delete" || ev.key === "Backspace")) {
       const g = this.activeGroup;
       const kind = this.activeKind;
-      if (kind === "summary" ? g.summary : g.box) {
+      if (kind === "summary" ? g.summary : this.hasBox(g)) {
         ev.preventDefault();
         this.activateGroup(null);
         if (kind === "summary") this.removeSummary(g);
@@ -9537,6 +9678,8 @@ export class MindMapCanvas {
     const kept = this.rangeAnchor !== null ? this.nodeById.get(this.rangeAnchor) : undefined;
     const anchor = kept && this.selected.has(kept) ? kept : this.primary;
     if (!anchor || anchor === node || !node.parent || anchor.parent !== node.parent) return false;
+    // 自由主题不在兄弟的先后顺序里：Shift 点只把它加进选中，不连带中间的主主题
+    if (this.isFloating(anchor) || this.isFloating(node)) return false;
     const sibs = visibleChildren(node.parent);
     const i = sibs.indexOf(anchor);
     const j = sibs.indexOf(node);
@@ -10011,6 +10154,8 @@ export class MindMapCanvas {
     const x = d.x - live.drawn.x;
     const y = d.y - live.drawn.y;
     for (const el of live.parts) shiftPart(el, x, y);
+    // 框住几个自由主题的外框：按成员的新位置伸缩
+    if (this.frameRects.size) this.moveFrames();
     if (this.relEls.size) this.drawRels();
   }
 
@@ -11292,7 +11437,8 @@ export class MindMapCanvas {
       const p = this.layout!.placed.get(n.id);
       if (p) add(p);
     });
-    for (const box of this.layout.boxes) if (box.members.some((m) => m === node || isAncestor(node, m))) add(box);
+    // 自由主题外框框着别的自由主题：只有看整张图（中心主题）时才算进来
+    for (const box of this.layout.boxes) if ((!box.frame || !node.parent) && box.members.some((m) => m === node || isAncestor(node, m))) add(box);
     if (b) this.fitBounds(b, 1.5);
   }
 
@@ -12489,8 +12635,9 @@ export class MindMapCanvas {
       }
       // 外框 / 概要：还没有时只有「添加」一项，直接放第一层；有了以后操作好几项，收进二级菜单
       const box = this.boxOf(node);
-      if (box) entries.push({ id: "box", title: t("menu.boxGroup"), icon: "square-dashed", submenu: this.boxMenuEntries(box) });
-      else entries.push({ id: "box", title: `${t("menu.addBox")}  ${sc("Mod", "Shift", "B")}`, icon: "square-dashed", disabled: !node.parent || this.isFloating(node) || topic, why: !node.parent ? t("why.rootBox") : topic ? t("why.topicBox") : t("why.floatBox"), run: () => this.addBoxToSelected() });
+      // 多选了几个自由主题、还没都在同一个外框里：「添加外框」把它们框在一起（有在外框里的，其余的加进去）
+      if (box && !(this.isFloating(node) && this.selected.has(node) && this.needsFrame(this.selectedFloats()))) entries.push({ id: "box", title: t("menu.boxGroup"), icon: "square-dashed", submenu: this.boxMenuEntries(box, node) });
+      else entries.push({ id: "box", title: `${t("menu.addBox")}  ${sc("Mod", "Shift", "B")}`, icon: "square-dashed", disabled: !node.parent || topic, why: !node.parent ? t("why.rootBox") : t("why.topicBox"), run: () => this.addBoxToSelected() });
       const summary = topic ? node.topicOf! : this.summaryOf(node);
       // 多选跨了父节点：右键在已有概要里的节点上，也给「添加概要」（做跨级概要）
       if (summary && !topic && this.selected.has(node) && this.selectionCrossesParents())

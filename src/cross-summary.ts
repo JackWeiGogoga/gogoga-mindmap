@@ -133,7 +133,8 @@ export function placeCrosses(
   for (const p of r.placed.values()) put(p.node.id, p);
   for (const c of r.callouts) put(c.node.id, c);
   for (const c of r.notes) put(c.node.id, c);
-  for (const b of r.boxes) put(b.start.id, b);
+  // 自由主题外框不属于哪个分支
+  for (const b of r.boxes) if (!b.frame) put(b.start.id, b);
   for (const s of r.summaries) {
     put(s.start.id, s.brace);
     put(s.start.id, s.label);

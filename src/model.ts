@@ -39,6 +39,8 @@ export function isFloatTopic(n: MindNode): boolean {
  */
 export function clearFloat(n: MindNode): void {
   n.float = undefined;
+  // 多个自由主题的外框只框自由主题：挂回树里就离开外框
+  n.frame = undefined;
   if (n.layout !== "mindmap") return;
   n.layout = undefined;
   for (const c of n.children) c.side = undefined;
@@ -97,6 +99,11 @@ export interface MindNode {
    * （自由主题根节点的中心点）。%%float x=320 y=-80%%
    */
   float?: FloatPos;
+  /**
+   * 自由主题所在的外框（一个外框可以框住好几个自由主题）：%%float x=… y=… frame=f1 "标题"%%。
+   * 同一个外框的每个成员都写 frame=f1，标题只写在笔记里第一个成员上；内存里每个成员各存一份标题（解析时统一）
+   */
+  frame?: FloatFrame;
   /** 标注：挂在节点上方的一段短文字（可换行），%%callout "文字<br>第二行"%% */
   callout?: string;
   /** 标注气泡的填充色：颜色名或 #hex，%%callout "文字" cc=red%% */
@@ -201,6 +208,12 @@ export interface FloatPos {
   y: number;
 }
 
+/** 自由主题外框：id 在整篇笔记里唯一（字母、数字、- 和 _） */
+export interface FloatFrame {
+  id: string;
+  title: string;
+}
+
 export interface Boundary {
   /** 框住的兄弟数，含本节点，至少 1 */
   span: number;
@@ -286,6 +299,7 @@ export function createNode(init: Partial<MindNode> & { parent: MindNode | null }
     review: init.review,
     reviewId: init.reviewId,
     float: init.float,
+    frame: init.frame,
     callout: init.callout,
     calloutColor: init.callout === undefined ? undefined : init.calloutColor,
     kind: init.kind ?? "list",
@@ -571,7 +585,11 @@ export function insertParents(nodes: MindNode[], style: DocStyle): MindNode[] {
     wrap.depth = parent.depth + 1;
     if (first.side) wrap.side = first.side;
     // 给自由主题加父节点：新节点接替它当自由主题，留在原来的位置
-    if (first.float && !parent.parent) wrap.float = { ...first.float };
+    if (first.float && !parent.parent) {
+      wrap.float = { ...first.float };
+      // 外框也交给新节点
+      wrap.frame = first.frame;
+    }
     sibs.splice(sibs.indexOf(first), 0, wrap);
     members.forEach((m, i) => moveNode(m, wrap, i, style));
     for (const m of members) m.side = undefined;
@@ -1002,6 +1020,7 @@ export function cloneTree(node: MindNode, parent: MindNode | null = null): MindN
     review: node.review,
     reviewId: node.reviewId,
     float: node.float && { ...node.float },
+    frame: node.frame && { ...node.frame },
     callout: node.callout,
     calloutColor: node.calloutColor,
     kind: node.kind,
@@ -1165,4 +1184,46 @@ export function adoptIds(prev: MindNode, next: MindNode): void {
     }
   };
   match(prev, next);
+}
+
+// ---------- 多个自由主题的外框 ----------
+
+/** 中心主题下（连隐藏的）属于外框 id 的自由主题，按笔记里的顺序 */
+export function frameMembers(root: MindNode, id: string): MindNode[] {
+  return allChildren(root).filter((c) => c.frame?.id === id);
+}
+
+/** 新外框的 id：f1、f2……，不和笔记里已有的外框重复 */
+export function newFrameId(root: MindNode): string {
+  const used = new Set<string>();
+  for (const c of allChildren(root)) if (c.frame) used.add(c.frame.id);
+  let i = 1;
+  while (used.has(`f${i}`)) i++;
+  return `f${i}`;
+}
+
+/** 给这几个自由主题加一个共同的外框（已经在别的外框里的先离开那个外框）；返回外框 id */
+export function addFrame(root: MindNode, members: MindNode[], title = ""): string {
+  const id = newFrameId(root);
+  for (const m of members) m.frame = { id, title };
+  return id;
+}
+
+/** 去掉外框（成员不动） */
+export function removeFrame(root: MindNode, id: string): void {
+  for (const m of frameMembers(root, id)) m.frame = undefined;
+}
+
+export function setFrameTitle(root: MindNode, id: string, title: string): void {
+  for (const m of frameMembers(root, id)) m.frame = { id, title };
+}
+
+/**
+ * 解析完：同一外框的成员标题统一成笔记里第一个写了标题的那个（标题只写在第一个成员上，
+ * 第一个成员删掉后由下一个接着写）。只看中心主题的直接子节点
+ */
+export function unifyFrames(root: MindNode): void {
+  const titles = new Map<string, string>();
+  for (const c of allChildren(root)) if (c.frame && c.frame.title && !titles.has(c.frame.id)) titles.set(c.frame.id, c.frame.title);
+  for (const c of allChildren(root)) if (c.frame) c.frame = { id: c.frame.id, title: titles.get(c.frame.id) ?? "" };
 }

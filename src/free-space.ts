@@ -115,7 +115,11 @@ export function splitLayout(layout: LayoutResult, nodes: ReadonlySet<MindNode>):
     if (e && e.w > 0 && e.h > 0) put(p.node, e);
   }
   for (const list of [layout.notes, layout.callouts]) for (const c of list) put(c.node, c);
-  for (const b of layout.boxes) put(b.start, b);
+  // 自由主题外框：成员有在挪的就不算（挪完外框跟着变），否则整块当障碍，别的东西别摆进去
+  for (const b of layout.boxes) {
+    if (!b.frame) put(b.start, b);
+    else if (!b.members.some(mine)) obstacles.push({ x: b.x, y: b.y, w: b.w, h: b.h });
+  }
   for (const s of layout.summaries) {
     put(s.start, s.brace);
     if (s.label) put(s.start, s.label);
