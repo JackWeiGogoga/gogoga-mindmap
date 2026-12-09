@@ -217,8 +217,8 @@ export interface MindMapSettings {
   syncSplit: boolean;
   /** 分屏对照（还没分屏、要新分一屏时）脑图放在哪边：右边（默认）/ 左边 */
   splitMapSide: "right" | "left";
-  /** Markdown 视图右上角的「分屏对照」按钮（和脑图视图那边对称，默认开）：旁边已经显示着这篇的脑图时藏起来 */
-  markdownSideButton: boolean;
+  /** Markdown 视图右上角的「分屏对照」按钮：只在脑图笔记上（默认）/ 所有笔记 / 不显示；旁边已经显示着这篇的脑图时藏起来 */
+  markdownSideButton: "mindmap" | "all" | "off";
   /** 白板卡片里的脑图笔记：画成脑图，还是照 Obsidian 原样显示 Markdown（#68） */
   canvasCardAs: "mindmap" | "markdown";
   /** 按住 Ctrl / ⌘ 悬停链接时，预览里的脑图笔记：画成脑图，还是照 Obsidian 原样显示 Markdown（#74） */
@@ -358,7 +358,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   openView: "fit",
   syncSplit: false,
   splitMapSide: "right",
-  markdownSideButton: true,
+  markdownSideButton: "mindmap",
   canvasCardAs: "mindmap",
   hoverPreviewAs: "mindmap",
   embedAs: "mindmap",
@@ -773,7 +773,13 @@ export class MindMapSettingTab extends PluginSettingTab {
         group(t("settings.group.sync"), [
           toggle("syncSplit", t("settings.syncSplit.name"), t("settings.syncSplit.desc"), ["split", "分屏", "联动"]),
           dropdown("splitMapSide", t("settings.splitMapSide.name"), t("settings.splitMapSide.desc"), { right: t("settings.splitMapSide.right"), left: t("settings.splitMapSide.left") }, ["split", "分屏", "对照", "左边", "右边", "left", "right"]),
-          toggle("markdownSideButton", t("settings.markdownSideButton.name"), t("settings.markdownSideButton.desc"), ["split", "分屏", "对照", "按钮", "button"]),
+          dropdown(
+            "markdownSideButton",
+            t("settings.markdownSideButton.name"),
+            t("settings.markdownSideButton.desc"),
+            { mindmap: t("settings.markdownSideButton.mindmap"), all: t("settings.markdownSideButton.all"), off: t("settings.markdownSideButton.off") },
+            ["split", "分屏", "对照", "按钮", "button"],
+          ),
           toggle("followExpand", t("settings.followExpand.name"), t("settings.followExpand.desc")),
           toggle("foldFollow", t("settings.foldFollow.name"), t("settings.foldFollow.desc"), ["fold", "折叠"]),
           toggle("followActiveNote", t("settings.followActive.name"), t("settings.followActive.desc"), ["sidebar", "侧边栏"]),

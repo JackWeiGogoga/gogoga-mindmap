@@ -9,6 +9,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
   - Punctuation only: node text is split at punctuation and every piece is covered with a line, leaving only the punctuation, for reciting from memory. Click a piece to reveal it, click again to cover it. Display only — nothing is written to your file. In-map review still covers only highlights, and the split comes back when you leave review.
   - Hide bold: bold text is covered like `==highlights==` and revealed with a click, and bold text becomes a cloze card in review. Off by default, since bold is often just emphasis.
 
+### Changed
+- The side by side button at the top right of Markdown notes now shows only on mind map notes by default, instead of on every note. **Side by side button in Markdown view** (Settings → Markdown and embeds) offers Mind map notes only, All notes and Don't show; if you had turned it off, it stays off. Any note can still be opened side by side from its ⋯ menu.
+
 ### Fixed
 - Tables in nodes follow gogoga Table 0.44.1: after another paragraph links to a table with `[[#^…]]`, its merged cells, colors, title and note no longer stop working.
 

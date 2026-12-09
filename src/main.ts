@@ -665,6 +665,9 @@ export default class MindMapPlugin extends Plugin {
     // 嵌套的对象要自己一份，不能和默认值共用（记颜色时会改它）
     this.settings.colorMemory = { last: { ...raw.colorMemory?.last }, recent: { ...raw.colorMemory?.recent } };
     this.settings.menuLayout = cleanLayout(raw.menuLayout);
+    // 1.22.0 以前是开关（默认开、所有笔记都显示）：开着的改成只在脑图笔记上显示，关掉的还是关
+    const side: unknown = raw.markdownSideButton;
+    if (side !== "mindmap" && side !== "all" && side !== "off") this.settings.markdownSideButton = side === false ? "off" : "mindmap";
     this.fileState = new FileStateStore(this.app.vault.adapter, `${this.manifest.dir}/state.json`);
     await this.fileState.load();
     this.viewports = new ViewportStore(this.app);
@@ -1565,8 +1568,10 @@ export default class MindMapPlugin extends Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
       const view = leaf.view;
       if (!(view instanceof MarkdownView) || !view.file) continue;
-      if (this.settings.markdownSideButton) sides.add(view);
-      if (!this.isMindMapFile(view.file.path)) continue;
+      const isMap = this.isMindMapFile(view.file.path);
+      const side = this.settings.markdownSideButton;
+      if (side === "all" || (side === "mindmap" && isMap)) sides.add(view);
+      if (!isMap) continue;
       live.add(view);
       if (this.mapButtons.has(view)) continue;
       // 切到脑图的按钮要在分屏按钮右边（和脑图视图「分屏 · 切到 Markdown · 阅读」一样）：后加的在左边，分屏按钮拿掉重加
@@ -1583,7 +1588,7 @@ export default class MindMapPlugin extends Plugin {
       el.remove();
       this.mapButtons.delete(view);
     }
-    // 分屏对照：所有笔记都有（没写 mindmap: true 的笔记也常想对照着看，群友找不到入口）
+    // 分屏对照：默认只在脑图笔记上；设置里选「所有笔记」时普通笔记也有（想把它画成脑图对照着看）
     // 手机上不能分屏：不加
     for (const view of Platform.isPhone ? [] : sides) {
       if (this.sideButtons.has(view)) continue;
