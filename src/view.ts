@@ -47,6 +47,10 @@ function foldedSignature(doc: MindDoc): string {
   return out.join("\n");
 }
 
+/** 脑图里大纲面板的默认 / 最小宽度 */
+const OUTLINE_DEFAULT_WIDTH = 260;
+const OUTLINE_MIN_WIDTH = 180;
+
 export class MindMapView extends TextFileView implements ExcerptTarget {
   /** 页面预览（hover-link）需要宿主提供这个字段 */
   hoverPopover: HoverPopover | null = null;
@@ -178,12 +182,65 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       folded: this.outlineFolded,
     });
     this.contentEl.addClass("has-outline");
+    this.outlineHost.style.width = `${this.clampOutlineWidth(this.plugin.settings.outlineWidth)}px`;
+    this.addOutlineResizer(this.outlineHost);
   }
 
   private closeOutline(): void {
     this.outline?.destroy();
     this.outline = null;
     this.contentEl.removeClass("has-outline");
+    if (this.outlineHost) this.outlineHost.style.width = "";
+  }
+
+  /** 大纲宽度：180px 起，最多占视图的 60% */
+  private clampOutlineWidth(w: number): number {
+    const max = Math.max(OUTLINE_MIN_WIDTH, Math.floor(this.contentEl.clientWidth * 0.6) || OUTLINE_DEFAULT_WIDTH);
+    return Math.round(Math.min(max, Math.max(OUTLINE_MIN_WIDTH, Number.isFinite(w) ? w : OUTLINE_DEFAULT_WIDTH)));
+  }
+
+  /** 大纲右边框：拖动改宽度（松手存进设置，所有脑图共用），双击恢复默认 */
+  private addOutlineResizer(host: HTMLElement): void {
+    const grip = host.createDiv({ cls: "mm-outline-resizer" });
+    const apply = (w: number) => {
+      host.style.width = `${w}px`;
+      this.outline?.updateTips();
+    };
+    const save = (w: number) => {
+      this.plugin.settings.outlineWidth = w;
+      void this.plugin.saveSettings();
+    };
+    grip.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const x0 = ev.clientX;
+      const w0 = host.getBoundingClientRect().width;
+      let w = w0;
+      grip.setPointerCapture(ev.pointerId);
+      this.contentEl.addClass("is-outline-resizing");
+      const move = (e: PointerEvent) => {
+        w = this.clampOutlineWidth(w0 + e.clientX - x0);
+        apply(w);
+      };
+      const up = () => {
+        grip.removeEventListener("pointermove", move);
+        grip.removeEventListener("pointerup", up);
+        grip.removeEventListener("pointercancel", up);
+        this.contentEl.removeClass("is-outline-resizing");
+        if (Math.round(w) !== Math.round(w0)) save(w);
+      };
+      grip.addEventListener("pointermove", move);
+      grip.addEventListener("pointerup", up);
+      grip.addEventListener("pointercancel", up);
+    });
+    grip.addEventListener("dblclick", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const w = this.clampOutlineWidth(OUTLINE_DEFAULT_WIDTH);
+      apply(w);
+      save(OUTLINE_DEFAULT_WIDTH);
+    });
   }
 
   openSearch(): void {

@@ -140,6 +140,8 @@ export interface MindMapSettings {
   outlineGuides: boolean;
   /** 大纲面板的折叠同步到脑图（以前的做法）；默认大纲自己折叠 */
   outlineFoldSync: boolean;
+  /** 脑图里大纲面板的宽度（px），拖右边框改，所有脑图共用（zhiqiang 2026-12-09） */
+  outlineWidth: number;
   /**
    * 写进 frontmatter `icon` 属性的值，让文件列表显示图标。
    * Notebook Navigator、Iconize 等都读这个属性；留空则不写。
@@ -314,6 +316,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   outlineWrap: false,
   outlineGuides: true,
   outlineFoldSync: false,
+  outlineWidth: 260,
   toolbarPosition: "bottom",
   toolbarHidden: false,
   toolbarAutoHide: false,

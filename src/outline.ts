@@ -4,7 +4,7 @@
  * 所有改动都通过画布的方法进行，Markdown 与画布随之更新。
  */
 
-import { Menu, setIcon } from "obsidian";
+import { Menu, setIcon, setTooltip } from "obsidian";
 import type { MindMapCanvas } from "./canvas";
 import { t } from "./i18n";
 import { InlineEditor } from "./inline-editor";
@@ -139,7 +139,7 @@ export class OutlinePanel {
         // 大纲自己折叠时，这一项在脑图上可能还收在折叠分支里：展开它的上级再选中
         this.canvas.unfoldAncestors(node);
         this.canvas.select(node);
-        this.canvas.centerOn(node);
+        this.canvas.revealFromOutline(node);
         this.el.focus({ preventScroll: true });
       });
       row.addEventListener("dblclick", (ev) => {
@@ -152,7 +152,28 @@ export class OutlinePanel {
     };
     visit(doc.root);
     this.list.scrollTop = scroll;
+    this.updateTips();
   }
+
+  /** 被省略号截断的行：鼠标停上去显示全文（宽度变了要重算，拖大纲宽度时调用） */
+  updateTips(): void {
+    const win = this.el.win ?? window;
+    win.cancelAnimationFrame(this.tipFrame);
+    this.tipFrame = win.requestAnimationFrame(() => {
+      for (const row of this.rows.values()) {
+        const text = row.querySelector<HTMLElement>(".mm-outline-text");
+        if (!text) continue;
+        const cut = text.scrollWidth > text.clientWidth + 1;
+        const full = cut ? (text.textContent ?? "").trim() : "";
+        if (full) setTooltip(row, full, { placement: "right" });
+        else if (row.hasAttribute("aria-label")) {
+          row.removeAttribute("aria-label");
+          row.removeAttribute("data-tooltip-position");
+        }
+      }
+    });
+  }
+  private tipFrame = 0;
 
   private isFolded(node: MindNode): boolean {
     return this.fold.sync() ? !!node.folded : this.fold.folded.has(node.id);
@@ -269,7 +290,7 @@ export class OutlinePanel {
         const next = list[ev.key === "ArrowUp" ? Math.max(0, idx - 1) : Math.min(list.length - 1, idx + 1)];
         if (next) {
           this.canvas.select(next);
-          this.canvas.centerOn(next);
+          this.canvas.revealFromOutline(next);
         }
         return;
       }

@@ -4,7 +4,7 @@
  */
 
 import { boxGap, dropLink, nearReach } from "./drop-near";
-import { anchorMap, crossCovered, crossProblem, type PlacedCross } from "./cross-summary";
+import { anchorMap, crossCovered, crossProblem, ownerStructure, type PlacedCross } from "./cross-summary";
 import { BAR_MARGIN, dragBar, fromFraction, inBarZone, nearestEdge, toFraction } from "./bar-drag";
 import { SETTLE_STEP, settleWatch } from "./settle";
 import { type HeadingCandidate, linkInput, rankHeadings, rankLinkTargets } from "./link-rank";
@@ -11428,11 +11428,46 @@ export class MindMapCanvas {
   }
 
   /** smooth：约 0.2 秒平滑移过去（中途用户自己平移、缩放了就停下，不和他抢） */
-  centerOn(node: MindNode, smooth = false): void {
+  /**
+   * 大纲里点到的节点往哪边靠（zhiqiang 2026-12-09：向右的图每次居中，右边的子节点被挤出去、左边空一大块）：
+   * 分支朝右的靠左放、朝左的靠右、朝下的靠上、朝上的靠下，另一个方向居中；
+   * 中心主题、鱼骨图、时间轴、自由主题里没有明确的「往一边长」，照旧居中
+   */
+  private edgeFor(node: MindNode): "left" | "right" | "top" | "bottom" | null {
+    if (!node.parent) return null;
+    for (let c: MindNode | null = node; c?.parent; c = c.parent) if (c.float && !c.parent.parent) return null;
+    const { structure } = ownerStructure(node, this.baseStructure());
+    if (structure.startsWith("fishbone") || structure.startsWith("timeline")) return null;
+    const side = this.layout?.placed.get(node.id)?.side;
+    if (side === "right" || side === "tree") return "left";
+    if (side === "left") return "right";
+    if (side === "down") return "top";
+    if (side === "up" || side === "tree-up") return "bottom";
+    return null;
+  }
+
+  /** 大纲点击 / 方向键定位：按分支方向靠边放（见 edgeFor），没有方向的居中 */
+  revealFromOutline(node: MindNode): void {
+    this.centerOn(node, false, true);
+  }
+
+  centerOn(node: MindNode, smooth = false, toEdge = false): void {
     if (!this.layout?.placed.get(node.id)) return;
+    const edge = toEdge ? this.edgeFor(node) : null;
+    const MARGIN = 40;
     const aim = () => {
       const p = this.layout!.placed.get(node.id)!;
-      return { tx: this.el.clientWidth / 2 - (p.x + p.w / 2) * this.k, ty: this.el.clientHeight / 2 - (p.y + p.h / 2) * this.k };
+      const W = this.el.clientWidth;
+      const H = this.el.clientHeight;
+      const k = this.k;
+      let tx = W / 2 - (p.x + p.w / 2) * k;
+      let ty = H / 2 - (p.y + p.h / 2) * k;
+      // 节点比留下的地方还宽 / 高时还是居中，免得一半出屏
+      if (edge === "left" && p.w * k < W - 2 * MARGIN) tx = MARGIN - p.x * k;
+      else if (edge === "right" && p.w * k < W - 2 * MARGIN) tx = W - MARGIN - (p.x + p.w) * k;
+      else if (edge === "top" && p.h * k < H - 2 * MARGIN) ty = MARGIN - p.y * k;
+      else if (edge === "bottom" && p.h * k < H - 2 * MARGIN) ty = H - MARGIN - (p.y + p.h) * k;
+      return { tx, ty };
     };
     let { tx, ty } = aim();
     this.stopPanAnim();

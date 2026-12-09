@@ -1680,6 +1680,11 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-canvas-host { flex: 1 1 auto; min-width: 0; height: 100%; position: relative; }
 .mm-outline-host { flex: none; width: 0; height: 100%; overflow: hidden; }
 .mm-view-content.has-outline .mm-outline-host { width: 260px; border-right: 1px solid var(--background-modifier-border, #e3e3e3); }
+/* 拖右边框改大纲宽度（宽度写在内联样式里，260px 是没写时的默认） */
+.mm-view-content.has-outline .mm-outline-host { position: relative; }
+.mm-outline-resizer { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 5; touch-action: none; }
+.mm-outline-resizer:hover, .is-outline-resizing .mm-outline-resizer { background: color-mix(in srgb, var(--interactive-accent, #155dff) 35%, transparent); }
+.mm-view-content.is-outline-resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
 .mm-outline {
   display: flex;
   flex-direction: column;

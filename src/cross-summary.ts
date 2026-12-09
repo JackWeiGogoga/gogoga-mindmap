@@ -66,7 +66,7 @@ function stepUnder(lca: MindNode, n: MindNode): MindNode | null {
 }
 
 /** 决定 lca 这一层子节点怎么排的结构（分支自己设的、自由主题的、或整张图的） */
-function ownerStructure(n: MindNode, mapStructure: Structure): { owner: MindNode; structure: string } {
+export function ownerStructure(n: MindNode, mapStructure: Structure): { owner: MindNode; structure: string } {
   for (let c: MindNode | null = n; c; c = c.parent) {
     const own = ownLayout(c);
     if (own) return { owner: c, structure: own };
