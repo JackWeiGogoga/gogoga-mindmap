@@ -12739,7 +12739,10 @@ export class MindMapCanvas {
     }
     try {
       const ext = (f.type.split("/")[1] || "png").replace("jpeg", "jpg");
-      const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+      // 和 Obsidian 自己粘贴图片一样用本地时间（以前用 UTC，差几个小时；Custom Attachment Location 按「刚粘贴的」认名字，认不出就不改名，#76）
+      const d = new Date();
+      const p2 = (n: number) => String(n).padStart(2, "0");
+      const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
       // 剪贴板、手机相册给的是 image.png / image.jpg 这种通用名：换成和 Obsidian 粘贴图片一样的名字
       const name = f.name && !/^image\.\w+$/i.test(f.name) ? f.name : `Pasted image ${stamp}.${/\.(\w+)$/.exec(f.name)?.[1] ?? ext}`;
       return await save(name, await f.arrayBuffer());

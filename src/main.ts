@@ -3465,6 +3465,14 @@ export default class MindMapPlugin extends Plugin {
           }));
       },
       saveBinary: async (name, data) => {
+        // 走 Obsidian 存粘贴附件的入口 app.saveAttachment（Markdown 里粘贴图片也是它）：Custom Attachment Location 这类附件插件
+        // 包装它来改名、转格式（#76）。它按当前打开的文件定附件位置，所以只在当前文件就是这篇脑图时用（嵌在别的笔记里时不是）
+        const app = this.app as typeof this.app & { saveAttachment?: (name: string, ext: string, data: ArrayBuffer) => Promise<TFile> };
+        const dot = name.lastIndexOf(".");
+        if (typeof app.saveAttachment === "function" && dot > 0 && this.app.workspace.getActiveFile()?.path === sourcePath()) {
+          const saved = await app.saveAttachment(name.slice(0, dot), name.slice(dot + 1), data);
+          return this.app.metadataCache.fileToLinktext(saved, sourcePath());
+        }
         const path = await this.app.fileManager.getAvailablePathForAttachment(name, sourcePath());
         const file = await this.app.vault.createBinary(path, data);
         return this.app.metadataCache.fileToLinktext(file, sourcePath());

@@ -4241,6 +4241,8 @@ body.gg-mm-zen-app.is-hidden-frameless:not(.is-fullscreen) .workspace-tabs.mod-t
 .gg-mm-node.mm-idle-measure { visibility: hidden; }
 
 /* 导出 PDF、导出图片（#75）：嵌入的脑图换成整图，跟着页面宽度缩放，小图不放大；画布、工具栏都不要 */
-.mm-codeblock.is-export-snap { height: auto !important; border: none; background: none; }
-.mm-codeblock.is-export-snap > :not(img.mm-export-snap) { display: none !important; }
+.mm-codeblock.is-export-snap { position: relative; height: auto !important; border: none; background: none; overflow: hidden; }
+/* 画布藏起来但照常排版（不用 display: none）：备注卡片之类晚一步渲染完还会重新排、再换一次整图，
+   display: none 时量到的节点尺寸都是 0，换上去的图挤成一团（#75 追问：带展开备注的嵌入脑图导出重叠） */
+.mm-codeblock.is-export-snap > :not(img.mm-export-snap) { position: absolute !important; inset: 0; visibility: hidden !important; pointer-events: none; }
 .mm-codeblock.is-export-snap > img.mm-export-snap { display: block; max-width: 100%; height: auto; margin: 0 auto; }
