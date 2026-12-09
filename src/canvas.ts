@@ -13775,7 +13775,7 @@ export class MindMapCanvas {
   }
 
   private editNoteCard(node: MindNode, card: HTMLElement, spot?: { at: number; y: number }): void {
-    const r = card.getBoundingClientRect();
+    let r = card.getBoundingClientRect();
     const host = this.el.getBoundingClientRect();
     // 编辑框按卡片排版时的大小和字号开（卡片在缩放的画布里，offsetWidth 是没缩放的宽度），画布放大时整个编辑框按同样的比例放大：
     // 段落、表格的列宽行高、换行都和卡片上看到的一样（以前只放大字号，列宽不跟，换行就变了；zhiqiang 12-07）。
@@ -13785,13 +13785,61 @@ export class MindMapCanvas {
     const scale = same ? Math.min(Math.max(this.k, 0.1), 3) : Math.min(Math.max(this.k, 1), 3);
     const room = { w: Math.max(160, host.width - 16) / scale, h: Math.max(80, host.height - 16) / scale };
     const w = Math.min(same ? card.offsetWidth : Math.max(card.offsetWidth, 260 / scale), room.w);
-    const h = Math.min(same ? card.offsetHeight : Math.max(card.offsetHeight, 140 / scale), room.h);
-    const left = Math.max(8, Math.min(r.left - host.left, host.width - w * scale - 8));
-    const top = Math.max(8, Math.min(r.top - host.top, host.height - h * scale - 8));
+    // 高度从卡片的高度开始，内容多了再往下长（fitCardEditor）；以前保底 140（所见即所得 200），短备注下面空一大块（zhiqiang 12-09）
+    const h = Math.min(card.offsetHeight, room.h);
+    // 编辑框始终从卡片左上角开始：放不下时平移画布把卡片挪进来，不再把编辑框挪开（贴右边时往左挪了一百多像素，盖住别的节点、看着乱跳）。
+    // 平移会关掉弹窗，所以先挪再开
+    const L = r.left - host.left;
+    const T = r.top - host.top;
+    let dx = 0;
+    let dy = 0;
+    if (L + w * scale > host.width - 8) dx = host.width - 8 - (L + w * scale);
+    if (L + dx < 8) dx = 8 - L;
+    if (T + h * scale > host.height - 8) dy = host.height - 8 - (T + h * scale);
+    if (T + dy < 8) dy = 8 - T;
+    if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) {
+      this.stopPanAnim();
+      this.tx += Math.round(dx);
+      this.ty += Math.round(dy);
+      this.applyTransform();
+      r = card.getBoundingClientRect();
+    }
+    const left = r.left - host.left;
+    const top = r.top - host.top;
     const body = card.querySelector<HTMLElement>(".mm-note-card-body");
     const noteSize = body ? parseFloat(this.el.win.getComputedStyle(body).fontSize) || undefined : undefined;
-    this.toggleNotePopover(node, true, { left: `${left}px`, top: `${top}px`, w, h, scale, noteSize, exact: same }, spot);
+    this.toggleNotePopover(node, true, { left: `${left}px`, top: `${top}px`, w, h, scale, noteSize, exact: same, card: true }, spot);
     this.matchCardWidth(card, scale, same);
+    // 卡片本来就装不下（长备注、卡片里在滚动）：编辑框保持卡片大小，在框里滚，和卡片上看到的一样
+    if (!card.classList.contains("is-overflow")) this.fitCardEditor(h, (host.height - 8 - top) / scale);
+  }
+
+  /**
+   * 从卡片进的编辑框：高度跟着内容往下长（最少卡片那么高，最多到画布底边），超出后在框里滚动。
+   * 只长不缩：删字时框不跟着跳。框里已经滚动过（长备注，卡片本来就装不下、双击时把那一行滚到了鼠标高度）就不长：
+   * 变高会让滚动位置放不下、内容整个往下掉
+   */
+  private fitCardEditor(minH: number, maxH: number): void {
+    const pop = this.popover;
+    if (!pop) return;
+    const fit = () => {
+      if (!pop.isConnected) {
+        ro.disconnect();
+        return;
+      }
+      const cm = pop.querySelector<HTMLElement>(".cm-scroller");
+      const scroller = cm ?? pop.querySelector<HTMLElement>("textarea");
+      // 纯文本框会自己滚到光标（末尾），那不算「滚动过」；只看所见即所得编辑器
+      if (!scroller || (cm && cm.scrollTop > 0)) return;
+      const need = pop.offsetHeight - scroller.clientHeight + scroller.scrollHeight;
+      const h = Math.min(maxH, Math.max(minH, need, pop.offsetHeight));
+      if (Math.abs(h - pop.offsetHeight) >= 1) pop.style.height = `${Math.ceil(h)}px`;
+    };
+    const ro = new ResizeObserver(() => fit());
+    const content = pop.querySelector<HTMLElement>(".cm-content");
+    if (content) ro.observe(content);
+    pop.querySelector("textarea")?.addEventListener("input", fit);
+    fit();
   }
 
   /**
@@ -14056,7 +14104,7 @@ export class MindMapCanvas {
    * spot：双击查看中的备注进来时，双击的字在原文里的位置和鼠标的高度。编辑框打开后光标放在那里、那一行留在鼠标原来的高度，
    * 不用在长备注里重新找刚才看到哪
    */
-  private toggleNotePopover(node: MindNode, edit = false, at?: { left: string; top: string; w: number; h: number; scale?: number; noteSize?: number; exact?: boolean }, spot?: { at: number; y: number }): void {
+  private toggleNotePopover(node: MindNode, edit = false, at?: { left: string; top: string; w: number; h: number; scale?: number; noteSize?: number; exact?: boolean; card?: boolean }, spot?: { at: number; y: number }): void {
     // 没先看就直接编辑（快捷键、右键菜单、浮动工具条）：先按查看窗口的大小摆好再切成编辑，和查看时一样宽、换行一样
     // （以前直接开 460px 宽，查看窗口是按内容最宽 520px 或记下的大小，宽表格进编辑换行就变了）
     if (edit && !at && node.note && this.popover?.dataset.id !== node.id && this.opts.editable && this.opts.noteLiveEdit?.() && this.opts.host?.createNoteEditor) this.toggleNotePopover(node, false);
@@ -14395,7 +14443,7 @@ export class MindMapCanvas {
    * 和普通输入框一样：边打边存、点到外面或 Esc / ⌘↵ 关掉、顶上一排格式按钮、⌘B ⌘⇧H 这些只改选中的字、粘贴拖入图片存成附件。
    * 编辑器建不起来（Obsidian 改了内部结构）返回 false，调用方用普通输入框
    */
-  private openLiveNote(node: MindNode, pop: HTMLElement, nodeEl: HTMLElement, keep: { left: string; top: string; w: number; h: number; exact?: boolean } | null, spot?: { at: number; y: number }): boolean {
+  private openLiveNote(node: MindNode, pop: HTMLElement, nodeEl: HTMLElement, keep: { left: string; top: string; w: number; h: number; exact?: boolean; card?: boolean } | null, spot?: { at: number; y: number }): boolean {
     const host = this.opts.host!;
     const initial = node.note;
     let ed: LiveNoteEditor | null = null;
@@ -14549,7 +14597,8 @@ export class MindMapCanvas {
     const room = this.el.getBoundingClientRect();
     pop.classList.add("is-sized");
     // exact：「和备注一样大」（#58），不保底 320×200
-    if (keep) pop.setCssStyles({ width: `${keep.exact ? keep.w : Math.max(keep.w, 320)}px`, height: `${keep.exact ? keep.h : Math.max(keep.h, 200)}px`, left: keep.left, top: keep.top });
+    // card：从卡片进的，高度从卡片高度开始、跟着内容长（fitCardEditor），不保底 200
+    if (keep) pop.setCssStyles({ width: `${keep.exact ? keep.w : Math.max(keep.w, 320)}px`, height: `${keep.exact || keep.card ? keep.h : Math.max(keep.h, 200)}px`, left: keep.left, top: keep.top });
     else {
       pop.setCssStyles({ width: `${Math.round(Math.max(200, Math.min(460, room.width - 16)))}px`, height: `${Math.round(Math.max(140, Math.min(320, room.height - 16)))}px` });
       this.placePopover(pop, nodeEl);

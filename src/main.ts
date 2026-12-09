@@ -1,4 +1,5 @@
 import { type CustomSplit, parseCustomSplits } from "./split";
+import { keepSpaces } from "./keep-spaces";
 import { cleanLayout } from "./menu-layout";
 import { dailyNote } from "./daily-note";
 import { confirmBox } from "./confirm";
@@ -3345,6 +3346,8 @@ export default class MindMapPlugin extends Plugin {
           // 备注里的代码块：MarkdownRenderer 不一定跑高亮，补一次
           const prism = (window as unknown as { Prism?: { highlightAllUnder?: (el: Element) => void } }).Prism;
           if (el.querySelector("pre code[class*=language-]")) prism?.highlightAllUnder?.(el);
+          // 连续空格照编辑时的宽度显示（HTML 会并成一个，zhiqiang 12-09）
+          keepSpaces(el);
         });
       },
       renderMath: (tex) => {

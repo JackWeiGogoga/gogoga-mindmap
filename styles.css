@@ -2476,6 +2476,8 @@ body.gg-mm-embed-toolbar-autohide :is(.markdown-preview-view, .markdown-source-v
 }
 .gg-mm-root .mm-note-card-body { font-size: inherit; }
 .mm-note-card-body.is-plain { white-space: pre-wrap; }
+/* 备注渲染后连续的空格（src/keep-spaces.ts）：照原样宽度显示，和编辑时对齐 */
+.mm-keep-ws { white-space: pre-wrap; }
 .mm-note-card.is-overflow .mm-note-card-body {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
