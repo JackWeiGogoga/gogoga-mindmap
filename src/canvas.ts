@@ -167,6 +167,7 @@ import { type CustomSplit, type SplitRule, splitText } from "./split";
 import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-layout";
 import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, normalizeNote, parseClipboard, subtreeToList, unescapeNote } from "./markdown";
 import { maxHeading } from "./heading-limit";
+import { anchorOf, clampPopover, linkSegment, placeByAnchor, type PopRect } from "./note-popover-drag";
 
 export interface CanvasHost {
   /** 嵌入的图拿到焦点时，截下会和画布按键撞车的 Obsidian 全局热键交给 onKey；返回注销函数 */
@@ -1187,6 +1188,9 @@ export class MindMapCanvas {
   private marquee: { x: number; y: number; el: HTMLElement; base: Set<MindNode>; moved?: boolean } | null = null;
   private popover: HTMLElement | null = null;
   private popoverSave: (() => void) | null = null;
+  /** 拖开的备注弹窗和节点之间的连线、跟着弹窗大小重画连线的观察器（见 armPopover） */
+  private popoverLink: HTMLElement | null = null;
+  private popoverObs: ResizeObserver | null = null;
   /** 备注编辑中：把文本框内容同步到节点上，返回是否有变化 */
   private popoverApply: (() => boolean) | null = null;
   private notifyTimer: number | null = null;
@@ -14700,6 +14704,7 @@ export class MindMapCanvas {
     const editable = this.opts.editable && (edit || !node.note);
     if (editable && this.opts.noteLiveEdit?.() && this.opts.host?.createNoteEditor && this.openLiveNote(node, pop, nodeEl, keep, spot)) {
       this.popover = pop;
+      if (!at?.card) this.armPopover(pop, node, nodeEl);
       return;
     }
     if (editable) {
@@ -15001,6 +15006,103 @@ export class MindMapCanvas {
       body.addEventListener("load", () => this.placePopover(pop, nodeEl), true);
     }
     this.popover = pop;
+    if (!at?.card) this.armPopover(pop, node, nodeEl);
+  }
+
+  /**
+   * 弹窗顶上一条拖动条：按住拖到画布上别的地方（B 站 飞来峰下点灯人：备注窗口挪开，不挡着图），
+   * 松手时记下相对节点的位置（按文件存在 state.json 的这条备注上，和拖出来的大小一样，不改笔记），下次打开还在那；
+   * 双击拖动条回到节点旁边。拖开时画一条淡淡的线连着节点。
+   * 只有拖动条能拖：正文里拖是选字。从卡片进的编辑框盖在卡片上，不加
+   */
+  private armPopover(pop: HTMLElement, node: MindNode, nodeEl: HTMLElement): void {
+    const grip = createDiv({ cls: "mm-popover-grip" });
+    pop.prepend(grip);
+    this.tip(grip, t("canvas.notePopoverGrip"));
+    // 按下不抢焦点、不开始选字：正在编辑的备注光标还在
+    grip.addEventListener("mousedown", (ev) => ev.preventDefault());
+    grip.addEventListener("dblclick", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (this.cardState.get(node.id)?.at) this.updateCard(node, { at: undefined });
+      delete pop.dataset.moved;
+      this.placePopover(pop, nodeEl);
+      this.drawPopoverLink();
+    });
+    grip.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const host = this.el.getBoundingClientRect();
+      const r0 = pop.getBoundingClientRect();
+      const x0 = ev.clientX;
+      const y0 = ev.clientY;
+      let moved = false;
+      try {
+        grip.setPointerCapture(ev.pointerId);
+      } catch {
+        // 指针已经没了（极快的轻点）：照样跟着 move / up 走
+      }
+      const move = (e: PointerEvent) => {
+        if (e.pointerId !== ev.pointerId) return;
+        e.stopPropagation();
+        const dx = e.clientX - x0;
+        const dy = e.clientY - y0;
+        if (!moved && Math.hypot(dx, dy) < 3) return;
+        if (!moved) {
+          moved = true;
+          pop.classList.add("is-moving");
+        }
+        const left = r0.left - host.left + dx;
+        const bottom = host.height - 8 - this.bottomCover(host.left + left, host.left + left + r0.width);
+        const p = clampPopover(left, r0.top - host.top + dy, r0.width, r0.height, host.width, bottom);
+        pop.style.left = `${p.left}px`;
+        pop.style.top = `${p.top}px`;
+        pop.dataset.moved = "1";
+        this.drawPopoverLink();
+      };
+      const up = (e: PointerEvent) => {
+        if (e.pointerId !== ev.pointerId) return;
+        grip.removeEventListener("pointermove", move);
+        grip.removeEventListener("pointerup", up);
+        grip.removeEventListener("pointercancel", up);
+        pop.classList.remove("is-moving");
+        if (!moved || !pop.isConnected || !nodeEl.isConnected) return;
+        this.updateCard(node, { at: anchorOf(this.hostRect(pop.getBoundingClientRect()), this.hostRect(nodeEl.getBoundingClientRect())) });
+      };
+      grip.addEventListener("pointermove", move);
+      grip.addEventListener("pointerup", up);
+      grip.addEventListener("pointercancel", up);
+    });
+    // 右下角拖大小、图片晚到撑大：连线跟着
+    this.popoverObs = new ResizeObserver(() => this.drawPopoverLink());
+    this.popoverObs.observe(pop);
+    this.drawPopoverLink();
+  }
+
+  /** 屏幕上的矩形换成画布容器里的坐标 */
+  private hostRect(r: DOMRect): PopRect {
+    const host = this.el.getBoundingClientRect();
+    return { left: r.left - host.left, top: r.top - host.top, width: r.width, height: r.height };
+  }
+
+  /** 弹窗拖开了（这次拖过、或这条备注记着位置）：节点到弹窗画一条线；没拖开、挨得太近就不画 */
+  private drawPopoverLink(): void {
+    const pop = this.popover;
+    const id = pop?.dataset.id;
+    const nodeEl = id ? this.els.get(id) : undefined;
+    const away = !!pop && !!id && (pop.dataset.moved === "1" || !!this.cardState.get(id)?.at);
+    const seg = pop && away && pop.isConnected && nodeEl ? linkSegment(this.hostRect(nodeEl.getBoundingClientRect()), this.hostRect(pop.getBoundingClientRect())) : null;
+    if (!pop || !seg) {
+      this.popoverLink?.remove();
+      this.popoverLink = null;
+      return;
+    }
+    if (!this.popoverLink) this.popoverLink = createDiv({ cls: "mm-popover-link" });
+    // 放在弹窗前面：同一层里排在下面，不盖住弹窗
+    if (this.popoverLink.nextSibling !== pop) pop.before(this.popoverLink);
+    const len = Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1);
+    this.popoverLink.setCssStyles({ left: `${seg.x1}px`, top: `${seg.y1}px`, width: `${len}px`, transform: `rotate(${Math.atan2(seg.y2 - seg.y1, seg.x2 - seg.x1)}rad)` });
   }
 
   /**
@@ -15347,13 +15449,16 @@ export class MindMapCanvas {
   private placePopover(pop: HTMLElement, nodeEl: HTMLElement): void {
     const r = nodeEl.getBoundingClientRect();
     const host = this.el.getBoundingClientRect();
-    const left = Math.max(8, Math.min(r.left - host.left, host.width - pop.offsetWidth - 8));
+    // 这条备注的弹窗拖开过：按记下的相对位置摆（还在节点同一侧、隔着同样的距离），再收进画布
+    const anchor = pop.dataset.id ? this.cardState.get(pop.dataset.id)?.at : undefined;
+    const want = anchor ? placeByAnchor(anchor, this.hostRect(r), pop.offsetWidth, pop.offsetHeight) : null;
+    const left = Math.max(8, Math.min(want ? want.left : r.left - host.left, host.width - pop.offsetWidth - 8));
     // 右下角的状态栏浮在画布上：弹窗落在它那一段时底边要让开，不然右下角拖动改大小、双击恢复的那块被它盖住点不到
     const bottom = host.height - 8 - this.bottomCover(host.left + left, host.left + left + pop.offsetWidth);
     pop.style.removeProperty("--mm-pop-cap");
     pop.classList.remove("is-capped");
-    let top = r.bottom - host.top + 8;
-    if (top + pop.offsetHeight > bottom) top = Math.max(8, r.top - host.top - pop.offsetHeight - 8);
+    let top = want ? Math.max(8, want.top) : r.bottom - host.top + 8;
+    if (!want && top + pop.offsetHeight > bottom) top = Math.max(8, r.top - host.top - pop.offsetHeight - 8);
     // 上下都放不下：尽量往上挪；还是比可用的高度高，这次显示先压矮（不改记下的尺寸），右下角始终露在外面
     if (top + pop.offsetHeight > bottom) {
       top = Math.max(8, bottom - pop.offsetHeight);
@@ -15364,12 +15469,17 @@ export class MindMapCanvas {
     }
     pop.style.left = `${left}px`;
     pop.style.top = `${top}px`;
+    if (pop === this.popover) this.drawPopoverLink();
   }
 
   private closePopover(): void {
     if (!this.popover) return;
     const pop = this.popover;
     const save = this.popoverSave;
+    this.popoverObs?.disconnect();
+    this.popoverObs = null;
+    this.popoverLink?.remove();
+    this.popoverLink = null;
     this.popover = null;
     this.popoverSave = null;
     this.popoverApply = null;

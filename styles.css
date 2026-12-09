@@ -932,6 +932,48 @@ body { --gg-mm-styles-loaded: 1; }
 }
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) img { max-width: 100%; height: auto; cursor: zoom-in; -webkit-user-drag: none; }
 .mm-popover-body.is-plain { white-space: pre-wrap; }
+/* 弹窗顶上的拖动条（canvas armPopover）：正好盖在上边距那 10px 里，不占位置，查看、编辑时字的位置都不变；
+   弹窗自己滚动时 sticky 留在顶上（sticky 按滚动容器的内边距算，所以 top 是 -10px）。中间一小段横杠提示能拖 */
+.mm-popover-grip {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  flex: none;
+  height: 10px;
+  margin-top: -10px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.mm-popover-grip::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: var(--text-faint, #999);
+  opacity: 0.45;
+  transition: opacity 0.12s;
+}
+.mm-popover-grip:hover::before,
+.mm-popover.is-moving .mm-popover-grip::before { opacity: 0.9; }
+.mm-popover.is-moving,
+.mm-popover.is-moving .mm-popover-grip { cursor: grabbing; }
+.mm-popover.is-moving { user-select: none; -webkit-user-select: none; }
+/* 拖开的弹窗和节点之间的连线 */
+.mm-popover-link {
+  position: absolute;
+  z-index: 3;
+  height: 0;
+  border-top: 1.5px dashed var(--text-faint, #999);
+  opacity: 0.7;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
 /* 备注里的表格（查看时脑图画的，编辑时装了 gogoga Table 由它画的）：和原生表格一样不超出备注框，长文字换行，
    拖宽、拖窄备注框表格跟着变；列太多、实在放不下时才横向滚动。表格组件默认按内容排宽（width: max-content） */
 .mm-note-table .ggt-table, .mm-note-live .ggt-table { width: auto; max-width: 100%; }
