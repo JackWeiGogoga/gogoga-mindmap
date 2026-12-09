@@ -105,6 +105,7 @@ import { AttachmentJanitor } from "./attachment-cleanup";
 import { scrollEditorLineToCenter, scrollParentWithin, scrollWithin } from "./scroll-inside";
 import { FileStateStore, LEGACY_KEYS, LegacyFileState, NoteCards, ViewportStore } from "./state";
 import { headingLimit, maxHeading } from "./heading-limit";
+import { snapshotForExport } from "./print-snapshot";
 
 const FRONTMATTER_KEY = "mindmap";
 /** Enhancing Mindmap（obsidian-enhancing-mindmap）的脑图文件标记：mindmap-plugin: basic */
@@ -669,10 +670,16 @@ export default class MindMapPlugin extends Plugin {
     // 0.60 以前「嵌入的脑图隐藏工具栏」是个开关：开着的迁到「自动隐藏」，旧键删掉
     if ("embedToolbarAutoHide" in raw) {
       const s = this.settings as MindMapSettings & { embedToolbarAutoHide?: boolean };
-      if (!("embedToolbar" in raw) && s.embedToolbarAutoHide) this.settings.embedToolbar = "autohide";
+      if (!("embedToolbar" in raw) && !("embedBarAutoHide" in raw) && s.embedToolbarAutoHide) this.settings.embedBarAutoHide = true;
       delete s.embedToolbarAutoHide;
       await this.saveSettings();
     }
+    // 1.20 以前「自动隐藏」是工具栏下拉的第三项（#75 拆成单独的开关，完整 / 自定义都能配）：迁成完整 + 开关打开
+    if ((this.settings.embedToolbar as string) === "autohide") {
+      this.settings.embedToolbar = "full";
+      this.settings.embedBarAutoHide = true;
+      await this.saveSettings();
+    } else if (this.settings.embedToolbar !== "custom") this.settings.embedToolbar = "full";
     // 0.56 以前的「打 1. 开始编号」叫 autoNumber、默认关；改名后按新默认（开）来，旧键删掉
     if ("autoNumber" in raw) {
       delete (this.settings as MindMapSettings & { autoNumber?: boolean }).autoNumber;
@@ -691,7 +698,7 @@ export default class MindMapPlugin extends Plugin {
    */
   applyEmbedToolbar(doc?: Document, on = true): void {
     for (const d of doc ? [doc] : this.allDocs()) {
-      d.body.classList.toggle("gg-mm-embed-toolbar-autohide", on && this.settings.embedToolbar === "autohide");
+      d.body.classList.toggle("gg-mm-embed-toolbar-autohide", on && this.settings.embedBarAutoHide);
       // 大纲面板显示完整标题（换行），默认一行放不下就省略
       d.body.classList.toggle("gg-mm-outline-wrap", on && this.settings.outlineWrap);
       // 大纲面板的缩进竖线（默认开）
@@ -1097,6 +1104,36 @@ export default class MindMapPlugin extends Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP)) {
       if (leaf.view instanceof MindMapView) leaf.view.applyFileState();
     }
+    this.syncEmbeds();
+  }
+
+  /**
+   * 嵌入的脑图（![[笔记]]、代码块）各自登记一个「按记下的备注状态对齐」的回调。同一张图常常同时开着好几份
+   * （阅读视图和实时预览各渲染一份、打开源文件的那份）：一份里收起备注，其余的跟着改（#75）
+   */
+  readonly embedSyncs = new Set<() => void>();
+
+  syncEmbeds(): void {
+    for (const f of this.embedSyncs) f();
+  }
+
+  /**
+   * 备注状态改了之后：打开着的脑图视图和嵌入的都对齐。推到下一帧，免得在画布自己的回调里重画它。
+   * 只改了单条备注（收起、大小）时脑图视图只对齐单条的状态，「备注展开」开关只在它真的改了时才对齐
+   */
+  private notesSyncTimer = 0;
+  private notesSyncExpanded = false;
+  syncNotesSoon(expanded = false): void {
+    this.notesSyncExpanded ||= expanded;
+    window.clearTimeout(this.notesSyncTimer);
+    this.notesSyncTimer = window.setTimeout(() => {
+      const all = this.notesSyncExpanded;
+      this.notesSyncExpanded = false;
+      for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP)) {
+        if (leaf.view instanceof MindMapView) leaf.view.applyNoteState(all);
+      }
+      this.syncEmbeds();
+    }, 0);
   }
 
   // ---------- 标注的显示 / 隐藏（按文件记） ----------
@@ -1117,6 +1154,7 @@ export default class MindMapPlugin extends Plugin {
 
   setNotesExpanded(path: string, expanded: boolean): void {
     this.fileState.set("notesExpanded", path, expanded);
+    this.syncNotesSoon(true);
   }
 
   /** 每条展开备注单独的状态（单独收起、拖出来的大小） */
@@ -1126,6 +1164,7 @@ export default class MindMapPlugin extends Plugin {
 
   setNoteCards(path: string, cards: NoteCards): void {
     this.fileState.set("noteCards", path, Object.keys(cards).length ? cards : undefined);
+    this.syncNotesSoon();
   }
 
   // ---------- 锁定编辑（按文件记，不写进笔记） ----------
@@ -2702,10 +2741,15 @@ export default class MindMapPlugin extends Plugin {
       };
       if (fixedHeight) sizeBlock();
       let lastWidth = 0;
+      // 导出 PDF、图片时换成整图（#75）；canvas 在下面才建，回调里用到时早已建好
+      const snap = () => void snapshotForExport(wrap, canvas);
       const ro = new ResizeObserver(() => {
         if (wrap.clientWidth === lastWidth) return;
         lastWidth = wrap.clientWidth;
-        wrap.win.requestAnimationFrame(sizeBlock);
+        wrap.win.requestAnimationFrame(() => {
+          sizeBlock();
+          snap();
+        });
       });
       ro.observe(wrap);
       child.register(() => ro.disconnect());
@@ -2746,6 +2790,15 @@ export default class MindMapPlugin extends Plugin {
         autoRefit: true,
         embedWheelLock: () => this.settings.embedWheel !== "always",
         ...this.blockCanvasOptions(),
+        notesExpanded: () => state.notesExpanded ?? this.settings.notesExpanded,
+        onNotesExpandedChange: (e) => {
+          state.notesExpanded = e;
+          this.syncNotesSoon(true);
+        },
+        onNoteCardsChange: (cards) => {
+          state.noteCards = cards;
+          this.syncNotesSoon();
+        },
         toolbarLayout: () => embedToolbarLayout(this.settings),
         host: this.canvasHost(() => ctx.sourcePath, child),
         onBigEdit: () => {
@@ -2795,7 +2848,10 @@ export default class MindMapPlugin extends Plugin {
         onLayout: (bounds) => {
           lastBounds = bounds;
           // 布局回调可能处在 ResizeObserver 链路里，直接改高度会触发 "loop completed" 警告；推到下一帧
-          wrap.win.requestAnimationFrame(sizeBlock);
+          wrap.win.requestAnimationFrame(() => {
+            sizeBlock();
+            snap();
+          });
         },
         onViewChange: (v) => {
           state.view = v;
@@ -2811,7 +2867,24 @@ export default class MindMapPlugin extends Plugin {
       // 手动拖过、缩放过的照旧恢复
       if (state.view && (!state.viewAuto || state.keepView)) canvas.setViewState(state.view, state.viewAuto);
       state.keepView = false;
+      if (state.noteCards) canvas.setNoteCards(state.noteCards);
       canvas.setDoc(doc);
+      // 同一个代码块在阅读视图和实时预览里各有一份：另一份改了备注状态，这份跟着对齐
+      const syncNotes = () => {
+        let redraw = false;
+        const e = state.notesExpanded ?? this.settings.notesExpanded;
+        if (canvas.isNotesExpanded() !== e) {
+          canvas.setNotesExpanded(e);
+          redraw = true;
+        }
+        if (JSON.stringify(state.noteCards ?? {}) !== JSON.stringify(canvas.getNoteCards())) {
+          canvas.setNoteCards(state.noteCards);
+          redraw = true;
+        }
+        if (redraw) canvas.render();
+      };
+      this.embedSyncs.add(syncNotes);
+      child.register(() => this.embedSyncs.delete(syncNotes));
       if (state.selected) canvas.selectPath(state.selected);
       if (state.focused) {
         // 写回后 Obsidian 会把整个代码块重新渲染成新元素，旧画布上的焦点跟着没了；
@@ -3651,6 +3724,9 @@ interface BlockState {
   /** 重新渲染前画布有焦点：新画布接着拿焦点，键盘操作不断 */
   focused: boolean;
   history: History;
+  /** 工具栏上切换过的「备注展开」、单条备注收起 / 固定 / 大小（#75：切阅读 / 编辑、重新渲染后不再全部展开回去） */
+  notesExpanded?: boolean;
+  noteCards?: NoteCards;
 }
 
 function joinPath(folder: string, name: string): string {

@@ -261,11 +261,13 @@ export interface MindMapSettings {
   headingsOnly: boolean;
   /** 列表项下的备注写成引用块：每行前加 > 写回，读的时候去掉一层（默认关） */
   quoteListNotes: boolean;
+  /** 嵌入的脑图的工具栏：full 和打开的脑图一样；custom 按 embedToolbarLayout 摆（以前的 autohide 拆成了下面的开关） */
+  embedToolbar: "full" | "custom";
   /**
-   * 嵌入的脑图的工具栏：full 和打开的脑图一样；custom 按 embedToolbarLayout 摆；
-   * autohide 阅读模式一直不显示，编辑模式鼠标移上去才显示（0.60 以前的 embedToolbarAutoHide 开关迁过来）
+   * 嵌入的脑图的工具栏自动隐藏：鼠标移到脑图上、或焦点在脑图里才显示，完整 / 自定义都能配（#75）。
+   * 1.20 以前是 embedToolbar 的第三个选项，阅读模式下一直不显示
    */
-  embedToolbar: "full" | "custom" | "autohide";
+  embedBarAutoHide: boolean;
   /** 笔记里嵌入的脑图上滚动鼠标滚轮：click 先点一下脑图才拿来平移（默认，没点过时滚页面），always 直接平移脑图（原来的） */
   embedWheel: "click" | "always";
   /** 嵌入的脑图选「自定义」时显示哪些按钮、什么顺序（空数组 = 默认：只留「打开 / 编辑」） */
@@ -364,6 +366,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   whatsNew: true,
   newFileTemplate: "",
   embedToolbar: "full",
+  embedBarAutoHide: false,
   embedWheel: "click",
   embedToolbarLayout: [],
   fileNameAsRoot: false,
@@ -531,6 +534,7 @@ export class MindMapSettingTab extends PluginSettingTab {
         // 选不选「自定义」决定这一页下面列不列按钮
         this.refresh();
         return;
+      case "embedBarAutoHide":
       case "outlineWrap":
       case "outlineGuides":
       case "touchToggles":
@@ -1131,20 +1135,27 @@ export class MindMapSettingTab extends PluginSettingTab {
         items: [reset, ...rows],
       };
     }
-    // 嵌入的脑图：最上面先选完整 / 自定义 / 自动隐藏，选了自定义才列按钮
-    const modes = { full: t("settings.embedToolbar.full"), custom: t("settings.embedToolbar.custom"), autohide: t("settings.embedToolbar.autohide") };
+    // 嵌入的脑图：最上面先选完整 / 自定义，再是自动隐藏开关（两种都能配），选了自定义才列按钮
+    const modes = { full: t("settings.embedToolbar.full"), custom: t("settings.embedToolbar.custom") };
     const mode: SettingDefinition = {
       name: t("settings.embedToolbar.name"),
       desc: t("settings.embedToolbar.desc"),
       aliases: ["embed", "嵌入", "简洁", "隐藏", "toolbar", "工具栏"],
       control: { type: "dropdown", key: "embedToolbar", options: modes },
     };
+    const autoHide: SettingDefinition = {
+      name: t("settings.embedBarAutoHide.name"),
+      desc: t("settings.embedBarAutoHide.desc"),
+      aliases: ["embed", "嵌入", "隐藏", "hide", "auto-hide", "自动隐藏", "工具栏"],
+      control: { type: "toggle", key: "embedBarAutoHide" },
+    };
     return {
       type: "page",
       name: t("bar.embedPage"),
       desc: t("bar.embedPageDesc"),
-      displayValue: () => (plugin.settings.embedToolbar === "custom" ? `${modes.custom} · ${count()}` : modes[plugin.settings.embedToolbar]),
-      items: plugin.settings.embedToolbar === "custom" ? [mode, reset, ...rows] : [mode],
+      displayValue: () =>
+        [plugin.settings.embedToolbar === "custom" ? `${modes.custom} · ${count()}` : modes.full, plugin.settings.embedBarAutoHide ? t("settings.embedToolbar.autohide") : ""].filter(Boolean).join(" · "),
+      items: plugin.settings.embedToolbar === "custom" ? [mode, autoHide, reset, ...rows] : [mode, autoHide],
     };
   }
 

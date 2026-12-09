@@ -5798,8 +5798,11 @@ export class MindMapCanvas {
       // 新加的先给个默认字样并全选，打字直接替换
       text: summaryFromMarker(before) || t("canvas.summaryDefault"),
       selectAll: true,
-      multiline: false,
+      // Shift+Enter 换行（存成 <br>），编辑时显示成真换行（zhiqiang 反馈）
+      multiline: true,
       format: true,
+      // Tab：提交文字，变成概要主题并加一个子主题（和选中概要按 Tab 一样）；跨分支概要没有概要主题
+      onTab: cross ? undefined : () => this.addTopicChild(start),
       // 文字变长变短要重新排位置（括号不动，文字跟着尖走）
       onChange: () => this.reflow(),
       done: (commit, raw, esc) => {
@@ -5896,7 +5899,17 @@ export class MindMapCanvas {
    */
   private editInPlace(
     host: HTMLElement,
-    opts: { text: string; selectAll: boolean; multiline: boolean; placeholder?: string; onChange?: () => void; done: (commit: boolean, text: string, esc?: boolean) => void; format?: boolean },
+    opts: {
+      text: string;
+      selectAll: boolean;
+      multiline: boolean;
+      placeholder?: string;
+      onChange?: () => void;
+      done: (commit: boolean, text: string, esc?: boolean) => void;
+      format?: boolean;
+      /** 按 Tab：先提交，再做这件事（概要：变成概要主题、加子主题） */
+      onTab?: () => void;
+    },
   ): InlineEditor {
     let finished = false;
     const finish = (commit: boolean, esc = false) => {
@@ -5919,6 +5932,12 @@ export class MindMapCanvas {
         if (ev.key === "Enter" && !(opts.multiline && ev.shiftKey)) {
           ev.preventDefault();
           finish(true);
+          return true;
+        }
+        if (opts.onTab && ev.key === "Tab" && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+          ev.preventDefault();
+          finish(true);
+          opts.onTab();
           return true;
         }
         // Esc 和节点一样保留打的字，想放弃用 ⌘Z

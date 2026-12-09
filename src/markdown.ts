@@ -117,16 +117,22 @@ export function markerText(s: string): string {
 }
 
 /**
- * 概要文字 → 标记里的样子：和 markerText 一样只留一行，但文字颜色 <span style="…">、荧光笔 <mark style="…">
+ * 概要文字 → 标记里的样子：标记只能占一行，换行写成 <br>（和标注一样）；文字颜色 <span style="…">、荧光笔 <mark style="…">
  * 的属性改用单引号（双引号会截断标记，markerText 直接删掉就把颜色弄坏了）
  */
 export function summaryToMarker(s: string): string {
-  return markerText(s.replace(/<(span|mark) style="([^"<>]*)">/g, "<$1 style='$2'>"));
+  const lines = s
+    .replace(/<(span|mark) style="([^"<>]*)">/g, "<$1 style='$2'>")
+    .split(/\r?\n/)
+    .map((l) => l.trim());
+  while (lines.length && !lines[lines.length - 1]) lines.pop();
+  while (lines.length && !lines[0]) lines.shift();
+  return markerText(lines.join("<br>"));
 }
 
-/** 标记里的概要文字 → 编辑框里的样子：颜色属性换回双引号，格式栏才认得出已经上的颜色 */
+/** 标记里的概要文字 → 编辑框里的样子：<br> 换回换行，颜色属性换回双引号，格式栏才认得出已经上的颜色 */
 export function summaryFromMarker(s: string): string {
-  return s.replace(/<(span|mark) style='([^'<>]*)'>/g, '<$1 style="$2">');
+  return s.replace(/<br\s*\/?>/gi, "\n").replace(/<(span|mark) style='([^'<>]*)'>/g, '<$1 style="$2">');
 }
 
 /** 从标签末尾摘出我们认识的 %% 标记；不认识的注释原样留在文本里 */

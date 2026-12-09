@@ -235,6 +235,24 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     this.canvas?.setLocked(locked);
   }
 
+  /** 别处（嵌入的同一张图）改了备注状态：单条备注的收起、大小跟着对齐；expanded 时「备注展开」开关也对齐 */
+  applyNoteState(expanded: boolean): void {
+    const path = this.file?.path;
+    const c = this.canvas;
+    if (!path || !c) return;
+    let redraw = false;
+    if (expanded && c.isNotesExpanded() !== this.plugin.isNotesExpanded(path)) {
+      c.setNotesExpanded(this.plugin.isNotesExpanded(path));
+      redraw = true;
+    }
+    const cards = this.plugin.getNoteCards(path);
+    if (JSON.stringify(cards ?? {}) !== JSON.stringify(c.getNoteCards())) {
+      c.setNoteCards(cards);
+      redraw = true;
+    }
+    if (redraw) c.render();
+  }
+
   /** state.json 被别的设备同步改过：按新的锁定、标注、备注状态更新这张图 */
   applyFileState(): void {
     const path = this.file?.path;

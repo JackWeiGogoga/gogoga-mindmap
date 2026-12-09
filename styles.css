@@ -2393,11 +2393,10 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 }
 .gg-mm-root.is-recite :is(.mm-callout, .mm-callout-tail, .mm-note-card, .mm-note-link).is-answer-covered { visibility: hidden; }
 
-/* 设置「嵌入的脑图隐藏工具栏」：阅读模式不显示；编辑模式和白板卡片里鼠标移上来或焦点在图里时才显示。
-   改图的时候（is-editable）也一样，鼠标移开、点到外面就收起来 */
-body.gg-mm-embed-toolbar-autohide .markdown-preview-view .gg-mm-root.is-embedded:not(.is-editable):not(.canvas-node *) .gg-mm-toolbar { display: none; }
-body.gg-mm-embed-toolbar-autohide :is(.markdown-source-view, .canvas-node) .gg-mm-root.is-embedded .gg-mm-toolbar { transition: opacity 0.15s; }
-body.gg-mm-embed-toolbar-autohide :is(.markdown-source-view, .canvas-node) .gg-mm-root.is-embedded:not(:hover):not(:focus-within) .gg-mm-toolbar { opacity: 0; pointer-events: none; }
+/* 设置「自动隐藏工具栏」（嵌入的脑图，#75 起和完整 / 自定义分开）：阅读模式、编辑模式、白板卡片里都是
+   鼠标移上来或焦点在图里时才显示。改图的时候（is-editable）也一样，鼠标移开、点到外面就收起来 */
+body.gg-mm-embed-toolbar-autohide :is(.markdown-preview-view, .markdown-source-view, .canvas-node) .gg-mm-root.is-embedded .gg-mm-toolbar { transition: opacity 0.15s; }
+body.gg-mm-embed-toolbar-autohide :is(.markdown-preview-view, .markdown-source-view, .canvas-node) .gg-mm-root.is-embedded:not(:hover):not(:focus-within) .gg-mm-toolbar { opacity: 0; pointer-events: none; }
 
 /* 白板卡片里的嵌入脑图：铺满卡片 */
 .mm-file-embed.mm-in-canvas { height: 100%; }
@@ -4172,3 +4171,8 @@ body.gg-mm-zen-app.is-hidden-frameless:not(.is-fullscreen) .workspace-tabs.mod-t
 .gg-mm-root:has(> .gg-mm-toolbar[data-pos="left"]) .mm-minimap { left: 64px; }
 /* 大图空闲时在后台量节点大小：量完就删，不显示 */
 .gg-mm-node.mm-idle-measure { visibility: hidden; }
+
+/* 导出 PDF、导出图片（#75）：嵌入的脑图换成整图，跟着页面宽度缩放，小图不放大；画布、工具栏都不要 */
+.mm-codeblock.is-export-snap { height: auto !important; border: none; background: none; }
+.mm-codeblock.is-export-snap > :not(img.mm-export-snap) { display: none !important; }
+.mm-codeblock.is-export-snap > img.mm-export-snap { display: block; max-width: 100%; height: auto; margin: 0 auto; }

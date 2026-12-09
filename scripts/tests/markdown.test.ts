@@ -905,3 +905,18 @@ test("粘贴：Word 软回车、\\u2028、\\u2029、\\r 分的行，照样一行
     );
   }
 });
+
+test("概要文字换行：编辑框里的换行存成 <br>，读回来变回换行；首尾空行去掉，颜色属性照旧换引号", async () => {
+  const { summaryToMarker, summaryFromMarker } = await import("../../src/markdown");
+  assert.equal(summaryToMarker("第一行\n第二行"), "第一行<br>第二行");
+  assert.equal(summaryToMarker("\n 第一行 \n\n第三行\n\n"), "第一行<br><br>第三行");
+  assert.equal(summaryFromMarker("第一行<br>第二行<BR/>三"), "第一行\n第二行\n三");
+  const colored = '<span style="color: red">红</span>\n下一行';
+  assert.equal(summaryToMarker(colored), "<span style='color: red'>红</span><br>下一行");
+  assert.equal(summaryFromMarker(summaryToMarker(colored)), colored);
+  // 写进文件后再解析：还是同一段文字
+  const md = `- 甲 %%summary "${summaryToMarker("一\n二")}"%%\n- 乙\n`;
+  const doc = parseMarkdown(md, { fallbackTitle: "" });
+  assert.equal(doc.root.children[0].summary?.text, "一<br>二");
+  assert.equal(serializeMarkdown(doc), md);
+});

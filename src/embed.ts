@@ -22,6 +22,7 @@ import { describeLost, parseXmind, sheetImageUrls, xmindSheetToDoc } from "./xmi
 import type { MindNode } from "./model";
 import { parseColorList } from "./format";
 import { t } from "./i18n";
+import { snapshotForExport } from "./print-snapshot";
 
 interface EmbedContext {
   app: App;
@@ -115,6 +116,25 @@ export class MindMapEmbed extends Component {
   }
 
   onload(): void {
+    // 同一个文件的其他份（阅读 / 实时预览、打开的源文件）改了备注展开、单条收起：这份跟着对齐（#75）
+    const sync = () => {
+      const c = this.canvas;
+      if (!c) return;
+      const path = this.file.path;
+      let redraw = false;
+      if (c.isNotesExpanded() !== this.plugin.isNotesExpanded(path)) {
+        c.setNotesExpanded(this.plugin.isNotesExpanded(path));
+        redraw = true;
+      }
+      const cards = this.plugin.getNoteCards(path);
+      if (JSON.stringify(cards ?? {}) !== JSON.stringify(c.getNoteCards())) {
+        c.setNoteCards(cards);
+        redraw = true;
+      }
+      if (redraw) c.render();
+    };
+    this.plugin.embedSyncs.add(sync);
+    this.register(() => this.plugin.embedSyncs.delete(sync));
     this.registerEvent(
       this.plugin.app.vault.on("modify", (f) => {
         if (f === this.file) void this.loadFile();
@@ -180,7 +200,10 @@ export class MindMapEmbed extends Component {
         caretAtEnd: () => settings.editCaret === "end",
         autoPair: () => settings.autoPair,
         dragToFloat: () => settings.dragToFloat,
-        notesExpanded: () => settings.notesExpanded,
+        // 备注展开、单条收起 / 固定和打开这个文件时共用一份，按文件记住（#75）
+        notesExpanded: () => this.plugin.isNotesExpanded(this.file.path),
+        onNotesExpandedChange: (e) => this.plugin.setNotesExpanded(this.file.path, e),
+        onNoteCardsChange: (cards) => this.plugin.setNoteCards(this.file.path, cards),
         noteCardFilter: () => settings.noteCardShow,
         taskProgress: () => settings.taskProgress,
         taskProgressPos: () => settings.taskProgressPos,
@@ -217,6 +240,8 @@ export class MindMapEmbed extends Component {
       this.register(() => ro.disconnect());
     }
     this.canvas.setBackground(fm(BACKGROUND_KEY));
+    const cards = this.plugin.getNoteCards(this.file.path);
+    if (JSON.stringify(cards ?? {}) !== JSON.stringify(this.canvas.getNoteCards())) this.canvas.setNoteCards(cards);
     this.canvas.setDoc(doc);
     // 旧节点用的图片地址要等新图换上之后再释放
     this.releaseImages?.();
@@ -246,6 +271,8 @@ export class MindMapEmbed extends Component {
       wrap.setCssStyles({ height: `${h}px` });
     }
     this.fitAndZoom();
+    // 导出 PDF、图片时换成整图（#75）
+    if (this.canvas) void snapshotForExport(wrap, this.canvas);
   }
 
   private applyingZoom = false;
