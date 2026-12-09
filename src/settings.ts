@@ -183,6 +183,8 @@ export interface MindMapSettings {
   leftDrag: "pan" | "select";
   /** 进入编辑节点时：select 全选文字（打字直接替换），end 光标放在末尾 */
   editCaret: "select" | "end";
+  /** 手机、平板上编辑节点时按回车（键盘的回车 / 发送键）：换行（默认），或者确认（B 站反馈：手机键盘没有 Shift，回车确认就没法换行） */
+  mobileEnter: "newline" | "commit";
   /** 编辑节点时自动配对引号、括号、书名号（#55，默认关） */
   autoPair: boolean;
   /** 拆成子节点：原来的文字留着（默认）；关掉时整个节点拆分就由拆出来的几段代替，只拆选中的文字就把选中的那段去掉 */
@@ -341,6 +343,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   virtualize: true,
   leftDrag: "pan",
   editCaret: "select",
+  mobileEnter: "newline",
   autoPair: false,
   splitKeepOriginal: true,
   keepBlankLines: false,
@@ -667,6 +670,7 @@ export class MindMapSettingTab extends PluginSettingTab {
       ),
       page(t("settings.group.edit"), t("settings.page.edit"), [
         dropdown("editCaret", t("settings.editCaret.name"), t("settings.editCaret.desc"), { select: t("settings.editCaret.select"), end: t("settings.editCaret.end") }, ["cursor", "光标"]),
+        dropdown("mobileEnter", t("settings.mobileEnter.name"), t("settings.mobileEnter.desc"), { newline: t("settings.mobileEnter.newline"), commit: t("settings.mobileEnter.commit") }, ["enter", "return", "回车", "换行", "发送", "手机", "phone", "mobile"]),
         toggle("autoPair", t("settings.autoPair.name"), t("settings.autoPair.desc"), ["pair", "bracket", "quote", "配对", "括号", "引号", "书名号", "Easy Typing"]),
         toggle("keepBlankLines", t("settings.keepBlankLines.name"), t("settings.keepBlankLines.desc"), ["blank line", "空行", "换行", "多行"]),
         toggle("keepEdgeSpaces", t("settings.keepEdgeSpaces.name"), t("settings.keepEdgeSpaces.desc"), ["space", "空格", "nbsp", "缩进", "开头", "结尾"]),

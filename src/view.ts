@@ -615,6 +615,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       colorMemory: this.plugin.colorMemory,
       marqueeDrag: () => this.plugin.settings.leftDrag === "select",
       caretAtEnd: () => this.plugin.settings.editCaret === "end",
+      enterNewline: () => Platform.isMobile && this.plugin.settings.mobileEnter !== "commit",
       autoPair: () => this.plugin.settings.autoPair,
       dragToFloat: () => this.plugin.settings.dragToFloat,
       calloutsHidden: () => this.plugin.isCalloutsHidden(this.file?.path ?? ""),

@@ -10,6 +10,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
   - Hide bold: bold text is covered like `==highlights==` and revealed with a click, and bold text becomes a cloze card in review. Off by default, since bold is often just emphasis.
 
 ### Changed
+- On phones and tablets, the keyboard's return key now adds a new line while editing a node (Bilibili feedback: on-screen keyboards have no Shift, so return confirming the edit left no way to break a line), and the key is labelled accordingly; tap elsewhere to finish. To have return confirm the edit, set **Return key on phones and tablets** (Settings → Editing and interaction, also in Quick settings) to Confirm; the key then reads Done. Desktop is unchanged.
 - The side by side button at the top right of Markdown notes now shows only on mind map notes by default, instead of on every note. **Side by side button in Markdown view** (Settings → Markdown and embeds) offers Mind map notes only, All notes and Don't show; if you had turned it off, it stays off. Any note can still be opened side by side from its ⋯ menu.
 
 ### Fixed

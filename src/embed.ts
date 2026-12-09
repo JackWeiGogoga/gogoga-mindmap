@@ -199,6 +199,7 @@ export class MindMapEmbed extends Component {
         colorMemory: this.plugin.colorMemory,
         marqueeDrag: () => settings.leftDrag === "select",
         caretAtEnd: () => settings.editCaret === "end",
+        enterNewline: () => Platform.isMobile && settings.mobileEnter !== "commit",
         autoPair: () => settings.autoPair,
         dragToFloat: () => settings.dragToFloat,
         // 备注展开、单条收起 / 固定和打开这个文件时共用一份，按文件记住（#75）

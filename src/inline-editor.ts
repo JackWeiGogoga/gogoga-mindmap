@@ -21,6 +21,10 @@ export interface InlineEditorOptions {
   /** Shift+Enter 换行；单行的（概要、关联线文字、外框标题）不开 */
   multiline: boolean;
   placeholder?: string;
+  /** 手机键盘回车键上写什么：enter 换行、done 完成 */
+  enterHint?: "enter" | "done";
+  /** 回车也换行（手机上：键盘没有 Shift）；宿主的按键处理要放过回车，这里才收得到 */
+  enterBreaks?: () => boolean;
   /** 自动配对引号、括号、书名号（设置 autoPair，#55）；每次输入时问一次，改了设置马上生效 */
   autoPair?: () => boolean;
   /** 按键先交给宿主：返回 true 表示处理过了，编辑框不再处理 */
@@ -124,7 +128,12 @@ export class InlineEditor {
           Prec.high(keymap.of([{ key: "Backspace", run: (view) => !!opts.autoPair?.() && this.pairDelete(view) }])),
           history(),
           // 回车归宿主（提交）；能换行的用 Shift+Enter
-          keymap.of([...(opts.multiline ? [{ key: "Shift-Enter", run: insertFormatBreak }] : []), ...historyKeymap, ...defaultKeymap.filter((b) => b.key !== "Enter")]),
+          keymap.of([
+            ...(opts.multiline ? [{ key: "Shift-Enter", run: insertFormatBreak }] : []),
+            ...(opts.multiline && opts.enterBreaks ? [{ key: "Enter", run: (v: EditorView) => !!opts.enterBreaks?.() && insertFormatBreak(v) }] : []),
+            ...historyKeymap,
+            ...defaultKeymap.filter((b) => b.key !== "Enter"),
+          ]),
           EditorView.lineWrapping,
           scrollInsideEditor(),
           ...formatPreview("mm-ed", !!opts.hideSyntax),
@@ -174,6 +183,7 @@ export class InlineEditor {
         true,
       );
     }
+    if (opts.enterHint) this.view.contentDOM.setAttribute("enterkeyhint", opts.enterHint);
     this.view.focus();
   }
 

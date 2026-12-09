@@ -479,6 +479,8 @@ export interface CanvasOptions {
   marqueeDrag?: () => boolean;
   /** 返回 true 时进入编辑把光标放在文字末尾；否则全选（默认，打字直接替换） */
   caretAtEnd?: () => boolean;
+  /** 编辑节点时回车是换行（手机、平板上默认这样：键盘没有 Shift）；⌘↵ / Ctrl+↵ 照样确认 */
+  enterNewline?: () => boolean;
   /** 编辑节点时自动配对引号、括号（设置 autoPair，#55） */
   autoPair?: () => boolean;
   /** 返回 true 时把节点拖到空白处会变成自由主题（XMind 的习惯）；否则拖到空白处是取消 */
@@ -9009,7 +9011,11 @@ export class MindMapCanvas {
       }
     }
     if (this.editing) {
-      if (ev.key === "Enter" && !ev.shiftKey) {
+      if (ev.key === "Enter" && !ev.shiftKey && !mod && this.opts.enterNewline?.()) {
+        // 手机上回车换行（键盘没有 Shift）；点别处、⌘↵ 确认。换行交给编辑框自己的按键（InlineEditor 的 enterBreaks）：
+        // 安卓的屏幕键盘先经输入法把换行插进 DOM、随后才补发 Enter，CodeMirror 会把两者并成一次回车走按键表，
+        // 在这里插会和它那次叠成两行，还会被整个撤回
+      } else if (ev.key === "Enter" && !ev.shiftKey) {
         ev.preventDefault();
         this.commitEdit();
       } else if (ev.key === "Escape") {
@@ -10727,6 +10733,9 @@ export class MindMapCanvas {
       selectAll: !caret && (named || !this.opts.caretAtEnd?.()),
       autoPair: this.autoPairOn,
       multiline: true,
+      // 键盘上的回车键写「换行」还是「完成」（不然安卓显示成「发送」，看着像会确认）
+      enterHint: this.opts.enterNewline?.() ? "enter" : "done",
+      enterBreaks: () => !!this.opts.enterNewline?.(),
       // 回车提交、Esc、Tab、链接补全的上下键、⌘B 这些走画布的按键处理；画布没处理的（打字、方向键、⌘Z）归编辑框
       onKey: (ev) => {
         this.onKeyDown(ev);

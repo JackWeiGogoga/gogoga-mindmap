@@ -891,6 +891,18 @@ export default class MindMapPlugin extends Plugin {
                 this.applyEmbedToolbar();
               },
             },
+            {
+              label: t("settings.mobileEnter.name"),
+              value: s.mobileEnter,
+              options: [
+                { value: "newline", label: t("settings.mobileEnter.newline") },
+                { value: "commit", label: t("settings.mobileEnter.commit") },
+              ],
+              set: (v: boolean | string | number) => {
+                s.mobileEnter = v === "commit" ? "commit" : "newline";
+                save();
+              },
+            },
           ]
         : []),
       {
@@ -3010,6 +3022,7 @@ export default class MindMapPlugin extends Plugin {
       colorMemory: this.colorMemory,
       marqueeDrag: () => this.settings.leftDrag === "select",
       caretAtEnd: () => this.settings.editCaret === "end",
+      enterNewline: () => Platform.isMobile && this.settings.mobileEnter !== "commit",
       autoPair: () => this.settings.autoPair,
       dragToFloat: () => this.settings.dragToFloat,
       notesExpanded: () => this.settings.notesExpanded,
