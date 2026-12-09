@@ -3,7 +3,7 @@
  * 增删、移动行列时，注释里按坐标记的东西（底色）和按列记的东西（列宽）跟着挪。
  */
 
-import { type Align, type Calc, type CellColor, type ColType, cellFromSource, cellRef, parseRange, parseRef, rangeRef, type Rect, type Table, type TableDensity, type TableMeta, type TableStyle, type VAlign } from "./table";
+import { type Align, type Calc, type CellColor, type ColType, cellFromSource, cellRef, parseRange, parseRef, rangeRef, type Rect, ROW_MAX_H, ROW_MIN_H, type Table, type TableDensity, type TableMeta, type TableStyle, type VAlign } from "./table";
 import { fillSeries } from "./fill";
 import { formatNumber, joinTags, type NumFmt, readDate, reformatDate, reformatNumber, splitTags, trimZeros, type Ymd } from "./coltype";
 import { evalFormula, type FxEmpty, type FxError, type FxNode, formatFx, formulaRefs, fxEmptyOf, fxErrorOf, nameOk, parseFormula, renameInFormula } from "./formula";
@@ -23,6 +23,8 @@ function cloneMeta(m: TableMeta): TableMeta {
   if (m.bg) out.bg = { ...m.bg };
   if (m.fg) out.fg = { ...m.fg };
   if (m.fz) out.fz = { ...m.fz };
+  if (m.rh) out.rh = { ...m.rh };
+  if (m.trunc) out.trunc = m.trunc.slice();
   if (m.calc) out.calc = m.calc.slice();
   if (m.fx) out.fx = m.fx.slice();
   if (m.fxd) out.fxd = m.fxd.slice();
@@ -72,6 +74,17 @@ function remapCells(meta: TableMeta, map: (r: number, c: number) => [number, num
   }
 }
 
+/** 按行记的设置（行高，键是行号）跟着行变：fr 给出旧行号的新位置（null 是删掉了） */
+function remapRows(meta: TableMeta, fr: (r: number) => number | null): void {
+  if (!meta.rh) return;
+  const next: Record<string, number> = {};
+  for (const [k, v] of Object.entries(meta.rh)) {
+    const to = fr(Number(k) - 1);
+    if (to !== null) next[String(to + 1)] = v;
+  }
+  meta.rh = next;
+}
+
 /**
  * 合并区域跟着行列变：fr / fc 给出旧行号 / 列号的新位置（null 是删掉了）。
  * grow：插入行列时，插在合并区域中间的新行列算进去（区域变大）；挪动时要求还连在一起，断开了就取消这个合并
@@ -103,7 +116,7 @@ function remapMerges(meta: TableMeta, fr: (r: number) => number | null, fc: (c: 
 }
 
 /** 按列记的设置（列宽、合计方式、状态选项）：插、删、挪列时一起改 */
-const COL_KEYS = ["w", "calc", "opts", "va", "fx", "fxd", "ty", "cv"] as const;
+const COL_KEYS = ["w", "calc", "opts", "va", "fx", "fxd", "ty", "cv", "trunc"] as const;
 function spliceCols(meta: TableMeta, n: number, op: (a: unknown[]) => void): void {
   for (const key of COL_KEYS) {
     const src = meta[key] as unknown[] | undefined;
@@ -138,6 +151,7 @@ export function insertRow(t: Table, at: number): Table {
   const h = headRows(t);
   n.cells.splice(i, 0, Array.from({ length: colCount(t) }, () => ""));
   remapCells(n.meta, (r, c) => [r >= i ? r + 1 : r, c]);
+  remapRows(n.meta, (r) => (r >= i ? r + 1 : r));
   remapMerges(n.meta, (r) => (r >= i ? r + 1 : r), (c) => c, true);
   // 插在表头区里：表头跟着多一行
   if (i < h) withHead(n, h + 1);
@@ -154,6 +168,7 @@ export function deleteRow(t: Table, r: number): Table {
   if (hasTotal(t) && r === rowCount(t) - 1) delete n.meta.calc;
   n.cells.splice(r, 1);
   remapCells(n.meta, (rr, c) => (rr === r ? null : [rr > r ? rr - 1 : rr, c]));
+  remapRows(n.meta, (rr) => (rr === r ? null : rr > r ? rr - 1 : rr));
   remapMerges(n.meta, (rr) => (rr === r ? null : rr > r ? rr - 1 : rr), (c) => c, false);
   return n;
 }
@@ -169,6 +184,7 @@ function deleteFirstHeadRow(t: Table): Table {
   const n = cloneTable(t);
   n.cells.splice(0, 1);
   remapCells(n.meta, (rr, c) => (rr === 0 ? null : [rr - 1, c]));
+  remapRows(n.meta, (rr) => (rr === 0 ? null : rr - 1));
   remapMerges(n.meta, (rr) => (rr === 0 ? null : rr - 1), (c) => c, false);
   if (n.meta.merge) {
     n.meta.merge = n.meta.merge.filter((m) => {
@@ -214,6 +230,7 @@ export function moveRow(t: Table, from: number, to: number): Table {
   const [row] = n.cells.splice(from, 1);
   n.cells.splice(dest, 0, row);
   remapCells(n.meta, (r, c) => [movedIndex(r, from, dest), c]);
+  remapRows(n.meta, (r) => movedIndex(r, from, dest));
   remapMerges(n.meta, (r) => movedIndex(r, from, dest), (c) => c, false);
   return n;
 }
@@ -508,8 +525,8 @@ export function setTableLook(t: Table, look: { style?: TableStyle | null; densit
     if (look.headerCol) n.meta.headerCol = true;
     else {
       delete n.meta.headerCol;
-      // 冻结是标题列的一个选项：标题列关了，冻结也去掉
-      delete n.meta.freeze;
+      // 「冻结标题列」是标题列的一个选项：标题列关了，冻结也去掉（从列菜单冻结了好几列的不动）
+      if (n.meta.freeze === 1) delete n.meta.freeze;
     }
   }
   if (look.freeze !== undefined) {
@@ -549,6 +566,63 @@ export function setColLock(t: Table, on: boolean): Table {
   const n = cloneTable(t);
   if (on) n.meta.lock = 1;
   else delete n.meta.lock;
+  return n;
+}
+
+// ---------- 冻结列、行高、截断 ----------
+
+/** 实际冻结前几列：至少留一列能滚动（写的列数比表还多时按「除了最后一列」算）；0 是不冻结 */
+export function frozenCols(t: Table): number {
+  const f = t.meta.freeze;
+  if (typeof f !== "number" || f < 1) return 0;
+  return Math.max(0, Math.min(f, colCount(t) - 1));
+}
+
+/** 冻结前 n 列（列菜单「冻结到这一列」）；null 或 0 取消冻结 */
+export function setFreeze(t: Table, n: number | null): Table {
+  const v = n && n >= 1 ? Math.min(Math.floor(n), Math.max(1, colCount(t) - 1)) : null;
+  if ((t.meta.freeze ?? null) === v) return t;
+  const c = cloneTable(t);
+  if (v) c.meta.freeze = v;
+  else delete c.meta.freeze;
+  return c;
+}
+
+/** 第 r 行（从 0 数）设的行高；没设是 null */
+export function rowHeightOf(t: Table, r: number): number | null {
+  return t.meta.rh?.[String(r + 1)] ?? null;
+}
+
+/** 设几行的行高（像素）；null 恢复自动 */
+export function setRowHeight(t: Table, rows: readonly number[], h: number | null): Table {
+  const v = h === null ? null : Math.round(Math.max(ROW_MIN_H, Math.min(ROW_MAX_H, h)));
+  const ok = rows.filter((r) => r >= 0 && r < rowCount(t));
+  if (ok.every((r) => rowHeightOf(t, r) === v)) return t;
+  const n = cloneTable(t);
+  const rh = { ...(n.meta.rh ?? {}) };
+  for (const r of ok) {
+    if (v === null) delete rh[String(r + 1)];
+    else rh[String(r + 1)] = v;
+  }
+  if (Object.keys(rh).length) n.meta.rh = rh;
+  else delete n.meta.rh;
+  return n;
+}
+
+/** 这一列文字过长时是不是截断成「…」 */
+export function truncOf(t: Table, c: number): boolean {
+  return t.meta.trunc?.[c] === 1;
+}
+
+/** 几列的「文字过长时截断」开关 */
+export function setTrunc(t: Table, cols: readonly number[], on: boolean): Table {
+  const ok = cols.filter((c) => c >= 0 && c < colCount(t));
+  if (ok.every((c) => truncOf(t, c) === on)) return t;
+  const n = cloneTable(t);
+  const a = Array.from({ length: colCount(t) }, (_, i) => n.meta.trunc?.[i] ?? null);
+  for (const c of ok) a[c] = on ? 1 : null;
+  if (a.some(Boolean)) n.meta.trunc = a;
+  else delete n.meta.trunc;
   return n;
 }
 
@@ -676,6 +750,7 @@ export function sortRows(t: Table, c: number, desc: boolean, lastFixed = false, 
     pos.set(from, i + h);
   });
   remapCells(n.meta, (r, cc) => [pos.get(r) ?? r, cc]);
+  remapRows(n.meta, (r) => pos.get(r) ?? r);
   return n;
 }
 
@@ -692,6 +767,8 @@ export function duplicateRow(t: Table, r: number): Table {
     }
     (n.meta as Record<string, unknown>)[key] = m;
   }
+  const h = rowHeightOf(t, r);
+  if (h) n.meta.rh = { ...(n.meta.rh ?? {}), [String(r + 2)]: h };
   return n;
 }
 
@@ -713,6 +790,7 @@ export function duplicateCol(t: Table, c: number): Table {
     n.meta.opts = opts;
   }
   if (formulaOf(t, c)) n = setFormula(n, c + 1, formulaOf(t, c), fxPlacesOf(t, c));
+  if (truncOf(t, c)) n = setTrunc(n, [c + 1], true);
   for (const key of ["bg", "fg", "fz"] as const) {
     const m: Record<string, unknown> = { ...(n.meta[key] ?? {}) };
     for (let r = 0; r < rowCount(t); r++) {
@@ -815,6 +893,45 @@ export function calcColumn(t: Table, c: number, how: Calc): string {
     return fmt(avg, Number.isInteger(avg) ? places : Math.max(places, 2), pct);
   }
   return fmt(how === "max" ? Math.max(...vals) : Math.min(...vals), places, pct);
+}
+
+/** 选中一片格子时的统计（像表格软件底下的状态栏）：数是能读成数的格子，计数算不空的格子 */
+export interface RangeStats {
+  /** 不空的格子数 */
+  count: number;
+  /** 能读成数的格子数；0 时 sum 这些都是空字符串 */
+  nums: number;
+  sum: string;
+  avg: string;
+  min: string;
+  max: string;
+}
+
+/**
+ * 一片格子的求和、平均、计数、最大、最小（只算，不改表）。cells 里同一格只给一次（合并格给左上角）。
+ * 写法和合计行一样（小数位取最多的那格、都是百分数时带 %）；都在同一个数字列里时按这一列的数字格式写
+ */
+export function rangeStats(t: Table, cells: readonly { r: number; c: number }[]): RangeStats {
+  const texts = cells.map((p) => t.cells[p.r]?.[p.c] ?? "");
+  const count = texts.filter((x) => x.trim()).length;
+  const nums = texts.map(parseNum).filter((x): x is NonNullable<ReturnType<typeof parseNum>> => !!x);
+  if (!nums.length) return { count, nums: 0, sum: "", avg: "", min: "", max: "" };
+  const places = Math.max(...nums.map((x) => x.places));
+  const pct = nums.every((x) => x.pct);
+  const vals = nums.map((x) => x.v);
+  const total = vals.reduce((a, b) => a + b, 0);
+  const avg = total / vals.length;
+  const cs = new Set(cells.map((p) => p.c));
+  const nf = cs.size === 1 ? numFmtOf(t, [...cs][0]) : null;
+  const out = (v: string) => (nf && v ? reformatNumber(v, nf) : v);
+  return {
+    count,
+    nums: nums.length,
+    sum: out(fmt(total, places, pct)),
+    avg: out(fmt(avg, Number.isInteger(avg) ? places : Math.max(places, 2), pct)),
+    min: out(fmt(Math.min(...vals), places, pct)),
+    max: out(fmt(Math.max(...vals), places, pct)),
+  };
 }
 
 /** 合计行第一格的默认名字：各列都是求和叫「合计」，混着平均、最大、计数这些叫「统计」（B 站 lucent2019 的建议） */
@@ -1314,10 +1431,19 @@ export function subTable(t: Table, rect: Rect): Table {
   meta.bg = shift(t.meta.bg);
   meta.fg = shift(t.meta.fg);
   meta.fz = shift(t.meta.fz);
+  meta.trunc = cols(t.meta.trunc) as TableMeta["trunc"];
+  if (t.meta.rh) {
+    const rh: Record<string, number> = {};
+    for (const [k, v] of Object.entries(t.meta.rh)) {
+      const r = Number(k) - 1;
+      if (r >= r1 && r <= r2) rh[String(r - r1 + 1)] = v;
+    }
+    meta.rh = Object.keys(rh).length ? rh : undefined;
+  }
   if (c1 > 0) {
     delete meta.headerCol;
     delete meta.freeze;
-  }
+  } else if (meta.freeze && meta.freeze > c2 - c1 + 1) meta.freeze = c2 - c1 + 1;
   const crosses = (m: Rect) => m.r1 < head && m.r2 >= head;
   meta.merge = merges(t)
     .map((m) => ({ r1: Math.max(m.r1, r1) - r1, c1: Math.max(m.c1, c1) - c1, r2: Math.min(m.r2, r2) - r1, c2: Math.min(m.c2, c2) - c1 }))

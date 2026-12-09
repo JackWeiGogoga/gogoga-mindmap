@@ -3028,6 +3028,28 @@ body.ggt-cell-editing .mobile-toolbar { display: none !important; }
 .ggt-mobile-sep { flex: none; width: 1px; height: 20px; margin: 0 4px; background: var(--background-modifier-border); }
 .ggt.is-resizing, .ggt.is-resizing * { cursor: col-resize !important; user-select: none; }
 
+/* 行高线：鼠标靠近任意一行的下边线时出现，横贯整张表（看得见的那一段） */
+.ggt-row-resize { position: absolute; z-index: 5; height: 9px; cursor: row-resize; touch-action: none; display: none; }
+.ggt-row-resize.is-shown, .ggt-row-resize.is-active { display: block; }
+.ggt-row-resize::after { content: ""; position: absolute; left: 0; right: 0; top: 3px; height: 2px; border-radius: 1px; background: var(--ggt-sel); opacity: 0.7; }
+.ggt-row-resize.is-active::after { opacity: 1; }
+.ggt.is-row-resizing, .ggt.is-row-resizing * { cursor: row-resize !important; user-select: none; }
+/* 拖过行高的行：格子按设的高度画，超出的字藏起来；编辑这一格时照常撑开，整格的字都看得到 */
+.ggt .ggt-cell.is-rh:not(.is-editing) > .ggt-content { box-sizing: border-box; min-height: 0; max-height: calc(var(--ggt-rh) - 1px); overflow: hidden; }
+/* 文字过长时截断：只显示一行，超出的地方显示「…」（按列设）。编辑时照常换行显示全部 */
+.ggt .ggt-cell.is-trunc:not(.is-editing) > .ggt-content { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+
+/* 选区统计：表格正下方一条（和加行的加号同一高度，加号让到它右边）；外层高度是 0、吸在可视区底边，表格很长时也看得到 */
+.ggt .ggt-stats { position: sticky; bottom: 28px; z-index: 6; height: 0; display: none; pointer-events: none; }
+.ggt.has-stats .ggt-stats { display: block; }
+.ggt .ggt-stats-bar { position: absolute; left: 0; top: 4px; display: flex; align-items: center; gap: 2px; padding: 1px 3px; border: 1px solid var(--ggt-line); border-radius: 6px; background: var(--background-primary); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06); white-space: nowrap; pointer-events: auto; font-size: var(--font-ui-smaller, 12px); line-height: 1; }
+.ggt.is-rtl .ggt-stats-bar { left: auto; right: 0; }
+.ggt .ggt-stats-bar button.ggt-stat { all: unset; display: inline-flex; align-items: baseline; gap: 4px; padding: 3px 6px; border-radius: 4px; cursor: pointer; color: var(--text-muted); }
+.ggt .ggt-stats-bar button.ggt-stat:hover { background: rgba(var(--mono-rgb-100), 0.06); color: var(--text-normal); }
+.ggt .ggt-stat-val { color: var(--text-normal); font-variant-numeric: tabular-nums; font-weight: var(--font-semibold, 600); }
+.ggt.has-stats .ggt-add-row { left: calc(14px + var(--ggt-stats-w, 0px)); }
+.ggt.is-rtl.has-stats .ggt-add-row { left: 26px; right: calc(14px + var(--ggt-stats-w, 0px)); }
+
 /* 行、列手柄：悬停时出现在边框上 */
 .ggt button.ggt-handle {
   position: absolute;
@@ -3281,10 +3303,10 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt.is-rtl .ggt-add-col-first { left: auto; right: -12px; }
 .ggt.is-rtl .ggt-add-row, .ggt.is-rtl .ggt-add-row-first { left: 26px; right: 14px; }
 /* 冻结的第一列贴右边；往左滚开以后（can-right）右边那道阴影、左边的渐隐 */
-.ggt.is-rtl.is-freeze .ggt-table .ggt-cell.is-frozen { left: auto; right: 0; }
-.ggt.is-rtl.is-freeze.can-left .ggt-cell.is-frozen:not(.is-selected), .theme-dark .ggt.is-rtl.is-freeze.can-left .ggt-cell.is-frozen:not(.is-selected) { box-shadow: none; }
-.ggt.is-rtl.is-freeze.can-right .ggt-cell.is-frozen:not(.is-selected) { box-shadow: -6px 0 6px -6px rgba(0, 0, 0, 0.18); }
-.theme-dark .ggt.is-rtl.is-freeze.can-right .ggt-cell.is-frozen:not(.is-selected) { box-shadow: -6px 0 6px -6px rgba(0, 0, 0, 0.5); }
+.ggt.is-rtl.is-freeze .ggt-table .ggt-cell.is-frozen { left: auto; right: var(--ggt-fl, 0px); }
+.ggt.is-rtl.is-freeze.can-left .ggt-cell.is-frozen-edge:not(.is-selected), .theme-dark .ggt.is-rtl.is-freeze.can-left .ggt-cell.is-frozen-edge:not(.is-selected) { box-shadow: none; }
+.ggt.is-rtl.is-freeze.can-right .ggt-cell.is-frozen-edge:not(.is-selected) { box-shadow: -6px 0 6px -6px rgba(0, 0, 0, 0.18); }
+.theme-dark .ggt.is-rtl.is-freeze.can-right .ggt-cell.is-frozen-edge:not(.is-selected) { box-shadow: -6px 0 6px -6px rgba(0, 0, 0, 0.5); }
 .ggt.is-rtl.is-freeze.can-right .ggt-scroll { -webkit-mask-image: none; mask-image: none; }
 .ggt.is-rtl.is-freeze.can-left .ggt-scroll { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--ggt-fade)); mask-image: linear-gradient(to right, transparent, #000 var(--ggt-fade)); }
 
@@ -3345,7 +3367,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 
 /* 导出 PDF、打印：只留表格本身，手柄、加号、按钮、选区都不要 */
 @media print {
-  .ggt-handle, .ggt-add, .ggt-corner, .ggt-fs-btn, .ggt-resize, .ggt-fill, .ggt-fill-preview, .ggt-range-box, .ggt-cross-band, .ggt-input { display: none !important; }
+  .ggt-handle, .ggt-add, .ggt-corner, .ggt-fs-btn, .ggt-resize, .ggt-row-resize, .ggt-stats, .ggt-fill, .ggt-fill-preview, .ggt-range-box, .ggt-cross-band, .ggt-input { display: none !important; }
   .ggt .ggt-scroll { -webkit-mask-image: none !important; mask-image: none !important; }
   .ggt .ggt-cell.is-selected { box-shadow: none !important; }
   /* 计算列的 ƒx 标记是编辑时用的，导出不要 */
@@ -3528,13 +3550,13 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 /* 冻结标题列：左右滚动时第一列贴在左边。底下要不透明，先铺页面底色，再叠标题列（或格子）的颜色 */
 .ggt { --ggt-frozen-tint: var(--ggt-head-bg); }
 .ggt[data-preset="minimal"], .ggt[data-preset="academic"] { --ggt-frozen-tint: transparent; }
-.ggt.is-freeze .ggt-table .ggt-cell.is-frozen { position: sticky; left: 0; z-index: 2; background-color: var(--background-primary); background-image: linear-gradient(var(--ggt-frozen-tint), var(--ggt-frozen-tint)); }
+.ggt.is-freeze .ggt-table .ggt-cell.is-frozen { position: sticky; left: var(--ggt-fl, 0px); z-index: 2; background-color: var(--background-primary); background-image: linear-gradient(var(--ggt-frozen-tint), var(--ggt-frozen-tint)); }
 .ggt.is-freeze .ggt-table thead .ggt-cell.is-frozen { background-image: linear-gradient(var(--ggt-head-bg), var(--ggt-head-bg)); }
 .ggt.is-freeze[data-preset="minimal"] .ggt-table thead .ggt-cell.is-frozen, .ggt.is-freeze[data-preset="academic"] .ggt-table thead .ggt-cell.is-frozen { background-image: none; }
 .ggt.is-freeze .ggt-table .ggt-cell.is-frozen[data-bg] { background-color: var(--background-primary) !important; background-image: linear-gradient(var(--ggt-cell-bg), var(--ggt-cell-bg)) !important; }
-/* 滚动过后：冻结列右边出一道阴影，表示后面的格子从它底下滑过 */
-.ggt.is-freeze.can-left .ggt-cell.is-frozen:not(.is-selected) { box-shadow: 6px 0 6px -6px rgba(0, 0, 0, 0.18); }
-.theme-dark .ggt.is-freeze.can-left .ggt-cell.is-frozen:not(.is-selected) { box-shadow: 6px 0 6px -6px rgba(0, 0, 0, 0.5); }
+/* 滚动过后：冻结的最后一列右边出一道阴影，表示后面的格子从它底下滑过（冻结了好几列时只画最右那一列） */
+.ggt.is-freeze.can-left .ggt-cell.is-frozen-edge:not(.is-selected) { box-shadow: 6px 0 6px -6px rgba(0, 0, 0, 0.18); }
+.theme-dark .ggt.is-freeze.can-left .ggt-cell.is-frozen-edge:not(.is-selected) { box-shadow: 6px 0 6px -6px rgba(0, 0, 0, 0.5); }
 
 /* 十字高亮（设置里开）：选中格子所在的整行、整列铺一层淡色 */
 .ggt { --ggt-cross: color-mix(in srgb, var(--interactive-accent) 9%, transparent); --ggt-cross-focus: color-mix(in srgb, var(--interactive-accent) 20%, transparent); }
@@ -3985,6 +4007,8 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt.is-cards .ggt-corner,
 .ggt.is-cards .ggt-fs-btn,
 .ggt.is-cards .ggt-resize,
+.ggt.is-cards .ggt-row-resize,
+.ggt.is-cards .ggt-stats,
 .ggt.is-cards .ggt-fill,
 .ggt.is-cards .ggt-hbar { display: none !important; }
 .ggt.is-cards .ggt-cards { display: block; position: relative; outline: none; }

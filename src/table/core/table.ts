@@ -56,6 +56,9 @@ export type CardCol = 0 | 1 | 2;
 /** 卡片最小宽度的范围 */
 export const CARD_MIN_W = 120;
 export const CARD_MAX_W = 800;
+/** 行高的范围（像素） */
+export const ROW_MIN_H = 20;
+export const ROW_MAX_H = 2000;
 
 export interface TableMeta {
   /** 每列宽度（像素），null 是自动 */
@@ -80,8 +83,15 @@ export interface TableMeta {
   ty?: (ColType | null)[];
   /** 第一列当标题列（加底色、加粗） */
   headerCol?: boolean;
-  /** 冻结标题列：左右滚动时第一列固定在左边（只在 headerCol 开着时有用） */
-  freeze?: 1;
+  /**
+   * 冻结前几列：左右滚动时这几列固定在左边（B 站反馈要冻结多列）。1 也是「冻结标题列」那个开关写的值；
+   * 旧版本只认 1，写成 2、3 的在旧版本里只是不冻结
+   */
+  freeze?: number;
+  /** 行高（像素），键是行号（和 A1 坐标里的数字一样，表头是 1）；没写的行自动高。设了的行超出的文字藏起来，编辑时照样整格显示 */
+  rh?: Record<string, number>;
+  /** 每列文字过长时：1 是不换行、超出的显示成「…」，null 是照常换行 */
+  trunc?: (1 | null)[];
   /** 表头行数（2、3）：Markdown 只认第一行是表头，往下几行也画成表头、一起吸顶，排序合计不算它们。不写就是 1 */
   head?: number;
   /** 这张表自己的样式、行距（不写就跟着设置走） */
@@ -244,7 +254,22 @@ function sanitizeMeta(raw: Record<string, unknown>): TableMeta {
     else delete meta.w;
   }
   if (raw.headerCol !== undefined && raw.headerCol !== true) delete meta.headerCol;
-  if (raw.freeze !== undefined && raw.freeze !== 1) delete meta.freeze;
+  if (raw.freeze !== undefined && !(typeof raw.freeze === "number" && Number.isInteger(raw.freeze) && raw.freeze >= 1)) delete meta.freeze;
+  if (raw.rh !== undefined) {
+    const rh: Record<string, number> = {};
+    if (raw.rh && typeof raw.rh === "object" && !Array.isArray(raw.rh)) {
+      for (const [k, v] of Object.entries(raw.rh as Record<string, unknown>)) {
+        if (/^[1-9]\d*$/.test(k) && typeof v === "number" && Number.isFinite(v)) rh[k] = Math.round(Math.max(ROW_MIN_H, Math.min(ROW_MAX_H, v)));
+      }
+    }
+    if (Object.keys(rh).length) meta.rh = rh;
+    else delete meta.rh;
+  }
+  if (raw.trunc !== undefined) {
+    const tr = Array.isArray(raw.trunc) ? raw.trunc.map((x) => (x === 1 ? (1 as const) : null)) : [];
+    if (tr.some(Boolean)) meta.trunc = tr;
+    else delete meta.trunc;
+  }
   if (raw.wide !== undefined && raw.wide !== 1) delete meta.wide;
   if (raw.head !== undefined && !(raw.head === 2 || raw.head === 3)) delete meta.head;
   if (raw.calc !== undefined) {
@@ -454,7 +479,8 @@ export function metaToWrite(meta: TableMeta, cols: number): TableMeta | null {
   if (out.bg && !Object.keys(out.bg).length) delete out.bg;
   if (out.fg && !Object.keys(out.fg).length) delete out.fg;
   if (out.fz && !Object.keys(out.fz).length) delete out.fz;
-  for (const key of ["calc", "opts", "va", "ty"] as const) {
+  if (out.rh && !Object.keys(out.rh).length) delete out.rh;
+  for (const key of ["calc", "opts", "va", "ty", "trunc"] as const) {
     const a = out[key] as unknown[] | undefined;
     if (!a) continue;
     const b = a.slice(0, cols);

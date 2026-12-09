@@ -14,8 +14,8 @@
  */
 
 import { type ColorMemory, colorFormat, createColorSplit, createPalette, paintColor, refreshColorSplit, THEME_HIGHLIGHT } from "../core/color-palette";
-import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, colName, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
-import { headRows, setFolded, setColLock, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
+import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, colName, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, ROW_MIN_H, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
+import { headRows, setFolded, setColLock, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, frozenCols, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { filterRows, safeWhileFiltered } from "../core/rowfilter";
 import { CARD_MAX_W, CARD_MIN_W, CARD_WIDTHS, autoCover, cardLayout, cardWidth, hasImage, isCardView, setCardCover, setCardField, setCardView, setCardWidth } from "../core/cards";
 import { COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
@@ -457,6 +457,11 @@ export class TableEditor {
   private readonly fillPreview: HTMLElement;
   /** 调列宽的线：鼠标靠近任意两列之间的竖线（哪一行都行）时出现，贯穿整张表 */
   private readonly resizeBar: HTMLElement;
+  /** 调行高的线：鼠标靠近任意一行的下边线时出现，横贯整张表；拖动改行高、双击恢复自动 */
+  private readonly rowResizeBar: HTMLElement;
+  private rowResize: { r: number; rows: number[]; startY: number; startH: number; k: number } | null = null;
+  /** 选了一片格子时表格底下的统计条（求和、平均、计数……），表格很长时贴在可视区底边 */
+  private readonly statsEl: HTMLElement;
   /** 表格按从右到左排（Obsidian 设置「从右到左」、笔记或段落 dir=rtl，#23）：横向的计算都翻过来 */
   private rtl = false;
   private readonly colHandle: HTMLElement;
@@ -539,6 +544,9 @@ export class TableEditor {
     // 卡片上的字要能拖选：按下时焦点落在卡片区自己身上，而不是外面的 CodeMirror。
     // 焦点在 CodeMirror 上时，它看到选区落在表格挂件里，会马上把选区改回一个光标（实时预览里拖不出选区）
     this.cardsEl.tabIndex = -1;
+    // 统计条放在表格（滚动区）正下方：外面一层高度是 0、吸在可视区底边，里面的条挂在它下面，出现、消失都不改表格占的高度
+    this.statsEl = this.root.insertBefore(doc.createElement("div"), this.cardsEl);
+    this.statsEl.className = "ggt-stats";
     this.rangeBox = this.scroller.appendChild(doc.createElement("div"));
     this.rangeBox.className = "ggt-range-box";
     // 左、右、上、下四条，第五块是那一格自己（颜色更深：B 站反馈，交叉点那格留白看着像配色反了）
@@ -560,6 +568,9 @@ export class TableEditor {
     // 手机、平板：从这些把手上横着拖是在调列宽、拖填充、挪行列，不是拉出 Obsidian 的侧栏。
     // Obsidian 的侧栏手势在 touchstart 时沿着目标往上找 data-ignore-swipe，有就不启动（它自己的滑块、拖动把手也这么标）
     this.resizeBar.dataset.ignoreSwipe = "true";
+    this.rowResizeBar = this.root.appendChild(doc.createElement("div"));
+    this.rowResizeBar.className = "ggt-row-resize";
+    this.rowResizeBar.setAttribute("aria-label", t("rowResize"));
     this.fillHandle.dataset.ignoreSwipe = "true";
     this.rowHandle = this.handle("ggt-row-handle", t("rowMenu"), "grip-vertical");
     this.cornerBtn = this.root.appendChild(doc.createElement("button"));
@@ -1260,6 +1271,10 @@ export class TableEditor {
     };
     const ro = new win.ResizeObserver(onScroll);
     ro.observe(this.scroller);
+    // 冻结了好几列：表格变宽变窄（编辑时自动列宽跟着字变）后重新量冻结列的位置
+    const tro = new win.ResizeObserver(() => this.placeFrozen());
+    tro.observe(this.tableEl);
+    this.cleanups.push(() => tro.disconnect());
     const pro = new win.ResizeObserver(() => win.requestAnimationFrame(onParent));
     if (this.root.parentElement) pro.observe(this.root.parentElement);
     this.cleanups.push(() => pro.disconnect());
@@ -1546,12 +1561,20 @@ export class TableEditor {
     const tbody = this.tableEl.appendChild(doc.createElement("tbody"));
     // 表头可以有几行（注释里的 head）：都放进 thead，一起吸顶
     const head = headRows(tb);
-    const freeze = !!tb.meta.headerCol && tb.meta.freeze === 1;
+    // 冻结前几列（标题列那个开关是冻结 1 列，列菜单能冻结到任意一列）
+    const frz = frozenCols(tb);
+    const freeze = frz > 0;
     this.root.classList.toggle("is-freeze", freeze);
     for (let r = 0; r < rows; r++) {
       const tr = (r < head ? thead : tbody).appendChild(doc.createElement("tr"));
       // 搜索着：没对上的行藏起来（格子照常建，行号、选区、合并都不变）
       if (this.shown && !this.shown.has(r)) tr.className = "ggt-filtered-out";
+      // 拖过行高的行：这一行按设的高度画，超出的字藏起来（跨几行的合并格不限，见下面 is-rh）
+      const rh = rowHeightOf(tb, r);
+      if (rh) {
+        tr.classList.add("has-rh");
+        tr.style.height = `${rh}px`;
+      }
       for (let c = 0; c < cols; c++) {
         // 合并的格子：左上角那格跨行跨列，其余不画
         const m = ms.find((x) => r >= x.r1 && r <= x.r2 && c >= x.c1 && c <= x.c2);
@@ -1577,8 +1600,18 @@ export class TableEditor {
         const fz = fontSizeOf(tb, r, c);
         if (fz) cell.setCssProps({ "--ggt-fz": String(fz) });
         if (tb.meta.headerCol && c === 0 && r >= head) cell.classList.add("is-head-col");
-        // 冻结标题列：第一列（横跨到第二列的合并格不冻，不然盖住第二列）左右滚动时固定在左边
-        if (freeze && c === 0 && (!m || m.c2 === 0)) cell.classList.add("is-frozen");
+        // 冻结列：前 frz 列（横跨到没冻结的列的合并格不冻，不然盖住后面的列）左右滚动时固定在左边。
+        // 第二列起离左边多远由 placeFrozen 量好写进 --ggt-fl；最右那一列画阴影
+        if (freeze && (m ? m.c2 : c) < frz) {
+          cell.classList.add("is-frozen");
+          if ((m ? m.c2 : c) === frz - 1) cell.classList.add("is-frozen-edge");
+        }
+        if (rh && (!m || m.r1 === m.r2)) {
+          cell.classList.add("is-rh");
+          cell.setCssProps({ "--ggt-rh": `${rh}px` });
+        }
+        // 文字过长时截断成「…」（按列设；合并格看左上角那一列）
+        if (truncOf(tb, c)) cell.classList.add("is-trunc");
         // 没拖过宽度的列：宿主可以给它设个最宽（脑图节点里最宽 240，超出换行）
         if (!m && !widthOf(tb, c)) cell.classList.add("is-auto-width");
         // 拖过宽度的列：按拖到的宽度画，可以比没拖过的列（最少 80px）更窄（B站反馈：序号、勾选这类窄列占地方）
@@ -1616,12 +1649,64 @@ export class TableEditor {
     if (cards) this.renderCards();
     else if (this.cardsEl.firstChild) this.cardsEl.replaceChildren();
     this.fitCols();
+    this.placeFrozen();
     this.markSel();
     if (hadFocus && this.sel) this.input.focus();
     this.stickHeader();
     // 列宽变了，线的位置就不对了：先收起来，鼠标再动时按新的边线放
     if (!this.resize) this.resizeBar.classList.remove("is-shown", "is-active");
+    if (!this.rowResize) this.rowResizeBar.classList.remove("is-shown", "is-active");
     this.placeTouchResize();
+  }
+
+  /**
+   * 冻结了好几列：第二列起的格子要贴在前面几列的右边，离左边（从右到左时离右边）多远按列的实际位置量，写进 --ggt-fl。
+   * 列宽变了（拖列宽、编辑时自动列宽变宽、按比例缩放）都要重新量
+   */
+  private placeFrozen(): void {
+    const fz = this.root.classList.contains("is-freeze") ? frozenCols(this.table) : 0;
+    if (fz <= 1) return;
+    const boxes = this.colBoxes();
+    const first = boxes[0];
+    if (!first || !first.width) return;
+    const k = this.scale();
+    const off = boxes.slice(0, fz).map((b) => Math.max(0, Math.round(((this.rtl ? first.right - b.right : b.left - first.left) / k) * 100) / 100));
+    const seen = new Set<HTMLElement>();
+    for (const row of this.grid)
+      for (let c = 0; c < fz; c++) {
+        const el = row?.[c];
+        if (!el || seen.has(el) || !el.classList.contains("is-frozen")) continue;
+        seen.add(el);
+        const v = `${off[Number(el.dataset.c)] ?? 0}px`;
+        if (el.style.getPropertyValue("--ggt-fl") !== v) el.setCssProps({ "--ggt-fl": v });
+      }
+  }
+
+  /** 选中的格子滚到了冻结列底下（左右滚过以后按方向键往左走）：再往回滚一点，让它露在冻结列旁边 */
+  private revealPastFrozen(cell: HTMLElement): void {
+    if (!this.root.classList.contains("is-freeze") || cell.classList.contains("is-frozen")) return;
+    const fw = this.frozenWidth();
+    if (!fw) return;
+    const k = this.scale();
+    const sb = this.scroller.getBoundingClientRect();
+    const cb = cell.getBoundingClientRect();
+    if (this.rtl) {
+      const edge = sb.right - fw;
+      if (cb.right > edge) this.scroller.scrollLeft += (cb.right - edge) / k;
+    } else {
+      const edge = sb.left + fw;
+      if (cb.left < edge) this.scroller.scrollLeft -= (edge - cb.left) / k;
+    }
+  }
+
+  /** 冻结的那几列一共多宽（屏幕像素）；没冻结是 0 */
+  private frozenWidth(): number {
+    const fz = this.root.classList.contains("is-freeze") ? frozenCols(this.table) : 0;
+    if (!fz) return 0;
+    const boxes = this.colBoxes();
+    const a = boxes[0];
+    const b = boxes[fz - 1];
+    return a && b ? Math.max(a.right, b.right) - Math.min(a.left, b.left) : 0;
   }
 
   /** 状态列的数据格画成彩色标签，别的照常 */
@@ -2126,8 +2211,8 @@ export class TableEditor {
     let colLeft = left;
     let colRight = right;
     if (frozen) {
-      const f = this.grid[0]?.[0];
-      const fw = f?.classList.contains("is-frozen") ? f.getBoundingClientRect().width / k : 0;
+      const fz = frozenCols(this.table);
+      const fw = this.frozenWidth() / k;
       // 从右到左时冻结列贴在右边：竖的色带右端不伸进它底下
       if (this.rtl) colRight = Math.min(right, x(base.right) - fw);
       else colLeft = Math.max(left, this.scroller.scrollLeft + fw);
@@ -2137,9 +2222,9 @@ export class TableEditor {
         el.classList.add("is-cross");
         this.crossed.push(el);
       };
-      for (let r = r1; r <= r2; r++) add(this.grid[r]?.[0]);
-      // 高亮的正是冻结的那一列：竖的整列只能逐格加（少见）
-      if (c1 === 0) for (let r = 0; r < this.grid.length; r++) add(this.grid[r]?.[0]);
+      for (let r = r1; r <= r2; r++) for (let c = 0; c < fz; c++) add(this.grid[r]?.[c]);
+      // 高亮的正是冻结的列：竖的整列只能逐格加（少见）
+      for (let c = c1; c <= Math.min(c2, fz - 1); c++) for (let r = 0; r < this.grid.length; r++) add(this.grid[r]?.[c]);
       // 那一格自己在冻结列里：色块会被它盖住，给格子自己加样式
       if (own?.classList.contains("is-frozen")) {
         own.classList.add("is-cross-focus");
@@ -2203,10 +2288,11 @@ export class TableEditor {
     const sb = any ? this.selBox() : null;
     this.rangeBox.classList.toggle("is-shown", !!sb);
     if (sb) this.rangeBox.setAttribute("style", `left:${sb.x}px;top:${sb.y}px;width:${sb.w}px;height:${sb.h}px`);
-    this.rangeBox.classList.toggle("is-under-frozen", !!sb && this.root.classList.contains("is-freeze") && (this.rangeRect()?.c1 ?? 0) > 0);
+    this.rangeBox.classList.toggle("is-under-frozen", !!sb && this.root.classList.contains("is-freeze") && (this.rangeRect()?.c1 ?? 0) >= frozenCols(this.table));
     // 选区包含表头行：表头格子层级比选区框高（吸顶要盖住正文），框要提到表头上面，不然选中表头看不到框
     this.rangeBox.classList.toggle("is-over-head", !!sb && (this.rangeRect()?.r1 ?? (this.sel?.r ?? 1)) < headRows(this.table));
     this.markCross();
+    this.placeStats();
     // 没选中（点到表格外面、Esc）也要走一遍：把填充柄收起来，不然右下角的小方块留在原处
     this.placeFill();
     this.placeHandles();
@@ -2231,7 +2317,9 @@ export class TableEditor {
     if (p && focus && !this.host.readonly) {
       this.input.reset("");
       this.input.focus();
-      this.cellEl(p)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const el = this.cellEl(p);
+      el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (el) this.revealPastFrozen(el);
       this.host.onFocus?.();
     }
   }
@@ -2780,6 +2868,14 @@ export class TableEditor {
       });
     });
     this.on(this.resizeBar, "pointerdown", (ev) => this.startResize(ev, this.resizeBar));
+    this.on(this.rowResizeBar, "pointerdown", (ev) => this.startRowResize(ev));
+    this.on(this.rowResizeBar, "dblclick", (ev) => {
+      ev.preventDefault();
+      const r = Number(this.rowResizeBar.dataset.r);
+      if (Number.isNaN(r)) return;
+      const rows = this.rowsWith(r);
+      this.applyKeepRange(setRowHeight(this.table, rows, null));
+    });
     // 手机、平板上拖把手：触摸事件别传到 Obsidian，不然左右拖会被当成拉出侧栏的手势（小红书反馈 iPad 上拖列宽带出左侧栏）
     for (const type of ["touchstart", "touchmove"] as const) {
       this.on(this.resizeBar, type, (ev) => {
@@ -2847,6 +2943,7 @@ export class TableEditor {
       const onFs = !!this.fsBtn && this.fsBtn.contains(ev.target as Node);
       if (onFs && !this.resize) this.resizeBar.classList.remove("is-shown");
       else if (!this.resize && ev.pointerType !== "touch" && !this.host.readonly) this.placeResizeBar(ev.clientX, ev.clientY);
+      if (!this.rowResize) this.placeRowResizeBar(ev.clientX, ev.clientY, onFs || ev.pointerType === "touch");
       if (this.resize || ev.pointerType === "touch" || this.root.classList.contains("is-dragging")) return;
       this.touched = false;
       // 刚滚过：浏览器在滚动后补发的鼠标移动不算，等鼠标真的再动
@@ -2862,6 +2959,7 @@ export class TableEditor {
     this.on(this.root, "pointerleave", () => {
       // 手指抬起也会补一个 pointerleave：触屏的把手跟着选中走，不在这里收
       if (!this.resize && !this.resizeBar.classList.contains("is-touch")) this.resizeBar.classList.remove("is-shown");
+      if (!this.rowResize) this.rowResizeBar.classList.remove("is-shown");
       if (this.popover) return;
       this.hover = null;
       this.placeHandles();
@@ -4589,6 +4687,7 @@ export class TableEditor {
       // 从右到左：往左拖是变宽
       const w = Math.max(40, Math.round(r.startW + ((e.clientX - r.startX) / k) * (this.rtl ? -1 : 1)));
       r.col.style.width = `${w}px`;
+      this.placeFrozen();
       // 按比例缩着的表（table-layout: fixed、总宽写死）：总宽跟着这一列变，别的列不动
       if (r.fitW) this.tableEl.style.width = `${r.fitW - r.startW + w}px`;
       // 线跟着鼠标走
@@ -4628,6 +4727,192 @@ export class TableEditor {
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
     handle.addEventListener("pointercancel", up);
+  }
+
+  // ---------- 行高 ----------
+
+  /**
+   * 指针离哪一行的下边线不到 4 像素，就把调行高的线放到那里（列宽的线出来时让给它、在填充柄上时不出）。
+   * 跨几行的合并格里面的分界线不能拖
+   */
+  private placeRowResizeBar(x: number, y: number, off = false): void {
+    const bar = this.rowResizeBar;
+    const hide = () => bar.classList.remove("is-shown");
+    if (off || this.host.readonly || this.cardMode() || this.resizeBar.classList.contains("is-shown") || this.root.classList.contains("is-dragging") || this.root.classList.contains("is-resizing")) return hide();
+    const t = this.tableEl.getBoundingClientRect();
+    const sc = this.scroller.getBoundingClientRect();
+    const left = Math.max(t.left, sc.left);
+    const right = Math.min(t.right, sc.right);
+    if (x < left || x > right || y < t.top || y > t.bottom + 1) return hide();
+    const fb = this.fillHandle.classList.contains("is-shown") ? this.fillHandle.getBoundingClientRect() : null;
+    if (fb && x >= fb.left - 4 && x <= fb.right + 4 && y >= fb.top - 4 && y <= fb.bottom + 4) return hide();
+    const n = this.shownRows();
+    let hit = -1;
+    let at = 0;
+    for (let i = 0; i < n; i++) {
+      const b = this.tableEl.rows[i]?.getBoundingClientRect();
+      if (!b || !b.height) continue;
+      if (Math.abs(y - b.bottom) <= 4) {
+        hit = i;
+        at = b.bottom;
+        break;
+      }
+      if (b.top > y + 4) break;
+    }
+    if (hit < 0) return hide();
+    // 指针所在那一列：这条线是合并格里面的线（上下两行是同一个格子）就不能拖
+    const boxes = this.colBoxes();
+    const c = boxes.findIndex((b) => x >= Math.min(b.left, b.right) && x <= Math.max(b.left, b.right));
+    if (c >= 0 && hit + 1 < n && this.grid[hit]?.[c] && this.grid[hit][c] === this.grid[hit + 1]?.[c]) return hide();
+    const base = this.root.getBoundingClientRect();
+    const k = this.scale();
+    bar.dataset.r = String(hit);
+    bar.setAttribute("style", `left:${(left - base.left) / k}px;top:${(at - base.top) / k - 4}px;width:${(right - left) / k}px`);
+    bar.classList.add("is-shown");
+  }
+
+  /** 拖第 r 行的下边线时一起改高度的行：选着整几行（点行手柄选的）、拖的是其中一行时是这几行，否则只有这一行 */
+  private rowsWith(r: number): number[] {
+    const rect = this.isMulti() ? this.rangeRect() : null;
+    if (rect && rect.c1 === 0 && rect.c2 === colCount(this.table) - 1 && r >= rect.r1 && r <= rect.r2) return Array.from({ length: rect.r2 - rect.r1 + 1 }, (_, i) => rect.r1 + i);
+    return [r];
+  }
+
+  /** 拖动时先直接改这一行的样子（松手才写进文件） */
+  private liveRowHeight(r: number, h: number): void {
+    const tr = this.tableEl.rows[r];
+    if (!tr) return;
+    tr.classList.add("has-rh");
+    tr.style.height = `${h}px`;
+    for (const el of this.grid[r] ?? []) {
+      if (!el || Number(el.dataset.r) !== r || (el as HTMLTableCellElement).rowSpan > 1) continue;
+      el.classList.add("is-rh");
+      el.setCssProps({ "--ggt-rh": `${h}px` });
+    }
+  }
+
+  private startRowResize(ev: PointerEvent): void {
+    if (this.host.readonly || ev.button > 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (this.editing) this.commit();
+    const bar = this.rowResizeBar;
+    const r = Number(bar.dataset.r);
+    const tr = this.tableEl.rows[r];
+    if (!tr || Number.isNaN(r)) return;
+    const k = this.scale();
+    const rows = this.rowsWith(r);
+    const st = { r, rows, startY: ev.clientY, startH: tr.getBoundingClientRect().height / k, k };
+    this.rowResize = st;
+    const startTop = parseFloat(bar.style.top) || 0;
+    let h = Math.round(st.startH);
+    let moved = false;
+    bar.classList.add("is-active");
+    this.root.classList.add("is-row-resizing");
+    try {
+      bar.setPointerCapture(ev.pointerId);
+    } catch {
+      // 合成事件
+    }
+    const move = (e: PointerEvent) => {
+      if (!moved && Math.abs(e.clientY - st.startY) < 1) return;
+      moved = true;
+      h = Math.max(ROW_MIN_H, Math.round(st.startH + (e.clientY - st.startY) / k));
+      for (const i of rows) this.liveRowHeight(i, h);
+      // 线跟着这一行的下边走（行比内容矮不下去时停在内容底下）
+      const b = tr.getBoundingClientRect();
+      const base = this.root.getBoundingClientRect();
+      bar.style.top = `${(b.bottom - base.top) / k - 4}px`;
+      this.placeFrozen();
+      this.placeHandles();
+    };
+    const up = () => {
+      bar.removeEventListener("pointermove", move);
+      bar.removeEventListener("pointerup", up);
+      bar.removeEventListener("pointercancel", up);
+      bar.classList.remove("is-active");
+      this.root.classList.remove("is-row-resizing");
+      this.rowResize = null;
+      // 只是点了一下（双击的第一下）：什么都没改，线留着，第二下才落得到它上面
+      if (!moved) return;
+      bar.classList.remove("is-shown");
+      if (Math.abs(h - st.startH) < 1) {
+        bar.style.top = `${startTop}px`;
+        this.render();
+        return;
+      }
+      this.applyKeepRange(setRowHeight(this.table, rows, h));
+    };
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", up);
+    bar.addEventListener("pointercancel", up);
+  }
+
+  // ---------- 选区统计 ----------
+
+  /**
+   * 选了一片格子时，表格底下显示这一片的求和、平均、计数、最大、最小（小红书反馈：想知道某一列其中几行的合计）。
+   * 只是显示，不改笔记；点数字复制。没有一格是数就不显示。表格很长时这条贴在可视区底边
+   */
+  private placeStats(): void {
+    const el = this.statsEl;
+    const off = () => {
+      if (!this.root.classList.contains("has-stats")) return;
+      this.root.classList.remove("has-stats");
+      el.replaceChildren();
+    };
+    if (!this.isMulti() || this.cardMode() || this.editing) return off();
+    const seen = new Set<string>();
+    const cells: Pos[] = [];
+    for (const p of this.rangeCells()) {
+      const q = this.canon(p);
+      const id = `${q.r},${q.c}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      cells.push(q);
+    }
+    const st = rangeStats(this.table, cells);
+    if (!st.nums) return off();
+    const key = JSON.stringify(st);
+    if (el.dataset.key === key && this.root.classList.contains("has-stats")) return;
+    el.dataset.key = key;
+    const doc = this.root.ownerDocument;
+    const bar = doc.createElement("div");
+    bar.className = "ggt-stats-bar";
+    bar.title = t("statsTitle");
+    const items: [keyof RangeStats, string][] = [
+      ["sum", st.sum],
+      ["avg", st.avg],
+      ["count", String(st.count)],
+      ["min", st.min],
+      ["max", st.max],
+    ];
+    for (const [k, v] of items) {
+      const b = bar.appendChild(doc.createElement("button"));
+      b.type = "button";
+      b.className = "ggt-stat";
+      b.dataset.k = k;
+      b.tabIndex = -1;
+      b.appendChild(doc.createElement("span")).className = "ggt-stat-label";
+      (b.firstChild as HTMLElement).textContent = t(`calc_${k as Calc}`);
+      const val = b.appendChild(doc.createElement("span"));
+      val.className = "ggt-stat-val";
+      val.textContent = v;
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const win = doc.defaultView ?? window;
+        void win.navigator.clipboard.writeText(v).then(() => this.host.notice?.(t("statCopied").replace("{v}", v)));
+      });
+    }
+    // 按下时别把选区丢了、焦点也留在表格里
+    bar.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    el.replaceChildren(bar);
+    this.root.classList.add("has-stats");
+    this.root.style.setProperty("--ggt-stats-w", `${bar.offsetWidth / this.scale() + 8}px`);
   }
 
   // ---------- 手柄、加号 ----------
@@ -5090,7 +5375,8 @@ export class TableEditor {
       },
       { title: t("headerColumn"), icon: "panel-left", checked: !!tb.meta.headerCol, run: () => keep(setTableLook(this.table, { headerCol: !this.table.meta.headerCol })) },
       // 冻结是标题列的选项：标题列开着才出现
-      ...(tb.meta.headerCol ? [{ title: t("freezeHeaderCol"), icon: "pin", checked: tb.meta.freeze === 1, run: () => keep(setTableLook(this.table, { freeze: this.table.meta.freeze !== 1 })) }] : []),
+      // 从列菜单冻结了好几列时也算勾着：再点一下是取消冻结
+      ...(tb.meta.headerCol ? [{ title: t("freezeHeaderCol"), icon: "pin", checked: frozenCols(tb) > 0, run: () => keep(frozenCols(this.table) > 0 ? setFreeze(this.table, null) : setTableLook(this.table, { freeze: true })) }] : []),
       { separator: true },
       { title: t("distributeCols"), icon: "columns-3", ...lockedWhy, run: () => keep(setWidths(this.table, this.colWidths().map((_, _i, all) => all.reduce((a, b) => a + b, 0) / all.length))) },
       { title: t("fitWidth"), icon: "move-horizontal", ...lockedWhy, run: () => keep(setWide(setWidths(this.table, this.fitWidths()), false)) },
@@ -5306,6 +5592,11 @@ export class TableEditor {
       { title: t("moveRowDown"), icon: "arrow-down", disabled: head || moveRow(tb, p.r, p.r + 1) === tb, run: () => this.apply(moveRow(tb, p.r, p.r + 1), { r: p.r + 1, c: p.c }) },
       { separator: true },
       ...this.colorItems(Array.from({ length: colCount(tb) }, (_, c) => ({ r: p.r, c }))),
+      // 拖过行高的行（选着整几行时其中有一行拖过）：恢复自动
+      ...((): MenuItem[] => {
+        const rows = this.rowsWith(p.r);
+        return rows.some((r) => rowHeightOf(tb, r) !== null) ? [{ title: t("autoRowHeight"), icon: "move-vertical", run: () => this.applyKeepRange(setRowHeight(this.table, rows, null)) }] : [];
+      })(),
       { separator: true },
       // 选中了好几行时和插入一样按选区来
       this.isMulti() ? this.deleteItems(p)[0] : { title: p.r === 0 ? t("deleteHeadRow") : t("deleteRow"), icon: "trash-2", danger: true, disabled: deleteRow(tb, p.r) === tb, run: () => this.apply(deleteRow(tb, p.r), { r: Math.min(p.r, rowCount(tb) - 2), c: p.c }) },
@@ -5346,10 +5637,36 @@ export class TableEditor {
       ...this.alignItems(p.c),
       { title: t("setColWidth"), icon: "ruler", ...this.lockedWhy(), run: () => this.openWidthBox(p) },
       ...(widthOf(tb, p.c) != null ? [{ title: t("autoWidth"), icon: "move-horizontal", ...this.lockedWhy(), run: () => this.apply(setWidth(tb, p.c, null), p) }] : []),
+      ...this.freezeTruncItems(p),
       { separator: true },
       ...this.colorItems(Array.from({ length: rowCount(tb) }, (_, r) => ({ r, c: p.c }))),
       { separator: true },
       this.isMulti() ? this.deleteItems(p)[1] : { title: t("deleteCol"), icon: "trash-2", danger: true, disabled: colCount(tb) <= 1, run: () => this.apply(deleteCol(tb, p.c), { r: p.r, c: Math.min(p.c, colCount(tb) - 2) }) },
+    ];
+  }
+
+  /**
+   * 列菜单里的「冻结到这一列」「取消冻结列」（B 站反馈：要冻结好几列）和「文字过长时截断」。
+   * 选着好几列时截断对这几列一起改；最后一列不能冻结（冻结了就没有能滚的列了）
+   */
+  private freezeTruncItems(p: Pos): MenuItem[] {
+    const tb = this.table;
+    const fz = frozenCols(tb);
+    const here = p.c + 1;
+    const rect = this.isMulti() ? this.rangeRect() : null;
+    const cols = rect ? Array.from({ length: rect.c2 - rect.c1 + 1 }, (_, i) => rect.c1 + i) : [p.c];
+    const trunc = cols.every((c) => truncOf(tb, c));
+    return [
+      {
+        title: t("freezeToCol"),
+        icon: "pin",
+        checked: fz === here,
+        disabled: fz !== here && p.c >= colCount(tb) - 1,
+        why: t("whyFreezeLast"),
+        run: () => this.applyKeepRange(setFreeze(this.table, fz === here ? null : here)),
+      },
+      ...(fz && fz !== here ? [{ title: t("unfreezeCols"), icon: "pin-off", run: () => this.applyKeepRange(setFreeze(this.table, null)) }] : []),
+      { title: t("truncText"), icon: "ellipsis", checked: trunc, run: () => this.applyKeepRange(setTrunc(this.table, cols, !trunc)) },
     ];
   }
 
