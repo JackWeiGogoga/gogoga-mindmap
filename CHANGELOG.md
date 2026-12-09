@@ -4,6 +4,16 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-09
+
+### Changed
+- Embedded mind maps: "Auto-hide toolbar" is now its own switch next to the Toolbar choice (#75), so it works with both Full and Custom. It now behaves the same in reading view as in editing view and on canvas cards: the toolbar shows while the mouse is over the map or the map has focus. If you had picked "Auto-hide" before, you get Full with the switch turned on.
+- Summaries can have more than one line (user feedback): press Shift+Enter while typing a summary. Line breaks are saved as `<br>` in the note, and show as real line breaks when you edit the summary again. Pressing Tab while typing a summary saves the text and adds a subtopic after it, turning the summary into a summary topic: a line of its own in the note, which can have child topics.
+
+### Fixed
+- Embedded mind maps now export correctly (#75): with Obsidian's "Export to PDF", Better Export PDF and Export Image, an embedded map used to come out shifted to one side, with the toolbar showing, or missing. It's now exported as a picture of the whole map, centered, shrunk to fit the page width when it's too wide, without the toolbar.
+- Embedded mind maps remember their notes (#75): with "Expand notes" on, a note you collapse in an embedded map stays collapsed after switching between reading and editing view or reopening the note, and so does the note button on its toolbar. A map embedded with ![[note]] shares this with the mind map note itself, and every copy that's open updates together. Embedded maps also get "Keep shown" for a note now (with "Expand notes" off): the note stays under its node and the nodes around it move out of the way.
+
 ## [1.19.0] - 2026-12-08
 
 ### Added
@@ -1686,7 +1696,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.19.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.20.0...HEAD
+[1.20.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.19.0...1.20.0
 [1.19.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.18.0...1.19.0
 [1.18.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.2...1.18.0
 [1.17.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.1...1.17.2

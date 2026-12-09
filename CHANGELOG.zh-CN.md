@@ -4,6 +4,16 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-09
+
+### 改进
+- 嵌入的脑图：「自动隐藏工具栏」改成「工具栏」选项旁边单独的开关（#75），完整、自定义都能配；阅读模式也和编辑模式、白板卡片里一样，鼠标移到脑图上、或者焦点在脑图里时才显示工具栏。以前选了「自动隐藏」的，会变成「完整」并打开这个开关。
+- 概要可以写多行（用户反馈）：输入概要文字时按 Shift+Enter 换行，笔记里存成 `<br>`，再编辑时显示成真换行。输入概要文字时按 Tab：先保存文字，再在后面加一个子主题，概要变成概要主题——笔记里单独的一行，可以继续挂子主题。
+
+### 修复
+- 嵌入的脑图导出不对（#75）：用 Obsidian 的「导出为 PDF」、Better Export PDF、Export Image 导出时，嵌入的脑图会偏到一边、露出工具栏，或者干脆没有。现在导出成整张图：居中，太宽时缩小到页宽，不带工具栏。
+- 嵌入的脑图记住备注的展开状态（#75）：开着「备注展开显示」时，在嵌入的脑图里收起的备注，切换阅读 / 编辑模式、重新打开笔记后还是收起的；工具栏上备注按钮切换过的也一样。用 ![[笔记]] 嵌入的和直接打开这篇脑图笔记共用一份，开着的几处一起变。嵌入的脑图里也能「固定显示」某条备注了（关着「备注展开显示」时）：这条备注一直显示在节点下面，周围的节点让开。
+
 ## [1.19.0] - 2026-12-08
 
 ### 新增
@@ -1686,7 +1696,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.19.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.20.0...HEAD
+[1.20.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.19.0...1.20.0
 [1.19.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.18.0...1.19.0
 [1.18.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.2...1.18.0
 [1.17.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.1...1.17.2
