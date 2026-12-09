@@ -5671,6 +5671,12 @@ export class MindMapCanvas {
   /** 给选中的节点加概要：同一父节点下相邻的合成一个；已在概要里的跳过。加完直接进入编辑文字 */
   addSummaryToSelected(): void {
     if (!this.opts.editable) return;
+    // 选的节点分在几个父节点下：做跨级概要。已经在普通概要里的节点也算——跨级概要的括号画在外侧，
+    // 和里面的普通概要不冲突（以前先把它们剔掉，剩一个父节点就悄悄只给另一头加了普通概要，2026-12-09）
+    if (this.selectionCrossesParents()) {
+      this.addCrossToSelected();
+      return;
+    }
     const byParent = new Map<MindNode, number[]>();
     for (const n of this.selected) {
       if (!n.parent || this.summaryOf(n) || this.isFloating(n) || isSummaryTopic(n)) continue;
@@ -5679,10 +5685,6 @@ export class MindMapCanvas {
       byParent.set(n.parent, arr);
     }
     if (!byParent.size) return;
-    if (byParent.size > 1) {
-      this.addCrossToSelected();
-      return;
-    }
     let first: MindNode | null = null;
     for (const [parent, idx] of byParent) {
       idx.sort((a, b) => a - b);
@@ -5749,9 +5751,20 @@ export class MindMapCanvas {
     return true;
   }
 
-  /** 命令：选中的有在概要里的就移除，否则加 */
+  /** 选中的节点分在不止一个父节点下（不算根、自由主题、概要主题）：加概要就是跨级概要 */
+  private selectionCrossesParents(): boolean {
+    const parents = new Set<MindNode>();
+    for (const n of this.selected) if (n.parent && !this.isFloating(n) && !isSummaryTopic(n)) parents.add(n.parent);
+    return parents.size > 1;
+  }
+
+  /** 命令：选中的有在概要里的就移除，否则加；跨了父节点时总是加跨级概要（别把里面的普通概要删了） */
   toggleSummaryOnSelected(): void {
     if (!this.opts.editable || !this.selected.size) return;
+    if (this.selectionCrossesParents()) {
+      this.addSummaryToSelected();
+      return;
+    }
     const starts = new Set<MindNode>();
     for (const n of this.selected) {
       const s = this.summaryOf(n);
@@ -11950,7 +11963,10 @@ export class MindMapCanvas {
       if (box) entries.push({ id: "box", title: t("menu.boxGroup"), icon: "square-dashed", submenu: this.boxMenuEntries(box) });
       else entries.push({ id: "box", title: `${t("menu.addBox")}  ${sc("Mod", "Shift", "B")}`, icon: "square-dashed", disabled: !node.parent || this.isFloating(node) || topic, why: !node.parent ? t("why.rootBox") : topic ? t("why.topicBox") : t("why.floatBox"), run: () => this.addBoxToSelected() });
       const summary = topic ? node.topicOf! : this.summaryOf(node);
-      if (summary) entries.push({ id: "summary", title: t("menu.summaryGroup"), icon: "brackets", submenu: this.summaryMenuEntries(summary) });
+      // 多选跨了父节点：右键在已有概要里的节点上，也给「添加概要」（做跨级概要）
+      if (summary && !topic && this.selected.has(node) && this.selectionCrossesParents())
+        entries.push({ id: "summary", title: `${t("menu.addSummary")}  ${sc("Mod", "]")}`, icon: "brackets", run: () => this.addSummaryToSelected() });
+      else if (summary) entries.push({ id: "summary", title: t("menu.summaryGroup"), icon: "brackets", submenu: this.summaryMenuEntries(summary) });
       else entries.push({ id: "summary", title: `${t("menu.addSummary")}  ${sc("Mod", "]")}`, icon: "brackets", disabled: !node.parent || this.isFloating(node), why: !node.parent ? t("why.rootSummary") : t("why.floatSummary"), run: () => this.addSummaryToSelected() });
       entries.push(sep);
     }
