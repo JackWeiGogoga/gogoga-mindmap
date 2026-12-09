@@ -695,6 +695,13 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-color-chip-x { display: flex; color: var(--text-faint); border-radius: 3px; }
 .mm-color-chip-x:hover { color: var(--text-error, #e5484d); }
 .mm-color-chip-x svg { width: 12px; height: 12px; }
+/* 颜色的名字：起了名字的用正文字体，笔在悬停时才显出来 */
+.mm-color-chip-name.is-named { font-family: inherit; font-size: var(--font-ui-smaller, 12px); color: var(--text-normal); }
+.mm-color-chip-rename { display: flex; color: var(--text-faint); border-radius: 3px; opacity: 0.5; }
+.mm-color-chip:hover .mm-color-chip-rename { opacity: 1; }
+.mm-color-chip-rename:hover { color: var(--interactive-accent); }
+.mm-color-chip-rename svg { width: 12px; height: 12px; }
+.mm-color-chip-input { width: 110px; height: 20px; padding: 0 4px; font-size: var(--font-ui-smaller, 12px); }
 .mm-color-list-add { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0; border: 1px dashed var(--background-modifier-border) !important; background: transparent !important; box-shadow: none !important; color: var(--text-muted); }
 .mm-color-list-add svg { width: 14px; height: 14px; }
 .mm-color-list-mode { font-size: var(--font-ui-smaller, 12px); color: var(--text-faint); cursor: pointer; }
@@ -4253,6 +4260,15 @@ body.gg-mm-zen-app.is-hidden-frameless:not(.is-fullscreen) .workspace-tabs.mod-t
   border: 1px solid var(--background-modifier-border, #e3e3e3); box-shadow: var(--shadow-s); }
 .gg-mm-root:not(.is-embedded) .mm-minimap { bottom: var(--mm-bottom-inset, 44px); }
 .gg-mm-root .mm-minimap canvas { display: block; }
+/* 颜色图例：右上角，只是说明，不挡点击；搜索框打开时盖在它上面，工具栏放在右边 / 上边时让开 */
+.gg-mm-root .mm-legend { position: absolute; top: 12px; right: 12px; z-index: 2; display: flex; flex-direction: column; gap: 3px; max-width: 40%; padding: 6px 10px; border-radius: 8px; pointer-events: none;
+  background: var(--menu-background, var(--background-primary, #fff)); border: 1px solid var(--background-modifier-border, #e3e3e3); box-shadow: var(--shadow-s); font-size: var(--font-ui-smaller, 12px); color: var(--text-normal); }
+.gg-mm-root .mm-legend-item { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.gg-mm-root .mm-legend-swatch { flex: none; width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1); }
+.gg-mm-root .mm-legend-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gg-mm-root[data-toolbar="right"] .mm-legend { right: 64px; }
+.gg-mm-root[data-toolbar="top"] .mm-legend { top: 60px; }
+.gg-mm-root.is-printing .mm-legend { display: none; }
 .gg-mm-root .mm-minimap-frame { position: absolute; box-sizing: border-box; border: 1.5px solid var(--interactive-accent); border-radius: 3px; background: color-mix(in srgb, var(--interactive-accent) 8%, transparent); pointer-events: none; }
 /* 禅模式、演示时不显示；工具栏放在左边时让开它 */
 .gg-mm-root.is-zen .mm-minimap { display: none; }

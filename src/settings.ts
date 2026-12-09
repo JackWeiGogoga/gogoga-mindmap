@@ -14,9 +14,10 @@ import { ConfirmModal, CustomThemeModal, themeFromBase } from "./custom-theme-mo
 import { THEME_LIST, themeShortLabel, type ThemeName } from "./theme";
 import type MindMapPlugin from "./main";
 import type { RelArrow, RelShape, RelStroke } from "./model";
-import { colorLabel, redrawAllCanvases, refreshAllBars, refreshAllMinimaps, syncAllToolbarAuto, syncNotesExpandedAll, toolIcon } from "./canvas";
+import { colorLabel, plainColorLabel, redrawAllCanvases, refreshAllBars, refreshAllMinimaps, syncAllToolbarAuto, syncNotesExpandedAll, toolIcon } from "./canvas";
 import { type ColorKind, createPalette, paintColor, THEME_HIGHLIGHT } from "./color-palette";
 import { colorTitle } from "./format-bar";
+import { colorKey, colorNameIn, type ColorNames, moveColorName, withColorName } from "./color-names";
 import { cleanLayout, MENU_ITEMS, type MenuPlace, placeOf } from "./menu-layout";
 import { maxHeading } from "./heading-limit";
 import { type BarItem, EMBED_TOOLBAR_DEFAULT, encodeLayout, isSep, mergeLayout, moveItem, moveTo, nodebarDefault, sameAsDefault, TOOLBAR_DEFAULT } from "./bar-layout";
@@ -171,6 +172,10 @@ export interface MindMapSettings {
   toolbarLayout: string[];
   /** 浮动工具栏里的节点颜色（逗号隔开的颜色名或 #色值） */
   nodeColors: string;
+  /** 节点颜色、常用文字颜色的名字（「核心观点」之类）：按颜色值（小写）对应，见 color-names.ts；笔记里只存颜色 */
+  colorNames: ColorNames;
+  /** 画布右上角的颜色图例：这张图用到的、起了名字的节点颜色 */
+  colorLegend: boolean;
   /** 颜色下拉记住的：上次用的文字颜色、荧光笔（色条上那个），三种颜色各自最近使用的（color-palette.ts） */
   colorMemory: { last: Partial<Record<"text" | "bg" | "node", string>>; recent: Partial<Record<"text" | "bg" | "node", string[]>> };
   /** 滚轮行为：pan 平移（Cmd/Ctrl+滚轮缩放），zoom 直接缩放（Shift+滚轮平移） */
@@ -337,6 +342,8 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   nodebarLayout: [],
   toolbarLayout: [],
   nodeColors: DEFAULT_NODE_COLORS,
+  colorNames: { node: {}, text: {} },
+  colorLegend: false,
   colorMemory: { last: {}, recent: {} },
   wheelAction: "pan",
   minimap: "auto",
@@ -540,6 +547,7 @@ export class MindMapSettingTab extends PluginSettingTab {
         void p.setNodebarPos(null);
         return redrawAllCanvases();
       case "minimap":
+      case "colorLegend":
         return refreshAllMinimaps();
       case "virtualize":
         return redrawAllCanvases();
@@ -736,7 +744,8 @@ export class MindMapSettingTab extends PluginSettingTab {
           this.barLayoutPage("nodebarLayout"),
           this.barLayoutPage("toolbarLayout"),
           this.barLayoutPage("embedToolbarLayout"),
-          this.colorListSetting("nodeColors", "node", t("settings.nodeColors.name"), t("settings.nodeColors.desc"), ["palette", "色块", "调色板"]),
+          this.colorListSetting("nodeColors", "node", t("settings.nodeColors.name"), t("settings.nodeColors.desc"), ["palette", "色块", "调色板", "名字", "含义", "name"]),
+          toggle("colorLegend", t("settings.colorLegend.name"), t("settings.colorLegend.desc"), ["legend", "图例", "颜色名字", "含义"]),
           toggle("formatBar", t("settings.formatBar.name"), t("settings.formatBar.desc")),
           this.colorListSetting("textColors", "text", t("settings.textColors.name"), t("settings.textColors.desc"), ["font color", "字体颜色"]),
           this.colorListSetting("highlightColors", "bg", t("settings.highlightColors.name"), t("settings.highlightColors.desc"), ["highlight", "高亮", "背景色"]),
@@ -946,7 +955,21 @@ export class MindMapSettingTab extends PluginSettingTab {
         redrawAllCanvases();
       }
     };
-    const label = (c: string) => (kind === "node" ? colorLabel(c) : colorTitle(c));
+    // 色板里的说明带名字（「核心观点（黄色）」）；色块上名字和颜色分开显示
+    const label = (c: string) => (kind === "node" ? colorLabel(c) : colorTitle(c, kind));
+    const plain = (c: string) => (kind === "node" ? plainColorLabel(c) : colorTitle(c));
+    // 节点颜色、常用文字颜色可以起名字（B 站用户反馈：黄色 = 核心观点、蓝色 = 关键信息……）
+    const nameKind = key === "nodeColors" ? "node" : key === "textColors" ? "text" : null;
+    const nameOf = (c: string) => (nameKind ? colorNameIn(plugin.settings.colorNames, nameKind, c) : "");
+    /** 改了名字：存盘，开着的脑图重建工具栏（提示）、重画图例 */
+    const saveNames = async (names: ColorNames) => {
+      plugin.settings.colorNames = names;
+      await plugin.saveSettings();
+      refreshAllBars();
+    };
+    /** 清单里删掉一项：清单里没有这个颜色了，名字也去掉 */
+    const dropName = (rest: string[], c: string) =>
+      nameKind && nameOf(c) && !rest.some((x) => colorKey(x) === colorKey(c)) ? withColorName(plugin.settings.colorNames, nameKind, c, "") : null;
     let raw = false;
     return {
       name,
@@ -978,23 +1001,73 @@ export class MindMapSettingTab extends PluginSettingTab {
             list.forEach((c, i) => {
               const chip = row.createDiv({ cls: "mm-color-chip" });
               chip.draggable = true;
+              chip.dataset.color = c;
               chip.setAttr("aria-label", label(c));
               const sw = chip.createSpan({ cls: "mm-color-chip-swatch" });
               paintColor(sw, c, kind);
-              chip.createSpan({ cls: "mm-color-chip-name", text: label(c) });
+              const named = nameOf(c);
+              const nameEl = chip.createSpan({ cls: "mm-color-chip-name", text: named || plain(c) });
+              nameEl.toggleClass("is-named", !!named);
+              /** 删掉第 i 项（名字跟着去掉） */
+              const remove = async () => {
+                const next = read();
+                next.splice(i, 1);
+                const names = dropName(next, c);
+                if (names) plugin.settings.colorNames = names;
+                await save(next);
+                draw();
+              };
+              if (nameKind) {
+                const pen = chip.createSpan({ cls: "mm-color-chip-rename" });
+                setIcon(pen, "pencil");
+                pen.setAttr("aria-label", t("settings.colorName"));
+                pen.addEventListener("click", (ev) => {
+                  ev.stopPropagation();
+                  // 名字那里换成输入框：回车 / 点别处存，Esc 不改
+                  chip.draggable = false;
+                  const input = createEl("input", { type: "text", cls: "mm-color-chip-input" });
+                  input.value = named;
+                  input.placeholder = t("settings.colorNamePlaceholder");
+                  input.maxLength = 60;
+                  nameEl.replaceWith(input);
+                  pen.hide();
+                  let done = false;
+                  const finish = (keep: boolean) => {
+                    if (done) return;
+                    done = true;
+                    if (keep && input.value.trim() !== named) void saveNames(withColorName(plugin.settings.colorNames, nameKind, c, input.value)).then(draw);
+                    else draw();
+                  };
+                  input.addEventListener("click", (e) => e.stopPropagation());
+                  input.addEventListener("keydown", (e) => {
+                    if (e.key === "Enter" && !e.isComposing) {
+                      e.preventDefault();
+                      finish(true);
+                    } else if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      finish(false);
+                    }
+                  });
+                  // 失焦（点别处）存。Obsidian 按 Esc 时先让输入框失焦、再把按键交给它：晚一拍再存，Esc 的「不改」先算数
+                  input.addEventListener("blur", () => void activeWindow.setTimeout(() => finish(true), 0));
+                  input.focus();
+                  input.select();
+                });
+              }
               const x = chip.createSpan({ cls: "mm-color-chip-x" });
               setIcon(x, "x");
               x.addEventListener("click", (ev) => {
                 ev.stopPropagation();
-                const next = read();
-                next.splice(i, 1);
-                void save(next).then(draw);
+                void remove();
               });
               chip.addEventListener("click", () =>
                 openPalette(chip, (picked) => {
+                  if (picked === null) return void remove();
                   const next = read();
-                  if (picked === null) next.splice(i, 1);
-                  else next[i] = picked;
+                  next[i] = picked;
+                  // 换了颜色：名字跟到新颜色上（清单里别处还有这个旧颜色就不挪）
+                  if (nameKind && !next.some((x) => colorKey(x) === colorKey(c))) plugin.settings.colorNames = moveColorName(plugin.settings.colorNames, nameKind, c, picked);
                   void save(next).then(draw);
                 }),
               );

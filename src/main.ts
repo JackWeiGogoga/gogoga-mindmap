@@ -80,6 +80,7 @@ import { History } from "./history";
 import { CanvasHost, type CanvasOptions, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, NUM_STYLE_IDS, NUM_STYLE_LABELS, redrawAllCanvases, refreshAllBars, refreshAllRecite, type ReciteOptions, refreshAllNodebars, repositionAllNodebars, setSpacingScale, syncAllToolbarAuto } from "./canvas";
 import { NUM_STYLES } from "./model";
 import { fillTemplate, foldPlan, frontmatterValue, lineOfPath, parseMarkdown, parseNodeColors, pathAtLine, promoteRoot, RootRule, serializeMarkdown, setFrontmatterValue, withFrontmatter } from "./markdown";
+import { cleanColorNames, useColorNames } from "./color-names";
 import { DEFAULT_LEVEL_COLORS, DEFAULT_SETTINGS, embedToolbarLayout, indentString, MindMapSettings, MindMapSettingTab, SavedViewport } from "./settings";
 import { BACKGROUND_KEY, edgeFromFrontmatter, isThemeId } from "./theme";
 import { customThemeCss, getCustomTheme, normalizeCustomTheme, PREVIEW_ID, setCustomThemes } from "./custom-theme";
@@ -665,6 +666,9 @@ export default class MindMapPlugin extends Plugin {
     this.settings.review = { ...DEFAULT_REVIEW_PREFS, ...(raw.review ?? {}) };
     // 嵌套的对象要自己一份，不能和默认值共用（记颜色时会改它）
     this.settings.colorMemory = { last: { ...raw.colorMemory?.last }, recent: { ...raw.colorMemory?.recent } };
+    // 颜色的名字（老设置没有这一项）：也要自己一份，顺便把键整理成小写
+    this.settings.colorNames = cleanColorNames(raw.colorNames);
+    useColorNames(() => this.settings.colorNames);
     this.settings.menuLayout = cleanLayout(raw.menuLayout);
     // 1.22.0 以前是开关（默认开、所有笔记都显示）：开着的改成只在脑图笔记上显示，关掉的还是关
     const side: unknown = raw.markdownSideButton;
@@ -957,6 +961,11 @@ export default class MindMapPlugin extends Plugin {
           s.splitKeepDelims = !!v;
           save();
         },
+      },
+      {
+        label: t("settings.colorLegend.name"),
+        value: s.colorLegend,
+        set: (v) => void this.settingTab.setControlValue("colorLegend", !!v),
       },
     ];
   }
@@ -3022,6 +3031,7 @@ export default class MindMapPlugin extends Plugin {
       centerOnSelect: () => this.settings.centerOnSelect,
       crossGuides: () => this.settings.crossGuides,
       crossHover: () => this.settings.crossHover,
+      colorLegend: () => this.settings.colorLegend,
       hideSyntax: () => this.settings.hideSyntax,
       widthHandleOnHover: () => this.settings.widthHandleOnHover,
       newNodeName: () => this.settings.newNodeName,

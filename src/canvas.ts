@@ -104,6 +104,7 @@ import { applyFormat } from "./format-apply";
 import { formatLines } from "./note-lines";
 import type { LiveNoteEditor, LiveNoteEditorOptions } from "./live-note-editor";
 import { type ColorKind, type ColorMemory, createColorSplit, createPalette, paintColor, refreshColorSplit, THEME_HIGHLIGHT } from "./color-palette";
+import { colorName, colorNamesNow, legendEntries, type NamedColorKind } from "./color-names";
 import { colorFormat, colorTitle, createFormatBar, highlightFormat } from "./format-bar";
 import { InlineEditor } from "./inline-editor";
 import {
@@ -459,6 +460,8 @@ export interface CanvasOptions {
   presentLeaves?: () => boolean;
   /** 左下角的缩略图：自动（大图才显示）/ 总是 / 从不 */
   minimap?: () => MinimapMode;
+  /** 右上角的颜色图例（图里用到的、起了名字的节点颜色，见 color-names.ts） */
+  colorLegend?: () => boolean;
   /** 编辑时光标挨着格式也不露出 ** == 这些标记（默认关） */
   hideSyntax?: () => boolean;
   /** 鼠标移到任意节点的右边缘就能拖动改宽、双击，不用先选中（默认关：只有选中的节点有手柄） */
@@ -811,9 +814,17 @@ const COLOR_LABEL_KEYS: Record<string, Key> = {
   gray: "color.gray",
 };
 
-export function colorLabel(color: string): string {
+/** 颜色本身的说明：内置颜色名翻译成「红色」这些，色值原样 */
+export function plainColorLabel(color: string): string {
   const key = COLOR_LABEL_KEYS[color];
   return key ? t(key) : color;
+}
+
+/** 颜色的说明：设置里给这个颜色起了名字的，写成「核心观点（黄色）」 */
+export function colorLabel(color: string, kind: NamedColorKind = "node"): string {
+  const base = plainColorLabel(color);
+  const name = colorName(kind, color);
+  return name ? t("color.named", { name, color: base }) : base;
 }
 
 /** 最近一次复制的节点：剪贴板里放的版本和带标记的完整版（各个脑图共用，跨图粘贴也能还原） */
@@ -7890,7 +7901,43 @@ export class MindMapCanvas {
     this.minimapFrame = this.el.win.requestAnimationFrame(() => {
       this.minimapFrame = 0;
       this.drawMinimap();
+      this.drawLegend();
     });
+  }
+
+  // ---------- 颜色图例 ----------
+
+  private legend: HTMLElement | null = null;
+  private legendSig = "";
+
+  /** 右上角列出这张图用到的、起了名字的节点颜色；没开、没有起名字的颜色、演示时都不显示 */
+  private drawLegend(): void {
+    const doc = this.doc;
+    let entries: { color: string; name: string }[] = [];
+    if (doc && !this.present && this.opts.colorLegend?.()) {
+      const names = colorNamesNow();
+      if (names && Object.keys(names.node).length) {
+        const used: string[] = [];
+        walkMap(doc.root, (n) => {
+          if (n.color) used.push(n.color);
+        });
+        entries = legendEntries(names, this.nodeColors(), used);
+      }
+    }
+    const sig = JSON.stringify(entries);
+    if (sig === this.legendSig && (!entries.length || this.legend?.isConnected)) return;
+    this.legendSig = sig;
+    this.legend?.remove();
+    this.legend = null;
+    if (!entries.length) return;
+    const el = this.el.createDiv({ cls: "mm-legend", attr: { role: "list", "aria-label": t("canvas.colorLegend") } });
+    for (const e of entries) {
+      const row = el.createDiv({ cls: "mm-legend-item", attr: { role: "listitem" } });
+      row.dataset.color = e.color;
+      paintColor(row.createSpan({ cls: "mm-legend-swatch" }), e.color, "node");
+      row.createSpan({ cls: "mm-legend-name", text: e.name });
+    }
+    this.legend = el;
   }
 
   private drawMinimap(): void {
@@ -12147,7 +12194,7 @@ export class MindMapCanvas {
       alpha: kind !== "node",
       defaultAlpha: kind === "bg" ? 60 : 100,
       paint: (b, c) => paintColor(b, c, kind),
-      label: (c) => (kind === "node" && /^[a-z]+$/i.test(c) ? colorLabel(c) : colorTitle(c)),
+      label: (c) => (kind === "node" ? colorLabel(c) : colorTitle(c, kind)),
       noneLabel: kind === "text" ? t("palette.noText") : kind === "bg" ? t("palette.noHighlight") : t("palette.noNodeColor"),
       extras:
         kind === "bg" && !common.includes(THEME_HIGHLIGHT)
@@ -12515,7 +12562,7 @@ export class MindMapCanvas {
         icon: "baseline",
         submenu: [
           { title: t("canvas.defaultTextColor"), checked: now === "", run: () => this.setTextColorOnSelected("") },
-          ...(this.opts.textColors?.() ?? []).map((c): MenuEntry => ({ title: colorLabel(c), checked: now === c, run: () => this.setTextColorOnSelected(c) })),
+          ...(this.opts.textColors?.() ?? []).map((c): MenuEntry => ({ title: colorLabel(c, "text"), checked: now === c, run: () => this.setTextColorOnSelected(c) })),
         ],
       });
       const size = this.wholeTextScale();

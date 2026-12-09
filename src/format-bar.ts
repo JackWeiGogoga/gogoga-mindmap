@@ -8,10 +8,13 @@ import { type ColorKind, type ColorMemory, colorFormat, createColorSplit, create
 export { colorFormat, highlightFormat } from "./color-palette";
 import { type InlineFormat } from "./format";
 import { paletteText, t } from "./i18n";
+import { colorName } from "./color-names";
 
-/** 颜色的说明：🔴 这些和主题高亮用文字，其余就是色值 */
-export function colorTitle(color: string): string {
-  return color === THEME_HIGHLIGHT ? t("palette.themeHighlight") : color;
+/** 颜色的说明：🔴 这些和主题高亮用文字，其余就是色值；文字颜色在设置里起了名字的写成「核心观点（#e03e3e）」 */
+export function colorTitle(color: string, kind?: ColorKind): string {
+  const base = color === THEME_HIGHLIGHT ? t("palette.themeHighlight") : color;
+  const name = kind === "text" ? colorName("text", color) : "";
+  return name ? t("color.named", { name, color: base }) : base;
 }
 
 export interface FormatBarOptions {
@@ -120,7 +123,7 @@ export function createFormatBar(doc: Document, o: FormatBarOptions): HTMLElement
           alpha: true,
           defaultAlpha: kind === "text" ? 100 : 60,
           paint: (b, c) => paintColor(b, c, kind),
-          label: colorTitle,
+          label: (c) => colorTitle(c, kind),
           noneLabel: kind === "text" ? t("palette.noText") : t("palette.noHighlight"),
           extras:
             kind === "bg" && !common("bg").includes(THEME_HIGHLIGHT)

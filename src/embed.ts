@@ -193,6 +193,7 @@ export class MindMapEmbed extends Component {
         nodebarLayout: () => mergeLayout(settings.nodebarLayout, nodebarDefault(Platform.isMobile)),
         toolbarLayout: () => embedToolbarLayout(settings),
         nodeColors: () => parseNodeColors(settings.nodeColors),
+        colorLegend: () => settings.colorLegend,
         textColors: () => parseColorList(settings.textColors),
         menuLayout: () => settings.menuLayout,
         highlightColors: () => parseColorList(settings.highlightColors, true),

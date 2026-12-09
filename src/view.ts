@@ -605,6 +605,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       virtualize: () => this.plugin.settings.virtualize !== false,
       sizeCache: { take: () => this.takeSizes(), changed: () => this.sizesChanged() },
       minimap: () => this.plugin.settings.minimap,
+      colorLegend: () => this.plugin.settings.colorLegend,
       hideSyntax: () => this.plugin.settings.hideSyntax,
       widthHandleOnHover: () => this.plugin.settings.widthHandleOnHover,
       newNodeName: () => this.plugin.settings.newNodeName,
