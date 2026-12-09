@@ -4418,8 +4418,83 @@ export class MindMapCanvas {
       });
       return b;
     };
+    // 概要的手柄拖出这一组兄弟、落到别的分支的节点上：变成跨级概要（另一头是不动的那个兄弟），拖回来再变回普通概要。
+    // 带概要主题的、括住隐藏节点的不变（跨级概要存不下）
+    const parent = start.parent!;
+    const fixedNode = sibs[fixed];
+    const orig = kind === "summary" && start.summary && !start.summary.topic && !start.summary.raw ? { ...start.summary } : null;
+    let cross: MindNode | null = null;
+    /** 跨级概要写在哪一头 */
+    let xOwner: MindNode | null = null;
+    /** 拖的路上变过跨级概要：经过的节点被临时加了 id，松手要清掉没人用的 */
+    let wentCross = false;
+    const order = new Map<MindNode, number>();
+    if (orig && this.doc) walkMap(this.doc.root, (n) => order.set(n, order.size));
+    const pickCross = (wx: number, wy: number): MindNode | null => {
+      if (!orig) return null;
+      const okNode = (n: MindNode) =>
+        !!n.parent && n !== parent && !isAncestor(parent, n) && !isAncestor(n, parent) && !isSummaryTopic(n) && !this.crossWhy(fixedNode, n);
+      const placed = [...(this.layout?.placed.values() ?? [])];
+      for (const q of placed) if (wx >= q.x && wx <= q.x + q.w && wy >= q.y && wy <= q.y + q.h) return okNode(q.node) ? q.node : null;
+      let best: MindNode | null = null;
+      let bestD = 40 / this.k;
+      for (const q of placed) {
+        if (!okNode(q.node)) continue;
+        const d = Math.hypot(Math.max(q.x - wx, 0, wx - (q.x + q.w)), Math.max(q.y - wy, 0, wy - (q.y + q.h)));
+        if (d < bestD) {
+          bestD = d;
+          best = q.node;
+        }
+      }
+      return best;
+    };
+    /** 把正在拖的跨级概要撤掉（换目标或拖回兄弟里时） */
+    const dropCross = () => {
+      if (!cross) return;
+      if (xOwner) xOwner.xsummary = undefined;
+      cross = null;
+      xOwner = null;
+    };
+    const toCross = (n: MindNode): boolean => {
+      if (n === cross) return true;
+      // 概要写在图上前面那一头；那头已经有跨级概要了就写在另一头
+      let [a, b] = (order.get(fixedNode) ?? 0) <= (order.get(n) ?? 0) ? [fixedNode, n] : [n, fixedNode];
+      dropCross();
+      if (a.xsummary) [a, b] = [b, a];
+      if (a.xsummary) return false;
+      if (start.summary) start.summary = undefined;
+      b.anchor ??= this.newRelId();
+      a.xsummary = { to: b.anchor, text: orig!.text, ...(orig!.width ? { width: orig!.width } : {}) };
+      cross = n;
+      xOwner = a;
+      wentCross = true;
+      this.rangeDragging = null;
+      this.activeGroup = null;
+      this.xDragging = a;
+      this.activeX = a;
+      return true;
+    };
     const move = (ev: PointerEvent) => {
       const p = this.toWorld(ev.clientX, ev.clientY);
+      const xn = pickCross(p.x, p.y);
+      if (xn) {
+        if (xn !== cross && toCross(xn)) {
+          changed = true;
+          this.render();
+        }
+        return;
+      }
+      if (cross) {
+        // 拖回这一组兄弟：变回普通概要，先只括住不动的那一个，下面再按指针伸开
+        dropCross();
+        this.xDragging = null;
+        this.activeX = null;
+        start = fixedNode;
+        start.summary = { ...orig!, span: 1 };
+        this.rangeDragging = start;
+        changed = true;
+        this.render();
+      }
       let best = -1;
       let bestD = Infinity;
       for (let k = lo; k <= hi; k++) {
@@ -4447,8 +4522,13 @@ export class MindMapCanvas {
       doc.removeEventListener("pointerup", up);
       doc.removeEventListener("pointercancel", up);
       this.rangeDragging = null;
-      this.activeGroup = start;
       this.el.classList.remove(dragCls);
+      if (cross) this.xDragging = null;
+      else this.activeGroup = start;
+      if (wentCross) {
+        this.pruneRels();
+        this.render();
+      }
       this.syncRangeHandles();
       if (changed) this.notify();
     };
