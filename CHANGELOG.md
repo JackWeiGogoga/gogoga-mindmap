@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-10
+
 ### Added
 - Recite mode now has a bar at the top with **Punctuation only**, **Hide bold** and **Exit** (a Bilibili user's suggestion). One click switches each, and the choice is remembered next time; both are also in Settings, under Markers.
   - Punctuation only: node text is split at punctuation and every piece is covered with a line, leaving only the punctuation, for reciting from memory. Click a piece to reveal it, click again to cover it. Display only — nothing is written to your file. In-map review still covers only highlights, and the split comes back when you leave review.
@@ -14,6 +16,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 - Color legend: turn on **Color legend** in Quick settings (or Settings → Toolbars and colors) and a small legend in the top-right corner of the map lists the named colors this map uses. Off by default.
 - Move the note window (Bilibili user feedback): the window that opens from a node's note icon (for viewing and editing) has a drag bar along its top. Drag it anywhere on the canvas so it stops covering the map; a dashed line links it to its node while it's away. Next time that note opens it's on the same side of the node at the same distance, at any zoom; double-click the bar to put it back by the node. Like the window's size, the position is remembered per file by the plugin, and your note isn't changed. Dragging in the text still selects it and the bottom-right corner still resizes; on touch screens, drag the bar with a finger.
 - Boundaries around floating topics, including several at once (Bilibili user feedback): select one or more floating topics (drag a selection box, or Shift- / Ctrl- / Cmd-click) and use the floating toolbar's boundary button, Ctrl/Cmd + Shift + B, or right-click → **Add boundary**. The boundary follows its topics: it grows and shrinks as you drag, fold or delete them. Like other boundaries it can have a title, is selected with a click and removed with Delete, can be undone, and shows up in exported images and PDFs and in embedded maps. Right-click a topic in the boundary for **Take out of boundary**; select other floating topics and right-click one in the boundary for **Add selected floating topics to this boundary**. The note stores it in each topic's hidden marker (`frame=f1 "Title"`), so renaming topics doesn't affect it.
+- Tables in nodes follow gogoga Table 0.45.0: selecting several cells shows their sum, average, count, min and max under the table; freeze the first few columns with **Freeze up to this column**; drag a row's bottom edge to set its height; truncate long text in a column to one line with an ellipsis.
 
 ### Changed
 - On phones and tablets, the keyboard's return key now adds a new line while editing a node (Bilibili feedback: on-screen keyboards have no Shift, so return confirming the edit left no way to break a line), and the key is labelled accordingly; tap elsewhere to finish. To have return confirm the edit, set **Return key on phones and tablets** (Settings → Editing and interaction, also in Quick settings) to Confirm; the key then reads Done. Desktop is unchanged.
@@ -1734,7 +1737,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.21.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.0...HEAD
+[1.22.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.21.0...1.22.0
 [1.21.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.20.0...1.21.0
 [1.20.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.19.0...1.20.0
 [1.19.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.18.0...1.19.0
