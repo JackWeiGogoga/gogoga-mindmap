@@ -4,6 +4,26 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-09
+
+### 新增
+- 编辑节点里的图片：装了 gogoga Image（0.16.0 及以上）时，右键节点里的图片多一项「编辑图片 ▸」，里面是图片插件的裁剪旋转翻转、向左 / 向右转、标注、调整原图尺寸、透视校正、恢复编辑前的版本（B 站用户反馈）。节点里有几张图时，右键在哪张上就编辑哪张；改完画布上的图马上更新。标注另存成新图，节点里的链接换成新图，⌘Z 能换回来，原图留着。没装图片插件时这一项灰着，点一下会提示怎么用上。
+- 大纲面板拖右边缘调宽度，双击恢复默认宽度；字太长被截断的行，鼠标停上去显示全文（zhiqiang 反馈）。
+- 设置「点大纲定位节点时放在哪」（zhiqiang 反馈）：默认「居中」和以前一样；选「靠边（按分支方向）」时，向右的分支把节点放在画布左边、向左的放右边、向下的放顶上，只上下或左右移动，看着更顺。
+
+### 改进
+- 跨分支概要：多选的节点跨了父节点时，已经在别的概要里的节点也能一起加进新概要。拖普通概要两端的抓手，越过同一父节点下的兄弟、拖到别的分支上，直接变成跨分支概要；拖回来又变回普通概要。
+- 跨分支概要的右键菜单（zhiqiang 反馈）：多了「范围多括一个节点」「范围少括一个节点」；「添加子主题」暂时灰着，点一下说明原因（跨分支概要目前只能写文字）。
+- 跨分支概要框住的节点，高亮和选中节点的样子一样（zhiqiang 反馈）。
+- 装了 gogoga Image 时，在脑图里粘贴、拖入、插入的图片交给它保存，命名、转格式、保存位置和在 Markdown 里粘贴一样（B 站用户反馈）；关掉它的「粘贴时处理」就照以前的方式存。
+- 大纲面板和画布之间的拖动线换成和 gogoga Outline 一样的细线，鼠标移上去才显示主题色。
+
+### 修复
+- 备注里连着打的几个空格，在卡片上只显示成一个，和编辑时对不上（zhiqiang 反馈）。现在照原样宽度显示，笔记里的文字不变。
+- 编辑展开的备注时编辑框乱跳（zhiqiang 反馈）：卡片靠近画布右边时编辑框会往左挪开、盖住别的节点。现在编辑框总是从卡片左上角开始，放不下时先平移画布；高度从卡片的高度开始、打字时往下长，不再一打开就是一个大框。设置「编辑展开的备注时编辑框多大」选「方便看字」时，只保底宽度 260。
+- 装了 Custom Attachment Location 时，在脑图里粘贴的图片没按它的规则改名（[#76](https://github.com/JackWeiGogoga/gogoga-mindmap/issues/76)）。现在和在 Markdown 里粘贴一样由它命名；脑图自己起的「Pasted image 时间」名字也改用本地时间，和 Obsidian 一致（以前是 UTC 时间）。
+- 嵌入的脑图开着「备注展开显示」时，导出 PDF、图片后节点挤成一团、和备注重叠（[#75](https://github.com/JackWeiGogoga/gogoga-mindmap/issues/75)）。
+
 ## [1.20.0] - 2026-12-09
 
 ### 改进
@@ -1696,7 +1716,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.20.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.21.0...HEAD
+[1.21.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.20.0...1.21.0
 [1.20.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.19.0...1.20.0
 [1.19.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.18.0...1.19.0
 [1.18.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.2...1.18.0

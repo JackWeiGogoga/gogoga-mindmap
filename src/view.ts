@@ -183,7 +183,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       edge: () => this.plugin.settings.outlineReveal === "edge",
     });
     this.contentEl.addClass("has-outline");
-    this.outlineHost.style.width = `${this.clampOutlineWidth(this.plugin.settings.outlineWidth)}px`;
+    this.outlineHost.setCssStyles({ width: `${this.clampOutlineWidth(this.plugin.settings.outlineWidth)}px` });
     this.addOutlineResizer(this.outlineHost);
   }
 
@@ -191,7 +191,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     this.outline?.destroy();
     this.outline = null;
     this.contentEl.removeClass("has-outline");
-    if (this.outlineHost) this.outlineHost.style.width = "";
+    this.outlineHost?.style.removeProperty("width");
   }
 
   /** 大纲宽度：180px 起，最多占视图的 60% */
@@ -204,7 +204,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
   private addOutlineResizer(host: HTMLElement): void {
     const grip = host.createDiv({ cls: "mm-outline-resizer" });
     const apply = (w: number) => {
-      host.style.width = `${w}px`;
+      host.setCssStyles({ width: `${w}px` });
       this.outline?.updateTips();
     };
     const save = (w: number) => {

@@ -4,6 +4,26 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-09
+
+### Added
+- Edit images in nodes: with gogoga Image (0.16.0 or later) installed, right-clicking an image in a node adds **Edit image ▸** with the image plugin's tools: crop, rotate and flip; rotate left or right; annotate; resize the original; straighten perspective; and restore the version before editing (Bilibili feedback). When a node has several images, the one you right-click is edited, and the map shows the change straight away. Annotating saves a new image and switches the node's link to it (Cmd/Ctrl+Z switches back); the original is kept. Without the image plugin the item is greyed out, and clicking it explains how to get it.
+- Drag the outline panel's right edge to change its width; double-click to reset it. Rows cut off for length show the full text when you hover over them (zhiqiang's feedback).
+- Setting "Where the outline puts the node" (zhiqiang's feedback): Center (the default, as before), or Edge (by branch direction), which puts nodes on right-pointing branches at the left of the canvas, left-pointing ones at the right and downward ones at the top, so the map only moves along one direction.
+
+### Changed
+- Cross-branch summaries: when the selected nodes have different parents, nodes already under another summary can be included too. Dragging an ordinary summary's end handle past its siblings onto another branch turns it into a cross-branch summary; dragging it back turns it into an ordinary one again.
+- Cross-branch summary menu (zhiqiang's feedback): new **Extend range by one node** and **Shrink range by one node**. **Add subtopic** is greyed out for now and explains why when clicked (cross-branch summaries hold text only).
+- Nodes covered by a cross-branch summary are highlighted the same way as selected nodes (zhiqiang's feedback).
+- With gogoga Image installed, images pasted, dropped or inserted in a mind map are saved by it, with the same name, format and folder as when pasting in Markdown (Bilibili feedback). Turn off its paste handling to save them the old way.
+- The divider between the outline panel and the map is now a thin line like in gogoga Outline, showing the accent color on hover.
+
+### Fixed
+- Several spaces in a row in a note showed as one on the note card, so the text didn't line up with the editor (zhiqiang's feedback). They now keep their width; the note's text is unchanged.
+- The editor for an expanded note jumped around (zhiqiang's feedback): near the right edge of the map it slid left over other nodes. It now always opens at the card's top-left corner, panning the map first if it doesn't fit, and starts at the card's height, growing as you type instead of opening as a large box. With "Edit box size for expanded notes" set to "Easy to read", only the width of 260 is kept as a minimum.
+- With Custom Attachment Location installed, images pasted into a mind map weren't renamed by its rules (#76). They are now named by it, as when pasting in Markdown. The mind map's own "Pasted image" names now use local time like Obsidian (they used UTC).
+- Exporting an embedded mind map with expanded notes to PDF or an image squashed the nodes together over the notes (#75).
+
 ## [1.20.0] - 2026-12-09
 
 ### Changed
@@ -1696,7 +1716,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.20.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.21.0...HEAD
+[1.21.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.20.0...1.21.0
 [1.20.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.19.0...1.20.0
 [1.19.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.18.0...1.19.0
 [1.18.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.17.2...1.18.0
