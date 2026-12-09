@@ -456,7 +456,11 @@ function renderSegment(el: HTMLElement, text: string, opts: InlineOptions, neste
       const [alt, param] = m[1] !== undefined ? [m[1], m[2]] : splitAltParam(m[3]);
       const e = image(m[1] ?? m[4], param, alt, opts);
       // 记下原文：按住图片拖到别的节点时，按它在节点文字里找到这一段（见 node-carry.ts）
-      if (e.tagName === "IMG") e.dataset.mmRaw = m[0];
+      if (e.tagName === "IMG") {
+        e.dataset.mmRaw = m[0];
+        // 链接目标：图片文件改过（裁剪、标注……）后按它重新取地址
+        e.dataset.mmLink = m[1] ?? m[4];
+      }
       el.appendChild(e);
     } else if (m[5] !== undefined) {
       el.appendChild(math(m[0].startsWith("$$") && m[0].endsWith("$$") ? `\\displaystyle ${m[5]}` : m[5], opts));

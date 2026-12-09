@@ -198,6 +198,17 @@ export interface CanvasHost {
   getDraggedFiles?: () => DroppedFile[] | null;
   /** 把二进制存成附件，返回可用于 ![[…]] 的链接文字 */
   saveBinary?: (name: string, data: ArrayBuffer) => Promise<string>;
+  /**
+   * 粘贴、拖入、插入的图片交给 gogoga Image 存（按它的命名、转格式、保存位置，和 Markdown 模式里粘贴一样），
+   * 返回 ![[…]] 用的链接文字；没装、没启用、关了它的「粘贴时处理」返回 null，脑图照自己的方式存
+   */
+  saveImageVia?: (file: File) => Promise<string | null>;
+  /**
+   * 节点里这张图的编辑项（gogoga Image 提供：裁剪旋转、标注、调整原图尺寸、透视校正、恢复编辑前的版本）。
+   * null = 图片插件没装或没启用；[] = 这张图不能编辑（找不到文件、GIF/SVG 等）。
+   * changed：图片文件改了；annotated：标注另存了新图，给出新图的链接文字
+   */
+  imageEditItems?: (link: string, cb: { changed: () => void; annotated: (linktext: string) => void }) => { title: string; icon: string; run: () => void }[] | null;
   /** 编辑节点时输入 [[ 弹出的候选：vault 里的文件，按最近修改排序 */
   listLinkTargets?: () => LinkTarget[];
   /** 输入 [[笔记# 时的候选：这篇笔记的标题，path 是空串就是当前笔记 */
@@ -1046,6 +1057,8 @@ export class MindMapCanvas {
   /** 按下时落在图片上：双击 / 连点两下就看大图，不进编辑 */
   private downOnImage: HTMLImageElement | null = null;
   private lightbox: ImageViewer | null = null;
+  /** 右键按在节点的哪张图上（「编辑图片」编辑这张），菜单弹出后清掉 */
+  private menuImg: HTMLImageElement | null = null;
   private keysHandled = new WeakSet<KeyboardEvent>();
   private pendingSelectPath: string | null = null;
   /** 触屏：按住节点不动一段时间才进入拖拽，期间手指移动视为平移 */
@@ -8136,7 +8149,10 @@ export class MindMapCanvas {
       if (this.editing) this.commitEdit();
       if (!this.selected.has(node)) this.select(node);
       else this.setPrimary(node);
+      const target = ev.target as HTMLElement | null;
+      this.menuImg = target ? this.imageAt(target, ev.clientX, ev.clientY) : null;
       this.showContextMenu(this.nodeMenuEntries(node), ev);
+      this.menuImg = null;
       return;
     }
     this.showBackgroundMenu(ev);
@@ -12148,6 +12164,10 @@ export class MindMapCanvas {
     // 节点里有图片时可以把图片本身复制出去（⌘C 复制的是 Markdown 文字）
     const img = this.els.get(node.id)?.querySelector<HTMLImageElement>(".mm-label img.mm-img");
     if (img) entries.push({ id: "copyImage", title: t("menu.copyImage"), icon: "image", run: () => void this.copyImage(img) });
+    // 编辑图片（gogoga Image）：右键按在哪张图上就编辑哪张，否则第一张
+    const target = this.menuImg && this.els.get(node.id)?.contains(this.menuImg) ? this.menuImg : img;
+    const edit = editable && target ? this.imageEditEntry(node, target) : null;
+    if (edit) entries.push(edit);
     if (editable) {
       entries.push(
         { id: "cut", title: t("menu.cut"), icon: "scissors", run: () => this.cutSelection() },
@@ -12707,6 +12727,11 @@ export class MindMapCanvas {
 
   /** 图片文件存成附件，返回嵌入用的链接文本；失败给提示、返回 null */
   private async saveImageFile(f: File): Promise<string | null> {
+    // 装了 gogoga Image：交给它存，和 Markdown 模式里粘贴的图同样命名、同样格式
+    if (f.type.startsWith("image/")) {
+      const via = await this.opts.host?.saveImageVia?.(f).catch(() => null);
+      if (via) return via;
+    }
     const save = this.opts.host?.saveBinary;
     if (!save) {
       this.opts.host?.notice?.(t("notice.saveImageUnsupported"));
@@ -12846,6 +12871,57 @@ export class MindMapCanvas {
   }
 
   /** 把节点里的图片以 PNG 放进剪贴板：剪贴板只认 PNG，其他格式先画到 canvas 上转一下 */
+  /**
+   * 「编辑图片 ▸」：gogoga Image 的编辑项。没装图片插件时灰着、说明装上就能用；网络图片、GIF、SVG 这些不能编辑的不出这一项。
+   * 改的是图片文件本身，节点文字不变；标注另存新图时把节点里这张图的链接换成新图（⌘Z 撤回）
+   */
+  private imageEditEntry(node: MindNode, img: HTMLImageElement): MenuEntry | null {
+    const raw = img.dataset.mmRaw;
+    const link = img.dataset.mmLink;
+    if (!raw || !link || /^[a-z][\w+.-]*:/i.test(link) || !img.closest(".mm-label")) return null;
+    const title = t("menu.editImage");
+    // 菜单弹出时就记下是节点里同一原文的第几张（之后节点可能重画、img 不在了）
+    const label = img.closest(".mm-label");
+    const nth = Math.max(0, label ? [...label.querySelectorAll<HTMLImageElement>("img.mm-img")].filter((x) => x.dataset.mmRaw === raw).indexOf(img) : 0);
+    const items = this.opts.host?.imageEditItems?.(link, {
+      changed: () => this.reloadImages(),
+      annotated: (linktext) => this.relinkImage(node, raw, link, nth, linktext),
+    });
+    if (items === undefined) return null;
+    if (items === null) return { id: "editImage", title, icon: "crop", disabled: true, why: t("why.needImagePlugin") };
+    if (!items.length) return null;
+    return { id: "editImage", title, icon: "crop", submenu: items.map((it) => ({ title: it.title, icon: it.icon, run: it.run })) };
+  }
+
+  /** 图片文件改过：画布上的图重新取地址（资源地址带修改时间，变了浏览器才重新加载） */
+  private reloadImages(): void {
+    const resolve = this.opts.host?.resolveImage;
+    if (!resolve) return;
+    for (const img of this.el.querySelectorAll<HTMLImageElement>("img.mm-img[data-mm-link]")) {
+      const src = resolve(img.dataset.mmLink!);
+      if (src && src !== img.getAttribute("src")) img.src = src;
+    }
+    this.reflow();
+  }
+
+  /** 标注另存的新图：把节点文字里这张图（同一原文的第几次出现）的链接换成新图，宽度等参数留着 */
+  private relinkImage(node: MindNode, raw: string, link: string, nth: number, linktext: string): void {
+    const live = this.nodeById.get(node.id);
+    if (!live) return;
+    // Markdown 写法的链接里空格要转义
+    const target = raw.startsWith("![[") ? linktext : encodeURI(linktext);
+    const next = raw.replace(link, target);
+    let at = -1;
+    for (let k = 0, from = 0; k <= nth; k++) {
+      at = live.text.indexOf(raw, from);
+      if (at < 0) return;
+      from = at + raw.length;
+    }
+    live.text = live.text.slice(0, at) + next + live.text.slice(at + raw.length);
+    this.render();
+    this.notify();
+  }
+
   private async copyImage(img: HTMLImageElement): Promise<void> {
     try {
       const blob = await new Promise<Blob>((resolve, reject) => {

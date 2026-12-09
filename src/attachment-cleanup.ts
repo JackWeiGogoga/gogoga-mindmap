@@ -48,6 +48,8 @@ export class AttachmentJanitor {
   private bytes = 0;
   /** 清理、恢复按顺序来：剪切再粘贴时恢复要等前面的清理做完 */
   private queue: Promise<unknown> = Promise.resolve();
+  /** 不清理的图：标注另存新图后链接换走的原图（图片插件的设计是原图留着，标注图里也记着它） */
+  private kept = new Set<string>();
 
   constructor(
     private app: App,
@@ -116,7 +118,7 @@ export class AttachmentJanitor {
       let n = 0;
       const now = this.images(currentText(), source);
       for (const [file, links] of removed) {
-        if (now.has(file) || !this.app.vault.getAbstractFileByPath(file.path)) continue;
+        if (now.has(file) || this.kept.has(file.path) || !this.app.vault.getAbstractFileByPath(file.path)) continue;
         if (file.stat.size > MAX_FILE_BYTES) continue;
         if (await this.usedElsewhere(file, source)) continue;
         const data = await this.app.vault.readBinary(file);
@@ -135,6 +137,11 @@ export class AttachmentJanitor {
       if (n) this.notice(n);
       return n;
     });
+  }
+
+  /** 这张图以后不清理 */
+  keep(file: TFile): void {
+    this.kept.add(file.path);
   }
 
   /** 来源笔记改名：备份的键跟着改 */

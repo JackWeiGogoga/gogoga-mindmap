@@ -273,6 +273,13 @@ export function versionBefore(a: string, b: string): boolean {
   return false;
 }
 
+/** gogoga Image 插件的接口（只列脑图用到的） */
+interface ImageApi {
+  savePastedFile?: (file: File, sourcePath: string) => Promise<TFile | null>;
+  editItems?: (file: TFile, cb: { changed: () => void; annotated: (nf: TFile, created: boolean) => void }) => { title: string; icon: string; run: () => void }[];
+  savedNotice?: (f: TFile) => void;
+}
+
 export default class MindMapPlugin extends Plugin {
   settings: MindMapSettings = { ...DEFAULT_SETTINGS };
   /** 诊断记录（只在电脑端，见 diag.ts）；手机上为 null */
@@ -404,6 +411,12 @@ export default class MindMapPlugin extends Plugin {
       }
     }
     return null;
+  }
+
+  /** gogoga Image 给的接口（装着、启用着、版本够新才有 editItems / savePastedFile），见它的 ImageApi */
+  imageApi(): ImageApi | null {
+    const p = (this.app as unknown as { plugins?: { plugins?: Record<string, { api?: ImageApi | null } | undefined> } }).plugins?.plugins?.["gogoga-image"];
+    return p?.api ?? null;
   }
 
   async onload(): Promise<void> {
@@ -3455,6 +3468,33 @@ export default class MindMapPlugin extends Plugin {
         const path = await this.app.fileManager.getAvailablePathForAttachment(name, sourcePath());
         const file = await this.app.vault.createBinary(path, data);
         return this.app.metadataCache.fileToLinktext(file, sourcePath());
+      },
+      // gogoga Image 装着、开着：粘贴的图交给它存（命名、转格式、保存位置和 Markdown 模式一致）
+      saveImageVia: async (f) => {
+        const api = this.imageApi();
+        const saved = api?.savePastedFile ? await api.savePastedFile(f, sourcePath()) : null;
+        return saved ? this.app.metadataCache.fileToLinktext(saved, sourcePath()) : null;
+      },
+      imageEditItems: (link, cb) => {
+        const api = this.imageApi();
+        if (!api?.editItems) return null;
+        const file = this.app.metadataCache.getFirstLinkpathDest(link.split("#")[0].split("|")[0], sourcePath());
+        if (!file) return [];
+        return api.editItems(file, {
+          changed: cb.changed,
+          annotated: (nf, created) => {
+            if (created) {
+              // 原图留着（标注图里记着它，还能接着改）：开着「删节点时清理没用的图片」也别把它扔进回收站
+              this.janitor.keep(file);
+              cb.annotated(this.app.metadataCache.fileToLinktext(nf, sourcePath()));
+            }
+            else {
+              // 覆盖了已有的标注图：链接不变，图重新加载
+              api.savedNotice?.(nf);
+              cb.changed();
+            }
+          },
+        });
       },
       fileBasename: () => {
         const p = sourcePath();
