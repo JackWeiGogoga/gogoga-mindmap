@@ -28,6 +28,7 @@ function cloneMeta(m: TableMeta): TableMeta {
   if (m.fxd) out.fxd = m.fxd.slice();
   if (m.opts) out.opts = m.opts.map((o) => (o ? { ...o } : null));
   if (m.ty) out.ty = m.ty.map((x) => (x ? { ...x } : null));
+  if (m.cv) out.cv = m.cv.slice();
   if (m.merge) out.merge = m.merge.slice();
   return out;
 }
@@ -102,7 +103,7 @@ function remapMerges(meta: TableMeta, fr: (r: number) => number | null, fc: (c: 
 }
 
 /** 按列记的设置（列宽、合计方式、状态选项）：插、删、挪列时一起改 */
-const COL_KEYS = ["w", "calc", "opts", "va", "fx", "fxd", "ty"] as const;
+const COL_KEYS = ["w", "calc", "opts", "va", "fx", "fxd", "ty", "cv"] as const;
 function spliceCols(meta: TableMeta, n: number, op: (a: unknown[]) => void): void {
   for (const key of COL_KEYS) {
     const src = meta[key] as unknown[] | undefined;

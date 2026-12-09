@@ -51,6 +51,11 @@ export const TABLE_DENSITIES = ["comfortable", "compact"] as const;
 export const FONT_SIZES = [0.75, 0.85, 1, 1.15, 1.3] as const;
 export const fontSizeOk = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0.5 && v <= 3;
 export type TableDensity = (typeof TABLE_DENSITIES)[number];
+/** 卡片里一列的显示方式：0 不显示、1 显示、2 封面 */
+export type CardCol = 0 | 1 | 2;
+/** 卡片最小宽度的范围 */
+export const CARD_MIN_W = 120;
+export const CARD_MAX_W = 800;
 
 export interface TableMeta {
   /** 每列宽度（像素），null 是自动 */
@@ -97,6 +102,12 @@ export interface TableMeta {
   /** 表标题、表注那一行字的指纹（见 caption.ts）：字本身写在表格上面 / 注释下面，关掉插件也看得到 */
   title?: string;
   note?: string;
+  /** 卡片视图（#33）："card" 时按卡片显示（只读），不写是表格 */
+  view?: "card";
+  /** 卡片最小宽度（像素），一行几张按面板宽度自动排；不写是 240 */
+  cw?: number;
+  /** 每列在卡片里怎么显示：1 一定显示、0 不显示、2 当封面，null 按默认（标题后面的前 3 列、图片列自动当封面） */
+  cv?: (CardCol | null)[];
   /** 不认识的键原样保留，新版本加的东西旧版本不会弄丢 */
   [key: string]: unknown;
 }
@@ -313,6 +324,16 @@ function sanitizeMeta(raw: Record<string, unknown>): TableMeta {
   if (raw.zebra !== undefined && raw.zebra !== 0 && raw.zebra !== 1) delete meta.zebra;
   if (raw.style !== undefined && !(TABLE_STYLES as readonly unknown[]).includes(raw.style)) delete meta.style;
   if (raw.density !== undefined && !(TABLE_DENSITIES as readonly unknown[]).includes(raw.density)) delete meta.density;
+  if (raw.view !== undefined && raw.view !== "card") delete meta.view;
+  if (raw.cw !== undefined) {
+    if (typeof raw.cw === "number" && Number.isFinite(raw.cw) && raw.cw >= CARD_MIN_W && raw.cw <= CARD_MAX_W) meta.cw = Math.round(raw.cw);
+    else delete meta.cw;
+  }
+  if (raw.cv !== undefined) {
+    const cv = Array.isArray(raw.cv) ? raw.cv.map((x) => (x === 0 || x === 1 || x === 2 ? (x as CardCol) : null)) : [];
+    if (cv.some((x) => x !== null)) meta.cv = cv;
+    else delete meta.cv;
+  }
   if (raw.merge !== undefined) {
     const merge = Array.isArray(raw.merge) ? raw.merge.filter((m): m is string => typeof m === "string" && parseRange(m) !== null) : [];
     if (merge.length) meta.merge = merge;

@@ -14,9 +14,10 @@
  */
 
 import { type ColorMemory, colorFormat, createColorSplit, createPalette, paintColor, refreshColorSplit, THEME_HIGHLIGHT } from "../core/color-palette";
-import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
+import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, colName, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
 import { headRows, setFolded, setColLock, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { filterRows, safeWhileFiltered } from "../core/rowfilter";
+import { CARD_MAX_W, CARD_MIN_W, CARD_WIDTHS, autoCover, cardLayout, cardWidth, hasImage, isCardView, setCardCover, setCardField, setCardView, setCardWidth } from "../core/cards";
 import { COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
 import { addOption, applyPreset, cleanOptionName, moveOption, optionEntries, optionUsage, type OptionPreset, presetFor, presetFromColumn, presetMatches, recolorOption, removeOption, renameOption } from "../core/options";
 import { isoDate, parseLooseDate, readDate, readProgress, splitTags, writeDate, type Ymd } from "../core/coltype";
@@ -171,6 +172,8 @@ export interface EditorHost {
   saveOptionPreset?(preset: OptionPreset): void;
   /** 全屏弹窗标题栏上显示的名字（笔记名）；不给就只有关闭按钮 */
   docTitle?(): string;
+  /** 认注释里的卡片视图（#33）；不给就一直画成表格（脑图节点里的表格） */
+  cards?: boolean;
   readonly?: boolean;
 }
 
@@ -506,6 +509,12 @@ export class TableEditor {
   private longPressAt = -Infinity;
   /** 表格里搜索（#24）：表格上面的搜索栏；关着是 null */
   private filterBar: { el: HTMLElement; input: HTMLInputElement; count: HTMLElement } | null = null;
+  /** 卡片视图（#33）画在这里；表格视图时是空的 */
+  private readonly cardsEl: HTMLElement;
+  /** 只读时在这一张编辑器里临时切换的视图（不改文件）；null 是跟着注释 */
+  private localView: "card" | "table" | null = null;
+  /** 只读、注释里是卡片、这里临时看表格时，右上角切回卡片的按钮 */
+  private readonly viewBtn: HTMLElement;
   /** 搜索着时要显示的行（含表头、合计行）；没在搜或搜索框是空的为 null。只影响显示，不写进笔记 */
   private shown: Set<number> | null = null;
   /** 上次筛选时表有几行：行数变了（外面插删了行）才重新筛 */
@@ -525,6 +534,11 @@ export class TableEditor {
     this.scroller.className = "ggt-scroll";
     this.tableEl = this.scroller.appendChild(doc.createElement("table"));
     this.tableEl.className = "ggt-table";
+    this.cardsEl = this.root.appendChild(doc.createElement("div"));
+    this.cardsEl.className = "ggt-cards";
+    // 卡片上的字要能拖选：按下时焦点落在卡片区自己身上，而不是外面的 CodeMirror。
+    // 焦点在 CodeMirror 上时，它看到选区落在表格挂件里，会马上把选区改回一个光标（实时预览里拖不出选区）
+    this.cardsEl.tabIndex = -1;
     this.rangeBox = this.scroller.appendChild(doc.createElement("div"));
     this.rangeBox.className = "ggt-range-box";
     // 左、右、上、下四条，第五块是那一格自己（颜色更深：B 站反馈，交叉点那格留白看着像配色反了）
@@ -564,6 +578,13 @@ export class TableEditor {
       if (this.host.setIcon) this.host.setIcon(this.fsBtn, "maximize-2");
       else this.fsBtn.textContent = "⤢";
     }
+    this.viewBtn = this.root.appendChild(doc.createElement("button"));
+    this.viewBtn.setAttribute("type", "button");
+    this.viewBtn.className = "ggt-view-btn";
+    this.viewBtn.tabIndex = -1;
+    this.viewBtn.setAttribute("aria-label", t("cardView"));
+    if (this.host.setIcon) this.host.setIcon(this.viewBtn, "layout-grid");
+    else this.viewBtn.textContent = "▦";
     this.colHandle = this.handle("ggt-col-handle", t("colMenu"), "grip-horizontal");
     this.addButton("ggt-add-col", t("addCol"), () => this.apply(insertCol(this.table, colCount(this.table)), { r: this.sel?.r ?? 0, c: colCount(this.table) }));
     this.addButton("ggt-add-row", t("addRow"), () => this.apply(insertRow(this.table, rowCount(this.table)), { r: rowCount(this.table), c: this.sel?.c ?? 0 }));
@@ -592,6 +613,7 @@ export class TableEditor {
     const box = host.secrets?.();
     if (box?.subscribe) this.cleanups.push(box.subscribe(() => this.refreshSecrets()));
     this.bind();
+    this.bindCards();
     this.render();
     this.watchScroll();
   }
@@ -727,7 +749,248 @@ export class TableEditor {
 
   /** 画出来的行数：折着时只有表头 */
   private shownRows(): number {
-    return this.folded() ? headRows(this.table) : rowCount(this.table);
+    return this.folded() || this.cardMode() ? headRows(this.table) : rowCount(this.table);
+  }
+
+  // ---------- 卡片视图（#33） ----------
+
+  /** 现在按卡片显示：宿主认卡片、注释里是卡片（只读时可以在这里临时换） */
+  cardMode(): boolean {
+    if (!this.host.cards) return false;
+    return (this.localView ?? (isCardView(this.table) ? "card" : "table")) === "card";
+  }
+
+  /** 切到卡片 / 表格：能改文件就写进注释；只读只在这一张编辑器里换 */
+  setView(card: boolean): void {
+    if (card === this.cardMode()) return;
+    if (this.editing) this.commit();
+    this.closePopover();
+    if (this.host.readonly) {
+      this.localView = card === isCardView(this.table) ? null : card ? "card" : "table";
+      this.render();
+      return;
+    }
+    this.localView = null;
+    this.sel = null;
+    this.anchor = null;
+    this.applyKeepRange(setCardView(this.table, card));
+  }
+
+  /** 画卡片：每个数据行一张，标题、封面、字段按 cardLayout；搜索着只画对上的行，折着只画一条「展开 N 张卡片」 */
+  private renderCards(): void {
+    const doc = this.root.ownerDocument;
+    const el = this.cardsEl;
+    el.replaceChildren();
+    const tb = this.table;
+    const lay = cardLayout(tb);
+    el.setCssProps({ "--ggt-card-min": `${cardWidth(tb)}px` });
+    const tools = el.appendChild(doc.createElement("div"));
+    tools.className = "ggt-card-tools";
+    const tool = (icon: string, label: string, run: (b: HTMLElement) => void, fallback: string) => {
+      const b = tools.appendChild(doc.createElement("button"));
+      b.type = "button";
+      b.className = "ggt-card-tool";
+      b.tabIndex = -1;
+      b.setAttribute("aria-label", label);
+      b.dataset.act = icon;
+      if (this.host.setIcon) this.host.setIcon(b, icon);
+      else b.textContent = fallback;
+      b.addEventListener("pointerdown", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      });
+      b.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        run(b);
+      });
+    };
+    tool("search", t("searchRows"), () => this.openFilter(), "⌕");
+    if (!this.host.readonly) tool("settings-2", t("cardSettings"), (b) => {
+      const r = b.getBoundingClientRect();
+      this.openMenu(this.cardMenu(), r.left, r.bottom + 4);
+    }, "⋯");
+    tool("table-2", t("tableView"), () => this.setView(false), "▤");
+    const grid = el.appendChild(doc.createElement("div"));
+    grid.className = "ggt-card-grid";
+    if (this.folded()) {
+      const btn = el.appendChild(doc.createElement("button"));
+      btn.type = "button";
+      btn.className = "ggt-fold-btn ggt-card-unfold";
+      btn.textContent = t("unfoldCards").replace("{n}", String(lay.rows.length));
+      btn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.unfold();
+      });
+      return;
+    }
+    const ms = merges(tb);
+    const value = (r: number, c: number, cls: string, parent: HTMLElement): HTMLElement | null => {
+      const m = ms.find((x) => r >= x.r1 && r <= x.r2 && c >= x.c1 && c <= x.c2);
+      // 左右合并的格子：放在最左那一列下面，其余列不再显示
+      if (m && m.c1 !== c) return null;
+      const md = m ? mergedText(tb, m) : tb.cells[r][c];
+      if (!md.trim()) return null;
+      const v = parent.appendChild(doc.createElement("div"));
+      v.className = `ggt-content ggt-card-val ${cls}`;
+      v.dataset.r = String(r);
+      v.dataset.c = String(c);
+      const ty = colTypeOf(tb, c);
+      if (ty) v.dataset.ty = ty.t;
+      this.fillCell(v, r, c, md);
+      // 卡片只读：勾选框只是显示
+      for (const box of Array.from(v.querySelectorAll<HTMLInputElement>("input[type=checkbox]"))) box.disabled = true;
+      return v;
+    };
+    let shown = 0;
+    for (const r of lay.rows) {
+      if (this.shown && !this.shown.has(r)) continue;
+      shown++;
+      const card = grid.appendChild(doc.createElement("div"));
+      card.className = "ggt-card";
+      card.dataset.r = String(r);
+      if (lay.cover >= 0) {
+        const cover = card.appendChild(doc.createElement("div"));
+        cover.className = "ggt-card-cover";
+        if (!value(r, lay.cover, "ggt-card-cover-img", cover)) cover.classList.add("is-empty");
+      }
+      const body = card.appendChild(doc.createElement("div"));
+      body.className = "ggt-card-body";
+      const title = body.appendChild(doc.createElement("div"));
+      title.className = "ggt-card-title";
+      if (lay.title < 0 || !value(r, lay.title, "", title)) {
+        title.classList.add("is-untitled");
+        title.textContent = t("cardUntitled");
+      }
+      for (const c of lay.fields) {
+        const f = doc.createElement("div");
+        f.className = "ggt-card-field";
+        const label = f.appendChild(doc.createElement("div"));
+        label.className = "ggt-card-label";
+        label.textContent = lay.labels[c] || colName(c);
+        if (value(r, c, "", f)) body.appendChild(f);
+      }
+    }
+    if (!shown) {
+      const empty = grid.appendChild(doc.createElement("div"));
+      empty.className = "ggt-card-none";
+      empty.textContent = t("cardEmpty");
+    }
+  }
+
+  /** 卡片设置菜单：显示哪些列、封面、宽度 */
+  private cardMenu(): MenuItem[] {
+    const tb = this.table;
+    const lay = cardLayout(tb);
+    const keep = (next: Table) => this.applyKeepRange(next);
+    const cols = colCount(tb);
+    const label = (c: number) => lay.labels[c] || colName(c);
+    const fields: MenuItem[] = [];
+    for (let c = 0; c < cols; c++) {
+      if (c === lay.cover) continue;
+      const merged = lay.merged.has(c);
+      const on = c === lay.title || lay.fields.includes(c);
+      fields.push({
+        title: label(c) + (c === lay.title ? t("cardTitleCol") : ""),
+        checked: on && !merged,
+        disabled: merged,
+        why: t("cardMergedCol"),
+        run: () => keep(setCardField(this.table, c, !on)),
+      });
+    }
+    const auto = autoCover({ ...tb, meta: { ...tb.meta, cv: tb.meta.cv?.map((x) => (x === 2 ? null : x)) } });
+    const explicit = tb.meta.cv?.findIndex((x) => x === 2) ?? -1;
+    const covers: MenuItem[] = [
+      { title: t("cardCoverAuto"), checked: explicit < 0 && lay.cover >= 0, run: () => keep(setCardCover(this.table, "auto")) },
+      { title: t("cardCoverNone"), checked: lay.cover < 0, run: () => keep(setCardCover(this.table, "none")) },
+    ];
+    for (let c = 0; c < cols; c++) {
+      if (lay.merged.has(c) || c === auto) continue;
+      if (!lay.rows.some((r) => hasImage(tb.cells[r][c]))) continue;
+      covers.push({ title: label(c), checked: explicit === c, run: () => keep(setCardCover(this.table, c)) });
+    }
+    const w = cardWidth(tb);
+    return [
+      { title: t("cardFields") },
+      ...fields,
+      { separator: true },
+      { title: t("cardCover") },
+      ...covers,
+      { separator: true },
+      ...CARD_WIDTHS.map((x, i): MenuItem => ({
+        chipText: String(x),
+        rowLabel: i === 0 ? t("cardWidth") : undefined,
+        title: t("cardWidthN").replace("{n}", String(x)),
+        checked: w === x,
+        run: () => keep(setCardWidth(this.table, x)),
+      })),
+      { chipText: "…", chipGap: true, title: t("cardWidthCustom"), checked: !(CARD_WIDTHS as readonly number[]).includes(w), run: () => this.openCardWidthBox() },
+      { separator: true },
+      { title: t("tableView"), icon: "table-2", run: () => this.setView(false) },
+    ];
+  }
+
+  /** 自己填卡片最小宽度 */
+  private openCardWidthBox(): void {
+    if (this.host.readonly) return;
+    this.closePopover();
+    const doc = this.root.ownerDocument;
+    const el = <K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, cls: string, text?: string) => {
+      const e = parent.appendChild(doc.createElement(tag));
+      e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    };
+    const pop = doc.body.appendChild(doc.createElement("div"));
+    pop.className = "ggt-menu ggt-fx ggt-width-box ggt-card-width-box";
+    el(pop, "div", "ggt-fx-title", t("cardWidthTitle"));
+    const input = el(pop, "input", "ggt-fx-input");
+    input.type = "number";
+    input.min = String(CARD_MIN_W);
+    input.max = String(CARD_MAX_W);
+    input.step = "1";
+    input.inputMode = "numeric";
+    input.value = String(cardWidth(this.table));
+    el(pop, "div", "ggt-fx-hint", t("cardWidthHint"));
+    const actions = el(pop, "div", "ggt-fx-actions");
+    const cancel = el(actions, "button", "ggt-fx-cancel", t("fxCancel"));
+    cancel.type = "button";
+    const ok = el(actions, "button", "ggt-fx-ok mod-cta", t("fxOk"));
+    ok.type = "button";
+    const value = () => {
+      const v = Number(input.value.trim().replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)));
+      return Number.isFinite(v) && v >= CARD_MIN_W && v <= CARD_MAX_W ? Math.round(v) : null;
+    };
+    const confirm = () => {
+      const w = value();
+      if (w === null) return;
+      this.closePopover();
+      this.applyKeepRange(setCardWidth(this.table, w));
+    };
+    cancel.addEventListener("click", () => this.closePopover());
+    ok.addEventListener("click", confirm);
+    input.addEventListener("input", () => (ok.disabled = value() === null));
+    pop.addEventListener("keydown", (ev) => {
+      if (ev.isComposing) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        this.closePopover();
+      } else if (ev.key === "Enter" && ev.target === input) {
+        ev.preventDefault();
+        confirm();
+      } else return;
+      ev.stopPropagation();
+    });
+    const ar = (this.cardsEl.querySelector(".ggt-card-tools") ?? this.root).getBoundingClientRect();
+    const vw = doc.documentElement.clientWidth;
+    const vh = doc.documentElement.clientHeight;
+    const pr = pop.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(ar.right - pr.width, vw - pr.width - 8))}px`;
+    pop.style.top = `${ar.bottom + 4 + pr.height > vh - 8 ? Math.max(8, ar.top - 4 - pr.height) : ar.bottom + 4}px`;
+    this.popover = pop;
+    input.focus();
+    input.select();
   }
 
   /** 点「展开 N 行」：能改文件就去掉注释里的 fold；只读（阅读视图）只在这里展开，不改文件 */
@@ -1247,6 +1510,15 @@ export class TableEditor {
     if (this.anchor) this.anchor = { r: Math.min(this.anchor.r, rows - 1), c: Math.min(this.anchor.c, cols - 1) };
     this.root.classList.toggle("is-folded", folded);
     this.root.classList.toggle("is-filtering", !!this.shown);
+    const cards = this.cardMode();
+    this.root.classList.toggle("is-cards", cards);
+    // 只读、注释里是卡片、这里临时看表格：右上角给一个切回卡片的按钮
+    this.root.classList.toggle("can-cards", !cards && !!this.host.cards && !!this.host.readonly && isCardView(tb));
+    if (cards) {
+      // 卡片只读：表格那边不留选区（藏着的表头不能被打字改掉）
+      this.sel = null;
+      this.anchor = null;
+    }
     const ms = merges(tb);
     this.applyLook();
     this.tableEl.replaceChildren();
@@ -1322,7 +1594,7 @@ export class TableEditor {
         if (cell.classList.contains("is-total-row")) this.markCalc(cell, content, c);
       }
     }
-    if (folded) {
+    if (folded && !cards) {
       const bar = tbody.createEl("tr").createEl("td");
       bar.className = "ggt-fold-bar";
       bar.colSpan = cols;
@@ -1341,6 +1613,8 @@ export class TableEditor {
         this.unfold();
       });
     }
+    if (cards) this.renderCards();
+    else if (this.cardsEl.firstChild) this.cardsEl.replaceChildren();
     this.fitCols();
     this.markSel();
     if (hadFocus && this.sel) this.input.focus();
@@ -2225,6 +2499,60 @@ export class TableEditor {
   private on<K extends keyof HTMLElementEventMap>(el: HTMLElement | Document, type: K, fn: (ev: HTMLElementEventMap[K]) => void, opts?: AddEventListenerOptions): void {
     el.addEventListener(type, fn as EventListener, opts);
     this.cleanups.push(() => el.removeEventListener(type, fn as EventListener, opts));
+  }
+
+  /** 卡片里的双链、脚注、加密格按钮：和表格格子里一样交给宿主；按下不往外冒（不让外面的编辑器把光标放进来） */
+  private bindCards(): void {
+    const el = this.cardsEl;
+    const href = (a: HTMLAnchorElement) => a.dataset.href ?? a.getAttribute("href") ?? "";
+    this.on(el, "pointerdown", (ev) => ev.stopPropagation());
+    this.on(el, "mousedown", (ev) => ev.stopPropagation());
+    this.on(el, "click", (ev) => {
+      const target = ev.target as HTMLElement;
+      const link = target.closest<HTMLAnchorElement>("a.internal-link");
+      if (link && this.host.openLink) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        return this.host.openLink(href(link), ev);
+      }
+      const fn = target.closest<HTMLElement>(".ggt-fn");
+      if (fn && this.host.openFootnote && Number.isFinite(Number(fn.dataset.fn))) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        return this.host.openFootnote(Number(fn.dataset.fn), fn.dataset.fnId ?? null, ev);
+      }
+      const btn = target.closest<HTMLElement>(".ggt-secret-btn");
+      const val = btn?.closest<HTMLElement>(".ggt-card-val");
+      if (btn && val) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        void this.secretButton(btn.dataset.act ?? "", { r: Number(val.dataset.r), c: Number(val.dataset.c) });
+      }
+    });
+    this.on(el, "auxclick", (ev) => {
+      const link = (ev.target as HTMLElement).closest<HTMLAnchorElement>("a.internal-link");
+      if (!link || ev.button !== 1 || !this.host.openLink) return;
+      ev.preventDefault();
+      this.host.openLink(href(link), ev);
+    });
+    this.on(el, "mouseover", (ev) => {
+      const link = (ev.target as HTMLElement).closest<HTMLAnchorElement>("a.internal-link");
+      if (link && href(link)) this.host.hoverLink?.(ev, href(link), link);
+      const fn = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-fn");
+      if (fn) this.host.hoverFootnote?.(fn);
+    });
+    this.on(el, "mouseout", (ev) => {
+      const fn = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-fn");
+      if (fn && !fn.contains(ev.relatedTarget as Node | null)) this.host.hoverFootnote?.(null);
+    });
+    this.on(this.viewBtn, "pointerdown", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+    });
+    this.on(this.viewBtn, "click", (ev) => {
+      ev.preventDefault();
+      this.setView(true);
+    });
   }
 
   /** 输入框的事件交给编辑器（换输入框以后也要重新接） */
@@ -4614,7 +4942,7 @@ export class TableEditor {
         // 回车、↓：跳到第一行对上的格子
         ev.preventDefault();
         const r = this.shown ? [...this.shown].filter((x) => x >= headRows(this.table)).sort((a, b) => a - b)[0] : undefined;
-        if (r !== undefined) this.setSel({ r, c: this.sel?.c ?? 0 }, true);
+        if (r !== undefined && !this.cardMode()) this.setSel({ r, c: this.sel?.c ?? 0 }, true);
       }
     });
     for (const type of ["keyup", "keypress", "beforeinput", "paste", "copy", "cut"] as const) input.addEventListener(type, (ev) => ev.stopPropagation());
@@ -4697,8 +5025,10 @@ export class TableEditor {
       run: () => keep(alignAll(this.table, a)),
     });
     return [
-      ...(this.host.fullscreen && !this.inFullscreen ? [{ title: t("fullscreen"), icon: "maximize-2", run: () => this.openFullscreen() }] : []),
-      { title: t("searchRows"), icon: "search", run: () => this.openFilter() },
+      // 全屏、搜索、卡片视图排成一排图标（整表菜单在 800 高的窗口里不能滚，不能再加高）
+      ...(this.host.fullscreen && !this.inFullscreen ? [{ title: t("fullscreen"), icon: "maximize-2", inline: true, run: () => this.openFullscreen() }] : []),
+      { title: t("searchRows"), icon: "search", inline: true, run: () => this.openFilter() },
+      ...(this.host.cards ? [{ title: t("cardView"), icon: "layout-grid", inline: true, run: () => this.setView(true) }] : []),
       { separator: true },
       { title: t("tableStyle") },
       look(null),
