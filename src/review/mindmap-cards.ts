@@ -1,12 +1,12 @@
 /**
  * 题目来源（脑图）：背诵模式里写的题变成复习卡片。纯函数，不碰 Obsidian，单测直接跑。
- * - 节点里有 ==高亮==（或 <mark>）：填空卡，挂在这个节点
+ * - 节点里有 ==高亮==（或 <mark>）：填空卡，挂在这个节点；开了「加粗也遮」时加粗也算
  * - 子节点是 [x] / [ ] 的：选择题，挂在题目节点
  * - 带 🙈 的节点：问答卡，正面是它的上级，挂在 🙈 节点（一个上级下几个 🙈 就是几张）
  * 卡片按节点上的 %%rv=…%% 认（改字、挪位置都跟着）；还没有的由 assignReviewIds 补上。
  * 整张图加入复习写 frontmatter mindmap-review；只加入分支的在分支节点写 %%review%%。
  */
-import { isAnswer, splitMarkers, taskState } from "../inline";
+import { isAnswer, isReciteBold, splitMarkers, taskState } from "../inline";
 import { frontmatterValue } from "../markdown";
 import type { MindDoc, MindNode } from "../model";
 
@@ -27,8 +27,12 @@ const KIND_CODE: Record<CardKind, string> = { cloze: "c", choice: "q", answer: "
 
 /** 节点里有没有能挖空的高亮：==文字==、==🔴文字==、<mark …>文字</mark> */
 const CLOZE_RE = /==(?!\s)[^=\n]+?==|<mark\b[^>]*>[\s\S]*?<\/mark>/i;
-export function hasCloze(text: string): boolean {
-  return CLOZE_RE.test(splitMarkers(text).rest);
+/** 加粗：**文字**、__文字__、<b> / <strong>（开了「加粗也遮」才算挖空） */
+const BOLD_RE = /\*\*(?!\s)[^*\n]+?\*\*|__(?!\s)[^_\n]+?__|<(b|strong)\b[^>]*>[\s\S]*?<\/\1>/i;
+
+export function hasCloze(text: string, bold = isReciteBold()): boolean {
+  const rest = splitMarkers(text).rest;
+  return CLOZE_RE.test(rest) || (bold && BOLD_RE.test(rest));
 }
 
 /** frontmatter 里的牌组 id；没加入复习返回 null，写的是 true（手写的）返回 "" */

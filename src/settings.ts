@@ -242,6 +242,10 @@ export interface MindMapSettings {
   customMarkersExclusive: boolean;
   /** 答案标记（背诵模式遮住、复习时当答案），默认 🙈；🙈 一直认 */
   answerMarker: string;
+  /** 背诵模式下加粗也遮住，复习时加粗也出填空卡（默认关：加粗多半只是强调） */
+  reciteBold: boolean;
+  /** 背诵模式只留标点：节点文字按标点切开，每段遮成横线，点一段揭开一段（只改显示） */
+  recitePunct: boolean;
   /** 节点右键菜单各项放哪一层：只存和默认不一样的（见 menu-layout.ts） */
   menuLayout: Record<string, MenuPlace>;
   /** 切换成脑图时往 frontmatter 写 mindmap: true，以后都用脑图打开；关掉则只换当前显示 */
@@ -367,6 +371,8 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   customMarkers: "",
   customMarkersExclusive: false,
   answerMarker: "🙈",
+  reciteBold: false,
+  recitePunct: false,
   menuLayout: {},
   rememberView: true,
   whatsNew: true,
@@ -549,6 +555,9 @@ export class MindMapSettingTab extends PluginSettingTab {
       case "customMarkersExclusive":
       case "answerMarker":
         return p.applyCustomMarkers();
+      case "reciteBold":
+      case "recitePunct":
+        return p.applyReciteOpts();
       case "syncSplit":
         return p.updateSplitSyncButtons();
       case "strikeDoneTasks":
@@ -705,6 +714,8 @@ export class MindMapSettingTab extends PluginSettingTab {
           text("customMarkers", t("settings.customMarkers.name"), t("settings.customMarkers.desc"), "🎯 📎 ★ ◆", ["emoji", "icon", "图标"]),
           toggle("customMarkersExclusive", t("settings.customMarkersExclusive.name"), t("settings.customMarkersExclusive.desc")),
           text("answerMarker", t("settings.answerMarker.name"), t("settings.answerMarker.desc"), "🙈", ["recite", "review", "answer", "背诵", "复习", "答案", "猴子"]),
+          toggle("reciteBold", t("settings.reciteBold.name"), t("settings.reciteBold.desc"), ["recite", "bold", "cloze", "背诵", "加粗", "挖空", "复习"]),
+          toggle("recitePunct", t("settings.recitePunct.name"), t("settings.recitePunct.desc"), ["recite", "punctuation", "cloze", "背诵", "标点", "挖空", "默写"]),
         ]),
         this.menuLayoutPage(),
       ]),

@@ -9,7 +9,7 @@ import { ItemView, MarkdownRenderer, Menu, Modal, Notice, Platform, Scope, setIc
 import { t } from "../i18n";
 import { subtreeToList } from "../markdown";
 import { type MindNode, pathOf } from "../model";
-import { taskState } from "../inline";
+import { clozeSelector, taskState } from "../inline";
 import { dayNumber, formatInterval, type Grade, Rating, State } from "./core/schedule";
 import { Session } from "./core/session";
 import { todayCounts } from "./core/store";
@@ -556,7 +556,7 @@ export class ReviewView extends ItemView {
     if (card.kind === "cloze") {
       const q = body.createDiv({ cls: "ggmm-rv-q" });
       await this.md(q, displayText(n.text), file.path);
-      for (const m of q.querySelectorAll("mark")) m.addClass(back ? "ggmm-rv-reveal" : "ggmm-rv-mask");
+      for (const m of q.querySelectorAll(clozeSelector())) m.addClass(back ? "ggmm-rv-reveal" : "ggmm-rv-mask");
       if (back && n.note) await this.extra(body, n.note, file.path);
     } else if (card.kind === "answer") {
       const parent = n.parent as MindNode;

@@ -4,6 +4,14 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Recite mode now has a bar at the top with **Punctuation only**, **Hide bold** and **Exit** (a Bilibili user's suggestion). One click switches each, and the choice is remembered next time; both are also in Settings, under Markers.
+  - Punctuation only: node text is split at punctuation and every piece is covered with a line, leaving only the punctuation, for reciting from memory. Click a piece to reveal it, click again to cover it. Display only — nothing is written to your file. In-map review still covers only highlights, and the split comes back when you leave review.
+  - Hide bold: bold text is covered like `==highlights==` and revealed with a click, and bold text becomes a cloze card in review. Off by default, since bold is often just emphasis.
+
+### Fixed
+- Tables in nodes follow gogoga Table 0.44.1: after another paragraph links to a table with `[[#^…]]`, its merged cells, colors, title and note no longer stop working.
+
 ## [1.21.0] - 2026-12-09
 
 ### Added

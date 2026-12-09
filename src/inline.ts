@@ -48,6 +48,18 @@ let answerMarker = ANSWER_MARKER;
 export function currentAnswerMarker(): string {
   return answerMarker;
 }
+/** 「加粗也遮」（设置里开，B 站重返seven 的建议）：背诵模式遮加粗、复习时加粗也出填空卡 */
+let reciteBold = false;
+export function setReciteBold(on: boolean): void {
+  reciteBold = on;
+}
+export function isReciteBold(): boolean {
+  return reciteBold;
+}
+/** 背诵时要遮的行内元素：==高亮==（mark），开了「加粗也遮」再加上加粗 */
+export function clozeSelector(): string {
+  return reciteBold ? "mark, strong, b" : "mark";
+}
 /** 是不是答案标记（现在用的，或者默认的 🙈） */
 export function isAnswerMarker(m: string): boolean {
   return m === answerMarker || m === ANSWER_MARKER;

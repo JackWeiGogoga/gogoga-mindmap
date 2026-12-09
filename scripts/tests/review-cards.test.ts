@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseMarkdown, serializeMarkdown } from "../../src/markdown";
+import { setReciteBold } from "../../src/inline";
 import { assignReviewIds, crumbOf, deckIdOf, displayText, extractCards, hasCloze, isMultiChoice } from "../../src/review/mindmap-cards";
 
 const MAP = `---
@@ -98,4 +99,22 @@ test("rv、review 和别的标记写在一起；不认识的值当普通文字",
 test("路径：中心主题到上级", () => {
   const c = extractCards(parse(MAP))[2];
   assert.deepEqual(crumbOf(c.node), ["第2章 细胞的结构", "细胞器", "光合作用的场所"]);
+});
+
+test("开了「加粗也遮」：加粗也出填空卡；没开不算", () => {
+  assert.ok(!hasCloze("主要成分是**磷脂**", false));
+  assert.ok(hasCloze("主要成分是**磷脂**", true));
+  assert.ok(hasCloze("主要成分是__磷脂__", true));
+  assert.ok(hasCloze("主要成分是<strong>磷脂</strong>", true));
+  assert.ok(hasCloze("主要成分是<b>磷脂</b>", true));
+  assert.ok(!hasCloze("a ** b", true));
+  assert.ok(!hasCloze("没有加粗", true));
+  const doc = parseMarkdown("---\nmindmap-review: k3j9x2\n---\n\n# 根\n\n- 甲**乙**丙\n- ==丁==\n", { fallbackTitle: "t" });
+  setReciteBold(true);
+  try {
+    assert.deepEqual(extractCards(doc).map((c) => c.kind), ["cloze", "cloze"]);
+  } finally {
+    setReciteBold(false);
+  }
+  assert.deepEqual(extractCards(doc).map((c) => c.kind), ["cloze"]);
 });

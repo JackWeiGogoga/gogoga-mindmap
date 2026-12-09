@@ -77,7 +77,7 @@ import { NotePickerModal } from "./note-picker";
 import { BlockEditorModal } from "./block-editor";
 import { isStructure } from "./layout";
 import { History } from "./history";
-import { CanvasHost, type CanvasOptions, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, redrawAllCanvases, refreshAllBars, refreshAllNodebars, repositionAllNodebars, setSpacingScale, syncAllToolbarAuto } from "./canvas";
+import { CanvasHost, type CanvasOptions, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, redrawAllCanvases, refreshAllBars, refreshAllRecite, type ReciteOptions, refreshAllNodebars, repositionAllNodebars, setSpacingScale, syncAllToolbarAuto } from "./canvas";
 import { fillTemplate, foldPlan, frontmatterValue, lineOfPath, parseMarkdown, parseNodeColors, pathAtLine, promoteRoot, RootRule, serializeMarkdown, setFrontmatterValue, withFrontmatter } from "./markdown";
 import { DEFAULT_LEVEL_COLORS, DEFAULT_SETTINGS, embedToolbarLayout, indentString, MindMapSettings, MindMapSettingTab, SavedViewport } from "./settings";
 import { BACKGROUND_KEY, edgeFromFrontmatter, isThemeId } from "./theme";
@@ -87,7 +87,7 @@ import { ReviewService } from "./review/service";
 import { ReviewView, VIEW_TYPE_REVIEW } from "./review/view";
 import { DEFAULT_REVIEW_PREFS } from "./review/core/schedule";
 import { REVIEW_KEY } from "./review/mindmap-cards";
-import { mediaKind, parseAnswerMarker, parseCustomMarkers, setAnswerMarker, setCustomMarkers, setImageMaxWidth } from "./inline";
+import { isReciteBold, mediaKind, parseAnswerMarker, parseCustomMarkers, setAnswerMarker, setCustomMarkers, setImageMaxWidth, setReciteBold } from "./inline";
 import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { noteTagsExtension } from "./note-tags";
@@ -1234,10 +1234,35 @@ export default class MindMapPlugin extends Plugin {
   applyCustomMarkers(redraw = true): void {
     setCustomMarkers(parseCustomMarkers(this.settings.customMarkers), this.settings.customMarkersExclusive);
     setAnswerMarker(parseAnswerMarker(this.settings.answerMarker ?? ""));
+    setReciteBold(!!this.settings.reciteBold);
     if (!redraw) return;
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP)) {
       if (leaf.view instanceof MindMapView) leaf.view.redrawAll();
     }
+  }
+
+  /** 背诵模式的两个开关（设置页、背诵栏都改这里）：加粗也遮、只留标点 */
+  reciteOptions(): ReciteOptions {
+    return {
+      bold: () => this.settings.reciteBold,
+      punct: () => this.settings.recitePunct,
+      set: (key, on) => {
+        this.settings[key === "bold" ? "reciteBold" : "recitePunct"] = on;
+        void this.saveSettings();
+        this.applyReciteOpts();
+      },
+    };
+  }
+
+  /** 背诵开关改了：出卡规则跟着变（加粗算不算挖空），开着的脑图重新遮 */
+  applyReciteOpts(): void {
+    const bold = !!this.settings.reciteBold;
+    if (bold !== isReciteBold()) {
+      setReciteBold(bold);
+      this.review.forgetAll();
+      this.review.changed();
+    }
+    refreshAllRecite();
   }
 
   /**
@@ -2970,6 +2995,7 @@ export default class MindMapPlugin extends Plugin {
       copyPlain: () => this.settings.copyPlain,
       showNodebar: () => this.settings.showNodebar,
       onToggleNodebar: () => void this.toggleNodebar(),
+      reciteOpts: this.reciteOptions(),
       barPlacement: () => this.settings.barPlacement,
       nodebarLayout: () => mergeLayout(this.settings.nodebarLayout, nodebarDefault(Platform.isMobile)),
       nodeColors: () => parseNodeColors(this.settings.nodeColors),

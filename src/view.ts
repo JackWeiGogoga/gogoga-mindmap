@@ -604,6 +604,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       copyPlain: () => this.plugin.settings.copyPlain,
       showNodebar: () => this.plugin.settings.showNodebar,
       onToggleNodebar: () => void this.plugin.toggleNodebar(),
+      reciteOpts: this.plugin.reciteOptions(),
       barPlacement: () => this.plugin.settings.barPlacement,
       nodebarLayout: () => mergeLayout(this.plugin.settings.nodebarLayout, nodebarDefault(Platform.isMobile)),
       toolbarLayout: () => mergeLayout(this.plugin.settings.toolbarLayout, TOOLBAR_DEFAULT),

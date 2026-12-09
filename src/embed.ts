@@ -189,6 +189,7 @@ export class MindMapEmbed extends Component {
         copyPlain: () => settings.copyPlain,
         showNodebar: () => settings.showNodebar,
         onToggleNodebar: () => void this.plugin.toggleNodebar(),
+        reciteOpts: this.plugin.reciteOptions(),
         nodebarLayout: () => mergeLayout(settings.nodebarLayout, nodebarDefault(Platform.isMobile)),
         toolbarLayout: () => embedToolbarLayout(settings),
         nodeColors: () => parseNodeColors(settings.nodeColors),

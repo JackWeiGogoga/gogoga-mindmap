@@ -145,6 +145,11 @@ export class ReviewService {
     this.cache.delete(path);
   }
 
+  /** 出卡规则变了（「加粗也遮」）：所有图的卡片重新读 */
+  forgetAll(): void {
+    this.cache.clear();
+  }
+
   /**
    * 开始复习前：牌组还没有 id、卡片节点还没有 rv（或复制出来重复了）就补上，写回笔记（只改这几处）。
    * 两张笔记的牌组 id 撞了（复制了笔记）：后一张换新的

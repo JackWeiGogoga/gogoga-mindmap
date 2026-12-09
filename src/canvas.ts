@@ -133,7 +133,11 @@ import {
   linkWholeText,
   unlinkText,
   noteSearchText,
+  clozeSelector,
+  isReciteBold,
+  setReciteBold,
 } from "./inline";
+import { unwrapPunct, wrapPunct } from "./recite-punct";
 import { baseThemeOf, BRANCH_COLOR_COUNT, EdgeOptions, EdgeStyle, isThemeName, isUnderlineAt, resolveTheme, ThemeId, themeIds, themeLabel, themeShortLabel } from "./theme";
 import { Key, paletteText, t } from "./i18n";
 import { alignedTiers, CANVAS_COLORS, canvasColor, darkVariant, tierOf } from "./custom-theme";
@@ -265,6 +269,13 @@ export interface MenuEntry {
   submenu?: MenuEntry[];
   /** 节点右键菜单里能挪位置的项（见 menu-layout.ts） */
   id?: string;
+}
+
+/** 背诵模式的开关：bold 加粗也遮，punct 只留标点；set 改设置并让所有脑图跟着变 */
+export interface ReciteOptions {
+  bold(): boolean;
+  punct(): boolean;
+  set(key: "bold" | "punct", on: boolean): void;
 }
 
 /** 间隔复习的宿主接口：数字由宿主异步算好，画布同步取 */
@@ -412,6 +423,8 @@ export interface CanvasOptions {
   showNodebar?: () => boolean;
   /** 工具栏的「浮动工具栏」按钮：开关设置 showNodebar（插件那边改设置、重建各张图的工具栏） */
   onToggleNodebar?: () => void;
+  /** 背诵模式的两个开关（存在设置里，各张图共用）：加粗也遮、只留标点 */
+  reciteOpts?: ReciteOptions;
   /** 这个标签页跟不跟随当前笔记（#56）；嵌入的脑图没有 */
   follow?: { on: () => boolean; toggle: () => void };
   /** 浮动工具栏、格式栏放在哪：节点（选中的字）上方 / 下方 / 固定在画布顶部（B 站落尘-书生） */
@@ -647,6 +660,11 @@ export function noteKey(node: MindNode): string {
 
 /** 拖备注卡片时的最小尺寸（画布像素） */
 const NOTE_CARD_MIN = { w: 80, h: 40 };
+
+/** 背诵模式的开关改了（加粗也遮、只留标点）：开着背诵模式的脑图重新遮 */
+export function refreshAllRecite(): void {
+  for (const c of liveCanvases) c.refreshRecite();
+}
 
 /** 设置里改了浮动工具栏、主工具栏的按钮：所有打开着的画布照新的清单重建工具栏 */
 export function refreshAllBars(): void {
@@ -908,6 +926,10 @@ export class MindMapCanvas {
   private sizes = new Map<string, Size>();
   private recite = false;
   private reciteButton: HTMLElement | null = null;
+  /** 背诵模式开着时顶上的一条：只留标点、加粗也遮、退出 */
+  private reciteBar: HTMLElement | null = null;
+  /** 没有宿主设置时（测试页之类）「只留标点」记在这里 */
+  private localPunct = false;
   /** 背诵模式下已揭晓答案的题目 */
   private revealedQuestions = new Set<string>();
   /** 背诵模式下点开了的答案节点 */
@@ -6697,7 +6719,13 @@ export class MindMapCanvas {
     this.revealedAnswers.clear();
     this.el.classList.toggle("is-recite", on);
     this.reciteButton?.classList.toggle("is-active", on);
-    for (const m of this.el.querySelectorAll(".mm-label mark.is-revealed")) m.classList.remove("is-revealed");
+    for (const m of this.el.querySelectorAll(".mm-label .is-revealed")) {
+      m.classList.remove("is-revealed");
+      // 揭开过的加粗、高亮别留下空的 class=""，节点文字和进背诵前一样
+      if (!m.classList.length) m.removeAttribute("class");
+    }
+    this.syncReciteClasses();
+    this.paintReciteBar();
     // 节点 DOM 会复用，退出时把题目标签摘掉，免得撑宽节点
     if (!on) for (const tag of this.el.querySelectorAll(".mm-quiz-tag")) tag.remove();
     this.render();
@@ -6747,6 +6775,90 @@ export class MindMapCanvas {
       for (const c of n.children) cover(c, hide || option);
     };
     cover(this.doc.root, false);
+    if (this.punctActive()) for (const el of this.els.values()) {
+      const label = el.querySelector<HTMLElement>(".mm-label");
+      if (label && this.editing?.id !== el.dataset.id) wrapPunct(label);
+    }
+  }
+
+  /** 「只留标点」现在起不起作用：背诵模式开着、不在原地复习（复习时题目照常遮高亮） */
+  private punctActive(): boolean {
+    return this.recite && !this.mapReview && (this.opts.reciteOpts ? this.opts.reciteOpts.punct() : this.localPunct);
+  }
+
+  /** 按开关挂上 class；不在「只留标点」时把拆开的文字合回去 */
+  private syncReciteClasses(): void {
+    const punct = this.punctActive();
+    this.el.classList.toggle("is-recite-bold", this.recite && isReciteBold());
+    this.el.classList.toggle("is-recite-punct", punct);
+    if (!punct) unwrapPunct(this.el);
+  }
+
+  /** 设置里改了背诵开关：重新遮 */
+  refreshRecite(): void {
+    if (!this.recite) return;
+    this.syncReciteClasses();
+    this.applyRecite();
+    this.paintReciteBar();
+  }
+
+  private setReciteOpt(key: "bold" | "punct", on: boolean): void {
+    const o = this.opts.reciteOpts;
+    if (o) return o.set(key, on);
+    if (key === "bold") {
+      setReciteBold(on);
+      refreshAllRecite();
+    } else {
+      this.localPunct = on;
+      this.refreshRecite();
+    }
+  }
+
+  /** 背诵模式顶上的一条：「只留标点」「加粗也遮」两个开关和「退出」；原地复习时藏起来（CSS） */
+  private paintReciteBar(): void {
+    if (!this.recite) {
+      this.reciteBar?.remove();
+      this.reciteBar = null;
+      return;
+    }
+    let bar = this.reciteBar;
+    if (!bar) {
+      bar = this.el.createDiv({ cls: "mm-recite-bar" });
+      bar.addEventListener("pointerdown", (ev) => {
+        ev.stopPropagation();
+        ev.preventDefault();
+      });
+      bar.addEventListener("mousedown", (ev) => ev.preventDefault());
+      bar.addEventListener("dblclick", (ev) => ev.stopPropagation());
+      bar.addEventListener("wheel", (ev) => ev.stopPropagation(), { passive: true });
+      this.reciteBar = bar;
+    }
+    bar.replaceChildren();
+    bar.createSpan({ cls: "mm-review-bar-title", text: t("recite.title") });
+    const toggle = (key: "bold" | "punct", label: string, tip: string, on: boolean) => {
+      const b = bar.createEl("button", { cls: "mm-review-bar-btn mm-recite-opt", text: label, attr: { type: "button", "data-opt": key, "aria-pressed": String(on) } });
+      b.classList.toggle("is-on", on);
+      this.tip(b, tip, "fixed", "bottom");
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this.setReciteOpt(key, !on);
+      });
+    };
+    toggle("punct", t("recite.punct"), t("recite.punctTip"), this.opts.reciteOpts ? this.opts.reciteOpts.punct() : this.localPunct);
+    toggle("bold", t("recite.bold"), t("recite.boldTip"), isReciteBold());
+    const exit = bar.createEl("button", { cls: "mm-review-bar-btn", text: t("recite.exit"), attr: { type: "button" } });
+    exit.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.setRecite(false);
+    });
+  }
+
+  /** 节点文字里背诵时遮住的元素（高亮，开了「加粗也遮」再加上加粗） */
+  private labelCloze(): string {
+    return clozeSelector()
+      .split(", ")
+      .map((x) => `.mm-label ${x}`)
+      .join(", ");
   }
 
   /** 遮住这个节点的那个答案：往上找最外层没揭开的答案；没被遮住返回 null */
@@ -6769,7 +6881,7 @@ export class MindMapCanvas {
       const nodeEl = target.closest<HTMLElement>(".gg-mm-node");
       const hitNode = nodeEl ? this.nodeFromEl(nodeEl) : null;
       const onCurrent =
-        (r.kind === "cloze" && !!curEl && !!target.closest(".mm-label mark") && curEl.contains(target)) ||
+        (r.kind === "cloze" && !!curEl && !!target.closest(this.labelCloze()) && curEl.contains(target)) ||
         (r.kind === "answer" && !!hitNode && (hitNode === r.node || isAncestor(r.node, hitNode))) ||
         (r.kind === "choice" && !!target.closest(".mm-quiz-tag") && hitNode === r.node);
       if (onCurrent) {
@@ -6777,10 +6889,19 @@ export class MindMapCanvas {
         return;
       }
     }
-    // 节点文字里的、展开的备注卡片和查看备注窗口里的 ==高亮==：点一下揭开，再点盖回
-    const mark = target.closest<HTMLElement>(".mm-label mark, .mm-note-card-body mark, .mm-popover.is-view .mm-popover-body mark");
+    // 节点文字里的、展开的备注卡片和查看备注窗口里的 ==高亮==（开了「加粗也遮」再加上加粗）：点一下揭开，再点盖回
+    const scopes = [".mm-label", ".mm-note-card-body", ".mm-popover.is-view .mm-popover-body"];
+    const mark = target.closest<HTMLElement>(scopes.flatMap((sc) => clozeSelector().split(", ").map((x) => `${sc} ${x}`)).join(", "));
     if (mark) {
-      mark.classList.toggle("is-revealed");
+      const open = mark.classList.toggle("is-revealed");
+      // 只留标点时高亮、加粗里面也拆成了一段段，跟着整个揭开 / 盖回
+      for (const pb of mark.querySelectorAll(".mm-pb")) pb.classList.toggle("is-revealed", open);
+      return;
+    }
+    // 只留标点：点一段揭开一段，再点盖回
+    const pb = target.closest<HTMLElement>(".mm-label .mm-pb");
+    if (pb && this.punctActive()) {
+      pb.classList.toggle("is-revealed");
       return;
     }
     const answerEl = target.closest<HTMLElement>(".gg-mm-node.is-answer, .gg-mm-node.is-answer-covered");
@@ -7284,6 +7405,8 @@ export class MindMapCanvas {
     }
     this.el.classList.add("is-map-review");
     this.mapReview = { driver, node: null, kind: null, shown: false, prevRecite, unfolded: [], bar, pop, start: Date.now(), timer: 0 };
+    // 复习时不拆标点，题目照常只遮高亮
+    this.syncReciteClasses();
     this.el.focus({ preventScroll: true });
     void this.nextReviewCard();
   }
@@ -7301,7 +7424,11 @@ export class MindMapCanvas {
     for (const n of r.unfolded) n.folded = true;
     if (r.unfolded.length) this.render();
     if (!r.prevRecite) this.setRecite(false);
-    else this.coverAll();
+    else {
+      // 回到复习前的背诵模式：开着「只留标点」的话重新拆开
+      this.syncReciteClasses();
+      this.coverAll();
+    }
     r.driver.finish();
   }
 
@@ -7739,7 +7866,7 @@ export class MindMapCanvas {
   private coverAll(): void {
     this.revealedAnswers.clear();
     this.revealedQuestions.clear();
-    for (const m of this.el.querySelectorAll(".mm-label mark.is-revealed")) m.classList.remove("is-revealed");
+    for (const m of this.el.querySelectorAll(".mm-label .is-revealed")) m.classList.remove("is-revealed");
     this.applyRecite();
     if (this.layout) {
       this.drawCallouts();
@@ -7869,7 +7996,7 @@ export class MindMapCanvas {
     if (!r?.node || r.shown) return;
     r.shown = true;
     const n = r.node;
-    if (r.kind === "cloze") for (const m of this.els.get(n.id)?.querySelectorAll(".mm-label mark") ?? []) m.classList.add("is-revealed");
+    if (r.kind === "cloze") for (const m of this.els.get(n.id)?.querySelectorAll(this.labelCloze()) ?? []) m.classList.add("is-revealed");
     else if (r.kind === "answer") this.revealedAnswers.add(n.id);
     else this.revealedQuestions.add(n.id);
     this.applyRecite();

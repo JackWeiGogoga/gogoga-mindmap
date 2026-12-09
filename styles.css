@@ -2357,6 +2357,26 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 }
 .gg-mm-root.is-recite :is(.mm-label, .mm-note-card-body, .mm-popover.is-view .mm-popover-body) mark:not(.is-revealed) * { visibility: hidden; }
 .gg-mm-root.is-recite :is(.mm-label, .mm-note-card-body, .mm-popover.is-view .mm-popover-body) mark.is-revealed { cursor: pointer; }
+/* 「加粗也遮」：加粗和高亮一样遮 */
+.gg-mm-root.is-recite.is-recite-bold :is(.mm-label, .mm-note-card-body, .mm-popover.is-view .mm-popover-body) :is(strong, b):not(.is-revealed) {
+  color: transparent;
+  box-shadow: inset 0 -1.5px 0 var(--mm-selection);
+  cursor: pointer;
+}
+.gg-mm-root.is-recite.is-recite-bold :is(.mm-label, .mm-note-card-body, .mm-popover.is-view .mm-popover-body) :is(strong, b):not(.is-revealed) * { visibility: hidden; }
+.gg-mm-root.is-recite.is-recite-bold :is(.mm-label, .mm-note-card-body, .mm-popover.is-view .mm-popover-body) :is(strong, b).is-revealed { cursor: pointer; }
+/* 「只留标点」：标点以外的每一段遮成横线，点一段揭开一段 */
+.gg-mm-root.is-recite-punct .mm-label .mm-pb { cursor: pointer; }
+.gg-mm-root.is-recite-punct .mm-label .mm-pb:not(.is-revealed) {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-decoration: none;
+  box-shadow: inset 0 -1.5px 0 var(--mm-selection);
+}
+/* 背诵模式顶上的一条（样子和原地复习的一样）；原地复习时藏起来 */
+.gg-mm-root .mm-recite-bar .mm-review-bar-title { margin-right: 4px; }
+.gg-mm-root .mm-recite-bar .mm-review-bar-btn.mm-recite-opt.is-on { background: var(--interactive-accent); color: var(--text-on-accent); }
+.gg-mm-root.is-map-review .mm-recite-bar { display: none; }
 /* 选择题：没揭晓时所有选项都像没勾；揭晓后正确的变绿、错误的变淡 */
 .gg-mm-root.is-recite .mm-task { cursor: default; }
 .gg-mm-root.is-recite .gg-mm-node.is-option:not(.is-option-shown) .mm-task.is-done { background: none; opacity: 0.7; }
@@ -2646,9 +2666,9 @@ body.mm-strike-done .gg-mm-root:not(.is-recite) .mm-label.has-done-task { text-d
 .ggmm-rv-extra { margin-top: 12px; font-size: 0.75em; color: var(--text-muted); text-align: left; display: inline-block; max-width: 100%; }
 .ggmm-rv-body.is-answer .ggmm-rv-extra, .ggmm-rv-body.is-cloze .ggmm-rv-extra { display: block; width: fit-content; margin: 12px auto 0; }
 /* 填空：遮成横线，翻面后原位揭开（荧光笔的颜色也盖住） */
-.ggmm-rv-body mark.ggmm-rv-mask { color: transparent !important; background: none !important; border-bottom: 2px solid var(--interactive-accent); border-radius: 0; padding: 0 2px; }
-.ggmm-rv-body mark.ggmm-rv-mask * { visibility: hidden; }
-.ggmm-rv-body mark.ggmm-rv-reveal { font-weight: 600; }
+.ggmm-rv-body .ggmm-rv-mask { color: transparent !important; background: none !important; border-bottom: 2px solid var(--interactive-accent); border-radius: 0; padding: 0 2px; }
+.ggmm-rv-body .ggmm-rv-mask * { visibility: hidden; }
+.ggmm-rv-body .ggmm-rv-reveal { font-weight: 600; }
 /* 选择题 */
 .ggmm-rv-quiz { text-align: left; max-width: 560px; margin: 0 auto; }
 .ggmm-rv-stem { margin-bottom: 14px; }
@@ -2690,15 +2710,15 @@ body.mm-strike-done .gg-mm-root:not(.is-recite) .mm-label.has-done-task { text-d
 .is-mobile .ggmm-rv-grade { min-width: 0; padding: 8px 0 !important; }
 .is-mobile .ggmm-rv-body { font-size: 1.15em; }
 /* 原地复习：顶上一条（剩余数、换到标签页、退出），节点下面的浮层（显示答案 / 四个评分按钮），正在出的节点一圈强调色 */
-.gg-mm-root .mm-review-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 10px; padding: 5px 6px 5px 14px; border-radius: 999px; background: var(--background-primary); border: 1px solid var(--background-modifier-border); box-shadow: var(--shadow-s); font-size: var(--font-ui-small); white-space: nowrap; }
-.gg-mm-root .mm-review-bar-title { font-weight: 600; color: var(--text-normal); }
+.gg-mm-root :is(.mm-review-bar, .mm-recite-bar) { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 10px; padding: 5px 6px 5px 14px; border-radius: 999px; background: var(--background-primary); border: 1px solid var(--background-modifier-border); box-shadow: var(--shadow-s); font-size: var(--font-ui-small); white-space: nowrap; }
+.gg-mm-root :is(.mm-review-bar, .mm-recite-bar) .mm-review-bar-title { font-weight: 600; color: var(--text-normal); }
 .gg-mm-root .mm-review-counts { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .gg-mm-root .mm-review-counts .is-c0 { color: var(--color-blue); }
 .gg-mm-root .mm-review-counts .is-c1 { color: var(--color-red); }
 .gg-mm-root .mm-review-counts .is-c2 { color: var(--color-green); }
 .gg-mm-root .mm-review-counts .is-current { text-decoration: underline; text-underline-offset: 3px; }
-.gg-mm-root .mm-review-bar-btn { height: 26px; padding: 0 10px; border-radius: 999px; font-size: var(--font-ui-smaller); box-shadow: none; background: var(--background-secondary); color: var(--text-muted); cursor: pointer; }
-.gg-mm-root .mm-review-bar-btn:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.gg-mm-root :is(.mm-review-bar, .mm-recite-bar) .mm-review-bar-btn { height: 26px; padding: 0 10px; border-radius: 999px; font-size: var(--font-ui-smaller); box-shadow: none; background: var(--background-secondary); color: var(--text-muted); cursor: pointer; }
+.gg-mm-root :is(.mm-review-bar, .mm-recite-bar) .mm-review-bar-btn:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .gg-mm-root .mm-review-pop { position: absolute; z-index: 30; display: flex; gap: 6px; padding: 8px; border-radius: 12px; background: var(--background-primary); border: 1px solid var(--background-modifier-border); box-shadow: var(--shadow-l); }
 .gg-mm-root .mm-review-pop.is-done { flex-direction: column; align-items: center; gap: 8px; padding: 14px 18px; max-width: 320px; text-align: center; }
 .gg-mm-root .mm-review-done-title { font-weight: 600; }
