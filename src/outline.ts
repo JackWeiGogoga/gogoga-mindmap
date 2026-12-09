@@ -17,6 +17,8 @@ export interface OutlineFoldOptions {
   setSync: (on: boolean) => void;
   /** 大纲自己的折叠状态（节点 id），放在视图上，关掉再开大纲面板还在 */
   folded: Set<string>;
+  /** 点大纲定位时按分支方向靠边（设置 outlineReveal），不传就居中 */
+  edge?: () => boolean;
 }
 
 export class OutlinePanel {
@@ -139,7 +141,7 @@ export class OutlinePanel {
         // 大纲自己折叠时，这一项在脑图上可能还收在折叠分支里：展开它的上级再选中
         this.canvas.unfoldAncestors(node);
         this.canvas.select(node);
-        this.canvas.revealFromOutline(node);
+        this.canvas.revealFromOutline(node, this.fold.edge?.() ?? false);
         this.el.focus({ preventScroll: true });
       });
       row.addEventListener("dblclick", (ev) => {
@@ -290,7 +292,7 @@ export class OutlinePanel {
         const next = list[ev.key === "ArrowUp" ? Math.max(0, idx - 1) : Math.min(list.length - 1, idx + 1)];
         if (next) {
           this.canvas.select(next);
-          this.canvas.revealFromOutline(next);
+          this.canvas.revealFromOutline(next, this.fold.edge?.() ?? false);
         }
         return;
       }

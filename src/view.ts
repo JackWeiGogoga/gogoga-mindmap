@@ -180,6 +180,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
         void this.plugin.saveSettings();
       },
       folded: this.outlineFolded,
+      edge: () => this.plugin.settings.outlineReveal === "edge",
     });
     this.contentEl.addClass("has-outline");
     this.outlineHost.style.width = `${this.clampOutlineWidth(this.plugin.settings.outlineWidth)}px`;

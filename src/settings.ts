@@ -142,6 +142,8 @@ export interface MindMapSettings {
   outlineFoldSync: boolean;
   /** 脑图里大纲面板的宽度（px），拖右边框改，所有脑图共用（zhiqiang 2026-12-09） */
   outlineWidth: number;
+  /** 点大纲定位节点：居中（默认，以前的做法），或按分支方向靠边（zhiqiang 2026-12-09） */
+  outlineReveal: "center" | "edge";
   /**
    * 写进 frontmatter `icon` 属性的值，让文件列表显示图标。
    * Notebook Navigator、Iconize 等都读这个属性；留空则不写。
@@ -317,6 +319,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   outlineGuides: true,
   outlineFoldSync: false,
   outlineWidth: 260,
+  outlineReveal: "center",
   toolbarPosition: "bottom",
   toolbarHidden: false,
   toolbarAutoHide: false,
@@ -766,6 +769,7 @@ export class MindMapSettingTab extends PluginSettingTab {
           toggle("outlineWrap", t("settings.outlineWrap.name"), t("settings.outlineWrap.desc"), ["outline", "大纲"]),
           toggle("outlineGuides", t("settings.outlineGuides.name"), t("settings.outlineGuides.desc"), ["outline", "大纲", "guide", "竖线", "缩进"]),
           toggle("outlineFoldSync", t("settings.outlineFoldSync.name"), t("settings.outlineFoldSync.desc"), ["outline", "大纲", "fold", "折叠"]),
+          dropdown("outlineReveal", t("settings.outlineReveal.name"), t("settings.outlineReveal.desc"), { center: t("settings.outlineReveal.center"), edge: t("settings.outlineReveal.edge") }, ["outline", "大纲", "定位", "居中", "靠边", "center", "locate"]),
         ]),
         group(t("settings.group.noteDisplay"), [
           toggle("hideTagsInNotes", t("settings.hideTagsInNotes.name"), t("settings.hideTagsInNotes.desc"), ["html", "span", "mark", "标签", "下划线", "underline", "颜色"]),

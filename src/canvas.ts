@@ -11446,9 +11446,9 @@ export class MindMapCanvas {
     return null;
   }
 
-  /** 大纲点击 / 方向键定位：按分支方向靠边放（见 edgeFor），没有方向的居中 */
-  revealFromOutline(node: MindNode): void {
-    this.centerOn(node, false, true);
+  /** 大纲点击 / 方向键定位：edge 时按分支方向靠边放（见 edgeFor，设置 outlineReveal），否则居中 */
+  revealFromOutline(node: MindNode, edge: boolean): void {
+    this.centerOn(node, false, edge);
   }
 
   centerOn(node: MindNode, smooth = false, toEdge = false): void {
