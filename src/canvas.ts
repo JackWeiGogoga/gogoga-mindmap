@@ -4233,7 +4233,7 @@ export class MindMapCanvas {
     const [from, to] = groupRange(start, kind);
     const { hi } = groupLimits(start, kind);
     return [
-      { title: t("menu.extendRange"), icon: "unfold-vertical", disabled: to >= hi, why: t("why.rangeAtEnd"), run: () => this.resizeGroup(start, kind, from, to + 1) },
+      { title: t("menu.extendRange"), icon: "unfold-vertical", disabled: to >= hi, why: t(kind === "summary" ? "why.rangeAtEndSummary" : "why.rangeAtEnd"), run: () => this.resizeGroup(start, kind, from, to + 1) },
       { title: t("menu.shrinkRange"), icon: "fold-vertical", disabled: to <= from, why: t("why.rangeOne"), run: () => this.resizeGroup(start, kind, from, to - 1) },
     ];
   }
@@ -5006,10 +5006,69 @@ export class MindMapCanvas {
   }
 
   private crossMenuEntries(start: MindNode): MenuEntry[] {
+    const more = this.crossResizeTarget(start, true);
+    const less = this.crossResizeTarget(start, false);
     return [
       { title: t("menu.editSummary"), icon: "type", run: () => this.editSummary(start, false, true) },
+      // 跨级概要还不能挂子主题（2026-12-09 定：先不做），放一项灰的说明原因，免得用户以为是漏了
+      { title: t("menu.addSummaryTopic"), icon: "corner-down-right", disabled: true, why: t("why.crossNoTopic"), run: () => {} },
+      { title: t("menu.extendRange"), icon: "unfold-vertical", disabled: !more, why: t("why.crossRangeEnd"), run: () => more && this.resizeCross(start, more) },
+      { title: t("menu.shrinkRange"), icon: "fold-vertical", disabled: !less, why: t("why.crossRangeOne"), run: () => less && this.resizeCross(start, less) },
       { title: t("menu.removeSummary"), icon: "x", run: () => this.removeCross(start) },
     ];
+  }
+
+  /**
+   * 跨级概要「多括 / 少括一个」：前面那头不动，后面那头沿图上的顺序挪一个。
+   * 多括：后面那头的分支之后第一个能括的节点；少括：往回找，跳过后面那头的上级（换成上级反而括得更多）。
+   * 只认看得见的节点；挪不了返回 null
+   */
+  private crossResizeTarget(start: MindNode, grow: boolean): MindNode | null {
+    const end = this.crossEnd(start);
+    if (!end || !this.doc) return null;
+    const order: MindNode[] = [];
+    walkMap(this.doc.root, (n) => order.push(n));
+    const idx = new Map(order.map((n, i) => [n, i]));
+    if (!idx.has(start) || !idx.has(end)) return null;
+    const [top, bottom] = idx.get(start)! <= idx.get(end)! ? [start, end] : [end, start];
+    const ok = (n: MindNode) =>
+      !!this.layout?.placed.has(n.id) && !!n.parent && !isSummaryTopic(n) && n !== top && !isAncestor(n, top) && !isAncestor(top, n) && !this.crossWhy(top, n);
+    if (grow) {
+      let last = idx.get(bottom)!;
+      walkMap(bottom, (m) => (last = Math.max(last, idx.get(m) ?? last)));
+      for (let i = last + 1; i < order.length; i++) if (ok(order[i])) return order[i];
+      return null;
+    }
+    for (let i = idx.get(bottom)! - 1; i > idx.get(top)!; i--) {
+      const n = order[i];
+      if (!isAncestor(n, bottom) && ok(n)) return n;
+    }
+    return null;
+  }
+
+  /** 把跨级概要后面那头换成 nb（前面那头不动）；概要照旧写在前面那头，那头已经带着别的跨级概要时写在 nb 上 */
+  private resizeCross(start: MindNode, nb: MindNode): void {
+    if (!this.opts.editable || !this.doc || !start.xsummary) return;
+    const end = this.crossEnd(start);
+    if (!end) return;
+    const order = new Map<MindNode, number>();
+    walkMap(this.doc.root, (n) => order.set(n, order.size));
+    const top = (order.get(start) ?? 0) <= (order.get(end) ?? 0) ? start : end;
+    const x = start.xsummary;
+    start.xsummary = undefined;
+    let [a, b] = [top, nb];
+    if (a.xsummary) [a, b] = [b, a];
+    if (a.xsummary) {
+      start.xsummary = x;
+      this.opts.host?.notice?.(t("why.crossBusy"));
+      return;
+    }
+    b.anchor ??= this.newRelId();
+    a.xsummary = { ...x, to: b.anchor };
+    this.activeX = a;
+    this.pruneRels();
+    this.render();
+    this.notify();
   }
 
   removeCross(start: MindNode): void {
