@@ -118,11 +118,14 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       });
     }
     // ⌘L（任务复选框）、⌘]（概要）在 Obsidian 编辑器里有默认热键（切换待办、缩进），会先被截走：
-    // 焦点在画布上时归我们，在备注编辑框、搜索框这些输入框里照常交给 Obsidian
+    // 焦点在画布上时归我们，在备注编辑框、搜索框这些输入框里照常交给 Obsidian。
+    // ⌘L 是命令 toggle-task 没绑键时的键：用户给它绑了别的键后，⌘L 不再切换任务，交还 Obsidian
     for (const [k, cmd] of [["l", "task"], ["]", "summary"]] as const) {
       this.scope.register(["Mod"], k, (ev) => {
         const own = this.plugin.ownHotkeyCommand(ev);
         const commands = (this.app as unknown as { commands?: { executeCommandById?: (id: string) => boolean } }).commands;
+        if (cmd === "task" && this.plugin.isTaskKey(ev)) return this.canvas?.handleScopeKey(ev, cmd) ?? true;
+        if (cmd === "task" && !own) return true;
         if (own && commands?.executeCommandById) {
           commands.executeCommandById(own);
           return false;
@@ -442,6 +445,11 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     this.canvas?.toggleNumbering();
   }
 
+  /** 焦点在画布里的输入框（备注编辑框、搜索框）里：这时按键归输入框 */
+  typingInField(): boolean {
+    return this.canvas?.typingInField() ?? false;
+  }
+
   runNodeCommand(cmd: NodeCommand): void {
     this.canvas?.runNodeCommand(cmd);
   }
@@ -637,6 +645,8 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       },
       notePopoverSize: this.plugin.notePopoverSize,
       ownsHotkey: (ev) => this.plugin.isOwnHotkey(ev),
+      isTaskKey: (ev) => this.plugin.isTaskKey(ev),
+      commandKeys: (id) => this.plugin.commandKeys(id),
       onToolbarPositionChange: (pos) => {
         this.plugin.settings.toolbarPosition = pos;
         void this.plugin.saveSettings();

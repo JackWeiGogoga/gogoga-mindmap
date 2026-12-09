@@ -70,3 +70,115 @@ test("开编号时去掉这组手打的序号：全都带才去，有一个不�
   const year = parse("# T\n\n- 2024. 年\n- 1.5 倍\n");
   assert.equal(stripTypedNumbers(year.root), false);
 });
+
+// ---------- 编号样式（B 站用户反馈：A. B. C. / a. b. c. / I. II. III. / 层级 1.1） ----------
+
+test("字母编号：A..Z 之后是 AA、AB…，0 和负数照写数字", async () => {
+  const { alphaNumber, formatNumber } = await import("../../src/model");
+  assert.deepEqual([1, 2, 26, 27, 28, 52, 53, 702, 703].map(alphaNumber), ["A", "B", "Z", "AA", "AB", "AZ", "BA", "ZZ", "AAA"]);
+  assert.equal(alphaNumber(0), "0");
+  assert.equal(formatNumber(3, "A"), "C.");
+  assert.equal(formatNumber(28, "a"), "ab.");
+});
+
+test("罗马数字：1–3999，超出照写数字", async () => {
+  const { romanNumber, formatNumber } = await import("../../src/model");
+  assert.deepEqual([1, 3, 4, 9, 14, 40, 90, 400, 1994, 3999].map(romanNumber), ["I", "III", "IV", "IX", "XIV", "XL", "XC", "CD", "MCMXCIV", "MMMCMXCIX"]);
+  assert.equal(romanNumber(4000), "4000");
+  assert.equal(romanNumber(0), "0");
+  assert.equal(formatNumber(4, "I"), "IV.");
+  assert.equal(formatNumber(12, "i"), "xii.");
+  assert.equal(formatNumber(7, "1"), "7.");
+});
+
+test("%%num=A%% 读写一字不差：列表照旧写 1. 2. 3.，样式记在父节点", () => {
+  for (const md of [
+    "# T\n\n- 步骤 %%num=A%%\n\t1. 一\n\t2. 二\n",
+    "# T\n%%num=i%%\n\n1. 一\n2. 二\n",
+    "# T\n\n## 章节\n%%num=I%%\n\n### 一\n\n### 二\n",
+    "# T\n\n- 甲 %%blue fold num=a%%\n\t1. 子\n",
+    "# T\n%%num=1.1%%\n\n1. 一\n\t1. 一一\n\t2. 一二\n2. 二\n",
+  ]) assert.equal(round(md), md);
+  const doc = parse("# T\n\n- 步骤 %%num=A%%\n\t1. 一\n\t2. 二\n");
+  const steps = doc.root.children[0];
+  assert.equal(steps.numbered, true);
+  assert.equal(steps.numStyle, "A");
+  assert.equal(steps.text, "步骤");
+  assert.deepEqual(steps.children.map(numberLabel), ["A.", "B."]);
+  // 大小写有区别
+  assert.deepEqual(parse("# T\n\n- 步骤 %%num=a%%\n\t1. 一\n").root.children[0].children.map(numberLabel), ["a."]);
+  assert.deepEqual(parse("# T\n\n- 步骤 %%num=I%%\n\t1. 一\n\t2. 二\n\t3. 三\n\t4. 四\n").root.children[0].children.map(numberLabel), ["I.", "II.", "III.", "IV."]);
+  // 不认识的样式：整段标记当文字，不改
+  const bad = "# T\n\n- 步骤 %%num=Q%%\n";
+  assert.equal(round(bad), bad);
+  assert.equal(parse(bad).root.children[0].text, "步骤 %%num=Q%%");
+});
+
+test("有序列表从 3 开始：样式也从 C / III 开始", () => {
+  const doc = parse("# T\n\n- 步骤 %%num=A%%\n\t3. 一\n\t4. 二\n");
+  assert.deepEqual(doc.root.children[0].children.map(numberLabel), ["C.", "D."]);
+});
+
+test("层级编号：子节点接上父节点的编号（2.3.1），下级没写样式的跟着用层级编号", () => {
+  const md = "# T\n%%num=1.1%%\n\n1. 一\n2. 二\n\t1. 二一\n\t2. 二二\n\t3. 二三\n\t\t1. 二三一\n\t\t2. 二三二\n";
+  const doc = parse(md);
+  const [one, two] = doc.root.children;
+  assert.equal(numberLabel(one), "1");
+  assert.equal(numberLabel(two), "2");
+  assert.deepEqual(two.children.map(numberLabel), ["2.1", "2.2", "2.3"]);
+  assert.deepEqual(two.children[2].children.map(numberLabel), ["2.3.1", "2.3.2"]);
+  assert.equal(serializeMarkdown(doc), md);
+  // 下级写了别的样式：盖住层级编号
+  const mixed = parse("# T\n%%num=1.1%%\n\n1. 一\n\t1. 甲 %%num=a%%\n\t\t1. 子\n");
+  assert.deepEqual(mixed.root.children[0].children.map(numberLabel), ["1.1"]);
+  assert.deepEqual(mixed.root.children[0].children[0].children.map(numberLabel), ["a."]);
+  // 下级明确要 1. 2. 3.（num=1）
+  const plain = parse("# T\n%%num=1.1%%\n\n1. 一 %%num=1%%\n\t1. 子\n");
+  assert.deepEqual(plain.root.children[0].children.map(numberLabel), ["1."]);
+  assert.equal(serializeMarkdown(plain), "# T\n%%num=1.1%%\n\n1. 一 %%num=1%%\n\t1. 子\n");
+  // 上级是字母编号、这一级层级编号：B.1
+  const alpha = parse("# T\n%%num=A%%\n\n1. 一\n2. 二 %%num=1.1%%\n\t1. 子\n");
+  assert.deepEqual(alpha.root.children[1].children.map(numberLabel), ["B.1"]);
+});
+
+test("层级编号的标题子节点：各级标题都记 num，读回来一样", () => {
+  const md = "# T\n%%num=1.1%%\n\n## 一\n%%num%%\n\n### 一一\n\n### 一二\n\n## 二\n";
+  const doc = parse(md);
+  assert.deepEqual(doc.root.children.map(numberLabel), ["1", "2"]);
+  assert.deepEqual(doc.root.children[0].children.map(numberLabel), ["1.1", "1.2"]);
+  assert.equal(serializeMarkdown(doc), md);
+});
+
+test("层级编号下新加子节点接着编；加了又删掉不在文件里留下 num", async () => {
+  const { continueHierarchy, removeNode, addChild } = await import("../../src/model");
+  const doc = parse("# T\n%%num=1.1%%\n\n1. 一\n2. 二\n");
+  const two = doc.root.children[1];
+  assert.equal(continueHierarchy(two), true);
+  const kid = addChild(two, doc.style, "新");
+  assert.equal(numberLabel(kid), "2.1");
+  assert.equal(serializeMarkdown(doc), "# T\n%%num=1.1%%\n\n1. 一\n2. 二\n\t1. 新\n");
+  removeNode(kid);
+  assert.equal(serializeMarkdown(doc), "# T\n%%num=1.1%%\n\n1. 一\n2. 二\n");
+  // 不是层级编号的组：不自动编
+  const plain = parse("# T\n\n1. 一\n");
+  assert.equal(continueHierarchy(plain.root.children[0]), false);
+});
+
+test("编号组里插入、挪动：样式标记不丢、不重复，列表照旧重新按顺序写 1. 2. 3.", () => {
+  const doc = parse("# T\n\n- 步骤 %%num=A%%\n\t1. 一\n\t2. 二\n- 别的\n");
+  const [steps, other] = doc.root.children;
+  steps.children.unshift(createNode({ parent: steps, text: "零", kind: "list", bullet: "" }));
+  assert.deepEqual(steps.children.map(numberLabel), ["A.", "B.", "C."]);
+  moveNode(steps.children[2], other, 0, doc.style);
+  const md = serializeMarkdown(doc);
+  assert.equal(md, "# T\n\n- 步骤 %%num=A%%\n\t1. 零\n\t2. 一\n- 别的\n\t- 二\n");
+  assert.equal(round(md), md);
+});
+
+test("复制子树带着样式", async () => {
+  const { cloneTree } = await import("../../src/model");
+  const doc = parse("# T\n\n- 步骤 %%num=I%%\n\t1. 一\n");
+  const copy = cloneTree(doc.root.children[0], null);
+  assert.equal(copy.numStyle, "I");
+  assert.deepEqual(copy.children.map(numberLabel), ["I."]);
+});

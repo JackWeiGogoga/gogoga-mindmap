@@ -77,7 +77,8 @@ import { NotePickerModal } from "./note-picker";
 import { BlockEditorModal } from "./block-editor";
 import { isStructure } from "./layout";
 import { History } from "./history";
-import { CanvasHost, type CanvasOptions, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, redrawAllCanvases, refreshAllBars, refreshAllRecite, type ReciteOptions, refreshAllNodebars, repositionAllNodebars, setSpacingScale, syncAllToolbarAuto } from "./canvas";
+import { CanvasHost, type CanvasOptions, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, NUM_STYLE_IDS, NUM_STYLE_LABELS, redrawAllCanvases, refreshAllBars, refreshAllRecite, type ReciteOptions, refreshAllNodebars, repositionAllNodebars, setSpacingScale, syncAllToolbarAuto } from "./canvas";
+import { NUM_STYLES } from "./model";
 import { fillTemplate, foldPlan, frontmatterValue, lineOfPath, parseMarkdown, parseNodeColors, pathAtLine, promoteRoot, RootRule, serializeMarkdown, setFrontmatterValue, withFrontmatter } from "./markdown";
 import { DEFAULT_LEVEL_COLORS, DEFAULT_SETTINGS, embedToolbarLayout, indentString, MindMapSettings, MindMapSettingTab, SavedViewport } from "./settings";
 import { BACKGROUND_KEY, edgeFromFrontmatter, isThemeId } from "./theme";
@@ -2606,6 +2607,22 @@ export default class MindMapPlugin extends Plugin {
       ["remove-numbering", "number-off", "command.removeNumbering"],
     ];
     for (const [id, cmd, name] of nodeCommands) exportCommand(id, t(name), async (v) => v.runNodeCommand(cmd));
+    // 切换任务复选框（B 站用户反馈：⌘L 改不了）：注册成命令，用户在快捷键设置里给它绑了键，就用绑的键、⌘L 不再归它；
+    // 没绑时照旧是 ⌘L（见 isTaskKey）。Obsidian 不让插件带默认热键，所以 ⌘L 不写成命令的默认键。
+    // 焦点在备注编辑框、搜索框这些输入框里时不算可用，按键交给编辑器（⌘L 是编辑器的「切换待办」）
+    this.addCommand({
+      id: "toggle-task",
+      name: t("command.toggleTask"),
+      checkCallback: (checking) => {
+        const view = this.app.workspace.getActiveViewOfType(MindMapView);
+        if (!view || view.typingInField()) return false;
+        if (!checking) view.runNodeCommand("task-toggle");
+        return true;
+      },
+    });
+    exportCommand("toggle-child-numbering", t("command.toggleChildNumbering"), async (v) => v.runNodeCommand("number-children"));
+    for (const st of NUM_STYLES)
+      exportCommand(`numbering-style-${NUM_STYLE_IDS[st]}`, t("command.numberingStyle", { style: t(NUM_STYLE_LABELS[st]) }), async (v) => v.runNodeCommand(`num-style-${st}`));
     exportCommand("format-bold", t("command.formatBold"), async (v) => v.formatText({ kind: "bold" }));
     exportCommand("format-italic", t("command.formatItalic"), async (v) => v.formatText({ kind: "italic" }));
     exportCommand("format-underline", t("command.formatUnderline"), async (v) => v.formatText({ kind: "underline" }));
@@ -3009,6 +3026,8 @@ export default class MindMapPlugin extends Plugin {
       widthHandleOnHover: () => this.settings.widthHandleOnHover,
       newNodeName: () => this.settings.newNodeName,
       autoNumber: () => this.settings.numberByTyping,
+      isTaskKey: (ev) => this.isTaskKey(ev),
+      commandKeys: (id) => this.commandKeys(id),
       copyPlain: () => this.settings.copyPlain,
       showNodebar: () => this.settings.showNodebar,
       onToggleNodebar: () => void this.toggleNodebar(),
@@ -3242,6 +3261,35 @@ export default class MindMapPlugin extends Plugin {
 
   isOwnHotkey(ev: KeyboardEvent): boolean {
     return this.ownHotkeyCommand(ev) !== null;
+  }
+
+  /** 本插件命令绑的第一个快捷键（Obsidian 内部的 hotkeyManager，没有公开 API）；没绑返回 null */
+  private bakedHotkey(id: string): { modifiers: string; key: string } | null {
+    const hm = (this.app as unknown as { hotkeyManager?: { bakedIds?: string[]; bakedHotkeys?: { modifiers: string; key: string }[] } }).hotkeyManager;
+    const i = hm?.bakedIds?.indexOf(`${this.manifest.id}:${id}`) ?? -1;
+    return (i < 0 ? undefined : hm?.bakedHotkeys?.[i]) ?? null;
+  }
+
+  /** 本插件命令现在的快捷键，写成菜单里显示的样子（⌘L / Ctrl+L）；没绑返回 null（切换任务没绑时是 ⌘L） */
+  commandKeys(id: string): string | null {
+    const mac = Platform.isMacOS || Platform.isIosApp;
+    const hk = this.bakedHotkey(id) ?? (id === "toggle-task" ? { modifiers: mac ? "Meta" : "Ctrl", key: "L" } : null);
+    if (!hk) return null;
+    const names: Record<string, string> = mac ? { Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Meta: "⌘" } : { Ctrl: "Ctrl+", Alt: "Alt+", Shift: "Shift+", Meta: "Win+" };
+    const mods = hk.modifiers ? hk.modifiers.split(",").map((m) => names[m] ?? `${m}+`).join("") : "";
+    const key = hk.key.length === 1 ? hk.key.toUpperCase() : hk.key;
+    return mods + key;
+  }
+
+  /**
+   * 按键是不是「切换任务复选框」：命令 toggle-task 绑了键就认绑的键；没绑时是 ⌘L / Ctrl+L
+   * （⌘L 被用户绑给了本插件别的命令时让给那个命令）
+   */
+  isTaskKey(ev: KeyboardEvent): boolean {
+    const own = this.ownHotkeyCommand(ev);
+    if (this.bakedHotkey("toggle-task")) return own === `${this.manifest.id}:toggle-task`;
+    const mod = Platform.isMacOS || Platform.isIosApp ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey;
+    return !own && mod && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === "l";
   }
 
   /** 按键命中的本插件命令 id（用户在快捷键设置里绑的），没有返回 null */

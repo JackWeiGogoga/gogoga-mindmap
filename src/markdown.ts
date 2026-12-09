@@ -15,7 +15,7 @@
 import { fontSizeOk } from "./table/core/table";
 import { normalizeBreaks } from "./paste-link";
 import { headingRe, maxHeading } from "./heading-limit";
-import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayout, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, Boundary, createNode, findByPath, FloatPos, HiddenSpan, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes } from "./model";
+import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayout, inheritsHierarchy, isNumStyle, type NumStyle, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, Boundary, createNode, findByPath, FloatPos, HiddenSpan, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes } from "./model";
 
 export const COLOR_NAMES = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"] as const;
 export type ColorName = (typeof COLOR_NAMES)[number];
@@ -95,6 +95,8 @@ interface Marker {
   hidden?: boolean;
   table?: boolean;
   num?: boolean;
+  /** %%num=A%%：子节点编号的样式（见 model NumStyle） */
+  numStyle?: NumStyle;
   anchor?: string;
   rels?: Relation[];
   xsummary?: CrossSummary;
@@ -244,6 +246,11 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
     else if (lower === "hide") marker.hidden = true;
     else if (lower === "table") marker.table = true;
     else if (lower === "num") marker.num = true;
+    // 编号样式区分大小写（A / a、I / i）
+    else if (/^num=/.test(lower) && isNumStyle(t.slice(4))) {
+      marker.num = true;
+      marker.numStyle = t.slice(4) as NumStyle;
+    }
     else if ((COLOR_NAMES as readonly string[]).includes(lower)) marker.color = lower;
     // 内存里保留 # 前缀，直接当 CSS 颜色用
     else if (HEX_RE.test(t)) marker.color = lower.startsWith("#") ? lower : `#${lower}`;
@@ -272,7 +279,7 @@ const spanOf = (g: { span: number; raw?: HiddenSpan }) => (g.raw && g.raw.visibl
 
 /** noTopic：概要主题单独复制出去时不带 summary-topic（粘到别处就是普通节点） */
 export function formatMarker(
-  node: Pick<MindNode, "color" | "folded" | "box" | "summary" | "width" | "textScale" | "side" | "layout" | "review" | "reviewId" | "float" | "callout" | "calloutColor" | "hidden" | "table" | "numbered" | "anchor" | "rels" | "xsummary" | "topicOf" | "topicSpan"> & { children?: MindNode[] },
+  node: Pick<MindNode, "color" | "folded" | "box" | "summary" | "width" | "textScale" | "side" | "layout" | "review" | "reviewId" | "float" | "callout" | "calloutColor" | "hidden" | "table" | "numbered" | "numStyle" | "anchor" | "rels" | "xsummary" | "topicOf" | "topicSpan"> & { children?: MindNode[] },
   noTopic = false,
 ): string {
   const parts: string[] = [];
@@ -282,7 +289,11 @@ export function formatMarker(
   if (node.table) parts.push("table");
   // 子节点编号：全是列表子节点时靠有序列表表示，不用写；有标题子节点（或没有列表子节点）才记在标记里
   const kids = node.children ?? [];
-  if (node.numbered && (!kids.length || kids.some((c) => c.kind === "heading"))) parts.push("num");
+  // 编号样式不是默认的才写 num=样式（列表照旧写 1. 2. 3.，别的软件里还是有序列表）。
+  // 接着上级层级编号、自己还没有子节点的，不用写：再加子节点时会接着编（continueHierarchy）
+  if (node.numbered && node.numStyle) parts.push(`num=${node.numStyle}`);
+  else if (node.numbered && kids.some((c) => c.kind === "heading")) parts.push("num");
+  else if (node.numbered && !kids.length && !("parent" in node && inheritsHierarchy(node as MindNode))) parts.push("num");
   if (node.width) parts.push(`w=${Math.round(node.width)}`);
   if (node.textScale) parts.push(`fs=${node.textScale}`);
   if (node.side) parts.push(node.side);
@@ -791,6 +802,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
         root.hidden = marker.hidden;
         root.table = marker.table;
         root.numbered = marker.num;
+        root.numStyle = marker.numStyle;
         root.callout = marker.callout;
         root.calloutColor = marker.calloutColor;
         root.anchor = marker.anchor;
@@ -808,7 +820,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
       } else {
         while (headingStack.length > 1 && headingStack[headingStack.length - 1].level >= tok.level) headingStack.pop();
         const parent = headingStack[headingStack.length - 1];
-        const node = createNode({ parent, kind: "heading", level: tok.level, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, numbered: marker.num, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, foldId: fid.foldId });
+        const node = createNode({ parent, kind: "heading", level: tok.level, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, numbered: marker.num, numStyle: marker.numStyle, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, foldId: fid.foldId });
         if (markerGap) node.markerGap = markerGap;
         parent.children.push(node);
         headingStack.push(node);
@@ -839,7 +851,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
         blockId = undefined;
         marker.folded = true;
       }
-      const node = createNode({ parent, kind: "list", level: 0, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, numbered: marker.num, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, bullet: tok.bullet, blockId, foldId });
+      const node = createNode({ parent, kind: "list", level: 0, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, numbered: marker.num, numStyle: marker.numStyle, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, bullet: tok.bullet, blockId, foldId });
       if (/\S {2,}$/.test(tok.text)) node.hardBreak = true;
       // 父节点的子节点后面先来了一段文字、接着又来列表项：那段文字夹在两个列表项之间，是这一项的前置段落
       const pending = tailBuf.get(parent);

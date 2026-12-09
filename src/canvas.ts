@@ -54,6 +54,11 @@ import {
   hideNode,
   countHidden,
   numberLabel,
+  numStyleOf,
+  NUM_STYLES,
+  type NumStyle,
+  inheritsHierarchy,
+  continueHierarchy,
   orderedBullet,
   stripTypedNumbers,
   TYPED_NUMBER_RE,
@@ -513,6 +518,13 @@ export interface CanvasOptions {
   onNoteCardsChange?: (cards: NoteCards) => void;
   /** 按键是不是用户在快捷键设置里绑给本插件命令的；是就不在画布里处理，交给 Obsidian 去执行命令 */
   ownsHotkey?: (ev: KeyboardEvent) => boolean;
+  /**
+   * 按键是不是「切换任务复选框」命令的快捷键（默认 ⌘L，用户可以在快捷键设置里改）。不给时按 ⌘L 算。
+   * 主视图里这个键由视图的 Scope 截下来处理；代码块里的脑图没有命令可用，靠这里认
+   */
+  isTaskKey?: (ev: KeyboardEvent) => boolean;
+  /** 本插件命令现在绑的快捷键，写成菜单里显示的样子（⌘L）；没绑返回 null。不给时菜单里按默认键显示 */
+  commandKeys?: (id: string) => string | null;
   /** 查看备注弹窗的默认尺寸（设置里填的）；单条备注拖过的尺寸记在备注状态里（pw/ph），优先用它 */
   notePopoverSize?: { get: () => PopoverSize | undefined; set: (size: PopoverSize) => void };
   /** 提供则节点右键菜单有「在 Markdown 中定位」：切到 Markdown 并跳到选中节点那一行 */
@@ -570,7 +582,10 @@ export type NodeCommand =
   | "task-remove"
   | "task-done"
   | "number-on"
-  | "number-off";
+  | "number-off"
+  | "task-toggle"
+  | "number-children"
+  | `num-style-${NumStyle}`;
 
 export interface ViewState {
   tx: number;
@@ -763,6 +778,17 @@ function isApple(): boolean {
   const cls = document.body.classList;
   return cls.contains("mod-macos") || cls.contains("is-ios");
 }
+
+/** 编号样式在菜单里的名字、命令 id 里的写法 */
+export const NUM_STYLE_LABELS: Record<NumStyle, Key> = {
+  "1": "numStyle.decimal",
+  A: "numStyle.upperAlpha",
+  a: "numStyle.lowerAlpha",
+  I: "numStyle.upperRoman",
+  i: "numStyle.lowerRoman",
+  "1.1": "numStyle.hierarchical",
+};
+export const NUM_STYLE_IDS: Record<NumStyle, string> = { "1": "decimal", A: "upper-alpha", a: "lower-alpha", I: "upper-roman", i: "lower-roman", "1.1": "hierarchical" };
 
 /** 把 Mod/Shift/Alt 写成当前平台的样子：⌘⇧⌥ 或 Ctrl+Shift+Alt+ */
 function sc(...keys: string[]): string {
@@ -5921,10 +5947,120 @@ export class MindMapCanvas {
   private setNumbered(parent: MindNode, on: boolean): boolean {
     if (!!parent.numbered === on) return false;
     parent.numbered = on || undefined;
+    if (!on) parent.numStyle = undefined;
     // 已经手打了「1. 2. 3.」的一组，打开编号顺手把手打的去掉，不然会变成「1. 1. 一」
     if (on) stripTypedNumbers(parent);
     if (!on) for (const c of allChildren(parent)) if (c.kind === "list" && orderedBullet(c.bullet)) c.bullet = "";
     return true;
+  }
+
+  /** 编号样式作用的那组：节点所在的同级；中心主题、自由主题没有同级，是它的子节点 */
+  private numberGroupOf(n: MindNode): MindNode {
+    return n.parent && !this.isFloating(n) ? n.parent : n;
+  }
+
+  private numberGroups(nodes: Iterable<MindNode>): MindNode[] {
+    const out = new Set<MindNode>();
+    for (const n of nodes) {
+      if (isSummaryTopic(n)) continue;
+      const g = this.numberGroupOf(n);
+      if (this.canNumber(g) && this.canStyleNumbers(g)) out.add(g);
+    }
+    return [...out];
+  }
+
+  /** 编号样式写在父节点的标记里：用文件名当中心主题时它没有自己的一行，记不下样式 */
+  private canStyleNumbers(parent: MindNode): boolean {
+    return parent !== this.doc?.root || !!this.doc.rootFromHeading;
+  }
+
+  /**
+   * 选中节点那组同级（选中中心主题时是它的子节点）换成某种编号样式，没编号的顺带打开。
+   * 层级编号连下面各级一起编（1 → 1.1 → 1.1.1）：下级已经有的样式去掉，跟着用层级编号
+   */
+  setNumberStyle(style: NumStyle, nodes: Iterable<MindNode> = this.selected): void {
+    if (!this.opts.editable || !this.doc) return;
+    if (this.editing) this.commitEdit();
+    const groups = this.numberGroups(nodes);
+    if (!groups.length) return;
+    let changed = false;
+    for (const g of groups) {
+      changed = this.setNumbered(g, true) || changed;
+      // 默认样式不写进文件；上一级是层级编号时，要写 num=1 才能盖住
+      const want = style === "1" && !inheritsHierarchy(g) ? undefined : style === "1.1" && inheritsHierarchy(g) ? undefined : style;
+      if (g.numStyle !== want) {
+        g.numStyle = want;
+        changed = true;
+      }
+      if (style !== "1.1") continue;
+      walkMap(g, (d) => {
+        if (d === g || !d.children.some((c) => !isSummaryTopic(c) && !c.float)) return;
+        if (isSummaryTopic(d) || d.float) return;
+        if (d.numStyle) {
+          d.numStyle = undefined;
+          changed = true;
+        }
+        changed = this.setNumbered(d, true) || changed;
+      });
+    }
+    if (!changed) return;
+    this.render();
+    this.reflow();
+    this.notify();
+  }
+
+  /** 选中节点的子节点编号：有一个没编号就都打开，都编了就都取消 */
+  toggleChildNumbering(on?: boolean, nodes: Iterable<MindNode> = this.selected): void {
+    if (!this.opts.editable || !this.doc) return;
+    if (this.editing) this.commitEdit();
+    const parents = [...nodes].filter((n) => n.children.some((c) => !isSummaryTopic(c) && !c.float) && this.canNumber(n));
+    if (!parents.length) return;
+    const next = on ?? parents.some((p) => !p.numbered);
+    let changed = false;
+    for (const p of parents) changed = this.setNumbered(p, next) || changed;
+    if (!changed) return;
+    this.render();
+    this.reflow();
+    this.notify();
+  }
+
+  /** 右键菜单「编号」的二级菜单：同级编号开关、子节点编号开关、各种样式 */
+  private numberingMenu(node: MindNode): MenuEntry[] {
+    const group = this.numberGroupOf(node);
+    const out: MenuEntry[] = [];
+    if (group !== node) {
+      const on = !!group.numbered;
+      out.push({ title: this.withKeys(t("menu.numberSiblings"), "toggle-numbering", false), icon: "list-ordered", checked: on, disabled: !this.canNumber(group), why: t("why.numberHeadings"), run: () => this.toggleNumbering(!on) });
+    }
+    const kids = node.children.some((c) => !isSummaryTopic(c) && !c.float);
+    const kidsOn = !!node.numbered;
+    out.push({
+      title: this.withKeys(t("menu.numberChildren"), "toggle-child-numbering", false),
+      icon: "list-tree",
+      checked: kidsOn,
+      disabled: !kids || !this.canNumber(node),
+      why: !kids ? t("why.noNumberChildren") : t("why.numberHeadings"),
+      run: () => this.toggleChildNumbering(!kidsOn, [node]),
+    });
+    out.push({ separator: true });
+    const styleOk = this.canNumber(group) && this.canStyleNumbers(group);
+    const current = group.numbered ? numStyleOf(group) : null;
+    for (const st of NUM_STYLES) {
+      out.push({
+        title: this.withKeys(t(NUM_STYLE_LABELS[st]), `numbering-style-${NUM_STYLE_IDS[st]}`, false),
+        checked: current === st,
+        disabled: !styleOk,
+        why: this.canNumber(group) ? t("why.numberStyleFileRoot") : t("why.numberHeadings"),
+        run: () => this.setNumberStyle(st, [node]),
+      });
+    }
+    return out;
+  }
+
+  /** 菜单项后面带上命令现在绑的快捷键；没绑就不带。fallback：宿主没给 commandKeys 时显示的默认键 */
+  private withKeys(title: string, id: string, fallback: string | false): string {
+    const keys = this.opts.commandKeys ? this.opts.commandKeys(id) : fallback || null;
+    return keys ? `${title}  ${keys}` : title;
   }
 
   /** 选中的节点分在不止一个父节点下（不算根、自由主题、概要主题）：加概要就是跨级概要 */
@@ -9108,8 +9244,9 @@ export class MindMapCanvas {
       }
       return;
     }
-    // ⌘L 任务复选框：有就去掉、没有就加（和 Obsidian 编辑器里切换待办同一个键）
-    if (mod && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === "l") {
+    // 任务复选框（默认 ⌘L，和 Obsidian 编辑器里切换待办同一个键）：有就去掉、没有就加。
+    // 键可以在快捷键设置里改（命令 toggle-task），改了以后 ⌘L 不再归这里
+    if (this.opts.isTaskKey ? this.opts.isTaskKey(ev) : mod && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === "l") {
       if (this.opts.editable && this.selected.size) {
         ev.preventDefault();
         this.toggleTaskOnSelected();
@@ -10455,6 +10592,7 @@ export class MindMapCanvas {
     if (!this.opts.editable || !this.doc) return null;
     if (this.editing) this.commitEdit();
     if (node.folded) node.folded = false;
+    continueHierarchy(node);
     const created = addChild(node, this.doc.style, "");
     this.select(created);
     this.render();
@@ -10522,6 +10660,7 @@ export class MindMapCanvas {
     const sel = this.primary;
     if (!sel || !this.doc) return;
     if (sel.folded) sel.folded = false;
+    continueHierarchy(sel);
     const node = addChild(sel, this.doc.style, "");
     this.select(node);
     this.render();
@@ -10576,6 +10715,13 @@ export class MindMapCanvas {
    * 视图 Scope 截下来的 ⌘L / ⌘]：焦点在画布上（没在编辑、不在输入框里）才处理，返回 false；
    * 否则返回 true 交回 Obsidian（备注编辑框里的 ⌘L 还是切换待办）
    */
+  /** 焦点在画布里的输入框（备注编辑框、搜索框、表格格子）里，而且不是在改节点文字：这时按键归输入框 */
+  typingInField(): boolean {
+    const a = this.el.ownerDocument.activeElement as HTMLElement | null;
+    if (this.editing || !a || !this.el.contains(a)) return false;
+    return !!a.closest("input, textarea, [contenteditable='true'], .cm-editor");
+  }
+
   handleScopeKey(ev: KeyboardEvent, cmd: "task" | "summary"): boolean {
     const target = ev.target as HTMLElement | null;
     if (this.editing || !target || !this.el.contains(target) || target.closest("input, textarea, [contenteditable='true'], .cm-editor")) return true;
@@ -10645,6 +10791,17 @@ export class MindMapCanvas {
         return this.toggleNumbering(true);
       case "number-off":
         return this.toggleNumbering(false);
+      case "task-toggle":
+        return this.toggleTaskOnSelected();
+      case "number-children":
+        return this.toggleChildNumbering();
+      case "num-style-1":
+      case "num-style-A":
+      case "num-style-a":
+      case "num-style-I":
+      case "num-style-i":
+      case "num-style-1.1":
+        return this.setNumberStyle(cmd.slice(10) as NumStyle);
       case "move-up":
         this.moveSelection("up");
         break;
@@ -12267,12 +12424,11 @@ export class MindMapCanvas {
           : { id: "callout", title: t("menu.addCallout"), icon: "message-square", disabled: fileRoot, why: t("why.fileRoot"), run: () => this.editCallout(node) },
         { id: "rel", title: t("menu.addRel"), icon: "spline", disabled: fileRoot, why: t("why.fileRoot"), run: () => this.startRel(node) },
         { id: "markers", title: t("menu.markers"), icon: "star", run: () => this.toggleMarkerPicker(true) },
-        { id: "task", title: `${t("menu.task")}  ${sc("Mod", "L")}`, icon: "check-square", checked: /^\[( |x|X)\]\s/.test(splitMarkers(node.text).rest), run: () => this.toggleTaskOnSelected() },
+        { id: "task", title: this.withKeys(t("menu.task"), "toggle-task", sc("Mod", "L")), icon: "check-square", checked: /^\[( |x|X)\]\s/.test(splitMarkers(node.text).rest), run: () => this.toggleTaskOnSelected() },
       );
-      if (node.parent && !topic) {
-        const on = !!node.parent.numbered;
-        entries.push({ id: "numbering", title: t("menu.numbering"), icon: "list-ordered", checked: on, disabled: !this.canNumber(node.parent), why: t("why.numberHeadings"), run: () => this.toggleNumbering(!on) });
-      }
+      // 编号收进二级菜单：同级编号、子节点编号、各种样式（A. B.、I. II.、层级 1.1）
+      if (!topic && (node.parent || node.children.length))
+        entries.push({ id: "numbering", title: t("menu.numbering"), icon: "list-ordered", submenu: this.numberingMenu(node) });
       {
         // 右键的是选中的节点之一：对选中的一起。有折行的可以拉成一行，设过宽度的可以恢复；两样都有时收进「节点宽度」二级菜单，第一层只占一项
         const group = (this.selected.size > 1 && this.selected.has(node) ? [...this.selected] : [node]).filter((n) => !this.isFileRoot(n));

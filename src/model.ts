@@ -120,6 +120,11 @@ export interface MindNode {
    * 一组读进来就是编号的）；有标题子节点时在本节点写 %%num%%（标题没有原生编号）
    */
   numbered?: boolean;
+  /**
+   * 子节点编号的样式（%%num=A%%）：A. B. / a. b. / I. II. / i. ii. / 层级 1.1。Markdown 里列表照旧写 1. 2. 3.，
+   * 别的软件打开还是有序列表；不写时默认 1. 2. 3.，上级是层级编号的跟着用层级编号（见 numStyleOf）
+   */
+  numStyle?: NumStyle;
   /** %%table%%：备注里的第一张表格画在节点框里（标题下面），能直接点格子编辑；备注的其余部分照旧 */
   table?: boolean;
   /** 关联线的终点标识：%%id=r1%%，别的节点用 rel=r1 指过来。只在注释里，改名、挪动都不受影响 */
@@ -291,6 +296,7 @@ export function createNode(init: Partial<MindNode> & { parent: MindNode | null }
     hidden: init.hidden,
     table: init.table,
     numbered: init.numbered,
+    numStyle: init.numStyle,
     anchor: init.anchor,
     rels: init.rels,
     xsummary: init.xsummary,
@@ -1006,6 +1012,7 @@ export function cloneTree(node: MindNode, parent: MindNode | null = null): MindN
     hidden: node.hidden,
     table: node.table,
     numbered: node.numbered,
+    numStyle: node.numStyle,
     anchor: node.anchor,
     rels: node.rels?.map((r) => ({ ...r, c: r.c && { ...r.c } })),
     xsummary: node.xsummary && { ...node.xsummary },
@@ -1049,13 +1056,92 @@ export function numberStart(parent: MindNode): number {
   return (first && orderedBullet(first.bullet)?.n) ?? 1;
 }
 
-/** 编号组里节点前面显示的编号（「3.」）；父节点没开编号、概要主题、自由主题返回 null */
+/** 编号样式：1. 2. / A. B. / a. b. / I. II. / i. ii. / 层级 1、1.1、1.1.1 */
+export type NumStyle = "1" | "A" | "a" | "I" | "i" | "1.1";
+export const NUM_STYLES: readonly NumStyle[] = ["1", "A", "a", "I", "i", "1.1"];
+
+export function isNumStyle(v: unknown): v is NumStyle {
+  return typeof v === "string" && (NUM_STYLES as readonly string[]).includes(v);
+}
+
+/** 1 → A、26 → Z、27 → AA（Excel 列名那样）；0 和负数没有字母，照写数字 */
+export function alphaNumber(n: number): string {
+  if (!Number.isInteger(n) || n < 1) return String(n);
+  let s = "";
+  for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s;
+  return s;
+}
+
+/** 罗马数字：1–3999；超出范围的照写数字 */
+export function romanNumber(n: number): string {
+  if (!Number.isInteger(n) || n < 1 || n > 3999) return String(n);
+  const table: [number, string][] = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+  let s = "";
+  let x = n;
+  for (const [v, r] of table) while (x >= v) {
+    s += r;
+    x -= v;
+  }
+  return s;
+}
+
+/** 第 n 个按样式写成的编号（不含层级前缀）：1. / A. / a. / IV. / iv.；层级编号单独处理 */
+export function formatNumber(n: number, style: NumStyle): string {
+  switch (style) {
+    case "A":
+      return `${alphaNumber(n)}.`;
+    case "a":
+      return `${alphaNumber(n).toLowerCase()}.`;
+    case "I":
+      return `${romanNumber(n)}.`;
+    case "i":
+      return `${romanNumber(n).toLowerCase()}.`;
+    case "1.1":
+      return String(n);
+    default:
+      return `${n}.`;
+  }
+}
+
+/**
+ * 这组子节点实际用的编号样式：自己写了就用自己的；没写时，本节点自己的编号是层级编号（上一级开了层级编号），
+ * 就接着用层级编号（1 → 1.1 → 1.1.1），否则 1. 2. 3.
+ */
+export function numStyleOf(parent: MindNode): NumStyle {
+  if (parent.numStyle) return parent.numStyle;
+  return inheritsHierarchy(parent) ? "1.1" : "1";
+}
+
+/** 节点自己的编号是层级编号：它这一组开了编号、样式是层级编号（概要主题、自由主题不算） */
+export function inheritsHierarchy(node: MindNode): boolean {
+  const p = node.parent;
+  if (!p?.numbered || node.topicOf || node.float) return false;
+  return numStyleOf(p) === "1.1";
+}
+
+/** 编号组里节点前面显示的编号（「3.」「C.」「2.3.1」）；父节点没开编号、概要主题、自由主题返回 null */
 export function numberLabel(node: MindNode): string | null {
   const p = node.parent;
   if (!p?.numbered || node.topicOf || node.float) return null;
   const kids = p.children.filter((c) => !c.topicOf && !c.float);
   const i = kids.indexOf(node);
-  return i < 0 ? null : `${numberStart(p) + i}.`;
+  if (i < 0) return null;
+  const n = numberStart(p) + i;
+  const style = numStyleOf(p);
+  if (style !== "1.1") return formatNumber(n, style);
+  // 层级编号：前面接上父节点自己的编号（去掉末尾的点）；父节点没编号就从这一级开始
+  const chain = numberLabel(p)?.replace(/[.)]$/, "");
+  return chain ? `${chain}.${n}` : String(n);
+}
+
+/**
+ * 给这个节点加子节点前调用：它自己的编号是层级编号、还没有子节点时，子节点接着编（2.3 下面加的是 2.3.1）。
+ * 返回有没有改
+ */
+export function continueHierarchy(parent: MindNode): boolean {
+  if (parent.numbered || parent.children.length || !inheritsHierarchy(parent)) return false;
+  parent.numbered = true;
+  return true;
 }
 
 /**
