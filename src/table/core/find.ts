@@ -241,6 +241,16 @@ export function findTables(lines: readonly string[], opts: { quotes?: boolean } 
       while (isBlank(j)) j++;
       if (j > k && j < lines.length && parseMetaLine(at(j) ?? "")) {
         for (; k < j; k++) pushBlank(k);
+      } else if (j > k && j < lines.length && BLOCK_ID_RE.test(at(j) ?? "")) {
+        // 在别处用双链引用这张表（[[#^…]]）时，Obsidian 把块标识写成「空行、^id、空行」插在表格和我们的注释中间（B站 ZhangLe）。
+        // 这样也认注释，否则一引用合并、颜色、表标题表注全丢；块标识和空行原样留着
+        let m = j + 1;
+        while (isBlank(m)) m++;
+        if (m > j + 1 && m < lines.length && parseMetaLine(at(m) ?? "")) {
+          for (; k < j; k++) pushBlank(k);
+          tail.push(at(k++)!);
+          for (; k < m; k++) pushBlank(k);
+        }
       }
     }
     const metaText = k < lines.length ? at(k) : null;
