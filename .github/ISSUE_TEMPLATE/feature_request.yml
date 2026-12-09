@@ -1,0 +1,23 @@
+name: 💡 功能建议 / Feature request
+description: 提出新功能或改进想法 / Suggest a new feature or an improvement
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先搜索是否已有相同建议，有的话在原 issue 下点 👍 或补充就好。
+        Please search existing issues first. If it's already there, add a 👍 or a comment instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题 / What problem does it solve
+      description: 说说你的使用场景，以及现在哪里不方便。/ Describe your use case and what is inconvenient today.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: 期望的做法 / Proposed solution
+      description: 你希望它怎么工作，可以附上截图、草图或其他软件的参考。/ How you'd like it to work. Screenshots, sketches or references from other apps are welcome.
+    validations:
+      required: false

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 使用交流（中文）
+    url: https://obsidian.gogoga.top/community/
+    about: 使用问题、经验交流请到社区页加入交流群
+  - name: 💬 Questions (English)
+    url: https://github.com/JackWeiGogoga/gogoga-site/discussions/categories/q-a
+    about: Ask usage questions in GitHub Discussions

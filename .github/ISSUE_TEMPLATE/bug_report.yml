@@ -1,0 +1,45 @@
+name: 🐛 Bug 反馈 / Bug report
+description: 出现异常或不符合预期 / Something isn't working as expected
+labels: ["bug", "待确认 / triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先更新到最新版本，并搜索是否已有相同问题。
+        Please update to the latest version and search existing issues before submitting.
+  - type: textarea
+    id: debug-info
+    attributes:
+      label: 调试信息 / Debug info
+      description: |
+        Ctrl+P（Mac 为 ⌘+P）→ 输入「调试信息」→ 选「显示调试信息」→ 点「复制到剪贴板」，然后粘贴到这里。
+        Press Ctrl+P (⌘+P on Mac) → run "Show debug info" → click "Copy to clipboard", then paste it here.
+      render: text
+      placeholder: |
+        SYSTEM INFO:
+          Obsidian version: v1.x.x
+          Installer version: v1.x.x
+          Operating system: ...
+          ...
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么，怎么复现 / What happened and how to reproduce
+      description: 写清楚你做了什么、结果是什么、期望是什么。/ Describe what you did, what happened, and what you expected.
+      placeholder: |
+        我做了什么 / What I did:
+        结果 / What happened:
+        期望 / What I expected:
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息 / Additional info
+      description: |
+        截图、录屏、控制台报错（Ctrl+Shift+I / ⌘+⌥+I 打开）、能复现问题的笔记内容等，图片可以直接拖进来。
+        Screenshots, recordings, console errors (Ctrl+Shift+I / ⌘+⌥+I), or note content that reproduces the issue. You can drag images in directly.
+    validations:
+      required: false
