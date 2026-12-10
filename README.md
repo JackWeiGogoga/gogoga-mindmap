@@ -45,8 +45,9 @@ On phones, where moving files around is awkward, use the community plugins brows
    Choose the toolbar of embedded maps (code blocks and `![[note]]` embeds) under "Toolbar" in Settings → Toolbars and colors → Toolbar of embedded maps: Full (default, the same as an opened mind map) or Custom (pick the buttons; only the open / edit button by default, so tick **Edit in a large window** yourself); turn on **Auto-hide toolbar** below it to show the toolbar only while the mouse is over the map or while you edit it, in reading and editing view alike.
 4. Put an `.xmind` file in your vault and open it directly: it renders read-only, you can switch between sheets, and one click in the top-right corner does **Convert to Markdown note**.
    Both `content.json` (XMind Zen / 2020 and later) and `content.xml` (XMind 8) are supported. Boundaries, summaries (including topics hanging off a summary), callouts, relationships and floating topics on the central topic come along; comments aren't supported yet, and a note in the top-right corner says how many were left out.
-5. From the view menu (⋯ in the top-right corner) or the command palette: **Export as PNG**, **Export as SVG**, **Export as PDF** (desktop), **Copy as image**.
+5. From the view menu (⋯ in the top-right corner) or the command palette: **Export as PNG**, **Export as SVG**, **Export as PDF**, **Copy as image**.
    PNG is exported at 2× resolution, and Obsidian's bundled Inter font is embedded, so the export matches what you see on screen. A PDF puts the whole map on one page sized to the map, with text as vectors. Large tables in nodes are exported in full, not just the part visible in the node.
+   Where the file goes is set in Settings → Export → "Export location": by default you choose each time (a Save As dialog on desktop, the share sheet on phones and tablets); it can also go straight into the attachment folder, the map's folder, or a folder you pick. On phones and tablets, PDF goes through the system print dialog, where you save it as a PDF or share it.
 
 ### Embedding a mind map in a note
 

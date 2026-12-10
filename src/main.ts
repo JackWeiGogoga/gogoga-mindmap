@@ -109,6 +109,7 @@ import { scrollEditorLineToCenter, scrollParentWithin, scrollWithin } from "./sc
 import { FileStateStore, LEGACY_KEYS, LegacyFileState, NoteCards, ViewportStore } from "./state";
 import { headingLimit, maxHeading } from "./heading-limit";
 import { snapshotForExport } from "./print-snapshot";
+import { canExportPdf, clearExportTmp, EXPORT_LOCATIONS } from "./export-save";
 
 const FRONTMATTER_KEY = "mindmap";
 /** Enhancing Mindmap（obsidian-enhancing-mindmap）的脑图文件标记：mindmap-plugin: basic */
@@ -421,6 +422,11 @@ export default class MindMapPlugin extends Plugin {
     return p?.api ?? null;
   }
 
+  /** 手机上分享导出文件前放临时文件的地方 */
+  exportTmpDir(): string {
+    return `${this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`}/export-tmp`;
+  }
+
   async onload(): Promise<void> {
     // 只在 Obsidian 启动时把打开着的脑图笔记换成脑图视图（工作区恢复时可能早于 setViewState 的拦截）。
     // 插件被重新加载、更新、启用时工作区早就好了，用户这时以 Markdown 开着的是他自己选的，不去动。
@@ -673,6 +679,10 @@ export default class MindMapPlugin extends Plugin {
     // 1.22.0 以前是开关（默认开、所有笔记都显示）：开着的改成只在脑图笔记上显示，关掉的还是关
     const side: unknown = raw.markdownSideButton;
     if (side !== "mindmap" && side !== "all" && side !== "off") this.settings.markdownSideButton = side === false ? "off" : "mindmap";
+    if (!EXPORT_LOCATIONS.includes(this.settings.exportLocation)) this.settings.exportLocation = DEFAULT_SETTINGS.exportLocation;
+    if (typeof this.settings.exportFolder !== "string") this.settings.exportFolder = "";
+    // 手机上分享导出时留下的临时文件：分享面板关掉后用不着了，启动时清掉
+    if (Platform.isMobileApp) void clearExportTmp(this.app, this.exportTmpDir());
     this.fileState = new FileStateStore(this.app.vault.adapter, `${this.manifest.dir}/state.json`);
     await this.fileState.load();
     this.viewports = new ViewportStore(this.app);
@@ -2674,7 +2684,7 @@ export default class MindMapPlugin extends Plugin {
     exportCommand("expand-all", t("command.expandAll"), async (v) => v.setFoldLevel(null));
     exportCommand("collapse-all", t("command.collapseAll"), async (v) => v.setFoldLevel(1));
     exportCommand("export-png", t("command.exportPng"), (v) => v.exportPng());
-    if (Platform.isDesktopApp) exportCommand("export-pdf", t("command.exportPdf"), (v) => v.exportPdf());
+    if (canExportPdf()) exportCommand("export-pdf", t("command.exportPdf"), (v) => v.exportPdf());
     exportCommand("export-svg", t("command.exportSvg"), (v) => v.exportSvg());
     exportCommand("copy-png", t("command.copyPng"), (v) => v.copyPng());
   }

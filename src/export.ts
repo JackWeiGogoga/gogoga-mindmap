@@ -335,19 +335,8 @@ export async function svgToPng(exp: SvgExport, scale = 2): Promise<Blob> {
  * SVG → PDF（只在桌面端）：在一个不显示的窗口里打开导出的 SVG 打印成 PDF，文字和线条都是矢量的。不长的图按图的大小打成一页；很长的图分页（见 pageBands）。
  * Chromium 一页最大 200 英寸，图再大就整体缩小放进一页
  */
-export async function svgToPdf(exp: SvgExport): Promise<ArrayBuffer> {
-  type Win = {
-    loadFile(path: string): Promise<void>;
-    webContents: { printToPDF(o: Record<string, unknown>): Promise<Uint8Array> };
-    destroy(): void;
-  };
-  const req = (window as unknown as { require?: (m: string) => unknown }).require;
-  if (!req) throw new Error(t("export.pdfDesktopOnly"));
-  const electron = req("electron") as { remote?: { BrowserWindow: new (o: Record<string, unknown>) => Win } };
-  const remote = electron.remote ?? (req("@electron/remote") as { BrowserWindow: new (o: Record<string, unknown>) => Win });
-  const fs = req("fs") as { promises: { writeFile(p: string, d: string): Promise<void>; mkdtemp(p: string): Promise<string>; rm(p: string, o: Record<string, unknown>): Promise<void> } };
-  const os = req("os") as { tmpdir(): string };
-  const path = req("path") as { join(...p: string[]): string };
+/** PDF 要打印的整页 HTML：不长的图一页，很长的图按 A4 比例分页。电脑上交给隐藏窗口打印，手机上交给系统打印 */
+export function pdfHtml(exp: SvgExport, fit = false): string {
   const MAX = 200 * 96;
   const parts = exp.parts;
   const paged = parts ? pageBands(exp.height, exp.width, parts.items) : null;
@@ -368,14 +357,49 @@ export async function svgToPdf(exp: SvgExport): Promise<ArrayBuffer> {
       );
     });
     const bg = parts.bg ? `background:${parts.bg};` : "";
+    if (fit) return fitHtml(pages.map((pg) => pg.replace(/^<div class="pg"><svg ([^>]*?)width="[^"]*" height="[^"]*"/, '<div class="pg"><svg $1width="100%" height="100%"')), parts.fontCss, parts.bg ?? "");
     html = `<!doctype html><html><head><meta charset="utf-8"><style>${parts.fontCss}@page{size:${W}px ${H}px;margin:0}html,body{margin:0;padding:0;${bg}-webkit-print-color-adjust:exact;print-color-adjust:exact}.pg{width:${W}px;height:${H}px;overflow:hidden;break-after:page}.pg:last-child{break-after:auto}svg{display:block}</style></head><body>${pages.join("")}</body></html>`;
   } else {
     const k = Math.min(1, MAX / Math.max(exp.width, exp.height));
     const w = Math.max(1, Math.floor(exp.width * k));
     const h = Math.max(1, Math.floor(exp.height * k));
+    if (fit) return fitHtml([`<div class="pg">${exp.svg.replace(/^<svg ([^>]*?)width="[^"]*" height="[^"]*"/, '<svg $1width="100%" height="100%"')}</div>`], "", "");
     const svg = exp.svg.replace(/^<svg ([^>]*?)width="[^"]*" height="[^"]*"/, `<svg $1width="${w}" height="${h}"`);
     html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${w}px ${h}px;margin:0}html,body{margin:0;padding:0}svg{display:block}</style></head><body>${svg}</body></html>`;
   }
+  return html;
+}
+
+/**
+ * 手机上交给系统打印的版本：纸张由系统定（A4、Letter），不认 @page 里写的尺寸，所以每页把图按比例缩放、居中铺满一页。
+ * 页高留一点余量，免得多出一张空白页
+ */
+function fitHtml(pages: string[], fontCss: string, bg: string): string {
+  const back = bg ? `background:${bg};` : "";
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${fontCss}@page{margin:8mm}html,body{margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pg{width:100%;height:98vh;overflow:hidden;break-after:page;${back}}.pg:last-child{break-after:auto}svg{display:block;width:100%;height:100%}</style></head><body>${pages.join("")}</body></html>`;
+}
+
+/** 手机上打印用横向纸张：只有一页、图比纸宽的时候 */
+export function pdfLandscape(exp: SvgExport): boolean {
+  const parts = exp.parts;
+  const paged = parts ? pageBands(exp.height, exp.width, parts.items) : null;
+  return !(paged && paged.bands.length > 1) && exp.width > exp.height;
+}
+
+export async function svgToPdf(exp: SvgExport): Promise<ArrayBuffer> {
+  type Win = {
+    loadFile(path: string): Promise<void>;
+    webContents: { printToPDF(o: Record<string, unknown>): Promise<Uint8Array> };
+    destroy(): void;
+  };
+  const req = (window as unknown as { require?: (m: string) => unknown }).require;
+  if (!req) throw new Error(t("export.pdfDesktopOnly"));
+  const electron = req("electron") as { remote?: { BrowserWindow: new (o: Record<string, unknown>) => Win } };
+  const remote = electron.remote ?? (req("@electron/remote") as { BrowserWindow: new (o: Record<string, unknown>) => Win });
+  const fs = req("fs") as { promises: { writeFile(p: string, d: string): Promise<void>; mkdtemp(p: string): Promise<string>; rm(p: string, o: Record<string, unknown>): Promise<void> } };
+  const os = req("os") as { tmpdir(): string };
+  const path = req("path") as { join(...p: string[]): string };
+  const html = pdfHtml(exp);
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "gogoga-mindmap-"));
   const file = path.join(dir, "map.html");
   await fs.promises.writeFile(file, html);

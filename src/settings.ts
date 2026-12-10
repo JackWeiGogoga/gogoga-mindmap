@@ -1,6 +1,7 @@
 import { diagSettingDefinitions } from "./diag-host";
 import { AbstractInputSuggest, App, Platform, PluginSettingTab, Setting, setIcon, TFile, type SettingDefinition, type SettingDefinitionItem } from "obsidian";
 import type { TaskProgressMode } from "./task-progress";
+import type { ExportLocation } from "./export-save";
 import { DEFAULT_REVIEW_PREFS, type ReviewPrefs } from "./review/core/schedule";
 import { STRUCTURES, Structure } from "./layout";
 import { COLOR_NAMES, parseNodeColors } from "./markdown";
@@ -68,6 +69,10 @@ export interface MindMapSettings {
   levelPalette: string;
   /** 按 PDF++ 标注颜色给节点画外框 */
   pdfBorder: boolean;
+  /** 导出 PNG / SVG / PDF 放哪：每次选择（电脑弹「存储为」、手机弹分享）、跟附件走、和脑图笔记同一个文件夹、指定文件夹 */
+  exportLocation: ExportLocation;
+  /** 「指定文件夹」用的库内路径 */
+  exportFolder: string;
   /** PDF++ 外框的透明度（0 = 原色，越大越淡） */
   pdfBorderFade: number;
   /** 节点文字用的字体（#48）：跟随界面字体 / 跟随正文字体 / 自己填的字体名 */
@@ -413,6 +418,8 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   levelColorTarget: "bg",
   levelPalette: DEFAULT_LEVEL_COLORS,
   pdfBorder: false,
+  exportLocation: "ask",
+  exportFolder: "",
   pdfBorderFade: 30,
   mapFont: "interface",
   mapFontName: "",
@@ -830,6 +837,21 @@ export class MindMapSettingTab extends PluginSettingTab {
           },
         ]),
       ]),
+      page(
+        t("settings.group.export"),
+        t("settings.page.export"),
+        [
+          dropdown(
+            "exportLocation",
+            t("settings.exportLocation.name"),
+            t("settings.exportLocation.desc"),
+            { ask: t("settings.exportLocation.ask"), attachment: t("settings.exportLocation.attachment"), note: t("settings.exportLocation.note"), folder: t("settings.exportLocation.folder") },
+            ["export", "导出", "png", "svg", "pdf", "图片", "位置", "文件夹", "附件", "attachment", "save", "share", "分享", "存储为"],
+          ),
+          text("exportFolder", t("settings.exportFolder.name"), t("settings.exportFolder.desc"), t("settings.exportFolder.placeholder"), ["export", "导出", "folder", "文件夹", "路径"]),
+        ],
+        () => t(`settings.exportLocation.${settings.exportLocation}`),
+      ),
       page(t("settings.group.newMap"), t("settings.page.newMap"), [
         this.templateSetting(),
         dropdown("newMapFolder", t("settings.newMapFolder.name"), t("settings.newMapFolder.desc"), { default: t("settings.newMapFolder.default"), current: t("settings.newMapFolder.current"), custom: t("settings.newMapFolder.custom") }, ["folder", "文件夹", "新建", "位置", "存放"]),

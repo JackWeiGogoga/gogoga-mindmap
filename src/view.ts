@@ -1,6 +1,7 @@
 import { HoverPopover, Menu, normalizePath, Notice, Platform, resolveSubpath, Scope, TextFileView, TFile, View, type ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { mergeLayout, nodebarDefault, TOOLBAR_DEFAULT } from "./bar-layout";
-import { buildSvg, svgToPdf, svgToPng } from "./export";
+import { buildSvg, pdfHtml, pdfLandscape, svgToPdf, svgToPng } from "./export";
+import { canExportPdf, type ExportExt, printMobilePdf, saveExport } from "./export-save";
 import { mergeExternal, preserveFormat } from "./merge";
 import type { DiagOrigin } from "./diag";
 import { under } from "./review/service";
@@ -898,15 +899,18 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     );
     menu.addItem((item) => item.setTitle(t("command.exportPng")).setIcon("image").setSection("pane").onClick(() => void this.exportPng()));
     menu.addItem((item) => item.setTitle(t("command.exportSvg")).setIcon("image").setSection("pane").onClick(() => void this.exportSvg()));
-    if (Platform.isDesktopApp) menu.addItem((item) => item.setTitle(t("command.exportPdf")).setIcon("file-text").setSection("pane").onClick(() => void this.exportPdf()));
+    if (canExportPdf()) menu.addItem((item) => item.setTitle(t("command.exportPdf")).setIcon("file-text").setSection("pane").onClick(() => void this.exportPdf()));
     menu.addItem((item) => item.setTitle(t("command.copyPng")).setIcon("copy").setSection("pane").onClick(() => void this.copyPng()));
   }
 
   // ---------- 导出 ----------
 
-  private async attachmentPath(ext: string): Promise<string> {
+  /** 按设置「导出位置」存下来：存好了提示放在哪；分享面板弹出来时不提示；取消了什么都不说 */
+  private async saveExported(ext: ExportExt, data: ArrayBuffer | string): Promise<void> {
     if (!this.file) throw new Error(t("error.noOpenFile"));
-    return this.app.fileManager.getAvailablePathForAttachment(`${this.file.basename}.${ext}`, this.file.path);
+    const s = this.plugin.settings;
+    const res = await saveExport(this.app, this.file, ext, data, { location: s.exportLocation, folder: s.exportFolder, tmpDir: this.plugin.exportTmpDir() });
+    if (res?.path) new Notice(t("notice.exported", { path: res.path }));
   }
 
   async exportPng(): Promise<void> {
@@ -915,9 +919,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       this.canvas.select(null);
       const canvas = this.canvas;
       const blob = await canvas.withFullTables(async () => svgToPng(await buildSvg(canvas), 2));
-      const path = await this.attachmentPath("png");
-      await this.app.vault.createBinary(path, await blob.arrayBuffer());
-      new Notice(t("notice.exported", { path }));
+      await this.saveExported("png", await blob.arrayBuffer());
     } catch (e) {
       new Notice(t("notice.exportFailed", { error: (e as Error).message }));
     }
@@ -929,25 +931,24 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       this.canvas.select(null);
       const canvas = this.canvas;
       const { svg } = await canvas.withFullTables(() => buildSvg(canvas));
-      const path = await this.attachmentPath("svg");
-      await this.app.vault.create(path, svg);
-      new Notice(t("notice.exported", { path }));
+      await this.saveExported("svg", svg);
     } catch (e) {
       new Notice(t("notice.exportFailed", { error: (e as Error).message }));
     }
   }
 
-  /** 导出为 PDF（桌面端）：矢量；不长的图一页，很长的图按 A4 比例分页 */
+  /** 导出为 PDF：矢量；不长的图一页，很长的图按 A4 比例分页。手机上交给系统打印（存成 PDF 或分享在系统界面里选） */
   async exportPdf(): Promise<void> {
-    if (!this.canvas) return;
+    if (!this.canvas || !this.file) return;
     try {
       this.canvas.select(null);
       const canvas = this.canvas;
       const exp = await canvas.withFullTables(() => buildSvg(canvas));
-      const data = await svgToPdf(exp);
-      const path = await this.attachmentPath("pdf");
-      await this.app.vault.createBinary(path, data);
-      new Notice(t("notice.exported", { path }));
+      if (Platform.isMobileApp) {
+        await printMobilePdf(pdfHtml(exp, true), this.file.basename, pdfLandscape(exp));
+        return;
+      }
+      await this.saveExported("pdf", await svgToPdf(exp));
     } catch (e) {
       new Notice(t("notice.exportFailed", { error: (e as Error).message }));
     }
