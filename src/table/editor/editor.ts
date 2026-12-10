@@ -480,6 +480,8 @@ export class TableEditor {
   private scrolledAt = 0;
   /** 最近一次是用手指点的：触屏没有悬停，手柄跟着选中的格子显示 */
   private touched = false;
+  /** 触屏行高把手上一次轻点的时间（数双击用） */
+  private rowGripTap = 0;
   /** 触屏上的「多选格子」：点格子不进编辑，而是从起点选到这一格（相当于电脑上按住 Shift 点），长按选区出菜单 */
   /** 刚按坐标替菜单点过按钮：这次触摸剩下的事件（iPhone 上 touchstart 在 pointerdown 之后才来，那时菜单已经关了）别再落到后面的正文、格子上 */
   private swallowUntil = 0;
@@ -571,6 +573,7 @@ export class TableEditor {
     this.rowResizeBar = this.root.appendChild(doc.createElement("div"));
     this.rowResizeBar.className = "ggt-row-resize";
     this.rowResizeBar.setAttribute("aria-label", t("rowResize"));
+    this.rowResizeBar.dataset.ignoreSwipe = "true";
     this.fillHandle.dataset.ignoreSwipe = "true";
     this.rowHandle = this.handle("ggt-row-handle", t("rowMenu"), "grip-vertical");
     this.cornerBtn = this.root.appendChild(doc.createElement("button"));
@@ -1213,6 +1216,7 @@ export class TableEditor {
       // 左上角按钮跟着滚动换位置（贴在看得见的边上，滚出去的藏起来）
       this.placeHandles();
       if (this.resizeBar.classList.contains("is-touch")) this.placeTouchResize();
+      if (this.rowResizeBar.classList.contains("is-touch")) this.placeTouchRowResize();
       // 冻结标题列时，十字高亮竖的色带不能伸进冻结列底下：横向滚动后重新摆
       if (this.root.classList.contains("is-freeze") && this.crossBands.some((b) => b.classList.contains("is-shown"))) this.markCross();
     };
@@ -1655,8 +1659,9 @@ export class TableEditor {
     this.stickHeader();
     // 列宽变了，线的位置就不对了：先收起来，鼠标再动时按新的边线放
     if (!this.resize) this.resizeBar.classList.remove("is-shown", "is-active");
-    if (!this.rowResize) this.rowResizeBar.classList.remove("is-shown", "is-active");
+    if (!this.rowResize) this.rowResizeBar.classList.remove("is-shown", "is-active", "is-touch");
     this.placeTouchResize();
+    this.placeTouchRowResize();
   }
 
   /**
@@ -2297,6 +2302,7 @@ export class TableEditor {
     this.placeFill();
     this.placeHandles();
     this.placeTouchResize();
+    this.placeTouchRowResize();
   }
 
   // ---------- 选中、编辑 ----------
@@ -2878,6 +2884,12 @@ export class TableEditor {
     });
     // 手机、平板上拖把手：触摸事件别传到 Obsidian，不然左右拖会被当成拉出侧栏的手势（小红书反馈 iPad 上拖列宽带出左侧栏）
     for (const type of ["touchstart", "touchmove"] as const) {
+      this.on(this.rowResizeBar, type, (ev) => {
+        ev.stopPropagation();
+        if (type === "touchmove" && ev.cancelable) ev.preventDefault();
+      }, { passive: false });
+    }
+    for (const type of ["touchstart", "touchmove"] as const) {
       this.on(this.resizeBar, type, (ev) => {
         ev.stopPropagation();
         if (type === "touchmove" && ev.cancelable) ev.preventDefault();
@@ -2959,7 +2971,7 @@ export class TableEditor {
     this.on(this.root, "pointerleave", () => {
       // 手指抬起也会补一个 pointerleave：触屏的把手跟着选中走，不在这里收
       if (!this.resize && !this.resizeBar.classList.contains("is-touch")) this.resizeBar.classList.remove("is-shown");
-      if (!this.rowResize) this.rowResizeBar.classList.remove("is-shown");
+      if (!this.rowResize && !this.rowResizeBar.classList.contains("is-touch")) this.rowResizeBar.classList.remove("is-shown");
       if (this.popover) return;
       this.hover = null;
       this.placeHandles();
@@ -4737,7 +4749,10 @@ export class TableEditor {
    */
   private placeRowResizeBar(x: number, y: number, off = false): void {
     const bar = this.rowResizeBar;
-    const hide = () => bar.classList.remove("is-shown");
+    // 触屏的把手跟着选中走（placeTouchRowResize），手指滑动时不收
+    const hide = () => {
+      if (!bar.classList.contains("is-touch")) bar.classList.remove("is-shown");
+    };
     if (off || this.host.readonly || this.cardMode() || this.resizeBar.classList.contains("is-shown") || this.root.classList.contains("is-dragging") || this.root.classList.contains("is-resizing")) return hide();
     const t = this.tableEl.getBoundingClientRect();
     const sc = this.scroller.getBoundingClientRect();
@@ -4769,6 +4784,33 @@ export class TableEditor {
     bar.dataset.r = String(hit);
     bar.setAttribute("style", `left:${(left - base.left) / k}px;top:${(at - base.top) / k - 4}px;width:${(right - left) / k}px`);
     bar.classList.add("is-shown");
+  }
+
+  /**
+   * 触屏上没有「鼠标移到行的下边线」（iPhone 真机上没法调行高）：点选一格后，在这一格的下边线中间放一个横着的圆点把手，
+   * 上下拖改这一行（选着整几行时是这几行）的高度，双击恢复自动。把手只占圆点那一小块，不挡下一行的格子
+   */
+  private placeTouchRowResize(): void {
+    const bar = this.rowResizeBar;
+    if (this.rowResize) return;
+    const cell = this.touched && this.sel && !this.host.readonly && !this.cardMode() ? this.cellEl(this.sel) : null;
+    if (!cell || !cell.isConnected) {
+      if (bar.classList.contains("is-touch")) bar.classList.remove("is-shown", "is-touch");
+      return;
+    }
+    const r = Number(cell.dataset.r) + ((cell as HTMLTableCellElement).rowSpan || 1) - 1;
+    const tr = this.tableEl.rows[r];
+    if (!tr) return;
+    const b = tr.getBoundingClientRect();
+    const cb = cell.getBoundingClientRect();
+    const base = this.root.getBoundingClientRect();
+    const k = this.scale();
+    // 格子比可视区宽时（长文字列，横向滚着）放在看得见的那一段中间，不然圆点在屏幕外
+    const sc = this.scroller.getBoundingClientRect();
+    const mid = (Math.max(cb.left, sc.left) + Math.min(cb.right, sc.right)) / 2;
+    bar.dataset.r = String(r);
+    bar.setAttribute("style", `left:${(mid - base.left) / k - 22}px;top:${(b.bottom - base.top) / k - 4}px;width:44px`);
+    bar.classList.add("is-shown", "is-touch");
   }
 
   /** 拖第 r 行的下边线时一起改高度的行：选着整几行（点行手柄选的）、拖的是其中一行时是这几行，否则只有这一行 */
@@ -4833,8 +4875,18 @@ export class TableEditor {
       bar.classList.remove("is-active");
       this.root.classList.remove("is-row-resizing");
       this.rowResize = null;
-      // 只是点了一下（双击的第一下）：什么都没改，线留着，第二下才落得到它上面
-      if (!moved) return;
+      // 只是点了一下（双击的第一下）：什么都没改，线留着，第二下才落得到它上面。
+      // 触屏把手上 iOS 不发 dblclick（真机上第二下落到格子里进了编辑）：自己数，400ms 内点两下就恢复自动行高
+      if (!moved) {
+        if (bar.classList.contains("is-touch")) {
+          const now = Date.now();
+          if (now - this.rowGripTap < 400) {
+            this.rowGripTap = 0;
+            this.applyKeepRange(setRowHeight(this.table, rows, null));
+          } else this.rowGripTap = now;
+        }
+        return;
+      }
       bar.classList.remove("is-shown");
       if (Math.abs(h - st.startH) < 1) {
         bar.style.top = `${startTop}px`;

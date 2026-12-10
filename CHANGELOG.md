@@ -4,6 +4,10 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Fixed
+- On phones and tablets the note window's drag bar is taller: it was 10 pixels, and on an iPhone a slightly-off touch panned the canvas instead. Tapping the bar twice puts the window back beside its topic; double-tapping did nothing on iPhone before.
+- Tables in nodes follow gogoga Table 0.45.1: on phones and tablets, tap a cell and drag the round handle on its bottom edge to change the row height; tap it twice to go back to automatic.
+
 ## [1.22.0] - 2026-12-10
 
 ### Added

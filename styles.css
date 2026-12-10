@@ -964,6 +964,10 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-popover.is-moving,
 .mm-popover.is-moving .mm-popover-grip { cursor: grabbing; }
 .mm-popover.is-moving { user-select: none; -webkit-user-select: none; }
+/* 手机、平板上手指按不准 10px（iPhone 真机上偏 4px 就拖到画布）：拖动条加高到 26px，弹窗上边距跟着加，字往下挪一点 */
+body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { padding-top: 26px; }
+.is-mobile .mm-popover-grip { top: -26px; height: 26px; margin-top: -26px; }
+.is-mobile .mm-popover-grip::before { top: 10px; width: 44px; margin-left: -22px; }
 /* 拖开的弹窗和节点之间的连线 */
 .mm-popover-link {
   position: absolute;
@@ -3033,6 +3037,10 @@ body.ggt-cell-editing .mobile-toolbar { display: none !important; }
 .ggt-row-resize.is-shown, .ggt-row-resize.is-active { display: block; }
 .ggt-row-resize::after { content: ""; position: absolute; left: 0; right: 0; top: 3px; height: 2px; border-radius: 1px; background: var(--ggt-sel); opacity: 0.7; }
 .ggt-row-resize.is-active::after { opacity: 1; }
+.ggt-row-resize.is-touch { height: 24px; margin-top: -8px; }
+.ggt-row-resize.is-touch::after { display: none; }
+.ggt-row-resize.is-touch::before { content: ""; position: absolute; left: 8px; top: 4px; width: 28px; height: 16px; border-radius: 8px; background: var(--ggt-sel); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
+.ggt-row-resize.is-touch.is-active::before { left: 6px; width: 32px; }
 .ggt.is-row-resizing, .ggt.is-row-resizing * { cursor: row-resize !important; user-select: none; }
 /* 拖过行高的行：格子按设的高度画，超出的字藏起来；编辑这一格时照常撑开，整格的字都看得到 */
 .ggt .ggt-cell.is-rh:not(.is-editing) > .ggt-content { box-sizing: border-box; min-height: 0; max-height: calc(var(--ggt-rh) - 1px); overflow: hidden; }

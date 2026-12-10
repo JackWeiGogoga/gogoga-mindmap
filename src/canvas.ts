@@ -15021,14 +15021,30 @@ export class MindMapCanvas {
     this.tip(grip, t("canvas.notePopoverGrip"));
     // 按下不抢焦点、不开始选字：正在编辑的备注光标还在
     grip.addEventListener("mousedown", (ev) => ev.preventDefault());
-    grip.addEventListener("dblclick", (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
+    const reset = () => {
       if (this.cardState.get(node.id)?.at) this.updateCard(node, { at: undefined });
       delete pop.dataset.moved;
       this.placePopover(pop, nodeEl);
       this.drawPopoverLink();
+    };
+    grip.addEventListener("dblclick", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      reset();
     });
+    // 触屏上拖动条按下时 preventDefault 了，iOS 不发 dblclick（iPhone 真机上双击没反应）：自己数，400ms 内点两下算双击
+    let lastTap = 0;
+    // 点两下回到节点旁边后，这一下轻点补发的 click 会落到窗口原来位置底下的画布上、把窗口关掉：touchend 上取消它
+    let swallow = false;
+    grip.addEventListener(
+      "touchend",
+      (ev) => {
+        if (!swallow) return;
+        swallow = false;
+        if (ev.cancelable) ev.preventDefault();
+      },
+      { passive: false },
+    );
     grip.addEventListener("pointerdown", (ev) => {
       if (ev.button !== 0) return;
       ev.preventDefault();
@@ -15067,6 +15083,15 @@ export class MindMapCanvas {
         grip.removeEventListener("pointerup", up);
         grip.removeEventListener("pointercancel", up);
         pop.classList.remove("is-moving");
+        if (!moved && e.pointerType !== "mouse") {
+          const now = Date.now();
+          if (now - lastTap < 400) {
+            lastTap = 0;
+            swallow = true;
+            reset();
+          } else lastTap = now;
+          return;
+        }
         if (!moved || !pop.isConnected || !nodeEl.isConnected) return;
         this.updateCard(node, { at: anchorOf(this.hostRect(pop.getBoundingClientRect()), this.hostRect(nodeEl.getBoundingClientRect())) });
       };
