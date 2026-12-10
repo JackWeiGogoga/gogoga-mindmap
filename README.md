@@ -219,12 +219,12 @@ When the central topic is the level-1 heading and matches the file name (as in a
 
 | Key | Action |
 |---|---|
-| Tab | Add child node |
+| Tab | Add child node; while editing with the cursor inside the text, the text after the cursor becomes a child node |
 | Enter | Add sibling node (adds a child on the root node); Shift+Enter inserts before |
 | Double-click / Space / F2 | Edit; the text is selected so typing replaces it (set "When editing a node" in settings to put the cursor at the end instead); Enter or Esc to commit (Esc keeps what you typed; use ⌘Z to undo) |
 | Delete / Backspace | Delete the selected nodes and their subtrees |
 | ⌘⌫ | Delete only the selected node; its children move up into its place |
-| ⌘↵ | Insert a parent node: selected siblings go into one new node, non-siblings each get their own (in the mind map view; use the context menu in code-block maps) |
+| ⌘↵ | While editing with the cursor inside the text, the text after the cursor becomes the next sibling; otherwise insert a parent node: selected siblings go into one new node, non-siblings each get their own (in the mind map view; use the context menu in code-block maps) |
 | ⌘F | Search nodes; Enter / Shift+Enter to jump |
 | ⌘C / ⌘X / ⌘V | Copy / cut / paste subtree |
 | Shift+Enter (while editing) | Line break inside a node |

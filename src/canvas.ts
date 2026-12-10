@@ -106,7 +106,7 @@ import {
   STRUCTURES,
   relayoutFloats,
 } from "./layout";
-import { type InlineFormat } from "./format";
+import { dropEmptyColors, type InlineFormat } from "./format";
 import { applyFormat } from "./format-apply";
 import { formatLines } from "./note-lines";
 import type { LiveNoteEditor, LiveNoteEditorOptions } from "./live-note-editor";
@@ -166,6 +166,7 @@ import { spotInSource } from "./note-spot";
 import { addTable, moveTableNote, noteOnlyTable, noteRest, noteTable, pastedTable, splitNoteTables, tableSource, withoutTable, withTable } from "./node-table";
 import { moveImageWithin, putImage, type Side, takeImage } from "./node-carry";
 import { type CustomSplit, type SplitRule, splitText } from "./split";
+import { splitAtCaret } from "./caret-split";
 import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-layout";
 import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, normalizeNote, parseClipboard, subtreeToList, unescapeNote } from "./markdown";
 import { maxHeading } from "./heading-limit";
@@ -9363,6 +9364,9 @@ export class MindMapCanvas {
         // 在这里插会和它那次叠成两行，还会被整个撤回
       } else if (ev.key === "Enter" && !ev.shiftKey) {
         ev.preventDefault();
+        // ⌘↵：光标后面的字拆成下一个兄弟节点；拆不了（光标在开头 / 末尾、中心主题、概要）就照旧提交。
+        // 手机上回车换行时 ⌘↵ 是确认，不拆
+        if (mod && !ev.altKey && this.splitEditAtCaret(true)) return;
         this.commitEdit();
       } else if (ev.key === "Escape") {
         // Esc 也保留打的字（群友反馈：输入法里连按几下 Esc 清错字，多按的那下把整段字都丢了）；想放弃用 ⌘Z
@@ -9379,6 +9383,8 @@ export class MindMapCanvas {
         this.startEdit(next, false, next !== from ? "end" : ev.key === "ArrowUp" ? "start" : "end");
       } else if (ev.key === "Tab") {
         ev.preventDefault();
+        // 光标在字中间：后面的字拆成子节点（和 XMind 一样）；在末尾照旧新建空的子节点
+        if (!ev.shiftKey && !mod && !ev.altKey && this.splitEditAtCaret(false)) return;
         this.commitEdit();
         this.addChildToSelected();
       } else if (mod && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === "k" && this.opts.host?.pickNote) {
@@ -11036,6 +11042,8 @@ export class MindMapCanvas {
       this.el.focus({ preventScroll: true });
       return;
     }
+    // 编辑中、光标在字中间：后面的字拆成下一个兄弟节点（和 XMind 一样）；光标在末尾照旧插入父节点
+    if (!ev.altKey && !ev.shiftKey && this.splitEditAtCaret(true)) return;
     this.runNodeCommand("insert-parent");
   }
 
@@ -13753,6 +13761,46 @@ export class MindMapCanvas {
    * 编辑节点时只拆选中的文字：拆出来的几段接成这个节点的子节点。不保留原文字时把选中的那段从节点里去掉
    * （选中的就是全部文字时，和整个节点拆分一样：由拆出来的几段代替这个节点）
    */
+  /**
+   * 编辑中按 Tab / ⌘↵：光标后面的字拆出去成子节点 / 下一个兄弟节点，接着编辑新节点（光标在末尾）。
+   * 原节点留前半段，备注、标记、颜色都留在原节点上；拆分和新节点算一步撤销。拆不了返回 false
+   */
+  private splitEditAtCaret(asSibling: boolean): boolean {
+    const ed = this.nodeEditor;
+    const node = this.editing;
+    if (!ed || !node || !this.doc || !this.opts.editable || ed.composing || this.linkSuggest) return false;
+    const { from, to } = ed.selection;
+    if (from !== to) return false;
+    // 手机上回车换行时 ⌘↵ 是确认，不拆
+    if (asSibling && (!node.parent || isSummaryTopic(node) || this.isFloating(node) || this.opts.enterNewline?.())) return false;
+    const parts = splitAtCaret(ed.text, from);
+    if (!parts) return false;
+    const head = this.fromEdit(dropEmptyColors(parts.head));
+    const tail = this.fromEdit(dropEmptyColors(parts.tail));
+    if (!tail || !splitMarkers(head).rest.trim()) return false;
+    const wasNew = this.editingIsNew;
+    // 先把前半段写进节点、加好新节点，再取消编辑（取消 = 用节点现在的字）：新建的节点也不会因为「没写字」被删掉
+    node.text = head;
+    let made: MindNode | null;
+    if (asSibling) {
+      made = addSibling(node, tail, true);
+      if (made && node.side) made.side = node.side;
+    } else {
+      node.folded = false;
+      continueHierarchy(node);
+      made = addChild(node, this.doc.style, tail);
+    }
+    if (!made) return false;
+    this.commitEdit(true, false);
+    // commitEdit 对新节点已经存过一次；不是新节点要自己存，拆分算一步
+    if (!wasNew) this.notify();
+    this.select(made);
+    this.render();
+    this.startEdit(made, false, "end");
+    this.followSelection(made);
+    return true;
+  }
+
   private splitSelection(rule: SplitRule): void {
     const ed = this.nodeEditor;
     const node = this.editing;
