@@ -4659,6 +4659,14 @@ export class TableEditor {
     const k = this.scale();
     const box = this.colBox(c);
     const at = this.rtl ? box.left : box.right;
+    // 这条边线横着滚出了表格的可视区：把手先藏起来（还带着 is-touch，滚回来时重新放）。
+    // 不藏的话把手画在笔记右边外面，把笔记撑宽，iPhone 上一进编辑整篇笔记往左偏（2026-12-10 真机查到）
+    const sc = this.scroller.getBoundingClientRect();
+    if (at < sc.left - 1 || at > sc.right + 1) {
+      bar.classList.remove("is-shown");
+      bar.classList.add("is-touch");
+      return;
+    }
     bar.dataset.c = String(c);
     bar.setAttribute("style", `left:${(at - base.left) / k - 4}px;top:${(t.top - base.top) / k}px;height:${t.height / k}px`);
     // 把手的圆点放在选中那一格的高度上，手指好找
@@ -5207,9 +5215,13 @@ export class TableEditor {
       if (!headCell) this.colHandle.classList.remove("is-shown");
       else {
         const hr = headCell.getBoundingClientRect();
-        // 列手柄：这一列左右滚出去了就藏起来
-        const colMid = hr.left + hr.width / 2;
-        if (colMid < vis.left || colMid > vis.right) this.colHandle.classList.remove("is-shown");
+        // 列手柄放在这一列看得见的那段中间（很宽的列横着滚过时也找得到），整个滚出去了就藏起来。
+        // 藏起来只是透明，位置也收在可视区里：放在外面会把笔记撑宽，iPhone 上一进编辑整篇笔记往左偏（2026-12-10）
+        const l = Math.max(hr.left, vis.left);
+        const r = Math.min(hr.right, vis.right);
+        const halfW = (this.colHandle.offsetWidth * k) / 2;
+        if (r <= l) this.colHandle.classList.remove("is-shown");
+        const colMid = Math.min(Math.max(r > l ? (l + r) / 2 : vis.left, vis.left + halfW), vis.right - halfW);
         this.colHandle.style.left = `${(colMid - base.left) / k}px`;
         // 手柄骑在表头上边线上（一半在外面）。吸顶时上边线贴着外面滚动区的顶端，露在外面的半截会被裁掉：
         // 最高放到顶端往下半个手柄的地方，整个落在表头里
