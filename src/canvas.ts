@@ -67,6 +67,7 @@ import {
   orderedBullet,
   stripTypedNumbers,
   TYPED_NUMBER_RE,
+  typedNumberApplies,
   allChildren,
   type RelShape,
   REL_SHAPES,
@@ -11291,14 +11292,17 @@ export class MindMapCanvas {
     }
     // 新节点留下来了（自带名字的按 Esc 也留着）就得存
     let changed = isNew || (!cancel && text !== node.text);
+    // 快捷编号（设置打开时）：这次新打了和位置对得上的「1. 」「2、」，这组同级开始编号，打的数字去掉（规则见 typedNumberApplies）
+    const oldText = node.text;
     node.text = text;
-    // 快捷编号（设置打开时）：开头打了「1.」「1、」，这组同级开始编号，打的数字去掉
     if (!cancel && this.opts.autoNumber?.() && node.parent && !isSummaryTopic(node) && this.canNumber(node.parent)) {
-      if (TYPED_NUMBER_RE.test(text)) {
+      if (typedNumberApplies(node, isNew ? "" : oldText, text)) {
         // 先开编号（同级都手打了序号的会一起去掉），再去掉这个节点自己打的
         this.setNumbered(node.parent, true);
         node.text = node.text.replace(TYPED_NUMBER_RE, "");
         changed = true;
+        // 别悄悄改：告诉用户编号了、怎么撤回
+        this.opts.host?.notice?.(t("number.typedNotice", { key: sc("Mod", "Z") }));
       }
     }
     // startEdit 把 label 换成了编辑框。文字没改的话签名跟着没变，

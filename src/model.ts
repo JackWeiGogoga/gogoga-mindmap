@@ -1059,6 +1059,23 @@ export function orderedBullet(bullet: string): { n: number; delim: string; pad: 
 export const TYPED_NUMBER_RE = /^\d{1,3}(?:[.)．]\s+|、\s*)(?=\S)/;
 
 /**
+ * 打字编号该不该触发（设置 numberByTyping）。以前开头是「数字、」就触发，正常记的数字会被悄悄吃掉
+ * （花满楼反馈：「1、2、3号楼」的「1、」没了；旧笔记里本来就这么写的节点，进编辑什么都不改回车也会被吃）。现在要同时满足：
+ * - 这次编辑新打出来的：原来的文字开头没有序号
+ * - 数字等于它在这组同级里的位置（第 1 个打 1，第 3 个打 3；编号从几开始按 numberStart）
+ * - 序号后面紧跟着的不是数字：「1、2、3号楼」「1. 2023 年」多半是正文
+ */
+export function typedNumberApplies(node: MindNode, oldText: string, newText: string): boolean {
+  const m = /^(\d{1,3})(?:[.)．]\s+|、\s*)(?=\S)/.exec(newText);
+  const p = node.parent;
+  if (!m || !p || TYPED_NUMBER_RE.test(oldText)) return false;
+  if (/^\d/.test(newText.slice(m[0].length))) return false;
+  const kids = p.children.filter((c) => !c.topicOf && !c.float);
+  const i = kids.indexOf(node);
+  return i >= 0 && Number(m[1]) === numberStart(p) + i;
+}
+
+/**
  * 开编号时去掉这组同级手打的序号：每个都以「数字. 」开头才去，只有几个带数字的多半是正文，不碰。
  * 返回有没有改
  */

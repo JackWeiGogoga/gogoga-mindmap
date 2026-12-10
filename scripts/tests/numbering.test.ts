@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseMarkdown, serializeMarkdown } from "../../src/markdown";
-import { createNode, moveNode, numberLabel } from "../../src/model";
+import { createNode, moveNode, numberLabel, typedNumberApplies } from "../../src/model";
 
 const parse = (t: string) => parseMarkdown(t, { fallbackTitle: "" });
 const round = (t: string) => serializeMarkdown(parse(t));
@@ -181,4 +181,26 @@ test("复制子树带着样式", async () => {
   const copy = cloneTree(doc.root.children[0], null);
   assert.equal(copy.numStyle, "I");
   assert.deepEqual(copy.children.map(numberLabel), ["I."]);
+});
+
+test("打字编号：新打的、和位置对得上的序号才触发（花满楼反馈）", () => {
+  const doc = parseMarkdown("# 根\n\n- 1-3号楼\n- 乙\n- 丙\n", { fallbackTitle: "" });
+  const [a, b, c] = doc.root.children;
+  // 第 2 个节点打「1、2、3号楼」：并列写法、位置也对不上
+  assert.equal(typedNumberApplies(b, "乙", "1、2、3号楼"), false);
+  // 位置对不上
+  assert.equal(typedNumberApplies(b, "乙", "1、乙"), false);
+  assert.equal(typedNumberApplies(c, "丙", "2. 丙"), false);
+  // 位置对得上
+  assert.equal(typedNumberApplies(a, "1-3号楼", "1、甲"), true);
+  assert.equal(typedNumberApplies(b, "乙", "2. 乙"), true);
+  assert.equal(typedNumberApplies(c, "", "3、丙"), true);
+  // 原来就有序号：进编辑没改或只改后面的字，不触发
+  assert.equal(typedNumberApplies(a, "1、甲", "1、甲"), false);
+  assert.equal(typedNumberApplies(a, "1、甲", "1、甲改"), false);
+  // 序号后面紧跟数字：多半是正文
+  assert.equal(typedNumberApplies(a, "", "1、2号楼"), false);
+  assert.equal(typedNumberApplies(a, "", "1. 2023 年总结"), false);
+  // 「1.」后面没空格（1.5）不算
+  assert.equal(typedNumberApplies(a, "", "1.5 倍"), false);
 });
