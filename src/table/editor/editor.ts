@@ -4767,6 +4767,11 @@ export class TableEditor {
     const left = Math.max(t.left, sc.left);
     const right = Math.min(t.right, sc.right);
     if (x < left || x > right || y < t.top || y > t.bottom + 1) return hide();
+    // 只在首列（横着滚过就是看得见的第一列）的行边线上能拖：在表格中间上下划过不会一路闪（#35）
+    // 线已经亮着时沿着这条边线横着挪不收（线是横贯整张表的，从哪儿按下去都能拖）
+    const kept = bar.classList.contains("is-shown") && !bar.classList.contains("is-touch");
+    const first = kept ? null : this.firstVisibleColBox(left, right);
+    if (!kept && (!first || x < first.left || x > first.right)) return hide();
     const fb = this.fillHandle.classList.contains("is-shown") ? this.fillHandle.getBoundingClientRect() : null;
     if (fb && x >= fb.left - 4 && x <= fb.right + 4 && y >= fb.top - 4 && y <= fb.bottom + 4) return hide();
     const n = this.shownRows();
@@ -5529,6 +5534,18 @@ export class TableEditor {
   }
 
   /** 每列的屏幕起止（要一次拿全部列时用：量格子只扫一遍） */
+  /** 看得见的第一列在 [left, right] 里露出来的那段（从右到左时是最右边那列）。没有就是 null */
+  private firstVisibleColBox(left: number, right: number): { left: number; right: number } | null {
+    let best: { left: number; right: number } | null = null;
+    for (const b of this.colBoxes()) {
+      const l = Math.max(Math.min(b.left, b.right), left);
+      const r = Math.min(Math.max(b.left, b.right), right);
+      if (r - l < 1) continue;
+      if (!best || (this.rtl ? r > best.right : l < best.left)) best = { left: l, right: r };
+    }
+    return best;
+  }
+
   private colBoxes(): { left: number; right: number; width: number }[] {
     const cols = Array.from(this.tableEl.querySelectorAll("col"));
     const rects = cols.map((col) => col.getBoundingClientRect());

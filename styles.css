@@ -2998,6 +2998,10 @@ body { --ggt-styles-loaded: 1; }
 .ggt-resize.is-shown, .ggt-resize.is-active { display: block; }
 .ggt-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; border-radius: 1px; background: var(--ggt-sel); opacity: 0.7; }
 .ggt-resize.is-active::after { opacity: 1; }
+/* 鼠标划过边线不闪（#35）：把手和光标马上就位、按下就能拖，线要在边线上停一下才淡入；拖起来马上全亮 */
+.ggt-resize.is-shown:not(.is-active):not(.is-touch)::after,
+.ggt-row-resize.is-shown:not(.is-active):not(.is-touch)::after { animation: ggt-line-in 0.12s ease 0.15s both; }
+@keyframes ggt-line-in { from { opacity: 0; } to { opacity: 0.7; } }
 /* 触屏：选中一格后这一列右边线上的把手（线淡一点，中间一个圆点好按），手指拖动不滚页面 */
 .ggt-resize.is-touch { touch-action: none; width: 24px; margin-left: -8px; }
 .ggt-resize.is-touch::after { left: 11px; opacity: 0.45; }
@@ -3254,6 +3258,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 
 @media (prefers-reduced-motion: reduce) {
   .ggt-handle, .ggt-add, .ggt-resize::after { transition: none; }
+  .ggt-resize.is-shown::after, .ggt-row-resize.is-shown::after { animation-duration: 0.01s; }
 }
 
 /* 拖动行列：被拖的那一行 / 列淡一点，落点处一条强调色的线 */
