@@ -23,6 +23,7 @@ function cloneMeta(m: TableMeta): TableMeta {
   if (m.bg) out.bg = { ...m.bg };
   if (m.fg) out.fg = { ...m.fg };
   if (m.fz) out.fz = { ...m.fz };
+  if (m.al) out.al = { ...m.al };
   if (m.rh) out.rh = { ...m.rh };
   if (m.trunc) out.trunc = m.trunc.slice();
   if (m.calc) out.calc = m.calc.slice();
@@ -61,7 +62,7 @@ export const colCount = (t: Table) => t.align.length;
 /** 按坐标记的设置换位置：map 返回新的 (行, 列)，null 表示这格没了 */
 function remapCells(meta: TableMeta, map: (r: number, c: number) => [number, number] | null): void {
   // 底色、文字颜色、文字大小都按格子坐标记，一起挪
-  for (const key of ["bg", "fg", "fz"] as const) {
+  for (const key of ["bg", "fg", "fz", "al"] as const) {
     const src = meta[key] as Record<string, unknown> | undefined;
     if (!src) continue;
     const next: Record<string, unknown> = {};
@@ -258,9 +259,44 @@ function movedIndex(i: number, from: number, to: number): number {
 }
 
 export function setAlign(t: Table, c: number, a: Align): Table {
-  if (c < 0 || c >= colCount(t) || t.align[c] === a) return t;
+  if (c < 0 || c >= colCount(t)) return t;
+  const keys = Object.keys(t.meta.al ?? {}).filter((k) => parseRef(k)?.c === c);
+  if (t.align[c] === a && !keys.length) return t;
   const n = cloneTable(t);
   n.align[c] = a;
+  // 整列设对齐：这一列里单独设过对齐的格子也一起改过来（不然「整列居中」点完还有几格不动）
+  if (n.meta.al) {
+    for (const k of keys) delete n.meta.al[k];
+    if (!Object.keys(n.meta.al).length) delete n.meta.al;
+  }
+  return n;
+}
+
+/** 格子实际的水平对齐：单格设过的优先，没有就跟列（null 是跟着设置里的默认） */
+export function cellAlignOf(t: Table, r: number, c: number): Align {
+  const m = mergeAt(t, r, c);
+  const k = m ? cellRef(m.r1, m.c1) : cellRef(r, c);
+  return t.meta.al?.[k] ?? t.align[m ? m.c1 : c] ?? null;
+}
+
+/**
+ * 设几个格子的水平对齐（yan 2026-12-10：检查单标题居中、下面项目靠左）。合并的格子记在左上角；
+ * 和所在列一样（列没设时和默认 def 一样）就不单独记
+ */
+export function setCellAlign(t: Table, cells: readonly { r: number; c: number }[], a: "left" | "center" | "right", def: "left" | "center" | "right" = "left"): Table {
+  const n = cloneTable(t);
+  const al = { ...(n.meta.al ?? {}) };
+  for (const p of cells) {
+    if (p.r < 0 || p.r >= rowCount(t) || p.c < 0 || p.c >= colCount(t)) continue;
+    const m = mergeAt(t, p.r, p.c);
+    const r = m ? m.r1 : p.r;
+    const c = m ? m.c1 : p.c;
+    const k = cellRef(r, c);
+    if (a === (t.align[c] ?? def)) delete al[k];
+    else al[k] = a;
+  }
+  if (Object.keys(al).length) n.meta.al = al;
+  else delete n.meta.al;
   return n;
 }
 
@@ -630,6 +666,7 @@ export function setTrunc(t: Table, cols: readonly number[], on: boolean): Table 
 export function alignAll(t: Table, a: Align): Table {
   const n = cloneTable(t);
   n.align = n.align.map(() => a);
+  delete n.meta.al;
   return n;
 }
 
@@ -759,7 +796,7 @@ export function duplicateRow(t: Table, r: number): Table {
   if (r < 1 || r >= rowCount(t)) return t;
   const n = insertRow(t, r + 1);
   n.cells[r + 1] = t.cells[r].slice();
-  for (const key of ["bg", "fg", "fz"] as const) {
+  for (const key of ["bg", "fg", "fz", "al"] as const) {
     const m: Record<string, unknown> = { ...(n.meta[key] ?? {}) };
     for (let c = 0; c < colCount(t); c++) {
       const v = t.meta[key]?.[cellRef(r, c)];
@@ -791,7 +828,7 @@ export function duplicateCol(t: Table, c: number): Table {
   }
   if (formulaOf(t, c)) n = setFormula(n, c + 1, formulaOf(t, c), fxPlacesOf(t, c));
   if (truncOf(t, c)) n = setTrunc(n, [c + 1], true);
-  for (const key of ["bg", "fg", "fz"] as const) {
+  for (const key of ["bg", "fg", "fz", "al"] as const) {
     const m: Record<string, unknown> = { ...(n.meta[key] ?? {}) };
     for (let r = 0; r < rowCount(t); r++) {
       const v = t.meta[key]?.[cellRef(r, c)];
@@ -1431,6 +1468,7 @@ export function subTable(t: Table, rect: Rect): Table {
   meta.bg = shift(t.meta.bg);
   meta.fg = shift(t.meta.fg);
   meta.fz = shift(t.meta.fz);
+  meta.al = shift(t.meta.al);
   meta.trunc = cols(t.meta.trunc) as TableMeta["trunc"];
   if (t.meta.rh) {
     const rh: Record<string, number> = {};
@@ -1453,6 +1491,7 @@ export function subTable(t: Table, rect: Rect): Table {
   if (meta.bg && !Object.keys(meta.bg).length) delete meta.bg;
   if (meta.fg && !Object.keys(meta.fg).length) delete meta.fg;
   if (meta.fz && !Object.keys(meta.fz).length) delete meta.fz;
+  if (meta.al && !Object.keys(meta.al).length) delete meta.al;
   for (const k of Object.keys(meta)) if (meta[k] === undefined) delete meta[k];
   const cells = t.cells.slice(r1, r2 + 1).map((row) => row.slice(c1, c2 + 1));
   // 合并区域的左上角在这片外面：裁剪后的新左上角显示原来那块的内容（不然显示的是被盖住的那格）

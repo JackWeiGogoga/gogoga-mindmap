@@ -103,6 +103,8 @@ export interface TableMeta {
   fs?: number;
   /** 格子的文字大小倍数，键是 A1 式坐标；和整表的相乘 */
   fz?: Record<string, number>;
+  /** 单格的水平对齐（yan 2026-12-10），键是 A1 式坐标；盖过这一列的对齐（列对齐用分隔行的冒号写法，Markdown 只能按列） */
+  al?: Record<string, "left" | "center" | "right">;
   /** 拖列宽时把表格拉得比正文宽了：这张表想左右滑动，「列宽按比例缩放」不缩它 */
   wide?: 1;
   /** 折叠：只显示表头和一条「展开 N 行」（小欧欧的建议）。展开就去掉这个键 */
@@ -331,6 +333,16 @@ function sanitizeMeta(raw: Record<string, unknown>): TableMeta {
   }
   // 1 也留着：设置里默认文字大小不是「正常」时，单张表可以明确设回正常
   if (raw.fs !== undefined && !fontSizeOk(raw.fs)) delete meta.fs;
+  if (raw.al !== undefined) {
+    const al: Record<string, "left" | "center" | "right"> = {};
+    if (raw.al && typeof raw.al === "object" && !Array.isArray(raw.al)) {
+      for (const [k, v] of Object.entries(raw.al as Record<string, unknown>)) {
+        if (parseRef(k) && (v === "left" || v === "center" || v === "right")) al[k] = v;
+      }
+    }
+    if (Object.keys(al).length) meta.al = al;
+    else delete meta.al;
+  }
   if (raw.fz !== undefined) {
     const fz: Record<string, number> = {};
     if (raw.fz && typeof raw.fz === "object" && !Array.isArray(raw.fz)) {
@@ -479,6 +491,7 @@ export function metaToWrite(meta: TableMeta, cols: number): TableMeta | null {
   if (out.bg && !Object.keys(out.bg).length) delete out.bg;
   if (out.fg && !Object.keys(out.fg).length) delete out.fg;
   if (out.fz && !Object.keys(out.fz).length) delete out.fz;
+  if (out.al && !Object.keys(out.al).length) delete out.al;
   if (out.rh && !Object.keys(out.rh).length) delete out.rh;
   for (const key of ["calc", "opts", "va", "ty", "trunc"] as const) {
     const a = out[key] as unknown[] | undefined;

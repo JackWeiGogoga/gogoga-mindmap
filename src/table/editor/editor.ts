@@ -15,7 +15,7 @@
 
 import { type ColorMemory, colorFormat, createColorSplit, createPalette, paintColor, refreshColorSplit, THEME_HIGHLIGHT } from "../core/color-palette";
 import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, colName, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, ROW_MIN_H, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
-import { headRows, setFolded, setColLock, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, frozenCols, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
+import { headRows, setFolded, setColLock, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, cellAlignOf, setCellAlign, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, frozenCols, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { filterRows, safeWhileFiltered } from "../core/rowfilter";
 import { CARD_MAX_W, CARD_MIN_W, CARD_WIDTHS, autoCover, cardLayout, cardWidth, hasImage, isCardView, setCardCover, setCardField, setCardView, setCardWidth } from "../core/cards";
 import { COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
@@ -1593,7 +1593,8 @@ export class TableEditor {
         } else this.grid[r][c] = cell;
         cell.dataset.r = String(r);
         cell.dataset.c = String(c);
-        const a = tb.align[c];
+        // 单格设过的对齐优先（合并格记在左上角），没有就跟列
+        const a = cellAlignOf(tb, r, c);
         if (a) cell.dataset.align = a;
         const va = vAlignOf(tb, c);
         if (va) cell.dataset.valign = va;
@@ -4322,7 +4323,7 @@ export class TableEditor {
         const el = this.cellEl({ r, c });
         const cs = el ? win.getComputedStyle(el) : null;
         const styles = ["border:1px solid #d9d9d9", "padding:6px 10px", `vertical-align:${vAlignOf(tb, c) ?? "top"}`];
-        const a = tb.align[c] ?? this.defAlign();
+        const a = cellAlignOf(tb, r, c) ?? this.defAlign();
         if (a !== "left") styles.push(`text-align:${a}`);
         if (cs) {
           const bg = plain ? null : onWhite(cs.backgroundColor);
@@ -5772,7 +5773,8 @@ export class TableEditor {
       { separator: true },
       ...(mergeFirst ? [] : mergeItems),
       ...(!mergeFirst && mergeItems.length ? [{ separator: true }] : []),
-      ...this.alignItems(cols),
+      // 点列头选中整列（选区上下到头）还是按整列对齐；选的是格子就只改这些格子（yan 2026-12-10）
+      ...(multi && rect && rect.r1 === 0 && rect.r2 === rowCount(tb) - 1 ? this.alignItems(cols) : this.cellAlignItems(cells, cols)),
       ...(cols.length > 1 && !this.host.readonly ? [{ title: t("setColWidth"), icon: "ruler", ...this.lockedWhy(), run: () => this.openWidthBox(p, cols) }] : []),
       { separator: true },
       ...this.statusColorItems(p),
@@ -6312,6 +6314,29 @@ export class TableEditor {
   }
 
   /** 对齐（一列或选区里的几列） */
+  /** 格子菜单里的对齐：水平对齐只改选中的格子（写进注释的 al），垂直对齐仍按列 */
+  private cellAlignItems(cells: Pos[], cols: number[]): MenuItem[] {
+    const tb = this.table;
+    const cur = new Set(cells.map((q) => cellAlignOf(tb, q.r, q.c) ?? this.defAlign()));
+    const one = cur.size === 1 ? [...cur][0] : null;
+    const item = (a: "left" | "center" | "right", title: string, icon: string): MenuItem => ({
+      title,
+      icon,
+      inline: true,
+      checked: one === a,
+      run: () => this.applyKeepRange(setCellAlign(this.table, cells, a, this.defAlign())),
+    });
+    const col = this.alignItems(cols);
+    return [
+      { title: t("align") },
+      item("left", t("alignLeft"), "align-left"),
+      item("center", t("alignCenter"), "align-center"),
+      item("right", t("alignRight"), "align-right"),
+      // 垂直对齐沿用列的三项
+      ...col.filter((x) => x.icon?.startsWith("align-vertical")),
+    ];
+  }
+
   private alignItems(c: number | number[]): MenuItem[] {
     const cols = Array.isArray(c) ? c : [c];
     const cur = new Set(cols.map((x) => this.table.align[x] ?? this.defAlign()));

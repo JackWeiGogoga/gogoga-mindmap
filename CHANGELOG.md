@@ -6,6 +6,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ### Added
 - "Outline colors" setting: rows in the outline panel can follow your theme's heading styles (the central topic in H1 color and weight, main topics in H2, and so on), or draw their indentation guides and arrows in the map's branch colors, so levels and branches are easier to tell apart. Off by default.
+- Tables in nodes follow gogoga Table: individual cells can now be aligned left, center or right (right-click a cell; only the selected cells change).
 
 ## [1.22.1] - 2026-12-10
 
