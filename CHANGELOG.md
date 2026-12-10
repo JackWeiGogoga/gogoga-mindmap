@@ -4,6 +4,14 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-10
+
+### Added
+- Split a node at the cursor while editing: with the cursor inside the text, Tab turns the text after the cursor into a child of the node, and ⌘↵ (Ctrl+Enter on Windows) turns it into the next sibling. You keep editing the new node, and one ⌘Z undoes the split. With the cursor at the start or end, or with text selected, nothing changes: Tab adds an empty child and ⌘↵ inserts a parent. A cursor inside a link or formula moves past it before splitting, and colors, bold and other formatting carry over to both parts.
+
+### Fixed
+- The "Start numbering by typing 1." setting could silently remove numbers from your text: typing "1、2、3号楼" on the second sibling dropped the leading "1、" and numbered the whole group, and a node that already started with "1、" lost it when you entered and left editing without changes. Now numbering only starts for a number you just typed that matches the node's position (type "1. " on the first sibling, "3. " on the third), and not when a digit follows right after it ("1、2、3号楼", "1. 2023 report"). A notice tells you the group was numbered, and one ⌘Z undoes it.
+
 ## [1.24.0] - 2026-12-10
 
 ### Added
@@ -1768,7 +1776,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.24.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.25.0...HEAD
+[1.25.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.24.0...1.25.0
 [1.24.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.23.0...1.24.0
 [1.23.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.1...1.23.0
 [1.22.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.0...1.22.1

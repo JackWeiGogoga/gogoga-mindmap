@@ -4,6 +4,14 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-10
+
+### 新增
+- 编辑节点时可以在光标处拆开：光标停在文字中间按 Tab，光标后面的字变成这个节点的子节点；按 ⌘↵（Windows 上是 Ctrl+Enter），变成下一个兄弟节点。拆完接着编辑新节点，⌘Z 一次撤回。光标在开头、末尾或选中了一段字时照旧：Tab 新建空的子节点，⌘↵ 插入父节点。光标落在链接、公式里时会挪到它后面再拆，颜色、粗体这些格式两段都保留（小红书反馈）。
+
+### 修复
+- 设置「打 1. 开始编号」会把正文里的数字当成序号悄悄删掉：比如在第 2 个节点写「1、2、3号楼」，开头的「1、」没了，整组变成编号；笔记里本来就以「1、」开头的节点，进编辑不改字直接回车也会被删（群友反馈）。现在只有这次新打的、和位置对得上的序号才会开始编号（第 1 个打「1. 」或「1、」，第 3 个打「3. 」），序号后面紧跟数字的（「1、2、3号楼」「1. 2023 年」）不算；开始编号时会提示，⌘Z 一次撤回。
+
 ## [1.24.0] - 2026-12-10
 
 ### 新增
@@ -1768,7 +1776,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.24.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.25.0...HEAD
+[1.25.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.24.0...1.25.0
 [1.24.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.23.0...1.24.0
 [1.23.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.1...1.23.0
 [1.22.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.0...1.22.1
