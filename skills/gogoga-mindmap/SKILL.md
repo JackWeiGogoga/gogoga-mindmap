@@ -42,7 +42,7 @@ A `# comment` after a value is fine (as in YAML), but keep the values themselves
 | Key | Values |
 |---|---|
 | `mindmap` | `true`. Only for a mind map note; not needed inside a code block |
-| `mindmap-structure` | `logic-right` (default), `mindmap` (left and right), `org-down`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone-right`, `fishbone-left` |
+| `mindmap-structure` | `logic-right` (default), `logic-left`, `mindmap` (left and right), `org-down`, `org-up`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone-right`, `fishbone-left` |
 | `mindmap-theme` | `snow` (default), `rainbow`, `business`, `warm`, `mono`, `line`, `forest` |
 | `mindmap-edge` | Line shape: `curve`, `elbow`, `straight`. Leave out to follow the theme |
 | `mindmap-edge-dash` | `true` (dashed), `false` (solid). Leave out to follow the theme |
@@ -50,7 +50,7 @@ A `# comment` after a value is fine (as in YAML), but keep the values themselves
 | `mindmap-background` | Canvas background for this map only, as a quoted hex color: `"#f7f5ef"`. Use a light color; dark mode gets a matching dark one. Leave out to follow the theme |
 | `mindmap-height` | Code blocks only: fixed height in pixels, e.g. `300` |
 
-Leave structure, theme, background and the edge keys out unless the user asks or the content clearly calls for one (`org-down` for hierarchies and org charts, `mindmap` for a balanced overview with many main topics, a timeline for events in order, a fishbone for cause analysis). Timelines string the main topics along an arrowed axis in order: `timeline-h` is horizontal with every branch on one side, `timeline-h-alt` alternates above and below, `timeline-v-right` / `timeline-v-left` run vertically with branches to the right / left, and `timeline-v-alt` alternates left and right. A fishbone (`fishbone-right`: head on the right, the classic layout; `fishbone-left`: head on the left) puts the problem in the central topic and the cause categories (for example the 6M: people, machines, materials, methods, measurement, environment) as main topics; their children are the concrete causes, and anything deeper is a sub-cause. Keep it to three levels below the head.
+Leave structure, theme, background and the edge keys out unless the user asks or the content clearly calls for one (`org-down` for hierarchies and org charts, `org-up` for an org chart that grows upward (subtopics above their parent), `logic-left` for a logic chart that grows to the left, `mindmap` for a balanced overview with many main topics, a timeline for events in order, a fishbone for cause analysis). Timelines string the main topics along an arrowed axis in order: `timeline-h` is horizontal with every branch on one side, `timeline-h-alt` alternates above and below, `timeline-v-right` / `timeline-v-left` run vertically with branches to the right / left, and `timeline-v-alt` alternates left and right. A fishbone (`fishbone-right`: head on the right, the classic layout; `fishbone-left`: head on the left) puts the problem in the central topic and the cause categories (for example the 6M: people, machines, materials, methods, measurement, environment) as main topics; their children are the concrete causes, and anything deeper is a sub-cause. Keep it to three levels below the head.
 
 ## Markers
 
@@ -64,19 +64,21 @@ One `%%…%%` comment per node holds all its markers, separated by spaces, for e
 | `red` `orange` `yellow` `green` `teal` `blue` `purple` `pink` `gray`, or a hex color without `#` like `a3e5a2` | Node color |
 | `fold` | Collapsed: children are hidden until clicked |
 | `num` | Number this node's children (1. 2. 3.). Only needed when the children are headings; list children are numbered by writing them as an ordered list |
-| `w=240` | Fixed node width in pixels (60–1200); the text wraps |
+| `num=A` | Number the children in a style: `1`, `A` (A. B. C.), `a`, `I` (I. II. III.), `i`, or `1.1` (hierarchical 1 / 1.1 / 1.1.1 through every level below). Case matters. List children are still written as an ordered list `1.` `2.` `3.`; the style is only this marker on the parent |
+| `w=240` | Fixed node width in pixels (60–4000); the text wraps |
 | `fs=1.15` | Text size of this node only, as a multiple of the theme's size (0.5–3; the menu uses 0.75, 0.85, 1.15 and 1.3) |
 | `left` / `right` | In the `mindmap` structure, pin a main topic to that side |
-| `layout=org-down` | This branch uses its own structure, different from the map's: `logic-right`, `org-down`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone`. Use it for a mixed map, such as one main topic laid out as a timeline |
+| `layout=org-down` | This branch uses its own structure, different from the map's: `logic-right`, `logic-left`, `org-down`, `org-up`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone`. Use it for a mixed map, such as one main topic laid out as a timeline. Don't point a branch back toward its parent (`logic-left` on a branch that sits to the right of its parent is ignored) |
 | `table` | The node shows a table: the first Markdown table in its note (see below) |
 | `box` / `box=3` / `box "Title"` | Dashed frame around this node and its whole branch; `=3` also takes in the next two siblings |
-| `summary "Text"` / `summary=2 "Text"` | Curly brace on the outer side of this node and its whole branch, with the summary text after it; `=2` stretches it over the next sibling too. To summarize several siblings, put it on the first one. `sw=240` after it sets the summary's width |
+| `summary "Text"` / `summary=2 "Text"` | Curly brace on the outer side of this node and its whole branch, with the summary text after it; `=2` stretches it over the next sibling too. To summarize several siblings, put it on the first one. `<br>` for a line break. `sw=240` after it sets the summary's width |
 | `summary-to=r1 "Text"` | A summary across branches: the brace runs from this node to the node marked `id=r1`, which can be in another branch or at another level; everything between them is covered. Only when the nodes really don't share a parent; otherwise use `summary=N` |
 | `summary-topic=2` | A summary that has its own subtopics: put it on an item written **right after** the siblings it sums up; the item becomes the summary (after the brace) and its children hang off it. `=2` is how many preceding siblings it covers. Use the plain `summary "Text"` when it's just a line |
 | `callout "Text"` | Small always-visible bubble next to the node; `<br>` for a line break, add `cc=yellow` (a color name or hex) to fill it. Colored text inside is `<span style='color:#e03e3e'>text</span>` with **single** quotes |
 | `hide` | Kept in the note but not shown in the map |
 | `float x=320 y=-80` | Floating topic: a child of the central topic drawn unconnected, at that offset in pixels from the central topic |
-| `id=r1` and `rel=r1 "Text"` | Relationship: a dashed arrow from the node with `rel=r1` to the node with `id=r1`. Pick any short id (letters, digits, `-`, `_`); one `id=` per node, several `rel=` allowed. The plugin may add `c=40,-60` or `c1=… c2=…` right after a `rel=` for a curve dragged by hand; keep them if present, don't write them yourself. `line=curve`, `line=straight` or `line=elbow` after a `rel=` sets that line's shape |
+| `frame=f1 "Title"` | After `float`: a boundary around one or more floating topics. Write the same `frame=f1` on every floating topic in it, and the title only on the first one. Attached branches use `box` instead |
+| `id=r1` and `rel=r1 "Text"` | Relationship: a dashed arrow from the node with `rel=r1` to the node with `id=r1`. Pick any short id (letters, digits, `-`, `_`); one `id=` per node, several `rel=` allowed. The plugin may add `c=40,-60` or `c1=… c2=…` right after a `rel=` for a curve dragged by hand; keep them if present, don't write them yourself. `line=curve`, `line=straight` or `line=elbow` after a `rel=` sets that line's shape, `arrow=both` or `arrow=none` its arrowheads (default: one at the end), and `stroke=solid` makes it solid. Leave these out unless the user asks |
 | `review` / `rv=k3j9x2` | Spaced review, written by the plugin: `review` puts just this branch into review (a whole map uses the `mindmap-review: <id>` frontmatter key), `rv=` is a card's id. Keep them if present; don't write them yourself |
 
 Text inside a marker can't contain straight double quotes `"` or `%%`. A comment with any word the plugin doesn't know is treated as an ordinary comment and none of it applies, so spell markers exactly as above.
@@ -174,6 +176,6 @@ mindmap-structure: org-down
 
 - Exactly one `#` heading, no skipped heading levels, tabs for list indentation.
 - Markers under headings are on their own line; markers on list items are at the end of the line. Every word in a marker is one the table above lists.
-- No `#` comments after frontmatter values.
+- Frontmatter values are the plain words from the table (`mindmap-background` in quotes).
 - Notes containing lists or headings are wrapped in `> [!note]` and followed by a blank line.
 - For a mind map note, `mindmap: true` is in the frontmatter.

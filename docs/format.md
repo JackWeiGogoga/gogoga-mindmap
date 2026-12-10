@@ -61,7 +61,7 @@ An embed can show only one branch, or set the zoom or size: `![[Product launch#T
 - **`##` to `######`** are the levels below it, in order. Don't skip levels.
 - **List items** (`-`, `*`, `+` or `1.`) below headings are deeper levels; each extra indent is one level deeper. The plugin writes tabs and also reads space indentation.
 - **Ordered lists** (`1.` `2.` `3.`) mean the children are numbered, and the map shows the numbers. Heading children can't be an ordered list, so they use the `num` marker instead (see below).
-- Headings stop at H6; deeper levels become list items. When you add nodes in the map, the level at which lists start is a setting (level 4 by default). It only affects newly written nodes: any mix of headings and lists is read.
+- Headings stop at H6; deeper levels become list items. With the Extended Headings plugin enabled, lines starting with 7–12 `#` are heading nodes too, up to the maximum level set in that plugin; without it they stay plain text, as in Obsidian. When you add nodes in the map, the level at which lists start is a setting (level 4 by default). It only affects newly written nodes: any mix of headings and lists is read.
 - Two settings change how notes are read, without changing the files: with "Only headings as nodes" on, only headings are nodes in mind map notes, and lists and paragraphs under a heading become its note (code-block maps are not affected); "Use the file name as the central topic" is described above.
 - Each node can carry an Obsidian block id at the end of its line: `- Launch date ^abc123`. The plugin keeps it, so links like `[[Note#^abc123]]` don't break.
 
@@ -99,7 +99,7 @@ Payment provider review can take up to three weeks.
 | Key | Values | Meaning |
 |---|---|---|
 | `mindmap` | `true` | This note is a mind map. Not needed in a code block |
-| `mindmap-structure` | `logic-right` (default), `mindmap`, `org-down`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone-right`, `fishbone-left` | Structure of the whole map: logic chart, left and right, org chart, tree, five timelines, two fishbones |
+| `mindmap-structure` | `logic-right` (default), `logic-left`, `mindmap`, `org-down`, `org-up`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone-right`, `fishbone-left` | Structure of the whole map: logic chart (rightward / leftward), left and right, org chart (downward / upward), tree, five timelines, two fishbones |
 | `mindmap-theme` | `snow` (default), `rainbow`, `business`, `warm`, `mono`, `line`, `forest`, or the id of a custom theme (written by the plugin when you pick it in the toolbar) | Theme. Custom themes live in the settings; on a device without that theme the default theme is used |
 | `mindmap-edge` | `curve`, `elbow`, `straight` | Line shape; leave out to follow the theme |
 | `mindmap-edge-dash` | `true`, `false` | Dashed / solid; leave out to follow the theme |
@@ -131,7 +131,8 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 | `fold` | Collapsed: children are hidden until opened |
 | `w=240` | Fixed width in pixels (60–4000); text wraps |
 | `fs=1.15` | Text size of this node, as a multiple of the theme's size (0.5–3, up to two decimals); its children aren't affected. The menu offers 0.75, 0.85, 1.15 and 1.3 |
-| `num` | Number the children. Not needed when the children are list items: write them as an ordered list |
+| `num` | Number the children (1. 2. 3.). Not needed when the children are list items: write them as an ordered list |
+| `num=A` | Number the children in a style: `1` (1. 2. 3.), `A` (A. B. C.), `a` (a. b. c.), `I` (I. II. III.), `i` (i. ii. iii.), `1.1` (hierarchical: 1, 1.1, 1.1.1 through every level below). Case matters. List children are still written as an ordered list `1.` `2.` `3.`, so other apps show them numbered; the style lives only in this marker on the parent |
 | `hide` | Kept in the note, not shown in the map |
 | `table` | The node shows a table (see [Tables in nodes](#tables-in-nodes)) |
 
@@ -140,8 +141,9 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 | Marker | Meaning |
 |---|---|
 | `left` / `right` | In the left-and-right structure (or under a floating topic set to left and right), pin this child to that side |
-| `layout=org-down` | This branch uses its own structure: `logic-right`, `org-down`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone`; floating topics can also use `mindmap` (left and right), which has no effect on an attached branch |
+| `layout=org-down` | This branch uses its own structure: `logic-right`, `logic-left`, `org-down`, `org-up`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone`; floating topics can also use `mindmap` (left and right), which has no effect on an attached branch. A structure that would grow back into the line to the parent (such as `logic-left` on a branch to the right of its parent) is ignored, and the branch follows its parent's structure |
 | `float x=320 y=-80` | Floating topic: a child of the central topic drawn unconnected, offset by that many pixels from the central topic |
+| `frame=f1` / `frame=f1 "Ideas"` | After `float`: a boundary around floating topics. Every floating topic in the same boundary carries the same `frame=` id (letters, digits, `-`, `_`, up to 32 characters); the title is written on the first one in the note only. A boundary of one topic is fine. Only floating topics use it; attached branches use `box` |
 
 ### Boundaries, summaries, callouts
 
@@ -150,7 +152,7 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 | `box` | Dashed frame around this node and its whole branch |
 | `box=3` | Also takes in the next two siblings |
 | `box "Phase 1"` | Frame with a title; combines with `=3`: `box=3 "Phase 1"` |
-| `summary "Weekly sync on Mondays"` | Curly brace on the outer side of this branch, with the summary text after it |
+| `summary "Weekly sync on Mondays"` | Curly brace on the outer side of this branch, with the summary text after it. `<br>` for a line break; colored text is `<span style='color:#e03e3e'>text</span>` with **single** quotes |
 | `summary=2 "Text"` | Stretches over the next sibling too. To summarize several siblings, put it on the first one |
 | `sw=240` | After `summary`: width of the summary text |
 | `summary-topic=2` | A summary with its own subtopics: put it on the item **right after** the siblings it covers. That item becomes the summary (drawn past the brace) and its children hang off it. The number is how many preceding siblings it covers |
@@ -163,12 +165,14 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 | Marker | Meaning |
 |---|---|
 | `id=r1` | Names this node so relationships can point to it. Letters, digits, `-`, `_`, up to 32 characters; one per node |
-| `rel=r1` / `rel=r1 "depends on"` | Dashed arrow from this node to the node with `id=r1`, optionally labeled. A node can have several |
+| `rel=r1` / `rel=r1 "depends on"` | Line from this node to the node with `id=r1` (by default a dashed line with an arrow at the end), optionally labeled. A node can have several |
 | `c=40,-60` | After a `rel=`: a curve dragged by hand (one control point) |
 | `c1=…,… c2=…,…` | After a `rel=`: two control-point handles dragged by hand (relative to the centers of the start and end nodes) |
 | `line=curve` / `straight` / `elbow` | After a `rel=`: shape of that line |
+| `arrow=end` / `both` / `none` | After a `rel=`: arrowhead at the end, at both ends, or none |
+| `stroke=dashed` / `solid` | After a `rel=`: dashed or solid line |
 
-The plugin writes `c=`, `c1=` and `c2=` after you drag a line; you don't write them by hand.
+The plugin writes `c=`, `c1=` and `c2=` after you drag a line; you don't write them by hand. Without `line=`, `arrow=` or `stroke=` a line follows the defaults in the plugin settings; the plugin writes them only for a line set differently from the default.
 
 ### Spaced review
 
