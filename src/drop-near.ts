@@ -1,4 +1,4 @@
-import type { Bounds } from "./layout";
+import { edgeGeometry, edgePath, type Bounds, type Placed } from "./layout";
 
 /**
  * 拖自由主题时，多近才算要挂上去。普通节点只能挂到别处，落点范围大一点好对准；
@@ -30,4 +30,15 @@ export function dropLink(a: Bounds, b: Bounds): { x1: number; y1: number; x2: nu
   const ta = out(a);
   const tb = out(b);
   return { x1: ca.x + dx * ta, y1: ca.y + dy * ta, x2: cb.x - dx * tb, y2: cb.y - dy * tb };
+}
+
+/**
+ * 拖普通节点时，从候选父节点连到占位块的预览线（和平时的连线同样式）。左右分布按占位块在父节点的哪一侧换边；
+ * 鱼骨小骨是从斜骨横着接过来的直线（parent 要带 bone，没有就从父节点边上接）
+ */
+export function dragEdgePath(parent: Placed, held: Placed, style: "curve" | "elbow" | "straight", radius: number): string {
+  let side = held.side;
+  if (side === "right" || side === "left") side = held.x + held.w / 2 >= parent.x + parent.w / 2 ? "right" : "left";
+  const child = { ...held, side };
+  return edgePath(edgeGeometry(parent, child), style, radius);
 }

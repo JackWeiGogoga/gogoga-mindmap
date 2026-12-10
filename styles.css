@@ -1052,6 +1052,18 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
   stroke-width: 3;
   pointer-events: none;
 }
+/* 拖普通节点：原来的连线跟节点一起变淡；占位块是松手后节点会在的位置，预览线从候选父节点连到它 */
+.mm-edge.is-drag-faded { opacity: 0.25; }
+.mm-drag-edge { pointer-events: none; }
+.mm-drop-slot {
+  position: absolute;
+  display: none;
+  box-sizing: border-box;
+  border: 2px dashed var(--mm-selection);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--mm-selection) 10%, transparent);
+  pointer-events: none;
+}
 .gg-mm-node.is-dragging { opacity: 0.35; }
 .gg-mm-node.is-drop-target {
   box-shadow: 0 0 0 2px var(--mm-bg), 0 0 0 4px var(--mm-selection);
