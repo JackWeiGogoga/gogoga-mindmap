@@ -145,6 +145,8 @@ export interface MindMapSettings {
   outlineWidth: number;
   /** 点大纲定位节点：居中（默认，以前的做法），或按分支方向靠边（zhiqiang 2026-12-09） */
   outlineReveal: "center" | "edge";
+  /** 大纲面板的配色（gogoga德米安 2026-12-10）：不上色 / 按主题标题样式（第几层用 H几）/ 按脑图分支颜色 */
+  outlineColors: "off" | "heading" | "branch";
   /**
    * 写进 frontmatter `icon` 属性的值，让文件列表显示图标。
    * Notebook Navigator、Iconize 等都读这个属性；留空则不写。
@@ -331,6 +333,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   outlineFoldSync: false,
   outlineWidth: 260,
   outlineReveal: "center",
+  outlineColors: "off",
   toolbarPosition: "bottom",
   toolbarHidden: false,
   toolbarAutoHide: false,
@@ -560,6 +563,7 @@ export class MindMapSettingTab extends PluginSettingTab {
       case "embedBarAutoHide":
       case "outlineWrap":
       case "outlineGuides":
+      case "outlineColors":
       case "touchToggles":
         return p.applyEmbedToolbar();
       case "customMarkers":
@@ -798,6 +802,7 @@ export class MindMapSettingTab extends PluginSettingTab {
           toggle("followActiveNote", t("settings.followActive.name"), t("settings.followActive.desc"), ["sidebar", "侧边栏"]),
           toggle("outlineWrap", t("settings.outlineWrap.name"), t("settings.outlineWrap.desc"), ["outline", "大纲"]),
           toggle("outlineGuides", t("settings.outlineGuides.name"), t("settings.outlineGuides.desc"), ["outline", "大纲", "guide", "竖线", "缩进"]),
+          dropdown("outlineColors", t("settings.outlineColors.name"), t("settings.outlineColors.desc"), { off: t("settings.outlineColors.off"), heading: t("settings.outlineColors.heading"), branch: t("settings.outlineColors.branch") }, ["outline", "大纲", "color", "颜色", "配色", "标题", "heading", "分支", "branch", "层级"]),
           toggle("outlineFoldSync", t("settings.outlineFoldSync.name"), t("settings.outlineFoldSync.desc"), ["outline", "大纲", "fold", "折叠"]),
           dropdown("outlineReveal", t("settings.outlineReveal.name"), t("settings.outlineReveal.desc"), { center: t("settings.outlineReveal.center"), edge: t("settings.outlineReveal.edge") }, ["outline", "大纲", "定位", "居中", "靠边", "center", "locate"]),
         ]),

@@ -730,6 +730,9 @@ export default class MindMapPlugin extends Plugin {
       d.body.classList.toggle("gg-mm-outline-wrap", on && this.settings.outlineWrap);
       // 大纲面板的缩进竖线（默认开）
       d.body.classList.toggle("gg-mm-outline-guides", on && this.settings.outlineGuides);
+      // 大纲配色：按主题标题样式 / 按分支颜色（行上的 data-h、--mm-ol-branch 一直都写，开关只看 body）
+      d.body.classList.toggle("gg-mm-outline-hstyle", on && this.settings.outlineColors === "heading");
+      d.body.classList.toggle("gg-mm-outline-branch", on && this.settings.outlineColors === "branch");
       // 触屏上的折叠按钮只在选中、已折叠时显示（和电脑上一样）；默认一直显示
       d.body.classList.toggle("gg-mm-touch-toggle-auto", on && this.settings.touchToggles === "selected");
     }
@@ -1023,7 +1026,13 @@ export default class MindMapPlugin extends Plugin {
     });
     switch (id) {
       case "outline":
-        return [on("outlineWrap", "settings.outlineWrap.name"), on("outlineGuides", "settings.outlineGuides.name"), on("outlineFoldSync", "settings.outlineFoldSync.name")];
+        return [on("outlineWrap", "settings.outlineWrap.name"), on("outlineGuides", "settings.outlineGuides.name"),
+          pick("outlineColors", "settings.outlineColors.name", [
+            ["off", t("settings.outlineColors.off")],
+            ["heading", t("settings.outlineColors.heading")],
+            ["branch", t("settings.outlineColors.branch")],
+          ]),
+          on("outlineFoldSync", "settings.outlineFoldSync.name")];
       case "splitSync":
         return [
           pick("splitMapSide", "settings.splitMapSide.name", [

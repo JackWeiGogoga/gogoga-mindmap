@@ -9,7 +9,8 @@ import type { MindMapCanvas } from "./canvas";
 import { t } from "./i18n";
 import { InlineEditor } from "./inline-editor";
 import { plainText } from "./inline";
-import { isSummaryTopic, MindNode, numberLabel, walkMap, withTopics } from "./model";
+import { isSummaryTopic, MindNode, numberLabel, topicsOf, walkMap, withTopics } from "./model";
+import { BRANCH_COLOR_COUNT } from "./theme";
 
 /** 大纲折叠（#49）：默认大纲自己记折叠，不动脑图；打开 sync 就和以前一样直接折叠脑图 */
 export interface OutlineFoldOptions {
@@ -87,11 +88,25 @@ export class OutlinePanel {
     this.list.replaceChildren();
     this.rows.clear();
     const primary = this.canvas.getPrimary();
+    // 大纲配色「按分支颜色」：和画布 rebuild 同一套分法（第几个主主题 % 6，主主题这层的概要跟着它括住的第一个）；
+    // 颜色从画布上读，主题、自定义主题、深浅色都跟着画布走
+    const branchOf = new Map<string, number>();
+    doc.root.children.forEach((c, i) => walkMap(c, (n) => branchOf.set(n.id, i % BRANCH_COLOR_COUNT)));
+    for (const tp of topicsOf(doc.root)) {
+      const b = tp.topicOf && branchOf.get(tp.topicOf.id);
+      if (b !== undefined) walkMap(tp, (n) => branchOf.set(n.id, b));
+    }
+    const cs = getComputedStyle(this.canvas.el);
+    const branchColor = Array.from({ length: BRANCH_COLOR_COUNT }, (_, i) => cs.getPropertyValue(`--mm-branch-${i}`).trim());
     const visit = (node: MindNode) => {
       const row = createDiv();
       row.className = "mm-outline-row";
       row.dataset.id = node.id;
       row.style.setProperty("--depth", String(node.depth));
+      // 大纲配色「按标题样式」：中心主题 H1、主主题 H2……第 6 层往下都按 H6
+      row.dataset.h = String(Math.min(node.depth + 1, 6));
+      const b = branchOf.get(node.id);
+      if (b !== undefined && branchColor[b]) row.style.setProperty("--mm-ol-branch", branchColor[b]);
       if (node === primary) row.classList.add("is-selected");
       // 概要主题按 Markdown 里的位置列在它括住的兄弟后面，标一下是概要
       if (isSummaryTopic(node)) row.classList.add("is-summary-topic");
