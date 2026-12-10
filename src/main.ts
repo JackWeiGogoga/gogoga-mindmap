@@ -2927,6 +2927,13 @@ export default class MindMapPlugin extends Plugin {
           d.frontmatter = setFrontmatterValue(d.frontmatter, "mindmap-structure", s === this.settings.defaultStructure ? null : s);
           writeBack(keepFormat(serializeMarkdown(d)));
         },
+        // 换主题写进块里的 mindmap-theme，选回默认主题就删掉（#79）
+        onThemeChange: (th) => {
+          const d = canvas.getDoc();
+          if (!d) return;
+          d.frontmatter = setFrontmatterValue(d.frontmatter, "mindmap-theme", th === this.settings.defaultTheme ? null : th);
+          writeBack(keepFormat(serializeMarkdown(d)));
+        },
         onBackgroundChange: (c) => {
           const d = canvas.getDoc();
           if (!d) return;
@@ -3152,6 +3159,12 @@ export default class MindMapPlugin extends Plugin {
             const d = canvas.getDoc();
             if (!d) return;
             d.frontmatter = setFrontmatterValue(d.frontmatter, "mindmap-structure", s === this.settings.defaultStructure ? null : s);
+            writeBack(keepFormat(serializeMarkdown(d)));
+          },
+          onThemeChange: (th) => {
+            const d = canvas.getDoc();
+            if (!d) return;
+            d.frontmatter = setFrontmatterValue(d.frontmatter, "mindmap-theme", th === this.settings.defaultTheme ? null : th);
             writeBack(keepFormat(serializeMarkdown(d)));
           },
           onBackgroundChange: (c) => {
