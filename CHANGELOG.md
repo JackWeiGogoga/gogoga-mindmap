@@ -11,6 +11,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ### Fixed
 - Switching the theme of a mindmap code block (or in its large editing window) didn't write `mindmap-theme` into the block, so the theme was lost on reopen (#79). It is now saved, and removed again when you switch back to the default theme.
+- In "Main toolbar buttons" settings, buttons that only appear in some situations now say when (#80): "Sync with split Markdown" needs this note's Markdown open in another pane; notes, callouts and hidden nodes need the map to have them; theme, structure, branch lines and add relationship need the map to be editable. Before, such a button was switched on but missing from the toolbar, which looked like the switch didn't work.
 
 ## [1.22.1] - 2026-12-10
 

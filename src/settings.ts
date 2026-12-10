@@ -1164,7 +1164,7 @@ export class MindMapSettingTab extends PluginSettingTab {
     const at = (id: string) => items().findIndex((x) => x.id === id);
     const rows: SettingDefinition[] = list.map((item, i) => ({
       name: isSep(item.id) ? t("bar.sep") : t(`bar.${item.id}` as Parameters<typeof t>[0]),
-      desc: isSep(item.id) ? t("bar.sepDesc") : item.id === "embed" ? t("bar.embedDesc") : item.id === "expand" ? t("bar.expandDesc") : "",
+      desc: isSep(item.id) ? t("bar.sepDesc") : item.id === "embed" ? t("bar.embedDesc") : item.id === "expand" ? t("bar.expandDesc") : key === "nodebarLayout" ? "" : whenDesc(item.id),
       aliases: ["toolbar", "button", "工具栏", "按钮"],
       render: (setting) => {
         const name = ICON[item.id] ?? item.id;
@@ -1720,4 +1720,23 @@ function headingLevelOptions(): Record<string, string> {
   const out: Record<string, string> = { "2": t("settings.headingLevel.h2") };
   for (let i = 3; i <= maxHeading(); i++) out[String(i)] = `H${i}`;
   return out;
+}
+
+/** 不是一直都在的工具栏按钮：设置里注明什么时候才出现，免得以为开关没生效（#80） */
+function whenDesc(id: string): string {
+  switch (id) {
+    case "splitSync":
+    case "notes":
+    case "callout":
+    case "hidden":
+    case "review":
+      return t(`bar.whenDesc.${id}`);
+    case "palette":
+    case "structure":
+    case "edge":
+    case "rel":
+      return t("bar.whenDesc.edit");
+    default:
+      return "";
+  }
 }
