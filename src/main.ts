@@ -2087,6 +2087,9 @@ export default class MindMapPlugin extends Plugin {
     const timers = new Map<string, number>();
     this.registerEvent(
       this.app.workspace.on("editor-change", (editor, info) => {
+        // 只认真正的 Markdown 标签页。脑图自己的备注编辑器也是 Obsidian 的内嵌编辑器，宿主的 file 就是这篇脑图：
+        // 不挡的话备注框里的文字会被当成整篇笔记的新内容（删空备注后马上点别处，整张图被清空）
+        if (!(info instanceof MarkdownView) || info.editor !== editor) return;
         const path = info.file?.path;
         if (!path) return;
         const mapsOf = () =>
@@ -2099,7 +2102,7 @@ export default class MindMapPlugin extends Plugin {
             timers.delete(path);
             // 等的这 150ms 里编辑器、脑图都可能换了文件（跟随当前笔记、在库内外笔记间来回切）：
             // 编辑器已经不是这篇就不推；脑图按现在显示的文件重新找，不用当初记下的（#30：库内笔记被库外笔记的内容覆盖）
-            if (info.file?.path !== path) return;
+            if (info.file?.path !== path || !info.containerEl.isConnected) return;
             const text = editor.getValue();
             for (const v of mapsOf()) v.syncFromEditor(text, path, editor);
           }, 150),

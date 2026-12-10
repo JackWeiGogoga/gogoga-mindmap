@@ -1194,6 +1194,11 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
    */
   syncFromEditor(text: string, path: string, editor?: unknown): void {
     if (!this.canvas || !this.file || this.file.path !== path || text === this.data || this.canvas.isBusy()) return;
+    // 快速通道不收空文本：真在 Markdown 里删空了，编辑器存盘后走 setViewData 照样跟上；这里收了，一次误报就把整张图清掉
+    if (!text.trim() && this.data.trim()) {
+      this.plugin.diag?.log("follow-skip", { file: path, reason: "empty", len: this.data.length });
+      return;
+    }
     // 自己刚推过去的那份转回来了：脑图这期间又改过的话 text 已经旧了，不收
     const doc = (editor as { cm?: EditorView } | undefined)?.cm?.state.doc;
     if (doc && this.pushedDocs.has(doc)) return;

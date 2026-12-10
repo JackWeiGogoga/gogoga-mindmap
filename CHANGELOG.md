@@ -11,6 +11,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 ### Improved
 - "Node spacing" now goes from 25% to 300% (was 50% to 200%), in settings and when right-clicking the Structure button.
 
+### Fixed
+- Editing a note in the map and then clicking elsewhere right away could occasionally wipe the whole map, or replace it with just the few words in the note. The map mistook the note editor's text for an edit to the whole file from a Markdown editor. It now only follows real Markdown tabs, and that live sync never accepts empty content.
+
 ## [1.23.0] - 2026-12-10
 
 ### Added
