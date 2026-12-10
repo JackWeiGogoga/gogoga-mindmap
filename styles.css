@@ -4073,6 +4073,14 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
   .ggt .ggt-card-tools, .ggt button.ggt-view-btn { display: none !important; }
   .ggt .ggt-card { break-inside: avoid; box-shadow: none !important; }
 }
+
+/* 设置页「加行、加列的『+』」：上下左右四个按钮连成一组横排，亮着（主题色）的那边显示 */
+.ggt-edge-seg { display: inline-flex; flex-wrap: nowrap; border: 1px solid var(--background-modifier-border); border-radius: var(--button-radius, 6px); overflow: hidden; }
+.ggt-edge-seg button { min-width: 40px; height: 28px; padding: 0 10px; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; color: var(--text-muted); font-size: var(--font-ui-small); cursor: pointer; }
+.ggt-edge-seg button + button { border-left: 1px solid var(--background-modifier-border); }
+.ggt-edge-seg button:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.ggt-edge-seg button.is-on { background: var(--interactive-accent); color: var(--text-on-accent); }
+.ggt-edge-seg button.is-on + button.is-on { border-left-color: rgba(255, 255, 255, 0.35); }
 /* ==== gogoga-table 同步结束 ==== */
 
 /* 「在笔记里隐藏格式标签」：Markdown 笔记实时预览里藏起标签后的效果 */
