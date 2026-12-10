@@ -4,10 +4,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-10
+
 ### Added
 - "Outline colors" setting: rows in the outline panel can follow your theme's heading styles (the central topic in H1 color and weight, main topics in H2, and so on), or draw their indentation guides and arrows in the map's branch colors, so levels and branches are easier to tell apart. Off by default.
 - Dragging a node now previews where it will land: a dashed placeholder the size of the node appears at the drop spot, with a line from its new parent, and its old connector fades. Dropping on a thin strip at the top / bottom of a node's parent-facing half (left / right in org charts) inserts it as the previous / next sibling; anywhere else still makes it the last child. Works in mind maps, org charts, timelines and fishbone diagrams (#73, thanks to selfdialog).
-- Tables in nodes follow gogoga Table: individual cells can now be aligned left, center or right (right-click a cell; only the selected cells change).
+- Tables in nodes follow gogoga Table 0.47.0: individual cells can now be aligned left, center or right (right-click a cell; only the selected cells change).
 
 ### Fixed
 - Switching the theme of a mindmap code block (or in its large editing window) didn't write `mindmap-theme` into the block, so the theme was lost on reopen (#79). It is now saved, and removed again when you switch back to the default theme.
@@ -1754,7 +1756,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.23.0...HEAD
+[1.23.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.1...1.23.0
 [1.22.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.0...1.22.1
 [1.22.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.21.0...1.22.0
 [1.21.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.20.0...1.21.0

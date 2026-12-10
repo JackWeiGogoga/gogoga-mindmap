@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.23.0",
+  "date": "2026-12-10",
+  "zh": "### 新增\n- 设置「大纲配色」：大纲面板的行可以按主题的标题样式上色（中心主题用一级标题的颜色和粗细、主主题用二级，依此类推），或按脑图分支颜色画缩进竖线和折叠箭头，层级、分支更好分辨。默认不上色。\n- 拖动节点时，松手前就能看到落点：落点处出现和节点一样大的虚线占位块，并从新的父节点连一条线过去，原来的连线变淡。压在节点靠父节点那一侧的上 / 下边缘一小截（组织结构图是左 / 右边缘）松手，插成它的前 / 后一个兄弟；压在其余位置仍然是它的末尾子节点。思维导图、组织结构图、时间轴、鱼骨图都支持（#73，感谢 selfdialog）。\n- 节点里的表格跟着 gogoga Table 0.47.0 更新：单个格子也能设左右对齐（右键格子点左对齐、居中、右对齐，只改选中的格子）。\n\n### 修复\n- 笔记里的 mindmap 代码块（还有它的大窗口编辑）切换主题后，主题没写进块里的 `mindmap-theme`，重新打开就变回去了（#79）。现在会写进去，换回默认主题时删掉这一行。\n- 设置「主工具栏的按钮」里，按需出现的按钮注明了什么时候才显示（#80）：「和分屏的 Markdown 联动」要这篇笔记的 Markdown 也在旁边打开着；备注、标注、隐藏的节点要图里有；主题、结构、连线样式、添加关联线要能编辑时。以前开着开关却在工具栏上找不到，像是没生效。",
+  "en": "### Added\n- \"Outline colors\" setting: rows in the outline panel can follow your theme's heading styles (the central topic in H1 color and weight, main topics in H2, and so on), or draw their indentation guides and arrows in the map's branch colors, so levels and branches are easier to tell apart. Off by default.\n- Dragging a node now previews where it will land: a dashed placeholder the size of the node appears at the drop spot, with a line from its new parent, and its old connector fades. Dropping on a thin strip at the top / bottom of a node's parent-facing half (left / right in org charts) inserts it as the previous / next sibling; anywhere else still makes it the last child. Works in mind maps, org charts, timelines and fishbone diagrams (#73, thanks to selfdialog).\n- Tables in nodes follow gogoga Table 0.47.0: individual cells can now be aligned left, center or right (right-click a cell; only the selected cells change).\n\n### Fixed\n- Switching the theme of a mindmap code block (or in its large editing window) didn't write `mindmap-theme` into the block, so the theme was lost on reopen (#79). It is now saved, and removed again when you switch back to the default theme.\n- In \"Main toolbar buttons\" settings, buttons that only appear in some situations now say when (#80): \"Sync with split Markdown\" needs this note's Markdown open in another pane; notes, callouts and hidden nodes need the map to have them; theme, structure, branch lines and add relationship need the map to be editable. Before, such a button was switched on but missing from the toolbar, which looked like the switch didn't work."
+ },
+ {
   "version": "1.22.1",
   "date": "2026-12-10",
   "zh": "### 修复\n- 用 ![[脑图]] 嵌入的脑图打开时缩得很小（#77）：脑图自己第一次适应画布时预览框可能还没撑开，算出来的很小的缩放被当成你选的记住了，之后每次打开都用它。现在只记你亲手的缩放（滚轮、捏合、± 按钮）；点工具栏「适应画布」会忘掉记住的缩放、回到自动适应。升级时以前记下的嵌入缩放清一次，链接里写的 ![[脑图|80%]] 不受影响。\n- 设置「点大纲定位节点时放在哪」选「靠边」时，时间轴也按方向靠边了（#78）：横向时间轴（同侧、交错）靠左，纵向时间轴向右的靠左、向左的靠右，交错的按各分支朝哪边。以前时间轴一律居中。\n- 手机、平板上备注窗口的拖动条加高了：原来只有 10 像素，iPhone 上手指偏一点就拖成了平移画布。点两下拖动条回到节点旁边，之前 iPhone 上双击没反应。\n- 节点里的表格跟着 gogoga Table 0.46.0 更新：手机、平板上点一格后下边线中间有圆点把手，拖动调行高，点两下恢复自动；iPhone 上编辑横着滚过的表格时笔记不再往左偏；调列宽、行高的线停一下才淡入，鼠标划过不再闪，调行高改为在首列的行边线上拖；gogoga Table 设置里关掉某一边加行、加列的「+」后，备注里的表格也跟着不显示。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-08",
   "zh": "### 新增\n- 节点里的图片可以单独拖到别的节点（用户反馈）：先点一下节点选中它，再按住里面的图片拖，松在目标节点的上半部分，图片放到文字上面，下半部分放到文字下面；同一个节点里这样拖，能把图片换到文字的另一边。没选中时按住图片照旧拖整个节点，节点里只有这一张图时也一样。\n- 节点里的表格可以拖到别的节点（用户反馈）：按住表格左上角的按钮拖过去，表格连同它的列宽、颜色一起挪到那个节点的备注里，显示在节点里；只点一下照常弹表格菜单。已经有表格的节点不能放；只放表格的子节点，表格拖走后这个空节点一起删掉。\n- 拖的时候有小图跟着鼠标，落点处显示一条线（表格是整个节点一圈框）；拖到空白处或按 Esc 不改，⌘Z 一步撤销。",
   "en": "### Added\n- An image in a node can be dragged to another node on its own (user feedback): click the node to select it, then press and drag the image. Drop it on the top half of a node to put it above the text, or the bottom half to put it below; dragging within the same node moves it to the other side of the text. Without selecting the node first, pressing an image still drags the whole node, as it does when the image is the only thing in the node.\n- A table in a node can be dragged to another node (user feedback): press the button at the table's top-left corner and drag. The table, with its column widths and colors, moves into that node's note and shows in the node; a plain click still opens the table menu. Nodes that already have a table don't accept one, and a table-only child node is removed once its table is dragged away.\n- While dragging, a small preview follows the pointer and a line marks the drop spot (an outline around the node for tables). Dropping on empty space or pressing Esc changes nothing, and ⌘Z undoes it in one step."
- },
- {
-  "version": "1.16.1",
-  "date": "2026-12-07",
-  "zh": "### 修复\n- 节点、备注里的表格，格子里换行后在行首打的空格显示时被吞掉了；现在照原样显示（用户反馈）。",
-  "en": "### Fixed\n- Spaces at the start of a line inside a table cell (after a line break), in node tables and note tables, were dropped when displayed; they now show as typed (user feedback)."
  }
 ];

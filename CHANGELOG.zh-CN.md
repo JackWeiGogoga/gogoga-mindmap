@@ -4,10 +4,12 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-10
+
 ### 新增
 - 设置「大纲配色」：大纲面板的行可以按主题的标题样式上色（中心主题用一级标题的颜色和粗细、主主题用二级，依此类推），或按脑图分支颜色画缩进竖线和折叠箭头，层级、分支更好分辨。默认不上色。
 - 拖动节点时，松手前就能看到落点：落点处出现和节点一样大的虚线占位块，并从新的父节点连一条线过去，原来的连线变淡。压在节点靠父节点那一侧的上 / 下边缘一小截（组织结构图是左 / 右边缘）松手，插成它的前 / 后一个兄弟；压在其余位置仍然是它的末尾子节点。思维导图、组织结构图、时间轴、鱼骨图都支持（#73，感谢 selfdialog）。
-- 节点里的表格跟着 gogoga Table 更新：单个格子也能设左右对齐（右键格子点左对齐、居中、右对齐，只改选中的格子）。
+- 节点里的表格跟着 gogoga Table 0.47.0 更新：单个格子也能设左右对齐（右键格子点左对齐、居中、右对齐，只改选中的格子）。
 
 ### 修复
 - 笔记里的 mindmap 代码块（还有它的大窗口编辑）切换主题后，主题没写进块里的 `mindmap-theme`，重新打开就变回去了（#79）。现在会写进去，换回默认主题时删掉这一行。
@@ -1754,7 +1756,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.23.0...HEAD
+[1.23.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.1...1.23.0
 [1.22.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.0...1.22.1
 [1.22.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.21.0...1.22.0
 [1.21.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.20.0...1.21.0
