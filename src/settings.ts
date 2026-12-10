@@ -641,7 +641,7 @@ export class MindMapSettingTab extends PluginSettingTab {
           dropdown("touchToggles", t("settings.touchToggles.name"), t("settings.touchToggles.desc"), { always: t("settings.touchToggles.always"), selected: t("settings.touchToggles.selected") }, ["fold", "折叠", "按钮", "touch", "手机", "平板"]),
           dropdown("defaultStructure", t("settings.structure.name"), t("settings.structure.desc"), Object.fromEntries(STRUCTURES.map((x) => [x.id, x.label])), ["layout", "布局"]),
           dropdown("defaultTheme", t("settings.theme.name"), t("settings.theme.desc"), Object.fromEntries(themeIds().map((id) => [id, themeLabel(id)])), ["style", "风格", "配色"]),
-          this.scaleSetting("spacingScale", t("settings.spacing.name"), t("settings.spacing.desc"), 50, 200),
+          this.scaleSetting("spacingScale", t("settings.spacing.name"), t("settings.spacing.desc"), 25, 300),
           this.scaleSetting("fontScale", t("settings.fontScale.name"), t("settings.fontScale.desc"), 70, 150),
           dropdown("mapFont", t("settings.mapFont.name"), t("settings.mapFont.desc"), { interface: t("settings.mapFont.interface"), text: t("settings.mapFont.text"), custom: t("settings.mapFont.custom") }, ["font", "字体", "typeface"]),
           text("mapFontName", t("settings.mapFontName.name"), t("settings.mapFontName.desc"), "LXGW WenKai", ["font", "字体"]),

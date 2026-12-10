@@ -1056,7 +1056,7 @@ export default class MindMapPlugin extends Plugin {
       case "follow":
         return [on("followActiveNote", "settings.followActive.name")];
       case "structure":
-        return [num("spacingScale", "settings.spacing.name", 50, 200, 5, "%")];
+        return [num("spacingScale", "settings.spacing.name", 25, 300, 5, "%")];
       case "palette":
         return [num("fontScale", "settings.fontScale.name", 70, 150, 5, "%")];
       case "zoomOut":
