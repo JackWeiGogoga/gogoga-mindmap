@@ -4,11 +4,13 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.22.1] - 2026-12-10
+
 ### Fixed
 - Mind maps embedded with ![[map]] opened zoomed far out (#77). When the map first fitted itself, the preview box sometimes hadn't reached its full size yet, and that tiny zoom was remembered as if you had chosen it. Only zooming you do yourself (wheel, pinch, the ± buttons) is remembered now, and the toolbar's Fit button forgets the remembered zoom and goes back to fitting automatically. Zoom levels remembered by earlier versions are cleared once on update; a zoom written in the link, such as ![[map|80%]], is unaffected.
 - With "Where the outline puts the node" set to Edge, timelines now follow the branch direction too (#78): horizontal timelines (same side and alternating) put the node on the left, vertical timelines on the left for right-growing branches and on the right for left-growing ones, and alternating ones by each branch. Timelines used to always center.
 - On phones and tablets the note window's drag bar is taller: it was 10 pixels, and on an iPhone a slightly-off touch panned the canvas instead. Tapping the bar twice puts the window back beside its topic; double-tapping did nothing on iPhone before.
-- Tables in nodes follow gogoga Table 0.45.1: on phones and tablets, tap a cell and drag the round handle on its bottom edge to change the row height; tap it twice to go back to automatic. Editing a sideways-scrolled table on iPhone no longer shifts the view left. The column and row resize lines fade in after the pointer rests on a border, so moving across a table no longer makes them flash, and row height is dragged from the first column. Turning off the + buttons for an edge in gogoga Table's settings hides them in tables in notes too.
+- Tables in nodes follow gogoga Table 0.46.0: on phones and tablets, tap a cell and drag the round handle on its bottom edge to change the row height; tap it twice to go back to automatic. Editing a sideways-scrolled table on iPhone no longer shifts the view left. The column and row resize lines fade in after the pointer rests on a border, so moving across a table no longer makes them flash, and row height is dragged from the first column. Turning off the + buttons for an edge in gogoga Table's settings hides them in tables in notes too.
 
 ## [1.22.0] - 2026-12-10
 
@@ -1743,7 +1745,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.1...HEAD
+[1.22.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.0...1.22.1
 [1.22.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.21.0...1.22.0
 [1.21.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.20.0...1.21.0
 [1.20.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.19.0...1.20.0

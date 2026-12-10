@@ -4,11 +4,13 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.22.1] - 2026-12-10
+
 ### 修复
 - 用 ![[脑图]] 嵌入的脑图打开时缩得很小（#77）：脑图自己第一次适应画布时预览框可能还没撑开，算出来的很小的缩放被当成你选的记住了，之后每次打开都用它。现在只记你亲手的缩放（滚轮、捏合、± 按钮）；点工具栏「适应画布」会忘掉记住的缩放、回到自动适应。升级时以前记下的嵌入缩放清一次，链接里写的 ![[脑图|80%]] 不受影响。
 - 设置「点大纲定位节点时放在哪」选「靠边」时，时间轴也按方向靠边了（#78）：横向时间轴（同侧、交错）靠左，纵向时间轴向右的靠左、向左的靠右，交错的按各分支朝哪边。以前时间轴一律居中。
 - 手机、平板上备注窗口的拖动条加高了：原来只有 10 像素，iPhone 上手指偏一点就拖成了平移画布。点两下拖动条回到节点旁边，之前 iPhone 上双击没反应。
-- 节点里的表格跟着 gogoga Table 0.45.1 更新：手机、平板上点一格后下边线中间有圆点把手，拖动调行高，点两下恢复自动；iPhone 上编辑横着滚过的表格时笔记不再往左偏；调列宽、行高的线停一下才淡入，鼠标划过不再闪，调行高改为在首列的行边线上拖；gogoga Table 设置里关掉某一边加行、加列的「+」后，备注里的表格也跟着不显示。
+- 节点里的表格跟着 gogoga Table 0.46.0 更新：手机、平板上点一格后下边线中间有圆点把手，拖动调行高，点两下恢复自动；iPhone 上编辑横着滚过的表格时笔记不再往左偏；调列宽、行高的线停一下才淡入，鼠标划过不再闪，调行高改为在首列的行边线上拖；gogoga Table 设置里关掉某一边加行、加列的「+」后，备注里的表格也跟着不显示。
 
 ## [1.22.0] - 2026-12-10
 
@@ -1743,7 +1745,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.1...HEAD
+[1.22.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.0...1.22.1
 [1.22.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.21.0...1.22.0
 [1.21.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.20.0...1.21.0
 [1.20.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.19.0...1.20.0
