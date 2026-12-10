@@ -131,8 +131,8 @@ export interface MindMapSettings {
   tableMaxHeight: number;
   /** 查看备注弹窗的默认尺寸（设置里填，老版本拖出来的也在这）；单条备注拖过的记在文件状态里（state.ts 的 pw/ph），没有就按内容自适应 */
   notePopoverSize?: { w: number; h: number };
-  /** 嵌入的脑图上次的缩放（#36）：键是「所在笔记|脑图文件#子路径」，最多记 300 个 */
-  embedZoom?: Record<string, number>;
+  /** 嵌入的脑图上次的缩放（#36）：键是「所在笔记|脑图文件#子路径」，最多记 300 个。1.22.1 起换了键名：以前的 embedZoom 混进了图自己适应画布时的缩放（#77），升级时丢掉 */
+  embedZooms?: Record<string, number>;
   /** 脑图视图是否显示大纲面板 */
   outlineOpen: boolean;
   /** 大纲面板里的标题换行显示全文（默认一行，放不下就省略） */

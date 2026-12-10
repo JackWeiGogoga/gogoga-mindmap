@@ -688,6 +688,11 @@ export default class MindMapPlugin extends Plugin {
       await this.fileState.flush();
       await this.saveSettings();
     }
+    // 1.22.1 以前记下的嵌入缩放混进了图自己适应画布时的值（框还没撑开，常常是 20%），打开就很小（#77）：清一次
+    if ("embedZoom" in raw) {
+      delete (this.settings as MindMapSettings & { embedZoom?: unknown }).embedZoom;
+      this.saveSettingsSoon();
+    }
     this.settings.customThemes = this.settings.customThemes.map(normalizeCustomTheme);
     // 0.60 以前「嵌入的脑图隐藏工具栏」是个开关：开着的迁到「自动隐藏」，旧键删掉
     if ("embedToolbarAutoHide" in raw) {

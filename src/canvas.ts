@@ -546,6 +546,10 @@ export interface CanvasOptions {
   embedWheelLock?: () => boolean;
   /** 平移缩放变化时调用，用来在重新渲染后恢复视口 */
   onViewChange?: (state: ViewState) => void;
+  /** 用户亲手缩放（滚轮、捏合、± 按钮、点百分比）之后调用；自动适应、定位、演示这些不算（#77） */
+  onUserZoom?: (k: number) => void;
+  /** 用户点了「适应画布」 */
+  onUserFit?: () => void;
   onEditableChange?: (editable: boolean) => void;
   /**
    * 嵌入的是一个文件（![[脑图]]）而不是代码块：没有地方写回，工具栏的「编辑」换成「打开」，
@@ -2226,7 +2230,9 @@ export class MindMapCanvas {
 
   private userZoomBy(factor: number, sx?: number, sy?: number): void {
     this.userView = true;
+    const k0 = this.k;
     this.zoomBy(factor, sx, sy);
+    if (Math.abs(this.k - k0) > 1e-6) this.opts.onUserZoom?.(this.k);
   }
 
   /** 点「适应画布」：嵌入的图回到自动适应 */
@@ -2235,6 +2241,7 @@ export class MindMapCanvas {
     this.viewFrozen = false;
     this.fit();
     this.refitSize = `${this.el.clientWidth}x${this.el.clientHeight}`;
+    this.opts.onUserFit?.();
   }
 
   private userCenter(): void {
@@ -11937,13 +11944,15 @@ export class MindMapCanvas {
   /**
    * 大纲里点到的节点往哪边靠（zhiqiang 2026-12-09：向右的图每次居中，右边的子节点被挤出去、左边空一大块）：
    * 分支朝右的靠左放、朝左的靠右、朝下的靠上、朝上的靠下，另一个方向居中；
-   * 中心主题、鱼骨图、时间轴、自由主题里没有明确的「往一边长」，照旧居中
+   * 中心主题、鱼骨图、自由主题里没有明确的「往一边长」，照旧居中；时间轴横向的靠左、纵向的按分支方向（#78）
    */
   private edgeFor(node: MindNode): "left" | "right" | "top" | "bottom" | null {
     if (!node.parent) return null;
     for (let c: MindNode | null = node; c?.parent; c = c.parent) if (c.float && !c.parent.parent) return null;
     const { structure } = ownerStructure(node, this.baseStructure());
-    if (structure.startsWith("fishbone") || structure.startsWith("timeline")) return null;
+    if (structure.startsWith("fishbone")) return null;
+    // 横向时间轴整张图沿主轴往右长，分支也是往右下缩进：都靠左放（#78）；纵向的按各自分支朝哪边，和逻辑图一样
+    if (structure === "timeline-h" || structure === "timeline-h-alt") return "left";
     const side = this.layout?.placed.get(node.id)?.side;
     if (side === "right" || side === "tree") return "left";
     if (side === "left") return "right";

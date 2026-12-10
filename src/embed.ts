@@ -214,14 +214,14 @@ export class MindMapEmbed extends Component {
         relArrow: () => settings.relArrow,
         relStroke: () => settings.relStroke,
         notePopoverSize: this.plugin.notePopoverSize,
-        // 用户自己缩放了（不是适应画布那一下）：记住这次的缩放，下次打开这张嵌入的图还用它（链接里写了 |80% 的以链接为准）
-        onViewChange: (state) => {
-          if (this.applyingZoom || this.zoomFromLink() !== null) return;
-          // 平移不改缩放：缩放没变的不记（不然一拖就把「适应画布」的缩放当成用户选的记住了）
-          if (Math.abs(state.k - this.shownK) < 0.001) return;
-          this.shownK = state.k;
-          this.rememberZoom(state.k);
+        // 用户亲手缩放了：记住这次的缩放，下次打开这张嵌入的图还用它（链接里写了 |80% 的以链接为准）。
+        // 只认滚轮、捏合、± 这些：图自己第一次适应画布时框可能还没撑开，算出来很小，以前被当成用户选的记住了（#77）
+        onUserZoom: (k) => {
+          if (this.zoomFromLink() !== null) return;
+          this.rememberZoom(k);
         },
+        // 点「适应画布」：忘掉记住的缩放，回到自动适应
+        onUserFit: () => this.forgetZoom(),
         host: this.plugin.canvasHost(() => this.ctx.sourcePath, this, undefined, { mapPreview: !this.inNode }),
         onOpenFile: () => void this.plugin.app.workspace.openLinkText(this.file.path, this.ctx.sourcePath),
         onLayout: (bounds) => {
@@ -278,23 +278,13 @@ export class MindMapEmbed extends Component {
     if (this.canvas) void snapshotForExport(wrap, this.canvas);
   }
 
-  private applyingZoom = false;
-  /** 现在显示的缩放（适应、换缩放之后的） */
-  private shownK = 0;
-
   /** 适应画布，再换成链接里指定的（![[脑图|80%]]）或上次记住的缩放，以图的中心为准 */
   private fitAndZoom(): void {
     const canvas = this.canvas;
     if (!canvas) return;
-    this.applyingZoom = true;
-    try {
-      canvas.fit();
-      const k = this.zoomFromLink() ?? this.plugin.settings.embedZoom?.[this.zoomKey()];
-      if (k) canvas.zoomBy(k / canvas.getViewState().k);
-    } finally {
-      this.applyingZoom = false;
-      this.shownK = canvas.getViewState().k;
-    }
+    canvas.fit();
+    const k = this.zoomFromLink() ?? this.plugin.settings.embedZooms?.[this.zoomKey()];
+    if (k) canvas.zoomBy(k / canvas.getViewState().k);
   }
 
   /** 链接里竖线后面写的缩放：![[脑图|80%]] → 0.8；没写或写的不是百分比为 null */
@@ -312,21 +302,33 @@ export class MindMapEmbed extends Component {
 
   private zoomSaveTimer: number | null = null;
 
+  private forgetZoom(): void {
+    if (this.zoomSaveTimer !== null) window.clearTimeout(this.zoomSaveTimer);
+    this.zoomSaveTimer = null;
+    const s = this.plugin.settings;
+    const key = this.zoomKey();
+    if (s.embedZooms?.[key] === undefined) return;
+    const map = { ...s.embedZooms };
+    delete map[key];
+    s.embedZooms = map;
+    this.plugin.saveSettingsSoon();
+  }
+
   private rememberZoom(k: number): void {
     const s = this.plugin.settings;
     const key = this.zoomKey();
-    const prev = s.embedZoom?.[key];
+    const prev = s.embedZooms?.[key];
     if (prev !== undefined && Math.abs(prev - k) < 0.001) return;
     // 平移不算：只在缩放真的变了时记（攒一下再存）
     if (this.zoomSaveTimer !== null) window.clearTimeout(this.zoomSaveTimer);
     this.zoomSaveTimer = window.setTimeout(() => {
       this.zoomSaveTimer = null;
-      const map = { ...(s.embedZoom ?? {}) };
+      const map = { ...(s.embedZooms ?? {}) };
       delete map[key];
       map[key] = Math.round(k * 1000) / 1000;
       const keys = Object.keys(map);
       for (const old of keys.slice(0, Math.max(0, keys.length - 300))) delete map[old];
-      s.embedZoom = map;
+      s.embedZooms = map;
       this.plugin.saveSettingsSoon();
     }, 400);
   }
