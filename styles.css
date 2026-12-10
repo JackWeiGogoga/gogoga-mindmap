@@ -3116,6 +3116,8 @@ body.ggt-cell-editing .mobile-toolbar { display: none !important; }
 .ggt.is-hot button.ggt-add-col-first, .ggt.is-hot button.ggt-add-row-first { pointer-events: auto; }
 .is-mobile .ggt button.ggt-add-col-first, .is-mobile .ggt button.ggt-add-row-first, .is-phone .ggt button.ggt-add-col-first, .is-phone .ggt button.ggt-add-row-first { display: none; }
 .ggt.is-readonly .ggt-add, .ggt.is-readonly .ggt-handle { display: none; }
+/* 设置里关掉了「显示加行、加列的『+』」 */
+.ggt.is-no-add button.ggt-add { display: none !important; }
 /* 折叠的表：表头下面一条「▸ 展开 N 行」；没有加行的加号（加的行会藏起来） */
 .ggt.is-folded .ggt-add-row, .ggt.is-folded .ggt-add-row-first { display: none; }
 .ggt .ggt-table td.ggt-fold-bar {
