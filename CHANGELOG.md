@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-10
+
 ### Added
 - Settings → Export → "Export location": where exported PNG, SVG and PDF files go. The default is now Ask each time, like Obsidian's own PDF export of notes: a Save As dialog on desktop (you can save outside the vault), the share sheet on phones and tablets (save to Files or send to another app). You can also pick the attachment folder (the previous behavior), the map's own folder, or a folder of your choice; these save straight into the vault, also on mobile without asking.
 - Export as PDF now works on phones and tablets too: like Obsidian's mobile PDF export of notes, it opens the system print dialog, where you save it as a PDF or share it. The map is scaled and centered to fit the paper, with landscape paper for wide maps.
@@ -1766,7 +1768,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.23.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.24.0...HEAD
+[1.24.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.23.0...1.24.0
 [1.23.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.1...1.23.0
 [1.22.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.0...1.22.1
 [1.22.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.21.0...1.22.0

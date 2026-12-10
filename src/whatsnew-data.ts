@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.24.0",
+  "date": "2026-12-10",
+  "zh": "### 新增\n- 设置「导出 → 导出位置」：导出 PNG、SVG、PDF 放在哪。默认改成每次选择，和 Obsidian 自己导出笔记的 PDF 一样：电脑上弹「存储为」对话框，可以存到库外面；手机、平板上弹系统分享面板，存到「文件」或发给别的应用。也可以选跟附件走（以前一直是这样）、和脑图笔记同一个文件夹、指定一个文件夹，这几项直接存进库里，手机上也不用每次选。\n- 手机、平板上也能导出 PDF 了：和 Obsidian 手机版导出笔记一样走系统打印，在那里存成 PDF 或分享；图按纸张大小缩放、居中，宽的图用横向纸。\n\n### 改进\n- 「节点间距」能调的范围放宽到 25%～300%（以前 50%～200%），设置页和右键「结构」按钮里都是。\n\n### 修复\n- 在脑图里编辑备注后马上点别处，整张图偶尔会被清空，或者只剩备注里的几个字。原因是脑图把备注编辑框里的文字当成了旁边 Markdown 编辑器对这篇笔记的修改。现在只接收真正的 Markdown 标签页里的修改，而且这条实时联动不再接收空内容。",
+  "en": "### Added\n- Settings → Export → \"Export location\": where exported PNG, SVG and PDF files go. The default is now Ask each time, like Obsidian's own PDF export of notes: a Save As dialog on desktop (you can save outside the vault), the share sheet on phones and tablets (save to Files or send to another app). You can also pick the attachment folder (the previous behavior), the map's own folder, or a folder of your choice; these save straight into the vault, also on mobile without asking.\n- Export as PDF now works on phones and tablets too: like Obsidian's mobile PDF export of notes, it opens the system print dialog, where you save it as a PDF or share it. The map is scaled and centered to fit the paper, with landscape paper for wide maps.\n\n### Improved\n- \"Node spacing\" now goes from 25% to 300% (was 50% to 200%), in settings and when right-clicking the Structure button.\n\n### Fixed\n- Editing a note in the map and then clicking elsewhere right away could occasionally wipe the whole map, or replace it with just the few words in the note. The map mistook the note editor's text for an edit to the whole file from a Markdown editor. It now only follows real Markdown tabs, and that live sync never accepts empty content."
+ },
+ {
   "version": "1.23.0",
   "date": "2026-12-10",
   "zh": "### 新增\n- 设置「大纲配色」：大纲面板的行可以按主题的标题样式上色（中心主题用一级标题的颜色和粗细、主主题用二级，依此类推），或按脑图分支颜色画缩进竖线和折叠箭头，层级、分支更好分辨。默认不上色。\n- 拖动节点时，松手前就能看到落点：落点处出现和节点一样大的虚线占位块，并从新的父节点连一条线过去，原来的连线变淡。压在节点靠父节点那一侧的上 / 下边缘一小截（组织结构图是左 / 右边缘）松手，插成它的前 / 后一个兄弟；压在其余位置仍然是它的末尾子节点。思维导图、组织结构图、时间轴、鱼骨图都支持（#73，感谢 selfdialog）。\n- 节点里的表格跟着 gogoga Table 0.47.0 更新：单个格子也能设左右对齐（右键格子点左对齐、居中、右对齐，只改选中的格子）。\n\n### 修复\n- 笔记里的 mindmap 代码块（还有它的大窗口编辑）切换主题后，主题没写进块里的 `mindmap-theme`，重新打开就变回去了（#79）。现在会写进去，换回默认主题时删掉这一行。\n- 设置「主工具栏的按钮」里，按需出现的按钮注明了什么时候才显示（#80）：「和分屏的 Markdown 联动」要这篇笔记的 Markdown 也在旁边打开着；备注、标注、隐藏的节点要图里有；主题、结构、连线样式、添加关联线要能编辑时。以前开着开关却在工具栏上找不到，像是没生效。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-08",
   "zh": "### 修复\n- Markmind 的笔记（属性里有 `mindmap-plugin: rich` 或 `basic`）被脑图抢着打开（用户反馈）。现在 `rich` 的笔记一律交给 Markmind；`basic` 的笔记在 Markmind 或 Enhancing Mindmap 启用时交给它们打开。想用脑图看，在文件菜单里选「以思维导图打开」，不会往文件里写属性。",
   "en": "### Fixed\n- Markmind notes (with `mindmap-plugin: rich` or `basic` in their properties) were opened as mind maps by this plugin (user feedback). Notes marked `rich` are now always left to Markmind, and `basic` notes are left to Markmind or Enhancing Mindmap while either is enabled. To view one here, choose \"Open as mind map\" in the file menu; nothing is written to the file."
- },
- {
-  "version": "1.17.0",
-  "date": "2026-12-08",
-  "zh": "### 新增\n- 节点里的图片可以单独拖到别的节点（用户反馈）：先点一下节点选中它，再按住里面的图片拖，松在目标节点的上半部分，图片放到文字上面，下半部分放到文字下面；同一个节点里这样拖，能把图片换到文字的另一边。没选中时按住图片照旧拖整个节点，节点里只有这一张图时也一样。\n- 节点里的表格可以拖到别的节点（用户反馈）：按住表格左上角的按钮拖过去，表格连同它的列宽、颜色一起挪到那个节点的备注里，显示在节点里；只点一下照常弹表格菜单。已经有表格的节点不能放；只放表格的子节点，表格拖走后这个空节点一起删掉。\n- 拖的时候有小图跟着鼠标，落点处显示一条线（表格是整个节点一圈框）；拖到空白处或按 Esc 不改，⌘Z 一步撤销。",
-  "en": "### Added\n- An image in a node can be dragged to another node on its own (user feedback): click the node to select it, then press and drag the image. Drop it on the top half of a node to put it above the text, or the bottom half to put it below; dragging within the same node moves it to the other side of the text. Without selecting the node first, pressing an image still drags the whole node, as it does when the image is the only thing in the node.\n- A table in a node can be dragged to another node (user feedback): press the button at the table's top-left corner and drag. The table, with its column widths and colors, moves into that node's note and shows in the node; a plain click still opens the table menu. Nodes that already have a table don't accept one, and a table-only child node is removed once its table is dragged away.\n- While dragging, a small preview follows the pointer and a line marks the drop spot (an outline around the node for tables). Dropping on empty space or pressing Esc changes nothing, and ⌘Z undoes it in one step."
  }
 ];

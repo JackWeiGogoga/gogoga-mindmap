@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-10
+
 ### 新增
 - 设置「导出 → 导出位置」：导出 PNG、SVG、PDF 放在哪。默认改成每次选择，和 Obsidian 自己导出笔记的 PDF 一样：电脑上弹「存储为」对话框，可以存到库外面；手机、平板上弹系统分享面板，存到「文件」或发给别的应用。也可以选跟附件走（以前一直是这样）、和脑图笔记同一个文件夹、指定一个文件夹，这几项直接存进库里，手机上也不用每次选。
 - 手机、平板上也能导出 PDF 了：和 Obsidian 手机版导出笔记一样走系统打印，在那里存成 PDF 或分享；图按纸张大小缩放、居中，宽的图用横向纸。
@@ -1766,7 +1768,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.23.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.24.0...HEAD
+[1.24.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.23.0...1.24.0
 [1.23.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.1...1.23.0
 [1.22.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.0...1.22.1
 [1.22.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.21.0...1.22.0
