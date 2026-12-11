@@ -12405,6 +12405,51 @@ export class MindMapCanvas {
     this.notify();
   }
 
+  /**
+   * 「样式应用到」的目标：同一层 = 整张图（聚焦时是聚焦的分支）里和它同一层的节点；整个分支 = 它下面所有节点。
+   * 都不含它自己；概要主题、用文件名当中心主题的不算（后者存不下标记）
+   */
+  styleTargets(node: MindNode, scope: "level" | "branch"): MindNode[] {
+    if (!this.doc) return [];
+    const out: MindNode[] = [];
+    if (scope === "branch") {
+      walkMap(node, (n) => {
+        if (n !== node) out.push(n);
+      });
+    } else {
+      const top = this.focusRoot ?? this.doc.root;
+      if (node === top || !isAncestor(top, node)) return [];
+      walkMap(top, (n) => {
+        if (n !== node && n.depth === node.depth) out.push(n);
+      });
+    }
+    return out.filter((n) => !this.isFileRoot(n) && !isSummaryTopic(n));
+  }
+
+  /** 把 from 的节点颜色、整段文字颜色、文字大小原样套到 targets 上（from 没设的，targets 上也去掉）；一步撤销 */
+  applyStyle(from: MindNode, targets: MindNode[]): void {
+    if (!this.opts.editable || !targets.length) return;
+    // 整段文字颜色：from 是局部上色（只有几个字有颜色）时不动别人的文字颜色
+    const m = /^<span style="color:\s*([^";]+?)\s*;?\s*">([\s\S]*)<\/span>$/.exec(splitMarkers(from.text).rest.trim());
+    const whole = m && !m[2].includes("<span") ? m[1] : /<span style="color/.test(from.text) ? null : "";
+    const fmt: InlineFormat | null = whole === null ? null : whole ? { kind: "color", color: whole } : { kind: "nocolor" };
+    let changed = false;
+    for (const n of targets) {
+      if (n.color !== from.color) {
+        n.color = from.color;
+        changed = true;
+      }
+      if (n.textScale !== from.textScale) {
+        n.textScale = from.textScale;
+        changed = true;
+      }
+      if (fmt && this.formatNode(n, fmt)) changed = true;
+    }
+    if (!changed) return;
+    this.render();
+    this.notify();
+  }
+
   /** 浮动工具栏的「文字大小」：一排大小不同的 A，点一个就换，再点按钮收起 */
   private toggleSizeMenu(anchor: HTMLElement): void {
     const was = this.textColorMenu?.dataset.kind;
@@ -12845,6 +12890,18 @@ export class MindMapCanvas {
         ...(this.textScaleTargets().length ? {} : { disabled: true, why: t("why.fileRootSize") }),
         submenu: !this.textScaleTargets().length ? undefined : FONT_SIZES.map((v): MenuEntry => ({ title: t(`fontSize.${v}`), checked: size === v, run: () => this.setTextScale(v) })),
       });
+      // 把这个节点的颜色、整段文字颜色、文字大小套到同一层 / 整个分支（B 站 mamu22222）
+      const level = this.styleTargets(node, "level");
+      const branch = this.styleTargets(node, "branch");
+      more.push({
+        id: "applyStyle",
+        title: t("menu.applyStyle"),
+        icon: "paintbrush",
+        submenu: [
+          { title: t("menu.applyStyleLevel"), disabled: !level.length, why: t("why.applyStyleLevel"), run: () => this.applyStyle(node, level) },
+          { title: t("menu.applyStyleBranch"), disabled: !branch.length, why: t("why.applyStyleBranch"), run: () => this.applyStyle(node, branch) },
+        ],
+      });
     }
     // 间隔复习放在「更多」最前面：第一层菜单不能再长了（矮窗口里放不下）；常用的「复习」在工具栏上
     const review = this.reviewMenu(node);
@@ -12949,22 +13006,24 @@ export class MindMapCanvas {
     const targets = [...this.selected].filter((n) => !this.isFileRoot(n));
     if (!targets.length) return this.fileRootNotice();
     let changed = false;
-    for (const n of targets) {
-      const editable = this.toEdit(n.text);
-      // 开头的标记、任务框不加格式（两者谁在前都行，#46）：从正文开始的地方算
-      const { rest } = splitMarkers(n.text);
-      const body = rest.replace(/^\[( |x|X)\]\s+/, "");
-      const start = editable.length - this.toEdit(body).length;
-      if (start >= editable.length) continue;
-      const next = this.fromEdit(applyFormat(editable, start, editable.length, fmt).text);
-      if (next !== n.text) {
-        n.text = next;
-        changed = true;
-      }
-    }
+    for (const n of targets) if (this.formatNode(n, fmt)) changed = true;
     if (!changed) return;
     this.render();
     this.notify();
+  }
+
+  /** 给一个节点的整段文字加格式，改了返回 true（不重画、不存） */
+  private formatNode(n: MindNode, fmt: InlineFormat): boolean {
+    const editable = this.toEdit(n.text);
+    // 开头的标记、任务框不加格式（两者谁在前都行，#46）：从正文开始的地方算
+    const { rest } = splitMarkers(n.text);
+    const body = rest.replace(/^\[( |x|X)\]\s+/, "");
+    const start = editable.length - this.toEdit(body).length;
+    if (start >= editable.length) return false;
+    const next = this.fromEdit(applyFormat(editable, start, editable.length, fmt).text);
+    if (next === n.text) return false;
+    n.text = next;
+    return true;
   }
 
   /** 用设置里第 index 个常用颜色上色；没有这一个就不动 */
