@@ -143,6 +143,8 @@ export interface EditorHost {
   eventMenuItems?(ev: MouseEvent, take: (items: MenuItem[]) => void): void;
   /** 往格子里粘贴图片：存成附件，返回要插进格子的 Markdown（![[…]]）；不给就不接图片 */
   saveImage?(file: File): Promise<string | null>;
+  /** 剪贴板表格里电脑上的图（file:///…）换成能读的地址；没有就不读这种图（#36） */
+  localUrl?(fileUrl: string): string | null;
   /** 选中或开始编辑时通知宿主（实时预览里用来防止编辑器抢走光标） */
   onFocus?(): void;
   /** 格子的编辑框用 CodeMirror：加粗、颜色、荧光笔直接显示效果，标签藏起来（建编辑器时问一次） */
@@ -4342,7 +4344,8 @@ export class TableEditor {
         return;
       }
     }
-    const grid = this.editing ? null : gridFromClipboard(ev.clipboardData, this.root.ownerDocument);
+    const clip = this.editing ? null : tableFromClipboard(ev.clipboardData, this.root.ownerDocument, !!this.host.saveImage);
+    const grid = clip?.grid ?? null;
     // 截图、复制的图片：存成附件，格子里插 ![[…]]（剪贴板里是一张表时还是按表粘）
     const image = this.host.saveImage && !(grid && (grid.length > 1 || grid[0].length > 1)) ? imageFrom(ev.clipboardData) : null;
     if (image) {
@@ -4363,11 +4366,31 @@ export class TableEditor {
       this.applyKeepRange(next);
       return;
     }
-    const next = pasteGrid(this.table, r.r1, r.c1, grid);
+    if (clip?.images.length) void this.pasteClipImages(clip, r.r1, r.c1);
+    else this.pasteClip(clip ?? { grid, merges: [], images: [] }, r.r1, r.c1);
+  }
+
+  /** 贴一张剪贴板里的表：格子、合并（#36） */
+  private pasteClip(clip: ClipTable, r0: number, c0: number): void {
+    const { grid } = clip;
+    let next = pasteGrid(this.table, r0, c0, grid);
+    for (const m of clip.merges) next = mergeCells(next, { r1: m.r1 + r0, c1: m.c1 + c0, r2: m.r2 + r0, c2: m.c2 + c0 });
     this.anchor = null;
-    this.apply(next, { r: r.r1, c: r.c1 });
+    this.apply(next, { r: r0, c: c0 });
     // 粘贴进来的那一片选中
-    if (grid.length > 1 || grid[0].length > 1) this.setSel({ r: r.r1 + grid.length - 1, c: r.c1 + Math.max(...grid.map((x) => x.length)) - 1 }, true, true);
+    if (grid.length > 1 || grid[0].length > 1) this.setSel({ r: r0 + grid.length - 1, c: c0 + Math.max(...grid.map((x) => x.length)) - 1 }, true, true);
+  }
+
+  /** 表里有嵌在网页里、在电脑上的图：先存成附件，再贴（#36） */
+  private async pasteClipImages(clip: ClipTable, r0: number, c0: number): Promise<void> {
+    const links: (string | null)[] = [];
+    for (const src of clip.images) {
+      const file = await imageSrcToFile(src, this.host.localUrl?.bind(this.host));
+      links.push(file ? ((await this.host.saveImage?.(file).catch(() => null)) ?? null) : null);
+    }
+    if (this.destroyed) return;
+    if (this.editing) this.commit();
+    this.pasteClip({ ...clip, grid: fillImages(clip.grid, clip.images, links), images: [] }, r0, c0);
   }
 
   /** 从格子里去掉一张图的嵌入 ![[文件名]]（带 |100 这类尺寸的也算），前后多出的空格一起收掉 */
@@ -6907,13 +6930,41 @@ function findTextRange(root: Element, text: string, k: number): Range | null {
   return range;
 }
 
-/** 一个 HTML 格子里的文字：<br> 和块级元素之间算换行 */
-function htmlCellText(el: Element): string {
+/** 粘贴的 HTML 表格里没法直接写成文字的图（嵌在网页里的 data:、电脑上的 file:）：先占个位，存成附件后换成链接（#36） */
+const imgMark = (i: number) => `\uE011${i}\uE011`;
+const IMG_MARK_RE = /\uE011(\d+)\uE011/g;
+
+/** 剪贴板里的一张表：各格文字、合并区域（HTML 的 rowspan / colspan）、要另存的图片 */
+export interface ClipTable {
+  grid: string[][];
+  merges: Rect[];
+  /** 占位符 imgMark(i) 对应的图片地址 */
+  images: string[];
+}
+
+/** Markdown 图片链接：地址里有空格、括号时用尖括号包起来 */
+function mdImage(alt: string, src: string): string {
+  const a = alt.replace(/[[\]\n]/g, " ").trim();
+  return `![${a}](${/[\s()<>]/.test(src) ? `<${src.replace(/>/g, "%3E")}>` : src})`;
+}
+
+/** 一个 HTML 格子里的文字：<br> 和块级元素之间算换行；图片写成 ![](网址)，没有网址的记进 images 先占位 */
+function htmlCellText(el: Element, images?: string[]): string {
   const parts: string[] = [];
   const walk = (n: Node) => {
     if (n.nodeType === 3) parts.push(n.textContent ?? "");
     else if (n.nodeName === "BR") parts.push("\n");
-    else {
+    else if (n.nodeName === "IMG") {
+      // 带图片的表格（Excel、飞书、网页，#36）：以前只取文字，图片整个丢了
+      const img = n as Element;
+      const src = (img.getAttribute("src") ?? "").trim();
+      const alt = img.getAttribute("alt") ?? "";
+      if (/^https?:\/\//i.test(src)) parts.push(mdImage(alt, src));
+      else if (images && /^(data:image\/|file:)/i.test(src)) {
+        images.push(src);
+        parts.push(imgMark(images.length - 1));
+      }
+    } else {
       const block = /^(P|DIV|LI)$/.test(n.nodeName) && parts.length && !parts[parts.length - 1].endsWith("\n");
       if (block) parts.push("\n");
       n.childNodes.forEach(walk);
@@ -6950,15 +7001,25 @@ export function imageFrom(data: DataTransfer): File | null {
 }
 
 export function gridFromClipboard(data: DataTransfer, doc: Document): string[][] | null {
+  return tableFromClipboard(data, doc)?.grid ?? null;
+}
+
+/**
+ * 同上，带上合并区域和要另存的图片（#36）。keepImages：嵌在网页里、在电脑上的图记进 images 先占位（调用方存成附件后用 fillImages 换掉），
+ * 不给就丢掉这种图（网址图片照样写成 ![](网址)）
+ */
+export function tableFromClipboard(data: DataTransfer, doc: Document, keepImages = false): ClipTable | null {
   const html = data.getData("text/html");
+  const plain = (grid: string[][]): ClipTable => ({ grid, merges: [], images: [] });
   // 从我们自己的表格复制的：纯文本里是 Markdown 原文（链接、加粗都在），用它
-  if (html && /data-ggt="1"/.test(html) && data.getData("text/plain")) return fromTSV(data.getData("text/plain"));
+  if (html && /data-ggt="1"/.test(html) && data.getData("text/plain")) return plain(fromTSV(data.getData("text/plain")));
   if (html && /<table/i.test(html)) {
     const parsed = new (doc.defaultView ?? window).DOMParser().parseFromString(html, "text/html");
     const table = parsed.querySelector("table");
     if (table) {
-      const grid = Array.from(table.querySelectorAll("tr")).map((tr) => Array.from(tr.querySelectorAll("td, th")).map(htmlCellText));
-      if (grid.length && grid.some((r) => r.length)) return grid;
+      const images: string[] = [];
+      const t = htmlTableGrid(table, keepImages ? images : undefined);
+      if (t.grid.length && t.grid.some((r) => r.length)) return { ...t, images };
     }
   }
   const text = data.getData("text/plain");
@@ -6966,7 +7027,64 @@ export function gridFromClipboard(data: DataTransfer, doc: Document): string[][]
   const lines = text.replace(/\r\n?/g, "\n").trim().split("\n");
   if (lines.length >= 2 && lines[0].includes("|") && isDelimiterRow(lines[1])) {
     const t = parseTable(lines);
-    if (t) return t.cells;
+    if (t) return plain(t.cells);
   }
-  return fromTSV(text);
+  return plain(fromTSV(text));
+}
+
+/** HTML 表格按 rowspan / colspan 摊成格子：合并区域左上角放内容、盖住的格子留空，区域另外记下（#36 后续） */
+export function htmlTableGrid(table: Element, images?: string[]): { grid: string[][]; merges: Rect[] } {
+  const rows = Array.from(table.querySelectorAll("tr")).filter((tr) => tr.closest("table") === table);
+  const grid: (string | undefined)[][] = [];
+  const merges: Rect[] = [];
+  rows.forEach((tr, r) => {
+    const line = (grid[r] ??= []);
+    let c = 0;
+    for (const cell of Array.from(tr.children).filter((e) => e.nodeName === "TD" || e.nodeName === "TH")) {
+      while (line[c] !== undefined) c++;
+      const num = (name: string) => Math.floor(Number(cell.getAttribute(name) ?? 1));
+      const cs = Math.min(Math.max(1, num("colspan") || 1), 100);
+      const rsRaw = num("rowspan");
+      // rowspan="0"：一直到最后一行
+      const rs = Math.min(rsRaw === 0 ? rows.length - r : Math.max(1, rsRaw || 1), rows.length - r);
+      const text = htmlCellText(cell, images);
+      for (let dr = 0; dr < rs; dr++) for (let dc = 0; dc < cs; dc++) (grid[r + dr] ??= [])[c + dc] = dr || dc ? "" : text;
+      if (cs > 1 || rs > 1) merges.push({ r1: r, c1: c, r2: r + rs - 1, c2: c + cs - 1 });
+      c += cs;
+    }
+  });
+  return { grid: grid.map((row) => Array.from(row, (v) => v ?? "")), merges };
+}
+
+/** 把占位符换成存好的图片链接；没存成的：电脑上的图写回 ![](file:///…)，嵌在网页里的去掉 */
+export function fillImages(grid: string[][], images: readonly string[], links: readonly (string | null)[]): string[][] {
+  return grid.map((row) =>
+    row.map((v) =>
+      v.replace(IMG_MARK_RE, (_m, i: string) => {
+        const k = Number(i);
+        return links[k] ?? (/^file:/i.test(images[k] ?? "") ? mdImage("", images[k]) : "");
+      }),
+    ),
+  );
+}
+
+/** 剪贴板图片地址 → 文件：data: 直接解出来；file: 用 localUrl 换成能读的地址（Obsidian 的资源地址）再读。读不到返回 null */
+export async function imageSrcToFile(src: string, localUrl?: (fileUrl: string) => string | null): Promise<File | null> {
+  try {
+    let blob: Blob;
+    if (/^data:/i.test(src)) blob = await (await fetch(src)).blob();
+    else {
+      const url = localUrl?.(src);
+      if (!url) return null;
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      blob = await res.blob();
+    }
+    if (!blob.type.startsWith("image/") && !/^file:/i.test(src)) return null;
+    const ext = /\.(png|jpe?g|gif|webp|bmp|svg)$/i.exec(src)?.[1].toLowerCase().replace("jpeg", "jpg") ?? (blob.type.split("/")[1] || "png").replace("jpeg", "jpg").replace(/\+.*$/, "");
+    const type = blob.type.startsWith("image/") ? blob.type : `image/${ext === "jpg" ? "jpeg" : ext === "svg" ? "svg+xml" : ext}`;
+    return new File([blob], `image.${ext}`, { type });
+  } catch {
+    return null;
+  }
 }
