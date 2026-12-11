@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-11
+
 ### Added
 - The image viewer can switch images: when the mind map has several images, press ← / →, click the arrows on either side or swipe to go to the previous or next one. The bottom right shows "3 / 7".
 
@@ -1779,7 +1781,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.25.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.26.0...HEAD
+[1.26.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.25.0...1.26.0
 [1.25.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.24.0...1.25.0
 [1.24.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.23.0...1.24.0
 [1.23.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.1...1.23.0

@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-11
+
 ### 新增
 - 看大图能切换：脑图里有几张图时，按 ← / →、点两边的箭头或左右滑，切到上一张、下一张，右下角显示「3 / 7」。
 
@@ -1779,7 +1781,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.25.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.26.0...HEAD
+[1.26.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.25.0...1.26.0
 [1.25.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.24.0...1.25.0
 [1.24.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.23.0...1.24.0
 [1.23.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.22.1...1.23.0

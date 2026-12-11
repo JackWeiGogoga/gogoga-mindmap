@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.26.0",
+  "date": "2026-12-11",
+  "zh": "### 新增\n- 看大图能切换：脑图里有几张图时，按 ← / →、点两边的箭头或左右滑，切到上一张、下一张，右下角显示「3 / 7」。",
+  "en": "### Added\n- The image viewer can switch images: when the mind map has several images, press ← / →, click the arrows on either side or swipe to go to the previous or next one. The bottom right shows \"3 / 7\"."
+ },
+ {
   "version": "1.25.0",
   "date": "2026-12-10",
   "zh": "### 新增\n- 编辑节点时可以在光标处拆开：光标停在文字中间按 Tab，光标后面的字变成这个节点的子节点；按 ⌘↵（Windows 上是 Ctrl+Enter），变成下一个兄弟节点。拆完接着编辑新节点，⌘Z 一次撤回。光标在开头、末尾或选中了一段字时照旧：Tab 新建空的子节点，⌘↵ 插入父节点。光标落在链接、公式里时会挪到它后面再拆，颜色、粗体这些格式两段都保留（小红书反馈）。\n\n### 修复\n- 设置「打 1. 开始编号」会把正文里的数字当成序号悄悄删掉：比如在第 2 个节点写「1、2、3号楼」，开头的「1、」没了，整组变成编号；笔记里本来就以「1、」开头的节点，进编辑不改字直接回车也会被删（群友反馈）。现在只有这次新打的、和位置对得上的序号才会开始编号（第 1 个打「1. 」或「1、」，第 3 个打「3. 」），序号后面紧跟数字的（「1、2、3号楼」「1. 2023 年」）不算；开始编号时会提示，⌘Z 一次撤回。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-08",
   "zh": "### 新增\n- 支持 Extended Headings 插件的 H7～H12 标题（爱发电用户反馈）：开着它时，7～12 个 # 开头的行也是标题节点，最深到它设置的级数。新建子节点、「本级转为标题」都能写出 H7 以下的标题，「标题的最深级别」能选到 H12，「按层级着色」跟随标题颜色时第 7 层以下用它的标题颜色。没装或停用它时，7 个 # 开头的行和以前一样是普通文字，笔记不受影响；启用、停用它或者改它的最大级数后，开着的脑图会自己更新。\n\n### 改进\n- 改「标题的最深级别」后，开着的脑图马上按新的级别新建节点，不用再重开。",
   "en": "### Added\n- Support for H7–H12 headings from the Extended Headings plugin (user feedback): while it's enabled, lines starting with 7–12 # are heading topics too, up to the maximum level set there. Adding child topics and \"Convert level to headings\" can write headings below H6, \"Deepest heading level\" goes up to H12, and \"Color by level\" with heading colors uses its heading colors for levels 7 and below. Without the plugin (or with it disabled) lines starting with 7 # stay plain text as before, so notes aren't affected; open mind maps update by themselves when you enable or disable it or change its maximum level.\n\n### Changed\n- Changing \"Deepest heading level\" now applies to open mind maps right away, without reopening them."
- },
- {
-  "version": "1.17.2",
-  "date": "2026-12-08",
-  "zh": "### 改进\n- 「按层级着色」新增设置「层级颜色用在」（#72）：可以选「背景和连线」（原来的样子）、「文字」或「都用」。选「文字」时主题文字用这一层的颜色，配合「跟随 Obsidian 标题颜色」，节点文字就和笔记里 H1～H6 标题同色。实心底色的中心主题保留原来的文字颜色。\n- 格式栏在 B I S U 后面加了「高亮」按钮（群友反馈），写成 Markdown 自己的 `==文字==`，不是 HTML 标签；再点一次去掉。笔记里的格式栏、节点和备注的格式栏都有。\n- 大纲面板加了缩进竖线（群友反馈）：像 Obsidian 自带的大纲那样，每一级上级的箭头下面画一条竖线，层级看得更清楚。默认打开，不想要可以在设置「大纲显示缩进竖线」里关掉。\n- 大纲面板的展开 / 折叠箭头换成和 gogoga Outline 一样的图标，比原来大、好点，鼠标移上去有底色；手机上点击区更大。\n- 大纲面板里备注的标记换成便签图标，标题栏「显示层级」按钮换成树状图标，两个不再长得一样；关闭按钮也换成图标。\n\n### 修复\n- 只放了一张表格、没写文字的节点，在大纲面板里是一行空白（群友反馈）；现在显示成「表格：表头几列」，颜色淡一点。备注里只有这张表时，也不再画备注标记。",
-  "en": "### Changed\n- \"Color by level\" has a new setting, \"Use level colors for\" (#72): \"Background and lines\" (as before), \"Text\", or \"Both\". With \"Text\", topic text takes its level's color, so together with \"Follow Obsidian heading colors\" topics match your note's H1–H6 headings. A central topic with a filled background keeps its own text color.\n- The format bar has a Highlight button after B I S U (user feedback). It writes Markdown's own `==text==`, not an HTML tag; click again to remove it. It's in the format bar for notes as well as for topics and topic notes.\n- The outline panel now has indentation guides (user feedback): like Obsidian's own outline, a vertical line runs under each parent's arrow so the levels are easier to tell apart. On by default; turn off \"Indentation guides in the outline\" in settings if you don't want them.\n- The expand / collapse arrows in the outline panel now use the same icon as gogoga Outline: larger and easier to click, with a hover background, and a bigger tap area on phones.\n- In the outline panel, the note marker is now a sticky-note icon and the \"Show levels\" button a tree icon, so the two no longer look alike; the close button is an icon too.\n\n### Fixed\n- A topic holding only a table and no text showed up as a blank row in the outline panel (user feedback). It now reads \"Table: \" followed by the header cells, in a lighter color, and no longer shows a note marker when the note holds nothing but that table."
  }
 ];
