@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.27.0",
+  "date": "2026-12-11",
+  "zh": "### 新增\n- 标题栏改名（#82）：脑图视图顶部的标题和 Markdown 视图一样，点进去就能改文件名，回车或点别处保存，Esc 取消。关了「用文件名作为中心主题」也能改，不用再切回 Markdown。名字里有 / 之类的字符、或者已有同名文件时会提示，不改名。\n- 样式应用到同一层 / 整个分支（B 站反馈）：右键节点 →「更多」→「样式应用到」，选「同一层的所有主题」或「整个分支」，把这个节点的节点颜色、整段文字颜色和文字大小套到它们身上（这个节点没设的，别的节点上也去掉），⌘Z 一次撤回。宽度、折叠、编号、外框这些不动。",
+  "en": "### Added\n- Rename from the title bar (#82): the title at the top of the mind map view works like the Markdown view's. Click it to rename the file, press Enter or click elsewhere to save, Esc to cancel. It works with \"Use the file name as the central topic\" off, so you no longer need to switch back to Markdown. A name with / and similar characters, or one already taken, shows a notice and isn't used.\n- Apply a topic's style to its level or branch (user feedback): right-click a topic → More → Apply style to, then pick \"Every topic at this level\" or \"The whole branch\". Its node color, whole-text color and text size are copied over (what it doesn't set is cleared on the others), and one ⌘Z undoes it. Width, folding, numbering and boundaries stay as they are."
+ },
+ {
   "version": "1.26.0",
   "date": "2026-12-11",
   "zh": "### 新增\n- 看大图能切换：脑图里有几张图时，按 ← / →、点两边的箭头或左右滑，切到上一张、下一张，右下角显示「3 / 7」。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-08",
   "zh": "### 新增\n- 设置「悬停预览里的脑图笔记显示为」和「嵌入的脑图笔记显示为」（#74）：按住 Ctrl（Mac 上是 ⌘）悬停指向脑图笔记的链接时，以及在别的笔记里用 ![[笔记]] 嵌入脑图笔记时，可以选择照 Obsidian 原样显示 Markdown 文字，不画成脑图。都在设置的「嵌入」一组里，默认仍是脑图；两个各管各的，改了嵌入的设置，打开着的笔记马上换。\n\n### 修复\n- 折叠按钮被子节点挡住（zhiqiang 反馈）：把「间距」调小后，子节点离得近，按钮会压到子节点上、被挡住一块。现在放不下时按钮落在节点和子节点之间的空当正中，并且始终显示在子节点上面；间距正常时位置不变。\n- 搜索（群友反馈）：命中在备注里时，命中列表的摘要不再露出 `<span style=\"color:…\">` 这类标签、表格分隔行和表格注释，按看到的字显示；标签属性里的字（比如 style）不再算命中。命中的字现在会在节点文字、展开的备注卡片（含备注里的表格）、备注查看窗口里标出来，当前这一个颜色更深，关掉搜索就清掉。",
   "en": "### Added\n- Settings \"Mind map notes in hover previews\" and \"Embedded mind map notes\" (#74): when you hold Ctrl (⌘ on Mac) and hover a link to a mind map note, or embed one with ![[note]] in another note, you can choose to show the note's Markdown text as Obsidian does instead of a mind map. Both are in the Embed group and still default to Mind map; they work independently, and changing the embed setting updates open notes right away.\n\n### Fixed\n- The fold button no longer gets partly hidden behind child nodes when Spacing is turned down: if the default position doesn't fit, it sits in the middle of the gap between the node and its children, and always stays on top of them. Nothing changes at normal spacing.\n- Search: when a hit is in a note, the snippet in the result list no longer shows tags such as `<span style=\"color:…\">`, table divider rows or table comments, only the text you see; words inside tag attributes (such as style) no longer count as hits. Matching words are now highlighted in node text, expanded note cards (including tables in notes) and the note viewer, with the current one in a darker color; closing search clears them."
- },
- {
-  "version": "1.18.0",
-  "date": "2026-12-08",
-  "zh": "### 新增\n- 支持 Extended Headings 插件的 H7～H12 标题（爱发电用户反馈）：开着它时，7～12 个 # 开头的行也是标题节点，最深到它设置的级数。新建子节点、「本级转为标题」都能写出 H7 以下的标题，「标题的最深级别」能选到 H12，「按层级着色」跟随标题颜色时第 7 层以下用它的标题颜色。没装或停用它时，7 个 # 开头的行和以前一样是普通文字，笔记不受影响；启用、停用它或者改它的最大级数后，开着的脑图会自己更新。\n\n### 改进\n- 改「标题的最深级别」后，开着的脑图马上按新的级别新建节点，不用再重开。",
-  "en": "### Added\n- Support for H7–H12 headings from the Extended Headings plugin (user feedback): while it's enabled, lines starting with 7–12 # are heading topics too, up to the maximum level set there. Adding child topics and \"Convert level to headings\" can write headings below H6, \"Deepest heading level\" goes up to H12, and \"Color by level\" with heading colors uses its heading colors for levels 7 and below. Without the plugin (or with it disabled) lines starting with 7 # stay plain text as before, so notes aren't affected; open mind maps update by themselves when you enable or disable it or change its maximum level.\n\n### Changed\n- Changing \"Deepest heading level\" now applies to open mind maps right away, without reopening them."
  }
 ];
