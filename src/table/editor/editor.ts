@@ -4350,7 +4350,11 @@ export class TableEditor {
 
   /** 双击格子里的图片：看大图，能缩放、拖动，点空白处或按 Esc 关掉（见 core/image-viewer.ts） */
   private openLightbox(img: HTMLImageElement): void {
-    if (!this.root.ownerDocument.querySelector(".ggt-lightbox")) openImageViewer(img, "ggt-lightbox", t("closeImage"));
+    if (this.root.ownerDocument.querySelector(".ggt-lightbox")) return;
+    // 这张表里的所有图按格子顺序排成一组：←/→、两边的箭头、左右滑切换
+    const all = [...this.root.querySelectorAll<HTMLImageElement>(".ggt-cell img")];
+    const gallery = { items: all.map((x) => ({ src: x.dataset.full || x.currentSrc || x.src, alt: x.alt })), index: Math.max(0, all.indexOf(img)) };
+    openImageViewer(img, "ggt-lightbox", t("closeImage"), undefined, gallery);
   }
 
   /** 图片存好以后插进格子：编辑中插在光标处；只是选中就接在格子原有内容后面（不覆盖） */

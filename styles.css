@@ -1990,6 +1990,13 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 }
 .mm-lightbox.is-pannable img { cursor: grab; }
 .mm-lightbox.is-dragging, .mm-lightbox.is-dragging img { cursor: grabbing; }
+/* 一组图里切换：两边的箭头、右下角「3 / 7」（image-viewer.ts 的 gallery） */
+.mm-lightbox > button.mm-lightbox-nav.mm-lightbox-nav { position: absolute; top: 50%; z-index: 1; width: 40px; height: 56px; margin-top: -28px; padding: 0; border: 0; border-radius: 8px; box-shadow: none; background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 32px; line-height: 52px; text-align: center; cursor: pointer; }
+.mm-lightbox > button.mm-lightbox-prev { left: calc(12px + max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px))); }
+.mm-lightbox > button.mm-lightbox-next { right: calc(12px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); }
+.mm-lightbox > button.mm-lightbox-nav.mm-lightbox-nav:hover { background: rgba(0, 0, 0, 0.75); }
+.mm-lightbox > button.mm-lightbox-nav.mm-lightbox-nav:disabled { opacity: 0.25; cursor: default; }
+.mm-lightbox > .mm-lightbox-count { position: absolute; right: 16px; bottom: calc(14px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); z-index: 1; padding: 2px 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; }
 /* Obsidian（尤其手机上）、主题给所有按钮设了底色、字号，多写一遍类名压过去 */
 .mm-lightbox > button.mm-lightbox-close.mm-lightbox-close {
   position: absolute;
@@ -3740,6 +3747,13 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 }
 .ggt-lightbox.is-pannable img { cursor: grab; }
 .ggt-lightbox.is-dragging, .ggt-lightbox.is-dragging img { cursor: grabbing; }
+/* 一组图里切换：两边的箭头、右下角「3 / 7」（image-viewer.ts 的 gallery） */
+.ggt-lightbox > button.ggt-lightbox-nav.ggt-lightbox-nav { position: absolute; top: 50%; z-index: 1; width: 40px; height: 56px; margin-top: -28px; padding: 0; border: 0; border-radius: 8px; box-shadow: none; background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 32px; line-height: 52px; text-align: center; cursor: pointer; }
+.ggt-lightbox > button.ggt-lightbox-prev { left: calc(12px + max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px))); }
+.ggt-lightbox > button.ggt-lightbox-next { right: calc(12px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); }
+.ggt-lightbox > button.ggt-lightbox-nav.ggt-lightbox-nav:hover { background: rgba(0, 0, 0, 0.75); }
+.ggt-lightbox > button.ggt-lightbox-nav.ggt-lightbox-nav:disabled { opacity: 0.25; cursor: default; }
+.ggt-lightbox > .ggt-lightbox-count { position: absolute; right: 16px; bottom: calc(14px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); z-index: 1; padding: 2px 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; }
 /* Obsidian（尤其手机上）、主题给所有按钮设了底色、字号，多写一遍类名压过去 */
 .ggt-lightbox > button.ggt-lightbox-close.ggt-lightbox-close {
   position: absolute;

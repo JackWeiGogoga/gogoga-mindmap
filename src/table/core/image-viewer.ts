@@ -1,7 +1,8 @@
 /**
- * 看大图（脑图、表格共用；和 gogoga-table 的 src/core/image-viewer.ts 是同一份，表格插件那份由脑图同步过去）。
+ * 看大图（脑图、表格、图片插件共用；源头在 gogoga-mindmap/src/image-viewer.ts，表格经 sync-table.mjs、图片插件经 sync-shared.mjs 复制过去）。
  * 盖住整个窗口：普通图片完整显示；特别长、特别宽的先按能看清的大小显示，从开头看起（#63：长图缩成几十像素宽，什么都看不清）。
  * 滚轮、双指缩放，按住拖动，双击在「完整显示」和「原始大小」之间切换；点空白处、右上角的 × 或按 Esc 关闭。
+ * 给了 gallery（这篇笔记里的所有图）时能切换：←/→（↑/↓、PageUp/PageDown 也行）、两边的箭头按钮、没放大时左右滑。
  * 样式在各自的 styles.css 里（外层的类名由调用方给）。
  */
 
@@ -79,13 +80,32 @@ export function wheelFactor(deltaY: number, deltaMode: number, ctrl: boolean): n
   return Math.exp(-Math.min(100, Math.max(-100, px)) * (pinch ? 0.01 : 0.0018));
 }
 
+/** 能切换的一组图：items 按笔记里的顺序，index 是打开的那张 */
+export interface Gallery {
+  items: { src: string; alt: string }[];
+  index: number;
+}
+
+/** 按键要切到哪边：-1 上一张、1 下一张、0 不是切换键 */
+export function navKey(key: string): -1 | 0 | 1 {
+  if (key === "ArrowLeft" || key === "ArrowUp" || key === "PageUp") return -1;
+  if (key === "ArrowRight" || key === "ArrowDown" || key === "PageDown") return 1;
+  return 0;
+}
+
+/** 松手时算不算左右滑：横着走得够远、明显比竖着多 */
+export function swipeDir(dx: number, dy: number): -1 | 0 | 1 {
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return 0;
+  return dx < 0 ? 1 : -1;
+}
+
 export interface ImageViewer {
   readonly el: HTMLElement;
   close(): void;
 }
 
 /** 打开大图。cls 是外层的类名，closeLabel 是关闭按钮的提示，关掉后调 onClose */
-export function openImageViewer(img: HTMLImageElement, cls: string, closeLabel: string, onClose?: () => void): ImageViewer {
+export function openImageViewer(img: HTMLImageElement, cls: string, closeLabel: string, onClose?: () => void, gallery?: Gallery): ImageViewer {
   const doc = img.ownerDocument;
   const win = doc.defaultView!;
   const box = doc.body.appendChild(doc.createElement("div"));
@@ -102,6 +122,22 @@ export function openImageViewer(img: HTMLImageElement, cls: string, closeLabel: 
   x.textContent = "×";
   x.setAttribute("aria-label", closeLabel);
 
+  // 一组图里切换：两边的箭头按钮（手机上点得到）、右下角「3 / 7」
+  const items = gallery && gallery.items.length > 1 ? gallery.items : null;
+  let index = items ? Math.min(items.length - 1, Math.max(0, gallery!.index)) : 0;
+  const navBtn = (dir: -1 | 1) => {
+    const b = box.appendChild(doc.createElement("button"));
+    b.type = "button";
+    b.className = `${cls}-nav ${cls}-${dir < 0 ? "prev" : "next"}`;
+    b.textContent = dir < 0 ? "‹" : "›";
+    return b;
+  };
+  const prev = items ? navBtn(-1) : null;
+  const next = items ? navBtn(1) : null;
+  const count = items ? box.appendChild(doc.createElement("div")) : null;
+  if (count) count.className = `${cls}-count`;
+  const isButton = (t: EventTarget | null) => [x, prev, next].some((b) => b && b.contains(t as Node));
+
   let view: View | null = null;
   let closed = false;
   const opened = win.performance.now();
@@ -110,6 +146,8 @@ export function openImageViewer(img: HTMLImageElement, cls: string, closeLabel: 
   /** 这次按下以后拖动过、或者用过两根手指：松手后的点击不算点击 */
   let moved = false;
   let start = { x: 0, y: 0 };
+  /** 这次用过两根手指（捏合不算滑动） */
+  let multi = false;
   let lastTap = { t: -Infinity, x: 0, y: 0 };
 
   const size = (): ViewSize => ({ iw: big.naturalWidth, ih: big.naturalHeight, vw: box.clientWidth || win.innerWidth, vh: box.clientHeight || win.innerHeight });
@@ -134,7 +172,33 @@ export function openImageViewer(img: HTMLImageElement, cls: string, closeLabel: 
     win.removeEventListener("resize", onResize);
     onClose?.();
   };
+  const go = (dir: number) => {
+    if (!items) return;
+    const i = Math.min(items.length - 1, Math.max(0, index + dir));
+    if (i === index) return;
+    index = i;
+    view = null;
+    box.classList.remove("is-ready", "is-pannable", "is-dragging");
+    big.alt = items[i].alt;
+    big.src = items[i].src;
+    syncNav();
+    if (big.complete) ready();
+  };
+  const syncNav = () => {
+    if (!items) return;
+    prev!.disabled = index === 0;
+    next!.disabled = index === items.length - 1;
+    count!.textContent = `${index + 1} / ${items.length}`;
+  };
   const onKey = (ev: KeyboardEvent) => {
+    const dir = navKey(ev.key);
+    // 方向键一律拦下：不然会挪到后面编辑器里的光标
+    if (dir && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      go(dir);
+      return;
+    }
     if (ev.key !== "Escape") return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -158,13 +222,17 @@ export function openImageViewer(img: HTMLImageElement, cls: string, closeLabel: 
   box.addEventListener("pointerdown", (ev) => {
     ev.stopPropagation();
     if (ev.button !== 0) return;
-    // 按在关闭按钮上的不算拖动，也不捕获指针（捕获了点击就到不了按钮）
-    if (x.contains(ev.target as Node)) return;
+    // 按在关闭、切换按钮上的不算拖动，也不捕获指针（捕获了点击就到不了按钮）
+    if (isButton(ev.target)) return;
     if (ev.isPrimary) {
       points.clear();
       moved = false;
+      multi = false;
       start = { x: ev.clientX, y: ev.clientY };
-    } else moved = true;
+    } else {
+      moved = true;
+      multi = true;
+    }
     points.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     box.setPointerCapture(ev.pointerId);
   });
@@ -206,7 +274,16 @@ export function openImageViewer(img: HTMLImageElement, cls: string, closeLabel: 
     points.delete(ev.pointerId);
     if (!points.size) box.classList.remove("is-dragging");
   };
-  box.addEventListener("pointerup", up);
+  box.addEventListener("pointerup", (ev) => {
+    const had = points.has(ev.pointerId);
+    up(ev);
+    // 一根手指（或鼠标）左右滑：没放大到横向能拖时才算切换，放大了就是拖动看图
+    if (!items || !had || points.size || multi || !moved || !view) return;
+    const s = size();
+    if (s.iw * view.k > s.vw * FILL + 1) return;
+    const dir = swipeDir(ev.clientX - start.x, ev.clientY - start.y);
+    if (dir) go(dir);
+  });
   box.addEventListener("pointercancel", (ev) => {
     moved = true;
     up(ev);
@@ -217,6 +294,10 @@ export function openImageViewer(img: HTMLImageElement, cls: string, closeLabel: 
     if (now - opened < OPEN_GUARD) return;
     if (x.contains(ev.target as Node)) {
       close();
+      return;
+    }
+    if (prev?.contains(ev.target as Node) || next?.contains(ev.target as Node)) {
+      go(prev!.contains(ev.target as Node) ? -1 : 1);
       return;
     }
     if (moved) return;
@@ -238,7 +319,8 @@ export function openImageViewer(img: HTMLImageElement, cls: string, closeLabel: 
   doc.addEventListener("keydown", onKey, true);
   win.addEventListener("resize", onResize);
   big.addEventListener("load", ready);
-  big.src = img.currentSrc || img.src;
+  big.src = img.dataset.full || img.currentSrc || img.src;
+  syncNav();
   if (big.complete) ready();
   return { el: box, close };
 }

@@ -104,6 +104,10 @@ export interface PaletteText {
 }
 
 export interface PaletteOptions {
+  /** 类名前缀：mm-palette、mm-palette-swatch …（图片插件用 ggi） */
+  ns?: string;
+  /** 现在用的颜色：对应的色块加 is-current，底部预览先显示它，系统取色器从它开始 */
+  current?: string;
   text: PaletteText;
   /** 常用：设置里配的颜色（十六进制、颜色名、🔴 之类都可能有），原样交回 onPick */
   common: readonly string[];
@@ -116,8 +120,8 @@ export interface PaletteOptions {
   paint: (el: HTMLElement, color: string) => void;
   /** 色块的说明文字 */
   label: (color: string) => string;
-  /** 「无颜色」的说明 */
-  noneLabel: string;
+  /** 「无颜色」的说明；不给就没有这一格 */
+  noneLabel?: string;
   /** 常用那一排最前面再放的几个特殊项（比如荧光笔的「主题高亮」），点了原样交回 onPick */
   extras?: { value: string; label: string; paint: (el: HTMLElement) => void }[];
   onPick: (color: string | null) => void;
@@ -129,7 +133,8 @@ export interface PaletteOptions {
 /** 造一块色板（还没挂到页面上） */
 export function createPalette(doc: Document, o: PaletteOptions): HTMLElement {
   const root = doc.createElement("div");
-  root.className = "mm-palette";
+  const ns = o.ns ?? "mm";
+  root.className = `${ns}-palette`;
   // 按下色板里的任何东西都不让编辑器失焦、选区留着
   root.addEventListener("pointerdown", (ev) => {
     ev.preventDefault();
@@ -138,9 +143,9 @@ export function createPalette(doc: Document, o: PaletteOptions): HTMLElement {
   root.addEventListener("mousedown", (ev) => ev.preventDefault());
   let alpha = o.defaultAlpha;
   const preview = doc.createElement("span");
-  preview.className = "mm-palette-preview";
+  preview.className = `${ns}-palette-preview`;
   const hexOut = doc.createElement("span");
-  hexOut.className = "mm-palette-hex";
+  hexOut.className = `${ns}-palette-hex`;
   const show = (c: string | null) => {
     preview.style.background = c ?? "transparent";
     hexOut.textContent = c ?? "";
@@ -148,7 +153,7 @@ export function createPalette(doc: Document, o: PaletteOptions): HTMLElement {
   const swatch = (parent: HTMLElement, title: string, paint: (el: HTMLElement) => void, pick: () => void, hover?: () => string | null) => {
     const b = doc.createElement("button");
     b.type = "button";
-    b.className = "mm-palette-swatch";
+    b.className = `${ns}-palette-swatch`;
     b.setAttribute("aria-label", title);
     o.tip?.(b, title);
     paint(b);
@@ -157,27 +162,33 @@ export function createPalette(doc: Document, o: PaletteOptions): HTMLElement {
       pick();
     });
     if (hover) b.addEventListener("pointerenter", () => show(hover()));
+    const hv = hover?.();
+    if (hv) b.dataset.color = hv;
+    if (o.current && hv && hv.toLowerCase() === o.current.toLowerCase()) b.classList.add("is-current");
     parent.append(b);
     return b;
   };
   const section = (title: string) => {
     const h = doc.createElement("div");
-    h.className = "mm-palette-title";
+    h.className = `${ns}-palette-title`;
     h.textContent = title;
     root.append(h);
     const row = doc.createElement("div");
-    row.className = "mm-palette-row";
+    row.className = `${ns}-palette-row`;
     root.append(row);
     return row;
   };
   // 常用：无颜色 + 特殊项 + 设置里的
-  const common = section(o.text.common);
-  swatch(common, o.noneLabel, (b) => b.classList.add("is-none"), () => o.onPick(null));
-  for (const x of o.extras ?? []) swatch(common, x.label, x.paint, () => o.onPick(x.value));
-  for (const c of o.common) swatch(common, o.label(c), (b) => o.paint(b, c), () => o.onPick(c), () => c);
+  // 没有「无颜色」、特殊项和常用色时（比如图片标注）整段不要
+  if (o.noneLabel !== undefined || o.extras?.length || o.common.length) {
+    const common = section(o.text.common);
+    if (o.noneLabel !== undefined) swatch(common, o.noneLabel, (b) => b.classList.add("is-none"), () => o.onPick(null));
+    for (const x of o.extras ?? []) swatch(common, x.label, x.paint, () => o.onPick(x.value));
+    for (const c of o.common) swatch(common, o.label(c), (b) => o.paint(b, c), () => o.onPick(c), () => c);
+  }
   // 网格
   const grid = doc.createElement("div");
-  grid.className = "mm-palette-grid";
+  grid.className = `${ns}-palette-grid`;
   root.append(grid);
   for (let r = 0; r < GRID[0].length; r++)
     for (const col of GRID) {
@@ -198,18 +209,18 @@ export function createPalette(doc: Document, o: PaletteOptions): HTMLElement {
   // 透明度：自己画的滑块（不拿焦点）
   if (o.alpha) {
     const line = doc.createElement("div");
-    line.className = "mm-palette-alpha";
+    line.className = `${ns}-palette-alpha`;
     const name = doc.createElement("span");
     name.textContent = o.text.alpha;
     const track = doc.createElement("div");
-    track.className = "mm-palette-track";
+    track.className = `${ns}-palette-track`;
     const fill = doc.createElement("div");
-    fill.className = "mm-palette-fill";
+    fill.className = `${ns}-palette-fill`;
     const thumb = doc.createElement("div");
-    thumb.className = "mm-palette-thumb";
+    thumb.className = `${ns}-palette-thumb`;
     track.append(fill, thumb);
     const val = doc.createElement("span");
-    val.className = "mm-palette-alpha-val";
+    val.className = `${ns}-palette-alpha-val`;
     const set = (a: number) => {
       alpha = Math.max(0, Math.min(100, Math.round(a)));
       fill.style.width = `${alpha}%`;
@@ -243,13 +254,13 @@ export function createPalette(doc: Document, o: PaletteOptions): HTMLElement {
   }
   // 底部：预览 + 色值 + 自定义
   const foot = doc.createElement("div");
-  foot.className = "mm-palette-foot";
+  foot.className = `${ns}-palette-foot`;
   const left = doc.createElement("span");
-  left.className = "mm-palette-current";
+  left.className = `${ns}-palette-current`;
   left.append(preview, hexOut);
   const custom = doc.createElement("button");
   custom.type = "button";
-  custom.className = "mm-palette-custom";
+  custom.className = `${ns}-palette-custom`;
   custom.textContent = o.text.custom;
   custom.addEventListener("click", (ev) => {
     ev.stopPropagation();
@@ -257,7 +268,8 @@ export function createPalette(doc: Document, o: PaletteOptions): HTMLElement {
     // 取色器的输入框挂在 body 上：选颜色时编辑器可能已经失焦、色板跟着关掉，输入框还得在
     const input = doc.createElement("input");
     input.type = "color";
-    input.className = "mm-palette-native";
+    input.className = `${ns}-palette-native`;
+    if (o.current && /^#[0-9a-f]{6}$/i.test(o.current)) input.value = o.current;
     doc.body.append(input);
     const done = () => {
       input.remove();
@@ -271,7 +283,7 @@ export function createPalette(doc: Document, o: PaletteOptions): HTMLElement {
   });
   foot.append(left, custom);
   root.append(foot);
-  show(null);
+  show(o.current ?? null);
   return root;
 }
 
