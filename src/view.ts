@@ -509,6 +509,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     this.outlineHost = this.contentEl.createDiv({ cls: "mm-outline-host" });
     const host = this.contentEl.createDiv({ cls: "mm-canvas-host" });
     this.buildInlineTitle(host);
+    this.editableHeaderTitle();
     // 换到别的标签页：画布放开焦点；换回来再拿回来
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", (leaf) => {
@@ -1379,26 +1380,89 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
 
   private async commitInlineTitle(): Promise<void> {
     const input = this.titleInput;
+    if (!input) return;
+    await this.renameTo(input.value);
+    this.updateInlineTitle();
+  }
+
+  /** 画布左上角的标题、顶部标题栏改名都走这里：名字不能用、已有同名文件时提示并不改 */
+  private async renameTo(raw: string): Promise<void> {
     const file = this.file;
-    if (!input || !file) return;
-    const name = input.value.trim();
-    const reset = () => this.updateInlineTitle();
-    if (!name || name === file.basename) return reset();
+    if (!file) return;
+    const name = raw.replace(/[\r\n]+/g, " ").trim();
+    if (!name || name === file.basename) return;
     if (/[\\/:*?"<>|]/.test(name)) {
       new Notice(t("notice.renameBadName"));
-      return reset();
+      return;
     }
     const path = normalizePath(`${file.parent && !file.parent.isRoot() ? file.parent.path + "/" : ""}${name}.${file.extension}`);
     if (this.app.vault.getAbstractFileByPath(path)) {
       new Notice(t("notice.renameExists", { name }));
-      return reset();
+      return;
     }
     try {
       await this.app.fileManager.renameFile(file, path);
     } catch (e) {
       new Notice((e as Error).message);
     }
-    reset();
+  }
+
+  /**
+   * 顶部标题栏点进去就能改名（#82），和 Markdown 视图一样：回车保存、Esc 取消、点别处保存。
+   * Markdown 视图的这个功能是 Obsidian 内部的类做的，插件的视图用不上，这里照着做一份
+   */
+  private editableHeaderTitle(): void {
+    // titleEl 不在公开的类型里，但每个视图都有（标题栏里的文件名）
+    const el = (this as unknown as { titleEl?: HTMLElement }).titleEl;
+    if (!el) return;
+    el.tabIndex = -1;
+    el.addClass("mm-header-title");
+    // 手机上和 Obsidian 一样：碰一下才变成可编辑，免得一碰标题就弹键盘
+    if (Platform.isMobileApp) this.registerDomEvent(el, "touchstart", () => (el.contentEditable = "true"));
+    else el.contentEditable = "true";
+    let cancelled = false;
+    this.registerDomEvent(el, "focus", () => {
+      cancelled = false;
+      el.spellcheck = false;
+    });
+    this.registerDomEvent(el, "keydown", (ev) => {
+      ev.stopPropagation();
+      if (ev.isComposing) return;
+      if (ev.key === "Enter" || ev.key === "Escape" || ev.key === "Tab") {
+        ev.preventDefault();
+        if (ev.key === "Escape") {
+          cancelled = true;
+          el.setText(this.file?.basename ?? "");
+        }
+        el.blur();
+        this.canvas?.regainFocus();
+      }
+    });
+    // 只要纯文字：粘贴带格式的内容、换行都不要
+    this.registerDomEvent(el, "paste", (ev) => {
+      ev.preventDefault();
+      const text = (ev.clipboardData?.getData("text/plain") ?? "").replace(/[\r\n]+/g, " ");
+      const sel = el.ownerDocument.getSelection();
+      const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+      if (!range || !el.contains(range.startContainer)) return;
+      range.deleteContents();
+      const node = el.ownerDocument.createTextNode(text);
+      range.insertNode(node);
+      range.setStartAfter(node);
+      range.collapse(true);
+      sel!.removeAllRanges();
+      sel!.addRange(range);
+    });
+    this.registerDomEvent(el, "blur", () => {
+      el.ownerDocument.getSelection()?.removeAllRanges();
+      if (Platform.isMobileApp) el.contentEditable = "false";
+      const text = el.getText();
+      void (cancelled ? Promise.resolve() : this.renameTo(text)).then(() => {
+        // 没改成（名字不能用、重名）或者取消：换回现在的文件名
+        el.setText(this.file?.basename ?? "");
+        el.scrollLeft = 0;
+      });
+    });
   }
 
   /**
