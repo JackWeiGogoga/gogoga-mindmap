@@ -3978,7 +3978,10 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .is-mobile .ggt-opt-box .ggt-opt-colors { padding-left: 62px; }
 /* 格子里脚注的悬停浮窗（#27）：和 Obsidian 的悬停预览一个样子，内容渲染好 */
 .popover.hover-popover.ggt-fn-pop { position: fixed; width: max-content; min-width: 0; z-index: var(--layer-popover, 30); max-width: min(440px, calc(100vw - 16px)); max-height: 320px; overflow: auto; }
-.ggt-fn-pop .ggt-fn-pop-body { padding: 8px 14px; font-size: var(--font-text-size, 16px); }
+/* 字号、留白和 Obsidian 自己的脚注浮窗一样（#27 Bin-T：以前用正文字号，偏大） */
+/* Obsidian 的 .popover.hover-popover .markdown-preview-view 按 --popover-font-size 定字号：和它的脚注浮窗一样改这个变量 */
+.popover.hover-popover.ggt-fn-pop { --popover-font-size: var(--footnote-size, var(--font-smaller, 0.875em)); }
+.ggt-fn-pop .ggt-fn-pop-body { padding: var(--size-4-3, 12px) var(--size-4-4, 16px); font-size: var(--popover-font-size); }
 .ggt-fn-pop .ggt-fn-pop-body > :first-child, .ggt-fn-pop .ggt-fn-pop-body > li > :first-child { margin-top: 0; }
 .ggt-fn-pop .ggt-fn-pop-body > :last-child, .ggt-fn-pop .ggt-fn-pop-body > li > :last-child { margin-bottom: 0; }
 /* 脚注列表点 ↩ 跳回来：上标闪一下 */

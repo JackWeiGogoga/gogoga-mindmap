@@ -128,8 +128,8 @@ export interface EditorHost {
   openFootnote?(n: number, id: string | null, ev: MouseEvent): void;
   /** 鼠标悬停在格子里的双链上：页面预览 */
   hoverLink?(ev: MouseEvent, href: string, el: HTMLElement): void;
-  /** 鼠标移到格子里的脚注上（el）/ 移开（null）：弹出 / 收起脚注内容 */
-  hoverFootnote?(el: HTMLElement | null): void;
+  /** 鼠标移到格子里的脚注上（el，ev 是这次鼠标事件）/ 移开（null）：弹出 / 收起脚注内容 */
+  hoverFootnote?(el: HTMLElement | null, ev?: MouseEvent): void;
   /** 右键格子里的双链：宿主弹出原生的链接菜单（新标签页打开、重命名、移动……）；不给就照常弹格子菜单 */
   linkMenu?(ev: MouseEvent, href: string): void;
   /**
@@ -500,6 +500,8 @@ export class TableEditor {
   private cal: { el: HTMLElement; y: number; m: number; key: string } | null = null;
   /** 这次编辑里打过字（日期列「自动识别日期写法」只换打过字的格子） */
   private typed = false;
+  /** 上次结束编辑时光标在哪一格的第几个字（text 是那时存下的格子文字，对不上就不用）：命令面板里「插入脚注」插在这里 */
+  private lastCaret: { r: number; c: number; pos: number; text: string } | null = null;
   /** 上次弹菜单的位置（列类型的二级菜单在同一处打开） */
   private menuAt = { x: 0, y: 0 };
   /** 关掉浮层前要做的事（编辑选项面板：提交没提交的改名）；换浮层时清掉 */
@@ -2441,7 +2443,10 @@ export class TableEditor {
     const p = this.sel;
     this.editing = false;
     this.cellEl(p)?.classList.remove("is-editing");
+    const raw = this.input.value;
+    const caret = this.input.selectionEnd;
     const text = this.smartDate(p, this.finishedText(p));
+    this.lastCaret = text === raw ? { r: p.r, c: p.c, pos: caret, text } : null;
     this.input.reset("");
     // 加密列：明文没变就不写；变了先加密（异步），加密好了再写回。文件里不出现明文
     const secret = this.isSecretCell(p) ? this.secretCommit(p, text) : "plain";
@@ -2635,7 +2640,7 @@ export class TableEditor {
       const link = (ev.target as HTMLElement).closest<HTMLAnchorElement>("a.internal-link");
       if (link && href(link)) this.host.hoverLink?.(ev, href(link), link);
       const fn = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-fn");
-      if (fn) this.host.hoverFootnote?.(fn);
+      if (fn) this.host.hoverFootnote?.(fn, ev);
     });
     this.on(el, "mouseout", (ev) => {
       const fn = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-fn");
@@ -2765,7 +2770,7 @@ export class TableEditor {
       const href = link?.dataset.href ?? link?.getAttribute("href");
       if (link && href) this.host.hoverLink?.(ev, href, link);
       const fn = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-fn");
-      if (fn?.closest(".ggt-cell")) this.host.hoverFootnote?.(fn);
+      if (fn?.closest(".ggt-cell")) this.host.hoverFootnote?.(fn, ev);
     });
     this.on(this.tableEl, "mouseout", (ev) => {
       const fn = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-fn");
@@ -3246,6 +3251,31 @@ export class TableEditor {
     if (!this.sel || this.host.readonly) return false;
     const marks = { bold: "**", italic: "*", strike: "~~", highlight: "==" } as const;
     return this.formatMark(kind === "link" ? null : marks[kind]);
+  }
+
+  /**
+   * 宿主的命令往选中的这一格插一段文字（「插入脚注」，#27）：编辑中插在光标处、接着编辑；
+   * 只选中格子（比如开命令面板时编辑已经结束）插在上次离开编辑时光标的位置，没有就接在最后。
+   * 返回这一格的元素；只读、计算列、加密格做不了，返回 null
+   */
+  insertText(text: string): HTMLElement | null {
+    const p = this.sel;
+    if (!p || this.host.readonly || isCovered(this.table, p.r, p.c) || isFxCell(this.table, p.r, p.c) || this.isSecretCell(p)) return null;
+    if (this.editing) {
+      const el = this.input;
+      const { selectionStart: a, selectionEnd: b, value: v } = el;
+      el.value = v.slice(0, a) + text + v.slice(b);
+      el.setSelectionRange(a + text.length, a + text.length);
+      this.typed = true;
+      this.autosize();
+      return this.cellEl(p);
+    }
+    const cur = this.table.cells[p.r][p.c];
+    const lc = this.lastCaret;
+    const at = lc && lc.r === p.r && lc.c === p.c && lc.text === cur ? Math.min(lc.pos, cur.length) : cur.length;
+    this.lastCaret = null;
+    this.applyKeepRange(setCell(this.table, p.r, p.c, cur.slice(0, at) + text + cur.slice(at)));
+    return this.cellEl(p);
   }
 
   /** mark 是 null 时插链接 */
