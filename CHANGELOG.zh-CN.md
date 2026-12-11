@@ -4,6 +4,12 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-11
+
+### 改进
+- 节点表格粘贴带图片、带合并单元格的表格：从 Excel、飞书、网页复制的表格，图片不再丢（网上的图写成 `![](网址)`，嵌在网页里或电脑上的图存成附件），原表里合并的单元格贴过来也是合并的。
+
+
 ## [1.27.0] - 2026-12-11
 
 ### 新增
@@ -1787,7 +1793,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.27.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.28.0...HEAD
+[1.28.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.27.0...1.28.0
 [1.27.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.26.0...1.27.0
 [1.26.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.25.0...1.26.0
 [1.25.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.24.0...1.25.0
