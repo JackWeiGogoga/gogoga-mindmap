@@ -3653,6 +3653,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt-format-bar .ggt-format-btn.is-italic { font-style: italic; font-family: Georgia, serif; }
 .ggt-format-bar .ggt-format-btn.is-strike { text-decoration: line-through; }
 .ggt-format-bar .ggt-format-btn.is-underline { text-decoration: underline; }
+.ggt-format-bar .ggt-format-btn.is-mark mark { padding: 0 2px; border-radius: 2px; color: inherit; background-color: var(--text-highlight-bg, rgba(255, 208, 0, 0.4)); }
 .ggt-format-bar .ggt-format-btn.is-color { font-weight: 700; }
 .ggt-format-bar .ggt-format-btn.is-bg { width: 20px; min-width: 20px; height: 18px; margin: 0 2px; font-size: 11px; font-weight: 600; }
 .ggt-format-bar .ggt-format-btn svg { width: 15px; height: 15px; }

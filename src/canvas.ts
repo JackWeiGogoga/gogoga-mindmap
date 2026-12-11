@@ -113,7 +113,8 @@ import { formatLines } from "./note-lines";
 import type { LiveNoteEditor, LiveNoteEditorOptions } from "./live-note-editor";
 import { type ColorKind, type ColorMemory, createColorSplit, createPalette, paintColor, refreshColorSplit, THEME_HIGHLIGHT } from "./color-palette";
 import { colorName, colorNamesNow, legendEntries, type NamedColorKind } from "./color-names";
-import { colorFormat, colorTitle, createFormatBar, highlightFormat } from "./format-bar";
+import { colorFormat, createFormatBar, highlightFormat } from "./format-bar";
+import { colorTitle, formatBarText } from "./format-bar-text";
 import { InlineEditor } from "./inline-editor";
 import {
   fromEditableText,
@@ -13012,7 +13013,8 @@ export class MindMapCanvas {
     const bar = createFormatBar(this.el.ownerDocument, {
       textColors: this.opts.textColors?.() ?? [],
       highlightColors: this.opts.highlightColors?.() ?? [],
-      underlineKey: sc("Mod", "U"),
+      text: formatBarText(sc("Mod", "U"), sc("Mod", "K")),
+      colorLabel: colorTitle,
       icon,
       tip: (el, text) => this.tip(el, text),
       onFormat: (fmt) => this.formatText(fmt),
@@ -13057,7 +13059,7 @@ export class MindMapCanvas {
           this.notify();
         };
       },
-      ...(this.opts.host?.pickNote ? { onLink: () => void this.linkEditSelection(), linkKey: sc("Mod", "K") } : {}),
+      ...(this.opts.host?.pickNote ? { onLink: () => void this.linkEditSelection() } : {}),
       split: { title: t("bar.split"), items: this.splitRules().map((r) => ({ label: r.label, run: () => this.splitSelection(r.rule) })) },
     });
     this.el.append(bar);
@@ -15024,7 +15026,8 @@ export class MindMapCanvas {
           noteBar = createFormatBar(this.el.ownerDocument, {
             textColors: this.opts.textColors?.() ?? [],
             highlightColors: this.opts.highlightColors?.() ?? [],
-            underlineKey: sc("Mod", "U"),
+            text: formatBarText(sc("Mod", "U")),
+            colorLabel: colorTitle,
             icon,
             tip: (el, text) => this.tip(el, text),
             onFormat: (fmt) => formatNote(fmt),

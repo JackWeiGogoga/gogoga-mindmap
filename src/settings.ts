@@ -17,7 +17,7 @@ import type MindMapPlugin from "./main";
 import type { RelArrow, RelShape, RelStroke } from "./model";
 import { colorLabel, plainColorLabel, redrawAllCanvases, refreshAllBars, refreshAllMinimaps, syncAllToolbarAuto, syncNotesExpandedAll, toolIcon } from "./canvas";
 import { type ColorKind, createPalette, paintColor, THEME_HIGHLIGHT } from "./color-palette";
-import { colorTitle } from "./format-bar";
+import { colorTitle } from "./format-bar-text";
 import { colorKey, colorNameIn, type ColorNames, moveColorName, withColorName } from "./color-names";
 import { cleanLayout, MENU_ITEMS, type MenuPlace, placeOf } from "./menu-layout";
 import { maxHeading } from "./heading-limit";

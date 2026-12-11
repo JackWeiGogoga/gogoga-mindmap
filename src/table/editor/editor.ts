@@ -13,7 +13,8 @@
  * 第一下输入就把它变成这一格的编辑框，组字不会被打断。
  */
 
-import { type ColorMemory, colorFormat, createColorSplit, createPalette, paintColor, refreshColorSplit, THEME_HIGHLIGHT } from "../core/color-palette";
+import { type ColorMemory } from "../core/color-palette";
+import { createFormatBar } from "../core/format-bar";
 import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, colName, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, ROW_MIN_H, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
 import { headRows, setFolded, setColLock, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, cellAlignOf, setCellAlign, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, frozenCols, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { filterRows, safeWhileFiltered } from "../core/rowfilter";
@@ -3362,113 +3363,39 @@ export class TableEditor {
 
   private buildFormatBar(colors: { text: string[]; highlight: string[] }): HTMLElement {
     const doc = this.root.ownerDocument;
-    const bar = doc.createElement("div");
-    bar.className = "ggt-format-bar";
-    // 按下按钮不能让编辑框失焦（失焦就保存退出编辑了）
-    bar.addEventListener("pointerdown", (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
+    // 和 gogoga Mind Map 共用的格式栏（core/format-bar.ts）：按钮、色板、写法都一样，类名用 ggt- 前缀、样式在本插件的 styles.css
+    const bar = createFormatBar(doc, {
+      ns: "ggt",
+      text: {
+        bold: t("fmtBold"),
+        italic: t("fmtItalic"),
+        strike: t("fmtStrike"),
+        underline: t("fmtUnderline"),
+        highlight: t("fmtHighlight"),
+        clear: t("fmtClear"),
+        textColor: t("fmtTextColor"),
+        highlightColor: t("fmtHighlightColor"),
+        textMore: t("palTextMore"),
+        bgMore: t("palBgMore"),
+        noText: t("palNoText"),
+        noHighlight: t("palNoHighlight"),
+        themeHighlight: t("fmtHighlight"),
+        palette: { common: t("palCommon"), recent: t("palRecent"), alpha: t("palAlpha"), custom: t("palCustom") },
+      },
+      textColors: colors.text,
+      highlightColors: colors.highlight,
+      icon: (name) => {
+        const span = doc.createElement("span");
+        if (this.host.setIcon) this.host.setIcon(span, name);
+        else span.textContent = name === "highlighter" ? "H" : name === "eraser" ? "⌫" : "";
+        return span;
+      },
+      tip: (el, text) => (el.title = text),
+      onFormat: (fmt) => this.applyFormat(fmt),
+      memory: this.host.colorMemory?.(),
+      onCustom: () => this.customColorTarget(),
     });
-    bar.addEventListener("mousedown", (ev) => ev.preventDefault());
-    const btn = (cls: string, title: string, fmt: InlineFormat, fill: (b: HTMLButtonElement) => void) => {
-      const b = doc.createElement("button");
-      b.type = "button";
-      b.className = `ggt-format-btn ${cls}`;
-      b.setAttribute("aria-label", title);
-      b.title = title;
-      fill(b);
-      b.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        this.applyFormat(fmt);
-      });
-      bar.append(b);
-    };
-    const sep = () => {
-      const s = doc.createElement("span");
-      s.className = "ggt-format-sep";
-      bar.append(s);
-    };
-    const iconBtn = (name: string, fallback: string) => (b: HTMLButtonElement) => {
-      if (this.host.setIcon) this.host.setIcon(b, name);
-      else b.textContent = fallback;
-    };
-    btn("is-bold", t("fmtBold"), { kind: "bold" }, (b) => (b.textContent = "B"));
-    btn("is-italic", t("fmtItalic"), { kind: "italic" }, (b) => (b.textContent = "I"));
-    btn("is-strike", t("fmtStrike"), { kind: "strike" }, (b) => (b.textContent = "S"));
-    btn("is-underline", t("fmtUnderline"), { kind: "underline" }, (b) => (b.textContent = "U"));
-    sep();
-    // 文字颜色、荧光笔：和 gogoga Mind Map 一样的「按钮 + 下拉」。左半边套用上次的颜色，▾ 打开色板（常用、色块网格、最近使用、透明度、自定义）
-    const local: Record<string, string> = {};
-    const mem: ColorMemory = this.host.colorMemory?.() ?? {
-      last: (k) => local[k] ?? null,
-      recent: () => [],
-      remember: (k, c) => (local[k] = c),
-    };
-    const common = (kind: "text" | "bg") => (kind === "text" ? colors.text : colors.highlight);
-    const current = (kind: "text" | "bg") => mem.last(kind) ?? common(kind)[0] ?? (kind === "bg" ? THEME_HIGHLIGHT : null);
-    const tip = (el: HTMLElement, text: string) => (el.title = text);
-    let open: { kind: "text" | "bg"; el: HTMLElement } | null = null;
-    const closePalette = () => {
-      open?.el.remove();
-      open = null;
-    };
-    const split = (kind: "text" | "bg") => {
-      const el = createColorSplit({
-        doc,
-        cls: kind === "text" ? "is-text-color" : "is-highlighter",
-        title: kind === "text" ? t("fmtTextColor") : t("fmtHighlightColor"),
-        caretTitle: kind === "text" ? t("palTextMore") : t("palBgMore"),
-        face: (f) => {
-          if (kind === "text") f.textContent = "A";
-          else iconBtn("highlighter", "H")(f as HTMLButtonElement);
-        },
-        current: () => current(kind),
-        paintBar: (b, c) => paintColor(b, c, kind),
-        tip,
-        onApply: () => {
-          const c = current(kind);
-          if (!c) return;
-          closePalette();
-          this.applyFormat(colorFormat(kind, c));
-        },
-        onOpen: (anchor) => {
-          if (open?.kind === kind) return closePalette();
-          closePalette();
-          const pick = (c: string | null, apply: (fmt: InlineFormat) => void = (f) => this.applyFormat(f)) => {
-            closePalette();
-            if (c !== null) mem.remember(kind, c);
-            refreshColorSplit(anchor);
-            apply(colorFormat(kind, c));
-          };
-          const pal = createPalette(doc, {
-            text: { common: t("palCommon"), recent: t("palRecent"), alpha: t("palAlpha"), custom: t("palCustom") },
-            common: common(kind),
-            recent: mem.recent(kind),
-            alpha: true,
-            defaultAlpha: kind === "text" ? 100 : 60,
-            paint: (b, c) => paintColor(b, c, kind),
-            label: (c) => (c === THEME_HIGHLIGHT ? t("fmtHighlight") : c),
-            noneLabel: kind === "text" ? t("palNoText") : t("palNoHighlight"),
-            extras: kind === "bg" && !common("bg").includes(THEME_HIGHLIGHT) ? [{ value: THEME_HIGHLIGHT, label: t("fmtHighlight"), paint: (b) => paintColor(b, THEME_HIGHLIGHT, "bg") }] : [],
-            onPick: (c) => pick(c),
-            onCustom: () => {
-              const apply = this.customColorTarget();
-              return (c) => pick(c, apply);
-            },
-            tip,
-          });
-          pal.classList.add("ggt-format-palette");
-          bar.append(pal);
-          pal.style.left = `${Math.max(0, anchor.offsetLeft)}px`;
-          open = { kind, el: pal };
-        },
-      });
-      bar.append(el);
-    };
-    split("text");
-    split("bg");
-    sep();
-    btn("is-clear", t("fmtClear"), { kind: "clear" }, iconBtn("eraser", "⌫"));
+    // 按下按钮不能让编辑框失焦（失焦就保存退出编辑了）：createFormatBar 已经拦了 pointerdown / mousedown
     doc.body.append(bar);
     return bar;
   }

@@ -1,27 +1,41 @@
 /**
  * 选中文字时浮出的格式栏（加粗、斜体、删除线、下划线、高亮、常用文字颜色、荧光笔颜色、清除）。
- * 脑图的节点编辑框和 Markdown 笔记的实时预览共用这一个，按钮、颜色、写进文件的格式都一样
+ * 脑图的节点编辑框、Markdown 笔记的实时预览、gogoga Table 的格子编辑框共用这一个（scripts/sync-table.mjs 的 SHARED），
+ * 按钮、颜色、写进文件的格式都一样。文案、图标、类名前缀由调用方给（这里不引用任何一边的 i18n）
  */
 
-import { type ColorKind, type ColorMemory, colorFormat, createColorSplit, createPalette, paintColor, refreshColorSplit, THEME_HIGHLIGHT } from "./color-palette";
+import { type ColorKind, type ColorMemory, colorFormat, createColorSplit, createPalette, paintColor, type PaletteText, refreshColorSplit, THEME_HIGHLIGHT } from "./color-palette";
 
 export { colorFormat, highlightFormat } from "./color-palette";
 import { type InlineFormat } from "./format";
-import { paletteText, t } from "./i18n";
-import { colorName } from "./color-names";
 
-/** 颜色的说明：🔴 这些和主题高亮用文字，其余就是色值；文字颜色在设置里起了名字的写成「核心观点（#e03e3e）」 */
-export function colorTitle(color: string, kind?: ColorKind): string {
-  const base = color === THEME_HIGHLIGHT ? t("palette.themeHighlight") : color;
-  const name = kind === "text" ? colorName("text", color) : "";
-  return name ? t("color.named", { name, color: base }) : base;
+/** 格式栏上的文字（按钮说明、色板里的几行字） */
+export interface FormatBarText {
+  bold: string;
+  italic: string;
+  strike: string;
+  underline: string;
+  highlight: string;
+  clear: string;
+  textColor: string;
+  highlightColor: string;
+  textMore: string;
+  bgMore: string;
+  noText: string;
+  noHighlight: string;
+  themeHighlight: string;
+  link?: string;
+  palette: PaletteText;
 }
 
 export interface FormatBarOptions {
+  /** 类名前缀：脑图 mm（mm-format-bar / mm-format-btn …），表格 ggt；样式各自写 */
+  ns?: string;
+  text: FormatBarText;
+  /** 色块的说明（文字颜色起了名字的、主题高亮等） */
+  colorLabel?: (color: string, kind: ColorKind) => string;
   textColors: string[];
   highlightColors: string[];
-  /** 下划线的快捷键说明，比如 ⌘U */
-  underlineKey: string;
   icon: (name: "highlighter" | "eraser" | "link" | "split") => HTMLElement;
   tip: (el: HTMLElement, text: string) => void;
   onFormat: (fmt: InlineFormat) => void;
@@ -29,9 +43,8 @@ export interface FormatBarOptions {
   memory?: ColorMemory;
   /** 色板里点「自定义…」：系统取色器会让编辑器失焦，宿主先记下要上色的地方，返回之后上格式用的函数 */
   onCustom?: () => (fmt: InlineFormat) => void;
-  /** 选中的字做成笔记链接（给了才有这个按钮）；linkKey 是快捷键说明，比如 ⌘K */
+  /** 选中的字做成笔记链接（给了才有这个按钮，说明文字在 text.link） */
   onLink?: () => void;
-  linkKey?: string;
   /** 「拆分」按钮的下拉：几种拆分方式（给了才有这个按钮） */
   split?: { title: string; items: { label: string; run: () => void }[] };
 }
@@ -39,7 +52,9 @@ export interface FormatBarOptions {
 /** 造一个格式栏（还没挂到页面上）。按下按钮不会让编辑器失焦，选区留着 */
 export function createFormatBar(doc: Document, o: FormatBarOptions): HTMLElement {
   const bar = doc.createElement("div");
-  bar.className = "mm-format-bar";
+  const ns = o.ns ?? "mm";
+  const tx = o.text;
+  bar.className = `${ns}-format-bar`;
   bar.addEventListener("pointerdown", (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
@@ -47,7 +62,7 @@ export function createFormatBar(doc: Document, o: FormatBarOptions): HTMLElement
   bar.addEventListener("mousedown", (ev) => ev.preventDefault());
   const btn = (cls: string, title: string, fmt: InlineFormat, fill?: (b: HTMLButtonElement) => void) => {
     const b = doc.createElement("button");
-    b.className = `mm-format-btn ${cls}`;
+    b.className = `${ns}-format-btn ${cls}`;
     b.type = "button";
     b.setAttribute("aria-label", title);
     o.tip(b, title);
@@ -61,15 +76,15 @@ export function createFormatBar(doc: Document, o: FormatBarOptions): HTMLElement
   };
   const sep = () => {
     const s = doc.createElement("span");
-    s.className = "mm-format-sep";
+    s.className = `${ns}-format-sep`;
     bar.append(s);
   };
-  btn("is-bold", t("format.bold"), { kind: "bold" }, (b) => (b.textContent = "B"));
-  btn("is-italic", t("format.italic"), { kind: "italic" }, (b) => (b.textContent = "I"));
-  btn("is-strike", t("format.strike"), { kind: "strike" }, (b) => (b.textContent = "S"));
-  btn("is-underline", t("format.underline", { key: o.underlineKey }), { kind: "underline" }, (b) => (b.textContent = "U"));
+  btn("is-bold", tx.bold, { kind: "bold" }, (b) => (b.textContent = "B"));
+  btn("is-italic", tx.italic, { kind: "italic" }, (b) => (b.textContent = "I"));
+  btn("is-strike", tx.strike, { kind: "strike" }, (b) => (b.textContent = "S"));
+  btn("is-underline", tx.underline, { kind: "underline" }, (b) => (b.textContent = "U"));
   // Markdown 自己的高亮 ==文字==（和 Typora 的「高亮」一样），和 B I S U 一组；荧光笔色板里的「主题高亮」是同一个写法
-  btn("is-mark", t("format.highlight"), { kind: "highlight" }, (b) => b.append(Object.assign(doc.createElement("mark"), { textContent: "H" })));
+  btn("is-mark", tx.highlight, { kind: "highlight" }, (b) => b.append(Object.assign(doc.createElement("mark"), { textContent: "H" })));
   sep();
   // 文字颜色、荧光笔：左半边套用上次的颜色，▾ 打开色板（和节点浮动工具栏一样）
   const local: Record<string, string> = {};
@@ -89,8 +104,8 @@ export function createFormatBar(doc: Document, o: FormatBarOptions): HTMLElement
     const el = createColorSplit({
       doc,
       cls: kind === "text" ? "is-text-color" : "is-highlighter",
-      title: kind === "text" ? t("bar.textColor") : t("bar.highlight"),
-      caretTitle: kind === "text" ? t("palette.textMore") : t("palette.bgMore"),
+      title: kind === "text" ? tx.textColor : tx.highlightColor,
+      caretTitle: kind === "text" ? tx.textMore : tx.bgMore,
       face: (f) => {
         if (kind === "text") f.textContent = "A";
         else f.append(o.icon("highlighter"));
@@ -117,17 +132,17 @@ export function createFormatBar(doc: Document, o: FormatBarOptions): HTMLElement
           apply(colorFormat(kind, c));
         };
         const pal = createPalette(doc, {
-          text: paletteText(),
+          text: tx.palette,
           common: common(kind),
           recent: mem.recent(kind),
           alpha: true,
           defaultAlpha: kind === "text" ? 100 : 60,
           paint: (b, c) => paintColor(b, c, kind),
-          label: (c) => colorTitle(c, kind),
-          noneLabel: kind === "text" ? t("palette.noText") : t("palette.noHighlight"),
+          label: (c) => (o.colorLabel ? o.colorLabel(c, kind) : c === THEME_HIGHLIGHT ? tx.themeHighlight : c),
+          noneLabel: kind === "text" ? tx.noText : tx.noHighlight,
           extras:
             kind === "bg" && !common("bg").includes(THEME_HIGHLIGHT)
-              ? [{ value: THEME_HIGHLIGHT, label: t("palette.themeHighlight"), paint: (b) => paintColor(b, THEME_HIGHLIGHT, "bg") }]
+              ? [{ value: THEME_HIGHLIGHT, label: tx.themeHighlight, paint: (b) => paintColor(b, THEME_HIGHLIGHT, "bg") }]
               : [],
           onPick: (c) => pick(c),
           onCustom: () => {
@@ -136,7 +151,7 @@ export function createFormatBar(doc: Document, o: FormatBarOptions): HTMLElement
           },
           tip: o.tip,
         });
-        pal.classList.add("mm-format-palette");
+        pal.classList.add(`${ns}-format-palette`);
         bar.append(pal);
         pal.style.left = `${Math.max(0, anchor.offsetLeft)}px`;
         open = { kind, el: pal };
@@ -150,9 +165,9 @@ export function createFormatBar(doc: Document, o: FormatBarOptions): HTMLElement
   if (o.onLink) {
     const onLink = o.onLink;
     const b = doc.createElement("button");
-    b.className = "mm-format-btn is-link";
+    b.className = `${ns}-format-btn is-link`;
     b.type = "button";
-    const title = t("format.link", { key: o.linkKey ?? "" });
+    const title = tx.link ?? "";
     b.setAttribute("aria-label", title);
     o.tip(b, title);
     b.append(o.icon("link"));
@@ -162,13 +177,13 @@ export function createFormatBar(doc: Document, o: FormatBarOptions): HTMLElement
     });
     bar.append(b);
   }
-  btn("is-clear", t("format.clear"), { kind: "clear" }, (b) => b.append(o.icon("eraser")));
+  btn("is-clear", tx.clear, { kind: "clear" }, (b) => b.append(o.icon("eraser")));
   // 拆分：点开是一列拆分方式（和右键「拆成子节点」的二级菜单一样），选一种就把选中的文字拆成子节点
   if (o.split?.items.length) {
     const split = o.split;
     sep();
     const b = doc.createElement("button");
-    b.className = "mm-format-btn is-split";
+    b.className = `${ns}-format-btn is-split`;
     b.type = "button";
     b.setAttribute("aria-label", split.title);
     o.tip(b, split.title);
@@ -178,7 +193,7 @@ export function createFormatBar(doc: Document, o: FormatBarOptions): HTMLElement
       if (open?.kind === "split") return closePalette();
       closePalette();
       const menu = doc.createElement("div");
-      menu.className = "mm-palette mm-format-palette mm-split-menu";
+      menu.className = `mm-palette ${ns}-format-palette mm-split-menu`;
       menu.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         e.stopPropagation();

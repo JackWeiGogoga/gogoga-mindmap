@@ -98,6 +98,7 @@ import { noteMarkersExtension } from "./note-markers";
 import { markerWrapGuard } from "./note-markers-core";
 import { isTableCellEditor, noteFormatBarExtension } from "./note-format-bar";
 import type { FormatBarOptions } from "./format-bar";
+import { colorTitle, formatBarText } from "./format-bar-text";
 import { noteColorsExtension, paintNoteColors } from "./note-colors";
 import { textIsMindMap } from "./note-colors-core";
 import { mindmapBlockInsert } from "./insert-block-core";
@@ -3039,7 +3040,8 @@ export default class MindMapPlugin extends Plugin {
       textColors: parseColorList(this.settings.textColors),
       highlightColors: parseColorList(this.settings.highlightColors, true),
       memory: this.colorMemory,
-      underlineKey: Platform.isMacOS ? "⌘U" : "Ctrl+U",
+      text: formatBarText(Platform.isMacOS ? "⌘U" : "Ctrl+U"),
+      colorLabel: colorTitle,
       icon: (name) => {
         const span = createSpan({ cls: "mm-icon" });
         setIcon(span, name);
