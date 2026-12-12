@@ -281,14 +281,15 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-summary {
   position: absolute;
   box-sizing: border-box;
-  max-width: 240px;
+  /* 字号跟括住的节点（canvas.ts matchSummaryFont 写在 style 上），最宽约 18 个字 */
+  max-width: 18.5em;
   padding: 3px 9px;
   border: 1.5px solid var(--mm-line);
   border-radius: 6px;
   background: var(--mm-bg, transparent);
   font-family: var(--mm-font);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: calc(var(--mm-node-size, 14px) * var(--mm-font-scale, 1));
+  line-height: 1.4;
   color: inherit;
   cursor: default;
   user-select: none;

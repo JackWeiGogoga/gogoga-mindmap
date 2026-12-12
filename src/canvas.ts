@@ -4873,6 +4873,7 @@ export class MindMapCanvas {
             }
             el.classList.toggle("is-empty", !c.summary.text);
           }
+          this.matchSummaryFont(el, c);
           const w = c.summary.width;
           el.classList.toggle("has-width", !!w);
           el.setCssStyles({ width: w ? `${w}px` : "" });
@@ -4887,6 +4888,22 @@ export class MindMapCanvas {
       el.remove();
       this.summaryLabels.delete(id);
     }
+  }
+
+  /**
+   * 概要文字和它括住的节点一样大（群友反馈：概要比节点小一号）：量括住的第一个节点的字号，去掉那个节点自己的放大缩小；
+   * 按层级的样式、自定义主题、设置里的脑图字号都跟着走。节点还没画出来（虚拟化时在屏幕外）就用样式表里的默认
+   */
+  private matchSummaryFont(el: HTMLElement, start: MindNode): void {
+    const node = this.els.get(start.id);
+    let px = "";
+    if (node) {
+      const cs = this.el.win.getComputedStyle(node);
+      const k = parseFloat(cs.getPropertyValue("--mm-text-scale")) || 1;
+      const fs = parseFloat(cs.fontSize) / k;
+      if (fs > 0) px = `${Math.round(fs * 100) / 100}px`;
+    }
+    if (el.style.fontSize !== px) el.setCssStyles({ fontSize: px });
   }
 
   /** 概要文字和节点文字用同一套行内 Markdown：链接能点、能悬停预览，公式、图片也照样渲染 */
@@ -4964,6 +4981,7 @@ export class MindMapCanvas {
         this.xsumLabels.set(n.id, el);
       }
       this.summaryStart.set(el, n);
+      this.matchSummaryFont(el, n);
       if (el.style.display === "none") el.setCssStyles({ display: "" });
       if (this.editingX !== n) {
         const raw = n.xsummary.text || t("canvas.summaryDefault");
