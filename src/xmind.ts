@@ -566,7 +566,7 @@ export function sheetFiles(sheet: XmindSheet): { src: string; name: string; data
 export function xmindFileName(src: string, title: string): string {
   const base = src.split("/").pop() ?? "attachment";
   const ext = /\.([A-Za-z0-9]{1,8})$/.exec(base)?.[1];
-  const clean = title.replace(/[\\/:*?"<>|#^\[\]]+/g, " ").replace(/\s+/g, " ").trim();
+  const clean = title.replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim();
   if (!clean) return base;
   return ext && !clean.toLowerCase().endsWith(`.${ext.toLowerCase()}`) ? `${clean}.${ext}` : clean;
 }
