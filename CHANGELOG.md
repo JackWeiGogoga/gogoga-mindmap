@@ -4,7 +4,13 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Relationship lines can have their own color (#83): right-click a line → Line color. The line and its arrows change together, using the same colors as topics.
+- Relationship labels get the format bar (#83): as with summaries, select text while editing to make it bold or italic, color it or highlight it. Shortcuts like ⌘B, ⌘I and ⌘U work too.
+
 ### Improved
+- When a topic's whole text has a color, its automatic number uses that color too (#83) instead of a fixed light gray.
+- Table topics get a "Follow theme" style: the header and borders use what your theme sets for Obsidian tables.
 - On phones and tablets, tapping a topic that is already selected starts editing with the cursor where you tapped; no more double tap (Bilibili feedback). Double tap still selects all or puts the cursor at the end, as set in settings.
 
 ### Fixed
