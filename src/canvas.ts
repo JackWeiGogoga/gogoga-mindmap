@@ -1124,6 +1124,11 @@ export class MindMapCanvas {
   /** 正在把节点里的图片 / 表格拖去别的节点（见 startCarry） */
   private carry: { what: CarryWhat; node: MindNode; ghost: HTMLElement; mark: HTMLElement; drop: { node: MindNode; side: Side } | null; onKey: (ev: KeyboardEvent) => void } | null = null;
   private lastTap: { node: MindNode; time: number } | null = null;
+  /**
+   * 触屏按下时这个节点已经是唯一选中的、按在文字上（不是链接、图片、勾选框）：松手没挪动就直接进编辑，光标放在点的位置。
+   * B 站 baka酱想上985哒 2026-12-12：手机上要双击、再点两次才能打字
+   */
+  private tapEditable: MindNode | null = null;
   /** 这次触摸按下时点到的元素：松手的 touchend 总是发给它，哪怕它已经从页面上拿掉了 */
   private touchTarget: EventTarget | null = null;
   /** 这次按下是不是落在播放器挡板上；双击挡板是「激活播放器」，不是「编辑文字」 */
@@ -3680,6 +3685,7 @@ export class MindMapCanvas {
       if (r) this.editRelLabel(r.rel);
     });
     label.addEventListener("contextmenu", (ev) => {
+      if (this.nativeTextMenu(ev)) return ev.stopPropagation();
       ev.preventDefault();
       ev.stopPropagation();
       const r = info(label);
@@ -4283,6 +4289,7 @@ export class MindMapCanvas {
       if (start && this.opts.editable) this.editBoxTitle(start);
     });
     el.addEventListener("contextmenu", (ev) => {
+      if (this.nativeTextMenu(ev)) return ev.stopPropagation();
       ev.preventDefault();
       ev.stopPropagation();
       const start = this.boxTitleStart.get(el);
@@ -4957,6 +4964,7 @@ export class MindMapCanvas {
       if (start && this.opts.editable) this.editSummary(start);
     });
     el.addEventListener("contextmenu", (ev) => {
+      if (this.nativeTextMenu(ev)) return ev.stopPropagation();
       ev.preventDefault();
       ev.stopPropagation();
       const start = this.summaryStart.get(el);
@@ -5042,6 +5050,7 @@ export class MindMapCanvas {
       if (start && this.opts.editable) this.editSummary(start, false, true);
     });
     el.addEventListener("contextmenu", (ev) => {
+      if (this.nativeTextMenu(ev)) return ev.stopPropagation();
       ev.preventDefault();
       ev.stopPropagation();
       const start = startOf();
@@ -5534,6 +5543,7 @@ export class MindMapCanvas {
       if (n && this.opts.editable) this.editCallout(n);
     });
     el.addEventListener("contextmenu", (ev) => {
+      if (this.nativeTextMenu(ev)) return ev.stopPropagation();
       ev.preventDefault();
       ev.stopPropagation();
       const n = this.calloutNode.get(el);
@@ -8691,6 +8701,8 @@ export class MindMapCanvas {
         const node = this.nodeFromEl(nodeEl);
         if (!node) return;
         if (this.editing === node) return;
+        this.tapEditable =
+          ev.pointerType === "touch" && this.selected.size === 1 && this.selected.has(node) && !this.editing && this.tapEditTarget(target) ? node : null;
         if (ev.button === 2 && ev.pointerType === "mouse") {
           // 右键按住拖动平移画布，按在节点上也行（节点密的图里不用找空白）；没拖动就松开，照常弹节点菜单
           if (this.editing) this.commitEdit();
@@ -8856,6 +8868,16 @@ export class MindMapCanvas {
           } else {
             this.editOnDoubleTap(tapped);
             if (ev.pointerType !== "mouse" && this.editing === tapped) this.skipTapMouse();
+          }
+        } else if (ev.pointerType === "touch" && this.tapEditable === tapped && this.canTapEdit()) {
+          // 已经选中的节点再点一下：直接编辑，光标放在点的位置（双击照旧按设置全选或放到末尾）
+          this.lastTap = null;
+          this.tapEditable = null;
+          this.startEdit(tapped);
+          if (this.editing === tapped) {
+            this.caretAtPoint(ev.clientX, ev.clientY);
+            this.skipTapMouse();
+            this.swallowSecondTap();
           }
         } else {
           this.lastTap = { node: tapped, time: now };
@@ -9059,6 +9081,7 @@ export class MindMapCanvas {
     this.on(el, "contextmenu", (ev) => {
       const target = ev.target as HTMLElement;
       if (target.closest(".gg-mm-toolbar, .mm-popover, .mm-nodebar, .gg-mm-search, .mm-menu, .mm-crumbs")) return;
+      if (this.nativeTextMenu(ev)) return;
       ev.preventDefault();
       if (this.opts.embedded) ev.stopPropagation();
       // 右键正按着、可能要拖动平移（macOS 按下就发 contextmenu）：等松开再决定弹不弹
@@ -9320,6 +9343,46 @@ export class MindMapCanvas {
       },
       { once: true, passive: false },
     );
+  }
+
+  /** 按在节点文字上、不是链接 / 图片 / 勾选框 / 公式这些点了有别的作用的地方 */
+  private tapEditTarget(target: HTMLElement): boolean {
+    return !!target.closest(".mm-label") && !target.closest("a, img, input, button, .internal-link, .external-link, .tag, .mm-toggle, .mm-progress, .math, .mm-image");
+  }
+
+  /** 单击进编辑只在能改的画布上：嵌入里点了是打开文件、背诵和演示时点击另有用处 */
+  private canTapEdit(): boolean {
+    return !!this.opts.editable && !this.opts.onOpenFile && !this.recite && !this.present && !this.downOnImage && !this.downOnShield && !this.downOnPreview;
+  }
+
+  /**
+   * 单击已选中的节点进了编辑，用户其实是在双击：第二下落在刚出现的编辑框里，安卓会当成双击选中一个词。
+   * 紧跟着（双击间隔内）的这一下拦掉系统手势，按双击进编辑处理：照设置全选或把光标放到末尾
+   */
+  private swallowSecondTap(): void {
+    const dom = this.nodeEditor?.view.dom;
+    if (!dom) return;
+    const at = performance.now();
+    dom.addEventListener(
+      "touchstart",
+      (e: TouchEvent) => {
+        if (performance.now() - at > 450 || !e.cancelable || e.touches.length !== 1) return;
+        e.preventDefault();
+        const ed = this.nodeEditor;
+        if (!ed || ed.view.dom !== dom) return;
+        if (this.opts.caretAtEnd?.()) ed.select(ed.text.length);
+        else ed.select(0, ed.text.length);
+      },
+      { once: true, passive: false },
+    );
+  }
+
+  /** 编辑框里把光标放到屏幕上这一点（点在文字外面就放到最近的位置） */
+  private caretAtPoint(x: number, y: number): void {
+    const ed = this.nodeEditor;
+    if (!ed) return;
+    const pos = ed.view.posAtCoords({ x, y }, false);
+    ed.select(Math.max(0, Math.min(pos ?? ed.text.length, ed.text.length)));
   }
 
   private editOnDoubleTap(node: MindNode): void {
@@ -11267,6 +11330,9 @@ export class MindMapCanvas {
       },
     });
     if (caret && this.nodeEditor) this.nodeEditor.select(caret === "start" ? 0 : this.nodeEditor.text.length);
+    // 手机、平板上长按选中的字，系统会当成拖动这段字：松手落回原处，编辑框失去焦点、编辑就结束了（双击进编辑默认全选，长按想调出复制菜单时最常碰到）。
+    // 节点里的字没有拖出去的用处，触屏上不让拖，长按就是选字、弹系统菜单
+    if (this.touchUi()) this.nodeEditor?.view.dom.addEventListener("dragstart", (e) => e.preventDefault());
     // 只有这个节点换成了编辑框、尺寸可能变了：只重新量它（大图上全部重量、位置全部重写要几百毫秒，见 e2e t_bench）
     this.reflow(node);
     // 双击进入编辑时文字已经全选：选区是建编辑框时就给好的，不会触发 onSelect，格式栏要自己叫一次（等排好版、拿到焦点）。
@@ -11869,6 +11935,14 @@ export class MindMapCanvas {
 
   private touchUi(): boolean {
     return this.el.ownerDocument.body.classList.contains("is-mobile");
+  }
+
+  /**
+   * 手机、平板上在正在编辑的文字里长按（B 站 baka酱想上985哒 2026-12-12）：交给系统选词、弹复制 / 搜索菜单。
+   * 原来右键处理一律 preventDefault，安卓长按发的 contextmenu 被拦下，选不了字、也弹不出菜单
+   */
+  private nativeTextMenu(ev: Event): boolean {
+    return this.touchUi() && !!(ev.target as HTMLElement | null)?.closest?.(".cm-editor, [contenteditable='true']");
   }
 
   private setSearchList(open: boolean): void {
@@ -14508,6 +14582,7 @@ export class MindMapCanvas {
       if (n && this.opts.editable && !this.recite) this.editNoteCard(n, el, body ? this.noteSpot(body, ev, n) : undefined);
     });
     el.addEventListener("contextmenu", (ev) => {
+      if (this.nativeTextMenu(ev)) return ev.stopPropagation();
       ev.preventDefault();
       ev.stopPropagation();
       const n = this.noteNode.get(el);
