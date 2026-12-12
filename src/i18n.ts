@@ -99,6 +99,7 @@ const en = {
   "xmind.lost.summaries": "{n} summaries",
   "xmind.lost.comments": "{n} comments",
   "xmind.lost.images": "{n} images missing from the file",
+  "xmind.lost.links": "{n} links (to another XMind file, to a missing topic, or an attachment missing from the file)",
 
   // export.ts
   "export.readFailed": "Read failed",
@@ -1315,6 +1316,7 @@ const zh: Record<Key, string> = {
   "xmind.lost.summaries": "{n} 个概要",
   "xmind.lost.comments": "{n} 条评论",
   "xmind.lost.images": "{n} 张图片（文件里缺图片）",
+  "xmind.lost.links": "{n} 个超链接（跳到别的 XMind 文件、跳到找不到的主题，或文件里缺附件）",
 
   "export.readFailed": "读取失败",
   "export.nothing": "没有可导出的内容",

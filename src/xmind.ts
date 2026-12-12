@@ -28,6 +28,11 @@ export interface XmindTopic {
   callout?: string;
   /** 主题上的图片：src 是包里的路径（去掉 xap: 前缀），after 为真时图片排在文字后面 */
   image?: { src: string; width?: number; after?: boolean };
+  /**
+   * 主题上的超链接（XMind 的 href / xlink:href），原样留着，转换时再换成节点文字上的链接：
+   * 网址、file://、mailto: 这类写成 [文字](地址)；xap: 是包里的附件，存进 vault；xmind:#id 跳到同一张图里的主题
+   */
+  href?: string;
   /** XMind 的结构（structureClass / structure-class），原样留着，转换时再对应到插件的结构 */
   structure?: string;
   children: XmindTopic[];
@@ -84,6 +89,8 @@ export interface XmindLost {
   comments: number;
   /** 主题上有图片、包里却找不到图片文件的 */
   images: number;
+  /** 带不过来的超链接：跳到别的 XMind 文件、跳到找不到的主题、包里缺附件 */
+  links: number;
 }
 
 /** XMind 的关联线：两端是主题 id */
@@ -101,9 +108,11 @@ export interface XmindSheet {
   relationships?: XmindRelationship[];
   /** 这张图用到、包里也找得到的图片：包内路径 → 文件内容 */
   images?: Map<string, Uint8Array>;
+  /** 主题上的附件（超链接是 xap:attachments/…）：包内路径 → 文件内容 */
+  files?: Map<string, Uint8Array>;
 }
 
-const noLoss = (): XmindLost => ({ detached: 0, relationships: 0, summaries: 0, comments: 0, images: 0 });
+const noLoss = (): XmindLost => ({ detached: 0, relationships: 0, summaries: 0, comments: 0, images: 0, links: 0 });
 
 /** "xap:resources/a.png" → "resources/a.png"；不是包内图片（外链等）返回 null */
 function packagePath(src: string | undefined): string | null {
@@ -213,6 +222,7 @@ interface JsonTopic {
   branch?: string;
   style?: { properties?: Record<string, string> };
   labels?: string[];
+  href?: string;
 }
 
 interface JsonSheet {
@@ -258,6 +268,7 @@ function fromJsonTopic(t: JsonTopic, lost: XmindLost = noLoss(), isRoot = false)
     folded: t.branch === "folded" || undefined,
     callout: calloutText((t.children?.callout ?? []).map((c) => c.title)),
     image: imageOf(t.image?.src, t.image?.width, t.image?.align),
+    href: t.href?.trim() || undefined,
     structure: t.structureClass || undefined,
     children: [
       ...(t.children?.attached ?? []).map((c) => fromJsonTopic(c, lost)),
@@ -417,6 +428,7 @@ function fromXmlTopic(el: XEl, lost: XmindLost = noLoss(), isRoot = false): Xmin
     title,
     note: plain || undefined,
     image: img ? imageOf(img.attrs["xhtml:src"] ?? img.attrs["src"], Number(img.attrs["svg:width"]), img.attrs["align"]) : undefined,
+    href: (el.attrs["xlink:href"] ?? el.attrs["href"])?.trim() || undefined,
     folded: el.attrs["branch"] === "folded" || undefined,
     callout: calloutText(callouts),
     structure: el.attrs["structure-class"] || undefined,
@@ -464,7 +476,10 @@ export async function parseXmind(buf: ArrayBuffer): Promise<XmindSheet[]> {
   const xml = entries.get("content.xml");
   const sheets = json ? parseContentJson(decoder.decode(json)) : xml ? parseContentXml(decoder.decode(xml)) : null;
   if (!sheets) throw new Error(t("xmind.noContent"));
-  for (const sheet of sheets) attachImages(sheet, sheet.root, entries);
+  for (const sheet of sheets) {
+    attachImages(sheet, sheet.root, entries);
+    attachFiles(sheet, entries);
+  }
   // XMind 8 的评论在单独的 comments.xml 里，按 object-id 归到所在的工作表
   const comments = entries.get("comments.xml");
   if (comments) {
@@ -489,6 +504,71 @@ function attachImages(sheet: XmindSheet, topic: XmindTopic, entries: Map<string,
     }
   }
   for (const c of topic.children) attachImages(sheet, c, entries);
+}
+
+/** 这张图里所有主题（含概要主题） */
+function eachTopic(t: XmindTopic, fn: (t: XmindTopic) => void): void {
+  fn(t);
+  if (t.summary?.topic) eachTopic(t.summary.topic, fn);
+  for (const c of t.children) eachTopic(c, fn);
+}
+
+/** XMind 主题内部链接 "xmind:#id"（同一个文件里）→ id；跳到别的文件的（xmind:路径#id、xmind:#sheet 外的）返回 null */
+function topicLinkId(href: string): string | null | undefined {
+  if (!/^xmind:/i.test(href)) return undefined;
+  const m = /^xmind:#([^#/?]+)$/i.exec(href);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+/**
+ * 超链接里带不过来的算进丢失并去掉：附件包里没有、跳到别的 XMind 文件、跳到这张图里没有的主题。
+ * 附件取出来挂到工作表上，转换时存进 vault
+ */
+function attachFiles(sheet: XmindSheet, entries: Map<string, Uint8Array>): void {
+  const byId = new Map<string, XmindTopic>();
+  eachTopic(sheet.root, (t) => t.id && byId.set(t.id, t));
+  // 目标自己也带超链接、图片，或文字里有 [ ] | # ^ 的：转成标题后 [[#标题]] 写不出来，也算带不过来（先记下原来的，下面会去掉一些 href）
+  const unlinkable = new Set<XmindTopic>();
+  eachTopic(sheet.root, (t) => (t.href || t.image || /[[\]|#^]/.test(t.title)) && unlinkable.add(t));
+  eachTopic(sheet.root, (t) => {
+    if (!t.href) return;
+    const path = packagePath(t.href);
+    if (path) {
+      const data = entries.get(path);
+      if (data) (sheet.files ??= new Map()).set(path, data);
+      else {
+        sheet.lost.links += 1;
+        t.href = undefined;
+      }
+      return;
+    }
+    const id = topicLinkId(t.href);
+    if (id === undefined) return;
+    const to = id === null ? undefined : byId.get(id);
+    if (!to || to === t || unlinkable.has(to)) {
+      sheet.lost.links += 1;
+      t.href = undefined;
+    }
+  });
+}
+
+/** 要存进 vault 的附件：包内路径、文件名（取自用到它的第一个主题的文字）、内容 */
+export function sheetFiles(sheet: XmindSheet): { src: string; name: string; data: Uint8Array }[] {
+  const names = new Map<string, string>();
+  eachTopic(sheet.root, (t) => {
+    const path = t.href ? packagePath(t.href) : null;
+    if (path && !names.has(path)) names.set(path, xmindFileName(path, t.title));
+  });
+  return [...(sheet.files ?? [])].map(([src, data]) => ({ src, name: names.get(src) ?? xmindFileName(src, ""), data }));
+}
+
+/** 附件存成文件时用的名字：XMind 里附件主题的文字一般就是文件名，没扩展名时补上包里的 */
+export function xmindFileName(src: string, title: string): string {
+  const base = src.split("/").pop() ?? "attachment";
+  const ext = /\.([A-Za-z0-9]{1,8})$/.exec(base)?.[1];
+  const clean = title.replace(/[\\/:*?"<>|#^\[\]]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!clean) return base;
+  return ext && !clean.toLowerCase().endsWith(`.${ext.toLowerCase()}`) ? `${clean}.${ext}` : clean;
 }
 
 const IMAGE_TYPES: Record<string, string> = {
@@ -525,7 +605,7 @@ export function sheetImageUrls(sheet: XmindSheet): { link: (src: string) => stri
 
 /** 提示里列出的丢失项；没有返回空串 */
 export function describeLost(lost: XmindLost): string {
-  const items = (["detached", "relationships", "summaries", "comments", "images"] as const)
+  const items = (["detached", "relationships", "summaries", "comments", "images", "links"] as const)
     .filter((k) => lost[k] > 0)
     .map((k) => t(`xmind.lost.${k}`, { n: lost[k] }));
   return items.length ? t("xmind.lost", { items: items.join(t("xmind.lost.sep")) }) : "";
@@ -541,14 +621,46 @@ function withImage(title: string, image: XmindTopic["image"], link: string | nul
   return image.after ? `${title} ${img}` : `${img} ${title}`;
 }
 
+/** 链接文字里的方括号、反斜杠转义，免得提前结束 [文字] */
+const mdLinkText = (s: string) => s.replace(/[\\[\]]/g, (c) => `\\${c}`);
+/** 链接地址带空格、括号时用 <…> 包起来（CommonMark 的写法），里面的 < > 编码掉 */
+function mdDest(url: string): string {
+  return /[\s()<>]/.test(url) ? `<${url.replace(/</g, "%3C").replace(/>/g, "%3E")}>` : url;
+}
+/** 双链的显示文字里去掉会提前结束链接的字符 */
+const wikiAlias = (s: string) => s.replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * 节点文字加上超链接：网址、本地文件、mailto 写成 [文字](地址)；包里的附件写成 [[附件|文字]]；
+ * 没文字时用地址 / 附件名当文字。跳到主题的（xmind:#id）这里不管，建完整棵树再补
+ */
+function withLink(title: string, href: string | undefined, fileLink?: (src: string) => string | null): string {
+  if (!href || /^xmind:/i.test(href)) return title;
+  const path = packagePath(href);
+  if (path) {
+    const link = fileLink?.(path);
+    if (!link) return title;
+    const alias = wikiAlias(title);
+    return alias && alias !== link ? `[[${link}|${alias}]]` : `[[${link}]]`;
+  }
+  return `[${mdLinkText(title || href)}](${mdDest(href)})`;
+}
+
 /**
  * imageLink：把包内图片路径换成节点里能用的链接（只读显示用 blob: 地址，转换时用存进 vault 的附件）；
  * 不给或返回 null 时只留文字
  */
-export function xmindSheetToDoc(sheet: XmindSheet, style: Partial<DocStyle> = {}, imageLink?: (src: string) => string | null): MindDoc {
+export function xmindSheetToDoc(
+  sheet: XmindSheet,
+  style: Partial<DocStyle> = {},
+  imageLink?: (src: string) => string | null,
+  fileLink?: (src: string) => string | null,
+): MindDoc {
   const st: DocStyle = { ...DEFAULT_STYLE, ...style };
   const maxHeading = Math.min(headingMax(), Math.max(1, st.maxHeadingLevel));
   const byId = new Map<string, MindNode>();
+  /** 跳到别的主题的链接：建完整棵树、知道目标节点是标题还是列表项后再写 */
+  const topicLinks: { node: MindNode; id: string; title: string }[] = [];
   const rootStructure = xmindRootStructure(sheet.root.structure);
   /**
    * 分支的结构（%%layout=…%%）：和它在父节点那一层本来就是的结构一样时不写；
@@ -576,7 +688,7 @@ export function xmindSheetToDoc(sheet: XmindSheet, style: Partial<DocStyle> = {}
     const layout = parent ? layoutOf(t, ctx, axis, isFloat) : undefined;
     const node = createNode({
       parent,
-      text: withImage(t.title, t.image, t.image && imageLink ? imageLink(t.image.src) : null),
+      text: withImage(withLink(t.title, t.href, fileLink), t.image, t.image && imageLink ? imageLink(t.image.src) : null),
       note: t.note ?? "",
       color: t.color,
       folded: !!t.folded,
@@ -590,6 +702,8 @@ export function xmindSheetToDoc(sheet: XmindSheet, style: Partial<DocStyle> = {}
       level: asHeading ? depth + 1 : 0,
     });
     if (t.id) byId.set(t.id, node);
+    const target = t.href ? topicLinkId(t.href) : undefined;
+    if (target) topicLinks.push({ node, id: target, title: t.title });
     // 子节点：中心主题下按整张图的结构；设了自己结构的按它的；其余往下一层（时间轴、鱼骨图的分支里面换成树形图 / 逻辑图）
     const mine: Structure | undefined = !parent ? (rootStructure ?? "logic-right") : layout ? (layout === "fishbone" ? "fishbone-left" : layout) : undefined;
     const kidsInner = mine ?? (axis ? below(inner) : ctx);
@@ -599,6 +713,20 @@ export function xmindSheetToDoc(sheet: XmindSheet, style: Partial<DocStyle> = {}
   };
   const root = build(sheet.root, null, 0);
   if (!root.text) root.text = sheet.title;
+  // 跳到别的主题：目标是标题写 [[#标题|文字]]，是列表项给它加块 id 写 [[#^块id|文字]]
+  let k = 0;
+  for (const l of topicLinks) {
+    const to = byId.get(l.id);
+    if (!to || to === l.node) continue;
+    let ref: string;
+    // 解析时已经把写不出来的（目标带链接、图片、特殊字符）去掉了，标题文字就是 XMind 里的文字
+    if (to.kind === "heading") ref = `#${to.text.trim()}`;
+    else ref = `#^${(to.blockId ??= `xm${++k}`)}`;
+    const alias = wikiAlias(l.title);
+    const link = alias ? `[[${ref}|${alias}]]` : `[[${ref}]]`;
+    if (l.title) l.node.text = l.node.text.replace(l.title, () => link);
+    else l.node.text = l.node.text ? `${l.node.text} ${link}` : link;
+  }
   let n = 0;
   for (const r of sheet.relationships ?? []) {
     const from = byId.get(r.from);
@@ -612,6 +740,11 @@ export function xmindSheetToDoc(sheet: XmindSheet, style: Partial<DocStyle> = {}
   return { root, frontmatter: fm, preamble: "", rootFromHeading: true, style: st };
 }
 
-export function xmindSheetToMarkdown(sheet: XmindSheet, style: Partial<DocStyle> = {}, imageLink?: (src: string) => string | null): string {
-  return serializeMarkdown(xmindSheetToDoc(sheet, style, imageLink));
+export function xmindSheetToMarkdown(
+  sheet: XmindSheet,
+  style: Partial<DocStyle> = {},
+  imageLink?: (src: string) => string | null,
+  fileLink?: (src: string) => string | null,
+): string {
+  return serializeMarkdown(xmindSheetToDoc(sheet, style, imageLink, fileLink));
 }

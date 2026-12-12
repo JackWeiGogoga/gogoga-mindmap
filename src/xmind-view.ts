@@ -3,7 +3,7 @@ import { MindMapCanvas } from "./canvas";
 import { MARKDOWN_ICON, MINDMAP_ICON } from "./icon";
 import { t } from "./i18n";
 import { indentString } from "./settings";
-import { describeLost, imageExt, parseXmind, sheetImageUrls, XmindSheet, xmindRootStructure, xmindSheetToDoc, xmindSheetToMarkdown } from "./xmind";
+import { describeLost, imageExt, parseXmind, sheetFiles, sheetImageUrls, XmindSheet, xmindRootStructure, xmindSheetToDoc, xmindSheetToMarkdown } from "./xmind";
 import { VIEW_TYPE_MINDMAP } from "./view";
 import type MindMapPlugin from "./main";
 
@@ -134,7 +134,14 @@ export class XmindView extends FileView {
       const saved = await this.app.vault.createBinary(attachment, data.slice().buffer);
       links.set(src, this.app.metadataCache.fileToLinktext(saved, path));
     }
-    let md = xmindSheetToMarkdown(sheet, this.docStyle(), (src) => links.get(src) ?? null);
+    // 超链接到包里的附件（XMind 的「附件」）：用原来的文件名存成附件，节点文字写成 [[附件|文字]]
+    const files = new Map<string, string>();
+    for (const f of sheetFiles(sheet)) {
+      const attachment = await this.app.fileManager.getAvailablePathForAttachment(f.name, path);
+      const saved = await this.app.vault.createBinary(attachment, f.data.slice().buffer);
+      files.set(f.src, this.app.metadataCache.fileToLinktext(saved, path));
+    }
+    let md = xmindSheetToMarkdown(sheet, this.docStyle(), (src) => links.get(src) ?? null, (src) => files.get(src) ?? null);
     const icon = this.plugin.settings.listIcon;
     if (icon) md = md.replace(/^---\nmindmap: true\n/, `---\nmindmap: true\nicon: ${icon}\n`);
     const created = await this.app.vault.create(path, md);

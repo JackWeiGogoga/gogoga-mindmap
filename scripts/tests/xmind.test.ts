@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deflateRawSync } from "node:zlib";
-import { describeLost, parseXmind, readZip, xmindSheetToMarkdown } from "../../src/xmind";
+import { describeLost, parseXmind, readZip, sheetFiles, xmindSheetToMarkdown } from "../../src/xmind";
 
 /** 用 Node 的 zlib 手工拼一个最小 zip（deflate 或 stored） */
 function makeZip(files: Record<string, string>, stored = false): ArrayBuffer {
@@ -162,7 +162,7 @@ test("外框转成 %%box%%、概要转成 %%summary%%，不支持的内容计数
   ]);
   const [sheet] = await parseXmind(makeZip({ "content.json": json }));
   // 中心主题下的自由主题能转过来，不再算丢失
-  assert.deepEqual(sheet.lost, { detached: 0, relationships: 2, summaries: 0, comments: 0, images: 0 });
+  assert.deepEqual(sheet.lost, { detached: 0, relationships: 2, summaries: 0, comments: 0, images: 0, links: 0 });
   assert.equal(
     xmindSheetToMarkdown(sheet, { maxHeadingLevel: 2 }),
     `---
@@ -188,7 +188,7 @@ mindmap: true
 `,
   );
   assert.ok(describeLost(sheet.lost).length > 0);
-  assert.equal(describeLost({ detached: 0, relationships: 0, summaries: 0, comments: 0, images: 0 }), "");
+  assert.equal(describeLost({ detached: 0, relationships: 0, summaries: 0, comments: 0, images: 0, links: 0 }), "");
 
   const xml = `<xmap-content><sheet id="s"><title>X</title>
     <topic id="t1"><title>根</title>
@@ -204,7 +204,7 @@ mindmap: true
   const [x] = await parseXmind(makeZip({ "content.xml": xml, "comments.xml": comments }));
   // 中心主题下的自由主题转过来；挂在别的主题下的自由主题还不支持，仍算丢掉
   // 两端都是主题的关联线转过来了，不算丢
-  assert.deepEqual(x.lost, { detached: 1, relationships: 0, summaries: 0, comments: 1, images: 0 });
+  assert.deepEqual(x.lost, { detached: 1, relationships: 0, summaries: 0, comments: 1, images: 0, links: 0 });
   assert.match(xmindSheetToMarkdown(x, { maxHeadingLevel: 2 }), /## 浮\n%%float x=-240 y=90%%/);
   assert.match(xmindSheetToMarkdown(x, { maxHeadingLevel: 2 }), /## 甲\n%%box=2 "两个" summary=2 "概括" rel=r1%%\n\n## 乙\n%%id=r1%%/);
 });
@@ -393,4 +393,61 @@ test("结构：content.xml（XMind 8）的 structure-class；没有结构的文�
   const pm = xmindSheetToMarkdown(plain[0]);
   assert.match(pm, /^---\nmindmap: true\n---/);
   assert.doesNotMatch(pm, /layout=|mindmap-structure/);
+});
+
+test("超链接：网址、本地文件、附件、跳到主题都带过来（B 站 讨厌社长 2026-12-12）", async () => {
+  const content = [{
+    id: "s", title: "S",
+    rootTopic: {
+      id: "r", title: "根",
+      children: { attached: [
+        { id: "a", title: "官网 [新]", href: "https://obsidian.md/a (b)" },
+        { id: "b", title: "", href: "https://x.com" },
+        { id: "c", title: "报告", href: "file:///Users/me/a.pdf" },
+        { id: "d", title: "附件说明.pdf", href: "xap:attachments/123.pdf" },
+        { id: "e", title: "去甲", href: "xmind:#a" },
+        { id: "f", title: "缺的附件", href: "xap:attachments/none.pdf" },
+        { id: "g", title: "别的文件", href: "xmind:/other.xmind#x" },
+        { id: "h", title: "找不到的主题", href: "xmind:#nope" },
+        { id: "i", title: "跳深层", href: "xmind:#k" },
+        { id: "i2", title: "跳标题", href: "xmind:#j" },
+        { id: "j", title: "层", children: { attached: [{ id: "jj", title: "层2", children: { attached: [{ id: "k", title: "深" }] } }] } },
+      ] },
+    },
+  }];
+  const [sheet] = await parseXmind(makeZip({ "content.json": JSON.stringify(content), "attachments/123.pdf": "PDF" }));
+  assert.equal(sheet.lost.links, 4);
+  assert.match(describeLost(sheet.lost), /4/);
+  const files = sheetFiles(sheet);
+  assert.deepEqual(files.map((f) => [f.src, f.name]), [["attachments/123.pdf", "附件说明.pdf"]]);
+  const md = xmindSheetToMarkdown(sheet, { maxHeadingLevel: 2 }, undefined, (src) => (src === "attachments/123.pdf" ? "附件说明.pdf" : null));
+  if (process.env.SHOW_MD) console.log(md);
+  assert.match(md, /^## \[官网 \\\[新\\\]\]\(<https:\/\/obsidian\.md\/a \(b\)>\)$/m);
+  assert.match(md, /^## \[https:\/\/x\.com\]\(https:\/\/x\.com\)$/m);
+  assert.match(md, /^## \[报告\]\(file:\/\/\/Users\/me\/a\.pdf\)$/m);
+  assert.match(md, /^## \[\[附件说明\.pdf\]\]$/m);
+  assert.match(md, /^## 去甲$/m);
+  assert.match(md, /^## \[\[#层\|跳标题\]\]$/m);
+  assert.match(md, /^## 缺的附件$/m);
+  assert.match(md, /^## 别的文件$/m);
+  assert.match(md, /^## \[\[#\^xm1\|跳深层\]\]$/m);
+  assert.match(md, /^\s*- 深 \^xm1$/m);
+});
+
+test("超链接：content.xml（XMind 8）的 xlink:href", async () => {
+  const xml = `<xmap-content><sheet id="s"><title>X</title>
+    <topic id="t1"><title>根</title>
+      <children><topics type="attached">
+        <topic id="t2" xlink:href="https://a.com/x?y=1&amp;z=2"><title>甲</title></topic>
+        <topic id="t3" xlink:href="xmind:#t2"><title>乙</title></topic>
+        <topic id="t4" xlink:href="xap:attachments/f.docx"><title>说明</title></topic>
+      </topics></children>
+    </topic></sheet></xmap-content>`;
+  const [sheet] = await parseXmind(makeZip({ "content.xml": xml, "attachments/f.docx": "D" }));
+  assert.equal(sheet.lost.links, 1);
+  assert.deepEqual(sheetFiles(sheet).map((f) => f.name), ["说明.docx"]);
+  const md = xmindSheetToMarkdown(sheet, { maxHeadingLevel: 2 }, undefined, () => "说明.docx");
+  assert.match(md, /^## \[甲\]\(https:\/\/a\.com\/x\?y=1&z=2\)$/m);
+  assert.match(md, /^## 乙$/m);
+  assert.match(md, /^## \[\[说明\.docx\|说明\]\]$/m);
 });
