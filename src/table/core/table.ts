@@ -44,7 +44,7 @@ export type ColType =
   | { t: "enc" };
 
 /** 线条样式。斑马纹（隔行换色）不是样式，是另一个开关（zebra），哪种样式都能加（#28） */
-export const TABLE_STYLES = ["default", "minimal", "academic"] as const;
+export const TABLE_STYLES = ["default", "minimal", "academic", "theme"] as const;
 export type TableStyle = (typeof TABLE_STYLES)[number];
 export const TABLE_DENSITIES = ["comfortable", "compact"] as const;
 /** 菜单里的文字大小档位（很小、小、正常、大、很大）；文件里写别的倍数也认，0.5～3 */

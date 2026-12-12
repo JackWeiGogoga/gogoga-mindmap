@@ -3480,6 +3480,17 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt[data-preset="academic"] thead .ggt-cell { border-top: 1.5px solid var(--text-normal); border-bottom: 1px solid var(--text-normal); background: transparent; }
 .ggt[data-preset="academic"] tbody tr:last-child .ggt-cell { border-bottom: 1.5px solid var(--text-normal); }
 
+/* 跟随主题（#37）：表头底色、表头文字颜色和字重、表头下面那条线、边框都用主题（或 CSS 片段、Style Settings）给 Obsidian 表格设的变量；
+   主题没设的就和 Obsidian 默认表格一样（表头不铺底色） */
+.ggt[data-preset="theme"] {
+  --ggt-head-bg: var(--table-header-background, transparent);
+  --ggt-line: var(--table-border-color, var(--background-modifier-border));
+}
+.ggt[data-preset="theme"] .ggt-table .ggt-cell { border-color: var(--ggt-line); }
+.ggt[data-preset="theme"] .ggt-table thead .ggt-cell:not([data-fg]), .ggt[data-preset="theme"] .ggt-table .ggt-cell.is-head-col:not([data-fg]) { color: var(--table-header-color, var(--text-normal)); }
+.ggt[data-preset="theme"]:not(.is-head-plain) .ggt-table thead .ggt-cell, .ggt[data-preset="theme"]:not(.is-head-plain) .ggt-table .ggt-cell.is-head-col { font-weight: var(--table-header-weight, var(--font-semibold, 600)); }
+.ggt[data-preset="theme"] .ggt-table thead tr:last-child .ggt-cell { border-bottom: var(--table-header-border-width, 1px) solid var(--table-header-border-color, var(--ggt-line)); }
+
 /* 合计行：加粗，上面一道线 */
 .ggt .ggt-cell.is-total-row { font-weight: var(--font-semibold, 600); border-top: 1.5px solid var(--ggt-line-strong, var(--text-faint)); }
 
@@ -3885,6 +3896,9 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt.is-strict[data-preset="academic"] .ggt-table .ggt-cell { border-bottom: 0 !important; }
 .ggt.is-strict[data-preset="academic"] .ggt-table thead .ggt-cell { border-top: 1.5px solid var(--text-normal) !important; border-bottom: 1px solid var(--text-normal) !important; }
 .ggt.is-strict[data-preset="academic"] .ggt-table tbody tr:last-child .ggt-cell { border-bottom: 1.5px solid var(--text-normal) !important; }
+.ggt.ggt.is-strict[data-preset="theme"] .ggt-table thead .ggt-cell:not([data-fg]), .ggt.ggt.is-strict[data-preset="theme"] .ggt-table .ggt-cell.is-head-col:not([data-fg]) { color: var(--table-header-color, var(--text-normal)) !important; }
+.ggt.ggt.is-strict[data-preset="theme"]:not(.is-head-plain) .ggt-table thead .ggt-cell { font-weight: var(--table-header-weight, var(--font-semibold, 600)) !important; }
+.ggt.ggt.is-strict[data-preset="theme"] .ggt-table thead tr:last-child .ggt-cell { border-bottom: var(--table-header-border-width, 1px) solid var(--table-header-border-color, var(--ggt-line)) !important; }
 .ggt.is-strict[data-preset="minimal"] .ggt-table thead .ggt-cell:not([data-bg]), .ggt.is-strict[data-preset="academic"] .ggt-table thead .ggt-cell:not([data-bg]) { background-color: transparent !important; background-image: none !important; }
 /* 能吸顶的表头底下要不透明（放在预设后面：同优先级后写的赢） */
 .ggt.is-strict.is-native-stick .ggt-table thead .ggt-cell:not([data-bg]), .ggt.is-strict.is-sd .ggt-table thead .ggt-cell:not([data-bg]) { background-color: var(--background-primary) !important; background-image: linear-gradient(var(--ggt-head-tint), var(--ggt-head-tint)) !important; }
