@@ -207,6 +207,10 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
       marker.rels[marker.rels.length - 1].arrow = lower.slice(6) as RelArrow;
     } else if (/^stroke=(dashed|solid)$/.test(lower) && marker.rels?.length) {
       marker.rels[marker.rels.length - 1].stroke = lower.slice(7) as RelStroke;
+    } else if (/^rc=/.test(lower) && marker.rels?.length && ((COLOR_NAMES as readonly string[]).includes(lower.slice(3)) || HEX_RE.test(lower.slice(3)))) {
+      // 线的颜色跟着前面最近的那条 rel（GitHub #83），写法同 cc=
+      const c = lower.slice(3);
+      marker.rels[marker.rels.length - 1].color = (COLOR_NAMES as readonly string[]).includes(c) || c.startsWith("#") ? c : `#${c}`;
     } else if (/^id=/.test(lower) && REL_ID_RE.test(t.slice(3))) {
       marker.anchor = t.slice(3);
     } else if (tok[1] === "box") {
@@ -344,6 +348,7 @@ export function formatMarker(
     if (r.shape) parts.push(`line=${r.shape}`);
     if (r.arrow) parts.push(`arrow=${r.arrow}`);
     if (r.stroke) parts.push(`stroke=${r.stroke}`);
+    if (r.color) parts.push(`rc=${r.color.startsWith("#") ? r.color.slice(1) : r.color}`);
   }
   return parts.length ? ` %%${parts.join(" ")}%%` : "";
 }

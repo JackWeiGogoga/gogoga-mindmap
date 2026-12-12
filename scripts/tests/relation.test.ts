@@ -144,3 +144,16 @@ test("直角折线：左右分开时横—竖—横，上下分开时竖—横�
   const back = relGeometry({ x: 400, y: 200, w: 100, h: 40 }, a, undefined, undefined, "elbow");
   assert.ok(back.s.x < 400 && back.e.x > 100, back.d);
 });
+
+test("关联线颜色 rc= 和带格式的文字（GitHub #83）：读出来，写回一字不差", () => {
+  const src = "# T\n\n## 甲\n%%rel=r1 \"**依赖** <span style='color: #e03131'>强</span>\" stroke=solid rc=red rel=r2 rc=3b82f6%%\n\n## 乙\n%%id=r1%%\n\n## 丙\n%%id=r2%%\n";
+  const doc = parse(src);
+  const rels = doc.root.children[0].rels!;
+  assert.equal(rels[0].color, "red");
+  assert.equal(rels[0].label, "**依赖** <span style='color: #e03131'>强</span>");
+  assert.equal(rels[1].color, "#3b82f6");
+  assert.equal(serializeMarkdown(doc), src);
+  // 没有 rel 在前面的 rc= 不认，也不吞掉
+  const lone = parse("# T\n\n## 甲\n%%rc=red%%\n");
+  assert.equal(lone.root.children[0].rels, undefined);
+});

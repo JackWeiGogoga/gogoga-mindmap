@@ -194,6 +194,8 @@ export interface Relation {
   arrow?: RelArrow;
   /** 线型（#70）：虚线、实线；没写就按设置里的默认。%%rel=x stroke=solid%% */
   stroke?: RelStroke;
+  /** 线的颜色（GitHub #83）：颜色名（red…）或 #rrggbb；没写就是连线色。%%rel=x rc=red%%、%%rel=x rc=3b82f6%% */
+  color?: string;
 }
 
 export type RelShape = "curve" | "straight" | "elbow";

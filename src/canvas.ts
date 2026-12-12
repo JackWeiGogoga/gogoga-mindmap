@@ -929,6 +929,12 @@ function relCubic(rel: Relation): { c1: { x: number; y: number }; c2: { x: numbe
   return rel.c1 && rel.c2 ? { c1: rel.c1, c2: rel.c2 } : undefined;
 }
 
+/** 整段文字都包在一个 <span style="color:…"> 里时返回这个颜色，否则 null */
+function wholeColorOf(text: string): string | null {
+  const m = /^<span style="color:\s*([^";]+?)\s*;?\s*">([\s\S]*)<\/span>$/.exec(splitMarkers(text).rest.trim());
+  return m && !m[2].includes("<span") ? m[1] : null;
+}
+
 export class MindMapCanvas {
   readonly el: HTMLElement;
   private viewport: HTMLElement;
@@ -2532,7 +2538,15 @@ export class MindMapCanvas {
           }
         }
         // 编号（这组同级开了编号时）：放在标题前面，不在文字里，编辑时也留着
-        if (num) el.append(createSpan({ cls: "mm-num", text: num }));
+        if (num) {
+          const ns = el.createSpan({ cls: "mm-num", text: num });
+          // 整段文字设了颜色：编号跟着用这个颜色（GitHub #83）
+          const tc = wholeColorOf(node.text);
+          if (tc) {
+            ns.style.color = tc;
+            ns.addClass("has-color");
+          }
+        }
         el.append(label);
         if (nt) this.mountTable(node, el, nt.table);
       } else if (nt) {
@@ -3561,6 +3575,12 @@ export class MindMapCanvas {
         }
         if (r.arrow.getAttribute("d") !== geo.arrow) r.arrow.setAttribute("d", geo.arrow);
         r.g.classList.toggle("is-solid", this.relStrokeOf(rel) === "solid");
+        // 单条线的颜色（GitHub #83）：线和箭头都用它；选中时照旧是选中色
+        const rc = !rel.color ? "" : (COLOR_NAMES as readonly string[]).includes(rel.color) ? `var(--mm-c-${rel.color})` : rel.color;
+        if (r.g.style.getPropertyValue("--mm-rel") !== rc) {
+          if (rc) r.g.style.setProperty("--mm-rel", rc);
+          else r.g.style.removeProperty("--mm-rel");
+        }
         const active = this.activeRel === rel;
         r.g.classList.toggle("is-active", active);
         if (this.editingRel !== rel && r.label.dataset.raw !== rel.label) {
@@ -3935,6 +3955,16 @@ export class MindMapCanvas {
         submenu: REL_ARROWS.map((a) => ({ title: t(`rel.arrow.${a}`), icon: a === "end" ? "move-right" : a === "both" ? "move-horizontal" : "minus", checked: this.relArrowOf(rel) === a, run: () => this.setRelArrow(rel, a) })),
       },
       {
+        title: t("menu.relColor"),
+        icon: "palette",
+        submenu: [null, ...this.nodeColors()].map((c) => ({
+          title: c ? colorLabel(c) : t("canvas.clearColor"),
+          icon: c ? "circle" : "circle-off",
+          checked: (rel.color ?? null) === c,
+          run: () => this.setRelColor(rel, c),
+        })),
+      },
+      {
         title: t("menu.relStroke"),
         icon: "minus",
         submenu: REL_STROKES.map((s) => ({ title: t(`rel.stroke.${s}`), icon: s === "dashed" ? "ellipsis" : "minus", checked: this.relStrokeOf(rel) === s, run: () => this.setRelStroke(rel, s) })),
@@ -3967,19 +3997,33 @@ export class MindMapCanvas {
     label.classList.remove("is-empty");
     label.classList.add("is-editing");
     delete label.dataset.raw;
-    this.editInPlace(label, {
-      text: before,
+    // 和概要一样能上格式（GitHub #83）：加粗、颜色、荧光笔这些写成行内 Markdown / HTML，存进标记时双引号换成单引号
+    const ed = this.editInPlace(label, {
+      text: summaryFromMarker(before),
       selectAll: true,
       multiline: false,
+      format: true,
       done: (commit, text) => {
         label.classList.remove("is-editing");
         this.editingRel = null;
-        rel.label = commit ? markerText(text) : before;
+        this.summaryEditing = null;
+        this.updateFormatBar();
+        rel.label = commit ? summaryToMarker(text) : before;
         this.drawRels();
         if (rel.label !== before) this.notify();
         this.refocus();
       },
     });
+    // 格式栏借用概要那一套（取色器让编辑框失焦提交后，在提交后的文字上同一段上色）：text 读写的是这条线的文字
+    const proxy = {
+      get text() {
+        return rel.label;
+      },
+      set text(v: string) {
+        rel.label = v;
+      },
+    };
+    this.summaryEditing = { ed, g: () => (this.relSource(rel) ? proxy : undefined) };
   }
 
   /** 反过来：线挪到原来的终点上，指回原来的起点 */
@@ -3990,11 +4034,18 @@ export class MindMapCanvas {
     src.rels = src.rels.filter((r) => r !== rel);
     if (!src.rels.length) src.rels = undefined;
     // 反过来时两个控制点对调（各自还跟着原来的节点）
-    const back: Relation = { to: src.anchor, label: rel.label, c: rel.c, c1: rel.c2, c2: rel.c1 };
+    const back: Relation = { to: src.anchor, label: rel.label, c: rel.c, c1: rel.c2, c2: rel.c1, shape: rel.shape, arrow: rel.arrow, stroke: rel.stroke, color: rel.color };
     (dst.rels ??= []).push(back);
     this.pruneRels();
     this.activeRel = back;
     this.render();
+    this.notify();
+  }
+
+  setRelColor(rel: Relation, color: string | null): void {
+    if (!this.opts.editable || (rel.color ?? null) === color) return;
+    rel.color = color ?? undefined;
+    this.drawRels();
     this.notify();
   }
 
@@ -12432,10 +12483,7 @@ export class MindMapCanvas {
   /** 选中节点的整段文字现在是什么颜色：都一样就返回它，没颜色返回 ""，不一样返回 null */
   private wholeTextColor(): string | null {
     const colors = new Set<string>();
-    for (const n of this.selected) {
-      const m = /^<span style="color:\s*([^";]+?)\s*;?\s*">([\s\S]*)<\/span>$/.exec(splitMarkers(n.text).rest.trim());
-      colors.add(m && !m[2].includes("<span") ? m[1] : /<span style="color/.test(n.text) ? "?" : "");
-    }
+    for (const n of this.selected) colors.add(wholeColorOf(n.text) ?? (/<span style="color/.test(n.text) ? "?" : ""));
     return colors.size === 1 ? [...colors][0] : null;
   }
 

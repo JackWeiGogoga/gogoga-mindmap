@@ -2706,6 +2706,7 @@ body.gg-mm-embed-toolbar-autohide :is(.markdown-preview-view, .markdown-source-v
 
 /* 同级编号：标题前面的 1. 2. 3.，比文字淡一点，不能编辑 */
 .gg-mm-node .mm-num { flex: none; align-self: flex-start; color: var(--mm-node-fg); opacity: 0.6; font-variant-numeric: tabular-nums; user-select: none; }
+.gg-mm-node .mm-num.has-color { opacity: 1; }
 .gg-mm-node.has-table .mm-num { grid-row: 1; }
 .mm-outline-text .mm-num { color: var(--text-muted); }
 
