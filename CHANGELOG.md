@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-12
+
 ### Improved
 - Summary labels now match the size of the topics they cover. They used to be a fixed size smaller than topics and ignored the map font size setting; now they follow level styles, custom themes and the map font size. Resizing a single topic doesn't change its summary.
 
@@ -1799,7 +1801,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.28.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.29.0...HEAD
+[1.29.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.28.0...1.29.0
 [1.28.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.27.0...1.28.0
 [1.27.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.26.0...1.27.0
 [1.26.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.25.0...1.26.0

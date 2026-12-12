@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-12
+
 ### 改进
 - 概要文字和它括住的节点一样大：以前固定比节点小一号，也不跟设置里的脑图字号变。现在按层级的样式、自定义主题、脑图字号都跟着走；某个节点自己放大缩小不影响概要。
 
@@ -1799,7 +1801,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.28.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.29.0...HEAD
+[1.29.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.28.0...1.29.0
 [1.28.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.27.0...1.28.0
 [1.27.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.26.0...1.27.0
 [1.26.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.25.0...1.26.0
