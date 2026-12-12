@@ -7,6 +7,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 ### Improved
 - Summary labels now match the size of the topics they cover. They used to be a fixed size smaller than topics and ignored the map font size setting; now they follow level styles, custom themes and the map font size. Resizing a single topic doesn't change its summary.
 
+### Fixed
+- Table topics: a cell line holding only `#`, `-`, `*`, `>`, `1.`, `---` and the like showed up blank; it now shows the characters as typed.
+
 ## [1.28.0] - 2026-12-11
 
 ### Improved
