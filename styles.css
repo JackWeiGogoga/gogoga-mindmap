@@ -2939,6 +2939,10 @@ body { --ggt-styles-loaded: 1; }
 }
 /* 第一列才有左边框（按列号，不按 :first-child：第一列被合并盖住的行，第一个元素是第二列） */
 .ggt .ggt-table .ggt-cell[data-c="0"] { border-left: 1px solid var(--ggt-line); }
+/* 同理：有的主题、片段给 td:first-child 加粗、换字体（第一列当标题列）。第一列被合并盖住的那几行，排第一的是第二列，
+   不能跟着变（群友 gogoga花满楼：合并区最后一行第二列变粗）。表身按普通格子来，表头、合计行有自己的字重 */
+.ggt .ggt-table tbody .ggt-cell:first-child:not([data-c="0"]) { font-family: inherit !important; font-style: inherit !important; font-variant: inherit !important; }
+.ggt .ggt-table tbody .ggt-cell:first-child:not([data-c="0"]):not(.is-total-row) { font-weight: inherit !important; }
 .ggt .ggt-table thead .ggt-cell { border-top: 1px solid var(--ggt-line); background: var(--ggt-head-bg); font-weight: var(--font-semibold, 600); }
 .ggt .ggt-cell[data-align="center"] { text-align: center; }
 .ggt .ggt-cell[data-valign="middle"] { vertical-align: middle; }
