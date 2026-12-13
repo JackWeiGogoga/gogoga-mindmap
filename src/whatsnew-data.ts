@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.32.2",
+  "date": "2026-12-13",
+  "zh": "### 修复\n- 用格式栏加下划线、加粗、上色时，选中的字挨着已有的高亮、加粗或颜色的开头或结尾，加上的格式会和原来的交错，显示时露出 `==`、`</u>`、`<span …>` 这些源码（群友反馈）。现在选区碰到看不见的标记会自动退到里面，只盖住一段格式一半时扩到整段，标签不再交错。",
+  "en": "### Fixed\n- Adding underline, bold or color from the format bar to text right at the start or end of existing highlight, bold or color could interleave the tags, so markup like `==`, `</u>` or `<span …>` showed up (group chat feedback). Selections now step inside hidden markers and grow to cover a whole format they only half cover, so tags no longer cross."
+ },
+ {
   "version": "1.32.1",
   "date": "2026-12-13",
   "zh": "### 修复\n- 关联线、标注的颜色菜单里，每种颜色前面都是同一个空心圈，看不出是什么颜色。现在圈涂成对应的颜色。\n- 「间距」调小后，折叠一个分支，折叠按钮会往外跳一截，离节点比展开时远（群友反馈）。现在折叠前后按钮位置一样。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-10",
   "zh": "### 新增\n- 编辑节点时可以在光标处拆开：光标停在文字中间按 Tab，光标后面的字变成这个节点的子节点；按 ⌘↵（Windows 上是 Ctrl+Enter），变成下一个兄弟节点。拆完接着编辑新节点，⌘Z 一次撤回。光标在开头、末尾或选中了一段字时照旧：Tab 新建空的子节点，⌘↵ 插入父节点。光标落在链接、公式里时会挪到它后面再拆，颜色、粗体这些格式两段都保留（小红书反馈）。\n\n### 修复\n- 设置「打 1. 开始编号」会把正文里的数字当成序号悄悄删掉：比如在第 2 个节点写「1、2、3号楼」，开头的「1、」没了，整组变成编号；笔记里本来就以「1、」开头的节点，进编辑不改字直接回车也会被删（群友反馈）。现在只有这次新打的、和位置对得上的序号才会开始编号（第 1 个打「1. 」或「1、」，第 3 个打「3. 」），序号后面紧跟数字的（「1、2、3号楼」「1. 2023 年」）不算；开始编号时会提示，⌘Z 一次撤回。",
   "en": "### Added\n- Split a node at the cursor while editing: with the cursor inside the text, Tab turns the text after the cursor into a child of the node, and ⌘↵ (Ctrl+Enter on Windows) turns it into the next sibling. You keep editing the new node, and one ⌘Z undoes the split. With the cursor at the start or end, or with text selected, nothing changes: Tab adds an empty child and ⌘↵ inserts a parent. A cursor inside a link or formula moves past it before splitting, and colors, bold and other formatting carry over to both parts.\n\n### Fixed\n- The \"Start numbering by typing 1.\" setting could silently remove numbers from your text: typing \"1、2、3号楼\" on the second sibling dropped the leading \"1、\" and numbered the whole group, and a node that already started with \"1、\" lost it when you entered and left editing without changes. Now numbering only starts for a number you just typed that matches the node's position (type \"1. \" on the first sibling, \"3. \" on the third), and not when a digit follows right after it (\"1、2、3号楼\", \"1. 2023 report\"). A notice tells you the group was numbered, and one ⌘Z undoes it."
- },
- {
-  "version": "1.24.0",
-  "date": "2026-12-10",
-  "zh": "### 新增\n- 设置「导出 → 导出位置」：导出 PNG、SVG、PDF 放在哪。默认改成每次选择，和 Obsidian 自己导出笔记的 PDF 一样：电脑上弹「存储为」对话框，可以存到库外面；手机、平板上弹系统分享面板，存到「文件」或发给别的应用。也可以选跟附件走（以前一直是这样）、和脑图笔记同一个文件夹、指定一个文件夹，这几项直接存进库里，手机上也不用每次选。\n- 手机、平板上也能导出 PDF 了：和 Obsidian 手机版导出笔记一样走系统打印，在那里存成 PDF 或分享；图按纸张大小缩放、居中，宽的图用横向纸。\n\n### 改进\n- 「节点间距」能调的范围放宽到 25%～300%（以前 50%～200%），设置页和右键「结构」按钮里都是。\n\n### 修复\n- 在脑图里编辑备注后马上点别处，整张图偶尔会被清空，或者只剩备注里的几个字。原因是脑图把备注编辑框里的文字当成了旁边 Markdown 编辑器对这篇笔记的修改。现在只接收真正的 Markdown 标签页里的修改，而且这条实时联动不再接收空内容。",
-  "en": "### Added\n- Settings → Export → \"Export location\": where exported PNG, SVG and PDF files go. The default is now Ask each time, like Obsidian's own PDF export of notes: a Save As dialog on desktop (you can save outside the vault), the share sheet on phones and tablets (save to Files or send to another app). You can also pick the attachment folder (the previous behavior), the map's own folder, or a folder of your choice; these save straight into the vault, also on mobile without asking.\n- Export as PDF now works on phones and tablets too: like Obsidian's mobile PDF export of notes, it opens the system print dialog, where you save it as a PDF or share it. The map is scaled and centered to fit the paper, with landscape paper for wide maps.\n\n### Improved\n- \"Node spacing\" now goes from 25% to 300% (was 50% to 200%), in settings and when right-clicking the Structure button.\n\n### Fixed\n- Editing a note in the map and then clicking elsewhere right away could occasionally wipe the whole map, or replace it with just the few words in the note. The map mistook the note editor's text for an edit to the whole file from a Markdown editor. It now only follows real Markdown tabs, and that live sync never accepts empty content."
  }
 ];
