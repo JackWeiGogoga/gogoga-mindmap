@@ -2699,6 +2699,7 @@ export default class MindMapPlugin extends Plugin {
     exportCommand("export-png", t("command.exportPng"), (v) => v.exportPng());
     if (canExportPdf()) exportCommand("export-pdf", t("command.exportPdf"), (v) => v.exportPdf());
     exportCommand("export-svg", t("command.exportSvg"), (v) => v.exportSvg());
+    exportCommand("export-xmind", t("command.exportXmind"), (v) => v.exportXmind());
     exportCommand("copy-png", t("command.copyPng"), (v) => v.copyPng());
   }
 

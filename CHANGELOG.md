@@ -4,6 +4,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Export as XMind (group chat feedback): from the view menu (⋯ in the top-right corner) or the "Export as XMind" command. Images are packed into the `.xmind` file, so others can open it in XMind and keep editing. Topics, notes, colors, folding, structure, boundaries, summaries, callouts, relationships and floating topics come along; if anything changed (for example, a table in a node moved to the note), a notice lists it after the export.
+
+### Fixed
+- Opening or converting `.xmind` files from recent XMind versions dropped the fill color of topics.
+
 ## [1.33.0] - 2026-12-13
 
 ### Added

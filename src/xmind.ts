@@ -250,7 +250,8 @@ function floatPos(x: number | undefined, y: number | undefined, i: number): { x:
 }
 
 function fromJsonTopic(t: JsonTopic, lost: XmindLost = noLoss(), isRoot = false): XmindTopic {
-  const fill = t.style?.properties?.["fill"];
+  // XMind 写的是 svg:fill
+  const fill = t.style?.properties?.["svg:fill"] ?? t.style?.properties?.["fill"];
   const color = fill && /^#[0-9a-f]{6}/i.test(fill) ? fill.slice(0, 7).toLowerCase() : undefined;
   const notes: string[] = [];
   const plain = t.notes?.plain?.content?.trim();
@@ -579,7 +580,13 @@ const IMAGE_TYPES: Record<string, string> = {
   webp: "image/webp",
   svg: "image/svg+xml",
   bmp: "image/bmp",
+  avif: "image/avif",
 };
+
+/** 按扩展名猜图片类型；认不出返回空串 */
+export function imageMime(path: string): string {
+  return IMAGE_TYPES[imageExt(path)] ?? "";
+}
 
 export function imageExt(src: string): string {
   return /\.([a-z0-9]+)$/i.exec(src)?.[1].toLowerCase() ?? "png";

@@ -1,6 +1,9 @@
 import { HoverPopover, Menu, normalizePath, Notice, Platform, resolveSubpath, Scope, TextFileView, TFile, View, type ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { mergeLayout, nodebarDefault, TOOLBAR_DEFAULT } from "./bar-layout";
 import { buildSvg, pdfHtml, pdfLandscape, svgToPdf, svgToPng } from "./export";
+import { describeExportLost, docToXmind, packXmind } from "./xmind-export";
+import { loadXmindImage } from "./xmind-images";
+import { getImageMaxWidth } from "./inline";
 import { canExportPdf, type ExportExt, printMobilePdf, saveExport } from "./export-save";
 import { mergeExternal, preserveFormat } from "./merge";
 import type { DiagOrigin } from "./diag";
@@ -915,17 +918,19 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     menu.addItem((item) => item.setTitle(t("command.exportPng")).setIcon("image").setSection("pane").onClick(() => void this.exportPng()));
     menu.addItem((item) => item.setTitle(t("command.exportSvg")).setIcon("image").setSection("pane").onClick(() => void this.exportSvg()));
     if (canExportPdf()) menu.addItem((item) => item.setTitle(t("command.exportPdf")).setIcon("file-text").setSection("pane").onClick(() => void this.exportPdf()));
+    menu.addItem((item) => item.setTitle(t("command.exportXmind")).setIcon("share-2").setSection("pane").onClick(() => void this.exportXmind()));
     menu.addItem((item) => item.setTitle(t("command.copyPng")).setIcon("copy").setSection("pane").onClick(() => void this.copyPng()));
   }
 
   // ---------- 导出 ----------
 
   /** 按设置「导出位置」存下来：存好了提示放在哪；分享面板弹出来时不提示；取消了什么都不说 */
-  private async saveExported(ext: ExportExt, data: ArrayBuffer | string): Promise<void> {
+  private async saveExported(ext: ExportExt, data: ArrayBuffer | string): Promise<boolean> {
     if (!this.file) throw new Error(t("error.noOpenFile"));
     const s = this.plugin.settings;
     const res = await saveExport(this.app, this.file, ext, data, { location: s.exportLocation, folder: s.exportFolder, tmpDir: this.plugin.exportTmpDir() });
     if (res?.path) new Notice(t("notice.exported", { path: res.path }));
+    return !!res;
   }
 
   async exportPng(): Promise<void> {
@@ -964,6 +969,29 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
         return;
       }
       await this.saveExported("pdf", await svgToPdf(exp));
+    } catch (e) {
+      new Notice(t("notice.exportFailed", { error: (e as Error).message }));
+    }
+  }
+
+  /** 导出为 .xmind：图片打包在文件里，发给别人用 XMind 打开就能接着编辑 */
+  async exportXmind(): Promise<void> {
+    if (!this.canvas || !this.file) return;
+    try {
+      this.canvas.select(null);
+      const doc = this.canvas.getDoc();
+      if (!doc) return;
+      const path = this.file.path;
+      const out = await docToXmind(doc, {
+        title: this.file.basename,
+        structure: this.canvas.getStructure(),
+        thumbWidth: this.plugin.settings.imageThumbWidth,
+        maxWidth: getImageMaxWidth(),
+        loadImage: (link) => loadXmindImage(this.app, link, path),
+      });
+      if (!(await this.saveExported("xmind", packXmind(out)))) return;
+      const lost = describeExportLost(out.lost);
+      if (lost) new Notice(lost, 12000);
     } catch (e) {
       new Notice(t("notice.exportFailed", { error: (e as Error).message }));
     }

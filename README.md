@@ -43,7 +43,7 @@ A `mindmap` code block in an ordinary note is a small map you can edit in place;
 ### And more
 
 - **XMind import**: Open `.xmind` files directly and convert them to Markdown notes in one click
-- **Export**: PNG, SVG, PDF, or copy as an image
+- **Export**: PNG, SVG, PDF, XMind files, or copy as an image
 - **Side by side**: Markdown and the map next to each other, with selection and cursor following each other
 - **Outline panel**: A tree list and all your notes beside the canvas, on either side, synced both ways
 - **Presentation and zen mode**: **Start presentation** walks through the map branch by branch with ←/→; zen mode hides everything but the map
@@ -98,8 +98,9 @@ Every feature is described in detail below; open a category to read it.
    Choose the toolbar of embedded maps (code blocks and `![[note]]` embeds) under "Toolbar" in Settings → Toolbars and colors → Toolbar of embedded maps: Full (default, the same as an opened mind map) or Custom (pick the buttons; only the open / edit button by default, so tick **Edit in a large window** yourself); turn on **Auto-hide toolbar** below it to show the toolbar only while the mouse is over the map or while you edit it, in reading and editing view alike.
 4. Put an `.xmind` file in your vault and open it directly: it renders read-only, you can switch between sheets, and one click in the top-right corner does **Convert to Markdown note**.
    Both `content.json` (XMind Zen / 2020 and later) and `content.xml` (XMind 8) are supported. Boundaries, summaries (including topics hanging off a summary), callouts, relationships, floating topics on the central topic, images and hyperlinks come along (web links become Markdown links, attachments are saved into the vault, links to other topics become links within the note); comments aren't supported yet, and a note in the top-right corner says how many were left out.
-5. From the view menu (⋯ in the top-right corner) or the command palette: **Export as PNG**, **Export as SVG**, **Export as PDF**, **Copy as image**.
+5. From the view menu (⋯ in the top-right corner) or the command palette: **Export as PNG**, **Export as SVG**, **Export as PDF**, **Export as XMind**, **Copy as image**.
    PNG is exported at 2× resolution, and Obsidian's bundled Inter font is embedded, so the export matches what you see on screen. A PDF puts the whole map on one page sized to the map, with text as vectors. Large tables in nodes are exported in full, not just the part visible in the node.
+   An exported `.xmind` file is ready to send: images are packed inside, and it opens in XMind (2020 and later) for further editing. Topics, images, notes, colors, folding, structure, boundaries, summaries, callouts, relationships, floating topics and web links come along. Formatting such as bold and text color becomes plain text, tables in nodes move to the note, formulas stay as source, links to other notes keep only their text, and when a node has several images, the second and later ones become subtopics. If anything changed, a notice in the top-right corner lists it.
    Where the file goes is set in Settings → Export → "Export location": by default you choose each time (a Save As dialog on desktop, the share sheet on phones and tablets); it can also go straight into the attachment folder, the map's folder, or a folder you pick. On phones and tablets, PDF goes through the system print dialog, where you save it as a PDF or share it.
 
 </details>
@@ -403,6 +404,8 @@ Rendering reuses DOM elements by node ID and only rebuilds elements whose conten
 | `src/export.ts` | SVG / PNG export with embedded fonts |
 | `src/xmind.ts` | .xmind reading (built-in zip and XML parsing) → Markdown |
 | `src/xmind-view.ts` | Read-only .xmind view and conversion |
+| `src/xmind-export.ts` | Mind map → .xmind (data and built-in zip writer) |
+| `src/xmind-images.ts` | Reads and converts images for .xmind export |
 | `src/outline.ts` | Outline panel |
 | `src/note-picker.ts` | Picker modal for linking notes |
 | `src/theme.ts` | Theme registry: connector shape, branch colors, underline levels, spacing |

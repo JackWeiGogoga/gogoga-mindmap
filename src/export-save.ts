@@ -8,7 +8,7 @@ import { type App, normalizePath, Platform, type TFile } from "obsidian";
 import { t } from "./i18n";
 
 export type ExportLocation = "ask" | "attachment" | "note" | "folder";
-export type ExportExt = "png" | "svg" | "pdf";
+export type ExportExt = "png" | "svg" | "pdf" | "xmind";
 
 export const EXPORT_LOCATIONS: ExportLocation[] = ["ask", "attachment", "note", "folder"];
 
@@ -56,7 +56,7 @@ async function saveWithDialog(name: string, ext: ExportExt, data: ArrayBuffer | 
   const remote = electron.remote ?? (req("@electron/remote") as { dialog: Dialog });
   const res = await remote.dialog.showSaveDialog({
     defaultPath: `${name}.${ext}`,
-    filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+    filters: [{ name: ext === "xmind" ? "XMind" : ext.toUpperCase(), extensions: [ext] }],
     properties: ["showOverwriteConfirmation", "createDirectory"],
   });
   if (res.canceled || !res.filePath) return null;

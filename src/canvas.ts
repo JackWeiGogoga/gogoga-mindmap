@@ -1401,6 +1401,11 @@ export class MindMapCanvas {
     }
   }
 
+  /** 整张图现在按什么结构排 */
+  getStructure(): Structure {
+    return this.opts.structure;
+  }
+
   getDoc(): MindDoc | null {
     return this.doc;
   }
