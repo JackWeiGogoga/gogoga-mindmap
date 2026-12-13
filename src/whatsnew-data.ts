@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.34.0",
+  "date": "2026-12-13",
+  "zh": "### 新增\n- 导出为 XMind（群友反馈）：视图菜单（右上角 ⋯）或命令「导出为 XMind」，存成 `.xmind` 文件，图片打包在里面，别人用 XMind 打开能接着编辑。节点、备注、颜色、折叠、结构、外框、概要、标注、关联线、自由主题都带过去；有内容变了样（比如节点里的表格放进了备注），导出完会列出来。\n\n### 修复\n- 打开、转换 `.xmind` 文件时，新版 XMind 里给主题填的颜色没带过来。",
+  "en": "### Added\n- Export as XMind (group chat feedback): from the view menu (⋯ in the top-right corner) or the \"Export as XMind\" command. Images are packed into the `.xmind` file, so others can open it in XMind and keep editing. Topics, notes, colors, folding, structure, boundaries, summaries, callouts, relationships and floating topics come along; if anything changed (for example, a table in a node moved to the note), a notice lists it after the export.\n\n### Fixed\n- Opening or converting `.xmind` files from recent XMind versions dropped the fill color of topics."
+ },
+ {
   "version": "1.33.0",
   "date": "2026-12-13",
   "zh": "### 新增\n- 大纲面板多了「备注」页（#85）：按大纲的顺序列出这张图的所有备注，单击定位到节点，双击直接编辑，不用在图上展开。\n- 大纲面板加了搜索框，大纲和备注共用。\n- 大纲面板可以放到脑图右边（#85）：点面板右上角的「换到右边」，会记住，默认还是左边。工具栏、缩略图跟着让位。\n- 备注框的右键菜单多了「收起全部备注」（#85）：单独固定的也一起收。\n\n### 改进\n- 优先级标记从 5 个加到 9 个（群友反馈）。\n- 设置「演示时叶子主题也单独占一步」改成「演示时没有子主题的主题也单独占一步」，说法更好懂（群友反馈）。\n- 焦点在大纲面板里时也能按 ⌘Z 撤销、⌘⇧Z 重做。\n- 画布很窄、底部工具栏排满时，缩略图抬到工具栏上面，不再压住按钮。\n- 打开备注编辑框、什么都没改就关掉，笔记原文一个字符都不动；以前会去掉引用空行的行尾空格。\n- 自由主题的「分支结构」菜单写清楚了没单独设时按什么排（B 站用户反馈）：中心主题是时间轴、鱼骨图时写「默认：逻辑图（向右）」，不再写「跟随上级」让人以为改不了；真的跟着走时写「跟随中心主题」。\n- 自由主题可以选「逻辑图（向左）」了；左右分布的图里，放在左边的自由主题也能选横向时间轴。以前是灰的。\n\n### 修复\n- 装了 gogoga Table 时，往空备注里（或全选备注后）粘贴表格，图上会多出一个同样的表格节点（群友反馈）。现在只贴进备注。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-11",
   "zh": "### 新增\n- 标题栏改名（#82）：脑图视图顶部的标题和 Markdown 视图一样，点进去就能改文件名，回车或点别处保存，Esc 取消。关了「用文件名作为中心主题」也能改，不用再切回 Markdown。名字里有 / 之类的字符、或者已有同名文件时会提示，不改名。\n- 样式应用到同一层 / 整个分支（B 站反馈）：右键节点 →「更多」→「样式应用到」，选「同一层的所有主题」或「整个分支」，把这个节点的节点颜色、整段文字颜色和文字大小套到它们身上（这个节点没设的，别的节点上也去掉），⌘Z 一次撤回。宽度、折叠、编号、外框这些不动。",
   "en": "### Added\n- Rename from the title bar (#82): the title at the top of the mind map view works like the Markdown view's. Click it to rename the file, press Enter or click elsewhere to save, Esc to cancel. It works with \"Use the file name as the central topic\" off, so you no longer need to switch back to Markdown. A name with / and similar characters, or one already taken, shows a notice and isn't used.\n- Apply a topic's style to its level or branch (user feedback): right-click a topic → More → Apply style to, then pick \"Every topic at this level\" or \"The whole branch\". Its node color, whole-text color and text size are copied over (what it doesn't set is cleared on the others), and one ⌘Z undoes it. Width, folding, numbering and boundaries stay as they are."
- },
- {
-  "version": "1.26.0",
-  "date": "2026-12-11",
-  "zh": "### 新增\n- 看大图能切换：脑图里有几张图时，按 ← / →、点两边的箭头或左右滑，切到上一张、下一张，右下角显示「3 / 7」。",
-  "en": "### Added\n- The image viewer can switch images: when the mind map has several images, press ← / →, click the arrows on either side or swipe to go to the previous or next one. The bottom right shows \"3 / 7\"."
  }
 ];
