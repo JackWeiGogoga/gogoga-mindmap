@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-13
+
 ### Added
 - Relationship labels can have line breaks: as with summaries, press Shift+Enter while editing for a new line and Enter to finish.
 
@@ -1822,7 +1824,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.30.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.31.0...HEAD
+[1.31.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.30.0...1.31.0
 [1.30.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.29.0...1.30.0
 [1.29.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.28.0...1.29.0
 [1.28.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.27.0...1.28.0
