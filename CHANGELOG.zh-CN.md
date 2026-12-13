@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.32.1] - 2026-12-13
+
 ### 修复
 - 关联线、标注的颜色菜单里，每种颜色前面都是同一个空心圈，看不出是什么颜色。现在圈涂成对应的颜色。
 - 「间距」调小后，折叠一个分支，折叠按钮会往外跳一截，离节点比展开时远（群友反馈）。现在折叠前后按钮位置一样。
@@ -1833,7 +1835,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.1...HEAD
+[1.32.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.0...1.32.1
 [1.32.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.31.0...1.32.0
 [1.31.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.30.0...1.31.0
 [1.30.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.29.0...1.30.0

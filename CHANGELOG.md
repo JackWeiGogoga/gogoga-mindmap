@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.32.1] - 2026-12-13
+
 ### Fixed
 - In the color menus for relationship lines and callouts, every color showed the same empty circle. The circles now show their colors.
 - With a smaller Spacing, folding a branch made its fold button jump outward, farther from the topic than when expanded (group chat feedback). The button now stays put when you fold.
@@ -1833,7 +1835,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.1...HEAD
+[1.32.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.0...1.32.1
 [1.32.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.31.0...1.32.0
 [1.31.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.30.0...1.31.0
 [1.30.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.29.0...1.30.0
