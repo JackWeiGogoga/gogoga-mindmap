@@ -8,6 +8,12 @@ import { applyInlineFormat, type FormatResult, type InlineFormat, tagScraps } fr
 import { formatSpans, type FormatSpan } from "./live-preview";
 
 export function applyFormat(text: string, start: number, end: number, fmt: InlineFormat): FormatResult {
+  if (start !== end && fmt.kind !== "clear") {
+    const [s, e] = alignToSpans(text, Math.min(start, end), Math.max(start, end));
+    // 选区只框住了标记符：不改（空选区在 applyInlineFormat 里表示整段）
+    if (s >= e) return { text, start, end };
+    [start, end] = [s, e];
+  }
   const r = fmt.kind === "clear" ? clearFormat(text, start, end) : applyInlineFormat(text, start, end, fmt);
   // 格式本来就交错、嵌套乱了的文字，算位置可能切进标签里。会拆坏标签就不改：没反应也比改坏笔记好
   return tagScraps(r.text) > tagScraps(text) ? { text, start, end } : r;
@@ -101,4 +107,35 @@ function clearOnce(text: string, start: number, end: number): FormatResult {
     if (i < text.length && !gone(i)) out += text[i];
   }
   return { text: out, start: ns, end: ne };
+}
+
+/**
+ * 选区和已有格式（==高亮==、**粗体**、~~删除线~~、<u>、颜色……）的结构对齐，加上的格式不会和它们交错（群友 zhiqiang 2026-12-13）：
+ * ① 编辑框里标记符藏着，选到一段格式最前或最后的字时很容易连看不见的 == / <u> 一起选上，照着包就成了 <u>==字</u>…==：
+ *    选区的一头落在某段格式的标记符上、另一头在这段里面，就退到标记符里面；
+ * ② 选区只盖住某段格式的一半（从一段下划线中间选到另一段下划线中间再上色）：扩到整段，和颜色标签原来的做法一样
+ */
+export function alignToSpans(text: string, s: number, e: number): [number, number] {
+  const spans = formatSpans(text);
+  // 只选了标记符（标签）里的字：不动，交给后面原来的处理（挪出标签后是空选区，什么都不改）
+  if (spans.some((p) => (s >= p.from && e <= p.innerFrom) || (s >= p.innerTo && e <= p.to))) return [s, e];
+  for (const p of spans) {
+    if (s >= p.from && s <= p.innerFrom && e > p.innerFrom && e <= p.to) s = p.innerFrom;
+    if (e <= p.to && e >= p.innerTo && s < p.innerTo && s >= p.from) e = p.innerTo;
+  }
+  if (s >= e) return [s, e];
+  for (let changed = true, n = 0; changed && n < 20; n++) {
+    changed = false;
+    for (const p of spans) {
+      const whole = s <= p.from && e >= p.to;
+      const inside = s >= p.innerFrom && e <= p.innerTo;
+      const apart = e <= p.from || s >= p.to;
+      if (!whole && !inside && !apart) {
+        s = Math.min(s, p.from);
+        e = Math.max(e, p.to);
+        changed = true;
+      }
+    }
+  }
+  return [s, e];
 }

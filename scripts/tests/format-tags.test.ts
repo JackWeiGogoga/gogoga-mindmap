@@ -83,3 +83,29 @@ test("tagScraps：带别的样式的完整标签不算残缺", () => {
   assert.equal(tagScraps('<span style="color: #1f3a5f; font-weight: bold;">字</span>'), 0);
   assert.equal(tagScraps('<span style="color: #1f3a5f; font-weight: bold;">字'), 1);
 });
+
+// 群友 zhiqiang（2026-12-13）：选区连看不见的 == / ** 一起选上，或只盖住一段下划线的一半，加的格式和原来的交错，渲染成源码
+test("选到格式最前、最后的字时不把标记符包进去", async () => {
+  const { applyFormat } = await import("../../src/format-apply");
+  const U = { kind: "underline" } as const;
+  const h = "==下划线如果在两边，样式渲染不正确==";
+  assert.equal(applyFormat(h, 0, 5, U).text, "==<u>下划线</u>如果在两边，样式渲染不正确==");
+  assert.equal(applyFormat(h, h.length - 5, h.length, U).text, "==下划线如果在两边，样式渲染<u>不正确</u>==");
+  const b = "**下划线如果在两边**";
+  assert.equal(applyFormat(b, 0, 5, U).text, "**<u>下划线</u>如果在两边**");
+  assert.equal(applyFormat(b, b.length - 4, b.length, U).text, "**下划线如果在<u>两边</u>**");
+  // 连标签一起选中整段下划线：还是去掉下划线
+  assert.equal(applyFormat("甲<u>下划线</u>乙", 1, 11, U).text, "甲下划线乙");
+});
+
+test("选区只盖住一段格式的一半：扩到整段，标签不交错", async () => {
+  const { applyFormat } = await import("../../src/format-apply");
+  const C = { kind: "color", color: "#1e7d45" } as const;
+  const u = "<u>下划线</u>如果在两边，样式渲染<u>不正确</u>";
+  const want = '<span style="color:#1e7d45"><u>下划线</u>如果在两边，样式渲染<u>不正确</u></span>';
+  assert.equal(applyFormat(u, 3, u.length - 4, C).text, want);
+  assert.equal(applyFormat(u, 3, u.length, C).text, want);
+  assert.equal(applyFormat(u, 0, u.length - 4, C).text, want);
+  // 选区在一段格式里面：照旧只改选中的
+  assert.equal(applyFormat("==甲乙丙==", 3, 4, { kind: "underline" }).text, "==甲<u>乙</u>丙==");
+});
