@@ -2873,7 +2873,7 @@ body { --ggt-styles-loaded: 1; }
   --ggt-font-size: var(--ggt-tsize);
   position: relative;
   margin: 0.4em 0 0.8em;
-  padding: 10px 26px calc(26px + var(--ggt-sb, 0px)) 14px;
+  padding: 10px 26px calc(var(--ggt-foot, 26px) + var(--ggt-sb, 0px)) 14px;
   margin-left: -14px;
   width: fit-content;
   max-width: calc(100% + 40px);
@@ -3156,11 +3156,20 @@ body.ggt-cell-editing .mobile-toolbar { display: none !important; }
 .ggt-add svg { width: 14px; height: 14px; }
 .ggt:hover button.ggt-add, .ggt.is-hot button.ggt-add { opacity: 1; }
 .ggt button.ggt-add:hover { background: rgba(var(--mono-rgb-100), 0.06); color: var(--text-normal); }
-.ggt-add-col { top: 10px; bottom: calc(26px + var(--ggt-sb, 0px)); right: 4px; width: 18px; height: auto; }
+.ggt-add-col { top: 10px; bottom: calc(var(--ggt-foot, 26px) + var(--ggt-sb, 0px)); right: 4px; width: 18px; height: auto; }
 .ggt-add-row { left: 14px; right: 26px; bottom: 4px; height: 18px; width: auto; }
 /* 左边、上边的加号在表格外面：左边让开行手柄，上边让开列手柄；鼠标进了表格（is-hot）才接点击，盖着的上一行文字照常能点 */
-.ggt-add-col-first { top: 10px; bottom: calc(26px + var(--ggt-sb, 0px)); left: -12px; width: 18px; height: auto; }
+.ggt-add-col-first { top: 10px; bottom: calc(var(--ggt-foot, 26px) + var(--ggt-sb, 0px)); left: -12px; width: 18px; height: auto; }
 .ggt-add-row-first { left: 14px; right: 26px; top: -20px; height: 18px; width: auto; }
+/* 下面紧跟着表注（装表格的那层有 is-noted）：表格和表注之间不留那一大块空白（B 站 ZhangLe 2026-12-13：以为是删不掉的空行）。
+   加行的加号变扁，正好放在这条窄缝里，不盖到表注上（盖着的话点表注会误加一行）；只读的没有加号，再窄一点。
+   手机上加号一直显示、要给手指点，缝留着原来那么高，只去掉外边距 */
+.is-noted > .ggt { --ggt-foot: 14px; margin-bottom: 0; }
+.is-noted > .ggt .ggt-add-row { bottom: 1px; height: 12px; }
+.is-noted > .ggt .ggt-add-row svg { width: 12px; height: 12px; }
+.is-mobile .is-noted > .ggt { --ggt-foot: 26px; }
+.is-mobile .is-noted > .ggt .ggt-add-row { bottom: 4px; height: 18px; }
+.is-noted > .ggt.is-readonly { --ggt-foot: 8px; }
 .ggt button.ggt-add-col-first, .ggt button.ggt-add-row-first { pointer-events: none; }
 .ggt.is-hot button.ggt-add-col-first, .ggt.is-hot button.ggt-add-row-first { pointer-events: auto; }
 .is-mobile .ggt button.ggt-add-col-first, .is-mobile .ggt button.ggt-add-row-first, .is-phone .ggt button.ggt-add-col-first, .is-phone .ggt button.ggt-add-row-first { display: none; }
@@ -3362,7 +3371,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 
 /* ---------- 从右到左（Obsidian 设置「从右到左」、笔记或段落 dir=rtl，#23）：左右对调 ---------- */
 /* 外框：行手柄那 14px 留在右边，加号那 26px 留在左边 */
-.ggt.is-rtl { padding: 10px 14px calc(26px + var(--ggt-sb, 0px)) 26px; margin-left: 0; margin-right: -14px; }
+.ggt.is-rtl { padding: 10px 14px calc(var(--ggt-foot, 26px) + var(--ggt-sb, 0px)) 26px; margin-left: 0; margin-right: -14px; }
 .ggt-center-host > .ggt.is-rtl:not(.is-full) { margin-right: -14px; margin-left: -26px; }
 /* 填充柄在选区左下角：左边、下边留出位置 */
 .ggt.is-rtl .ggt-scroll { padding: 0 0 12px 12px; margin: 0 0 -12px -12px; }

@@ -82,6 +82,7 @@ import {
   BOX_PAD,
   frameBounds,
   branchStructure,
+  floatDefault,
   Bounds,
   CALLOUT_GAP,
   DEFAULT_LAYOUT,
@@ -7402,11 +7403,14 @@ export class MindMapCanvas {
     const why = this.branchLayoutBlocked(node);
     if (why) return [{ title: why, disabled: true }];
     // 挂在父节点左边的分支：横向时间轴的主轴会和连向父节点的线叠在一起，不提供
-    const leftward = this.layout?.placed.get(node.id)?.side === "left";
+    // 自由主题没有这条线，都能选
+    const float = this.isFloating(node);
+    const left = this.layout?.placed.get(node.id)?.side === "left";
+    const leftward = left && !float;
     const against = (l: BranchLayout): string | null => (this.growsAgainstParent(node, l) ? t("why.branchAgainstParent") : null);
     const label = (l: BranchLayout) => (l === "fishbone" ? t("structure.fishbone") : (STRUCTURES.find((s) => s.id === l)?.label ?? l));
     return [
-      { title: t("menu.branchLayoutInherit"), checked: !node.layout, run: () => this.setBranchLayout(undefined) },
+      { title: float ? this.floatInheritLabel(left && !node.layout) : t("menu.branchLayoutInherit"), checked: !node.layout, run: () => this.setBranchLayout(undefined) },
       { separator: true },
       ...BRANCH_LAYOUTS.map((l): MenuEntry => {
         // 左右分布只给自由主题：普通分支往一边长，再往反方向分会撞上连向父节点的线
@@ -7419,10 +7423,25 @@ export class MindMapCanvas {
   }
 
   /**
+   * 自由主题不单独设结构时按什么排，菜单里写清楚：中心主题是组织结构图、树形图这几种时跟着它；
+   * 是时间轴、鱼骨图、左右分布时排成逻辑图，写「跟随上级」会让人以为改不了（B 站 琪芽布姬 2026-12-13）
+   */
+  private floatInheritLabel(left: boolean): string {
+    const base = this.baseStructure();
+    const own = floatDefault(base);
+    if (own === base) return t("menu.branchLayoutFollowRoot");
+    // 左右分布的图里摆在中心主题左边的朝左展开
+    const id: Structure = left ? "logic-left" : own;
+    return t("menu.branchLayoutDefault", { name: STRUCTURES.find((s) => s.id === id)?.label ?? id });
+  }
+
+  /**
    * 朝父节点那边长的结构会撞上连向父节点的线：挂在右边的不能向左，挂在下面的不能向上，
    * 挂在上面（组织结构图向上里，父节点在下）的不能向下（组织结构图、树形图、纵向时间轴都往下长）
    */
   private growsAgainstParent(node: MindNode, l: BranchLayout): boolean {
+    // 自由主题没有连向父节点的线
+    if (this.isFloating(node)) return false;
     const side = this.layout?.placed.get(node.id)?.side;
     // 树形图的子节点挂在左边的竖干上，往左长也会撞上
     if (l === "logic-left") return side === "right" || side === "tree" || side === "tree-up";

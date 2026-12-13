@@ -1327,10 +1327,14 @@ export function relayoutFloats(prev: LayoutResult, floats: MindNode[], ...args: 
 /** layoutMap 除了根节点以外的参数 */
 export type LayoutArgs = Parameters<typeof layoutMap> extends [MindNode, ...infer R] ? R : never;
 
+/** 没设自己结构的自由主题按什么排：中心主题是这几种时跟着它，时间轴、鱼骨图、左右分布时是逻辑图 */
+export function floatDefault(map: Structure): Structure {
+  return map === "org-down" || map === "org-up" || map === "tree-right" || map === "logic-left" ? map : "logic-right";
+}
+
 /** 每个自由主题单独排成一棵小树，加进 main */
 function addFloats(main: LayoutResult, floats: MindNode[], ...[measure, opts, measureSummary, measureCallout, measureNote]: LayoutArgs): LayoutResult {
-  const keep: Structure[] = ["org-down", "org-up", "tree-right", "logic-left"];
-  const structure: Structure = keep.includes(opts.structure) ? opts.structure : "logic-right";
+  const structure = floatDefault(opts.structure);
   let bounds = main.bounds;
   const floatBounds = main.floatBounds ?? new Map<string, Bounds>();
   for (const f of floats) {

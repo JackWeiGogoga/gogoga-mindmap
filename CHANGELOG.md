@@ -4,6 +4,10 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Changed
+- The Branch structure menu on a floating topic now says which layout applies when none is set (Bilibili feedback): "Default: …" when the central topic is a timeline or fishbone, instead of "Same as parent", and "Same as central topic" when it really follows.
+- Floating topics can now use the logic chart that grows left, and floating topics on the left of a two-sided map can use horizontal timelines. These were grayed out.
+
 ## [1.32.2] - 2026-12-13
 
 ### Fixed
