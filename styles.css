@@ -4155,6 +4155,11 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt-edge-seg button:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .ggt-edge-seg button.is-on { background: var(--interactive-accent); color: var(--text-on-accent); }
 .ggt-edge-seg button.is-on + button.is-on { border-left-color: rgba(255, 255, 255, 0.35); }
+
+/* 设置「表标题对齐：居中」：标题在表格左右边框之间居中（边距由 cap-align.ts 量好写进 --ggt-cap-l / --ggt-cap-r） */
+body.ggt-cap-title-center .markdown-source-view.mod-cm6 .cm-line.ggt-cap-title,
+body.ggt-cap-title-center .markdown-rendered .ggt-cap-title > p,
+body.ggt-cap-title-center .markdown-rendered p.ggt-cap-title { text-align: center; }
 /* ==== gogoga-table 同步结束 ==== */
 
 /* 「在笔记里隐藏格式标签」：Markdown 笔记实时预览里藏起标签后的效果 */
