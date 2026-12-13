@@ -15748,7 +15748,9 @@ export class MindMapCanvas {
     };
     doc.addEventListener("pointerdown", outside, true);
     // 编辑框里的按键、拖放归编辑框，不冒到画布（画布会当成节点快捷键、新建节点）
-    for (const type of ["keyup", "keypress", "dragover", "drop", "dblclick", "contextmenu"]) ed.el.addEventListener(type, (ev) => ev.stopPropagation());
+    // 粘贴也要在这里拦：往空备注里贴表格时，表格插件当场把光标那一行换成表格，事件再冒到画布时 target 已经不在页面上，
+    // 画布认不出是编辑框里的，会把表格又贴成一个新节点（群友 zhiqiang 2026-12-13）
+    for (const type of ["keyup", "keypress", "dragover", "drop", "dblclick", "contextmenu", "paste", "copy", "cut"]) ed.el.addEventListener(type, (ev) => ev.stopPropagation());
     // 光标在编辑框里的表格格子上（格子是另一个小编辑器，外层的按键处理收不到）：Esc、⌘↵ 没人处理就关掉备注
     // Obsidian 自己的表格格子会把 Esc 标成处理过、其实什么都不做，这种照样关；gogoga 表格（.ggt）的格子 Esc 是退出格子编辑，尊重它
     ed.el.addEventListener("keydown", (ev) => {
