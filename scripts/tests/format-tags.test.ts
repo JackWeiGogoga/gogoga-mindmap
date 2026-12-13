@@ -109,3 +109,9 @@ test("选区只盖住一段格式的一半：扩到整段，标签不交错", as
   // 选区在一段格式里面：照旧只改选中的
   assert.equal(applyFormat("==甲乙丙==", 3, 4, { kind: "underline" }).text, "==甲<u>乙</u>丙==");
 });
+
+test("正好选中整段格式（连两头标记）：照旧当整段，不往里退", async () => {
+  const { applyFormat } = await import("../../src/format-apply");
+  const b = "**整段节点**";
+  assert.equal(applyFormat(b, 0, b.length, { kind: "color", color: "purple" }).text, '<span style="color:purple">**整段节点**</span>');
+});

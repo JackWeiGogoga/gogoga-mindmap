@@ -120,6 +120,8 @@ export function alignToSpans(text: string, s: number, e: number): [number, numbe
   // 只选了标记符（标签）里的字：不动，交给后面原来的处理（挪出标签后是空选区，什么都不改）
   if (spans.some((p) => (s >= p.from && e <= p.innerFrom) || (s >= p.innerTo && e <= p.to))) return [s, e];
   for (const p of spans) {
+    // 正好选中整段（两头都在外侧的标记上）：是有意选整段，不往里退
+    if (s === p.from && e === p.to) continue;
     if (s >= p.from && s <= p.innerFrom && e > p.innerFrom && e <= p.to) s = p.innerFrom;
     if (e <= p.to && e >= p.innerTo && s < p.innerTo && s >= p.from) e = p.innerTo;
   }
