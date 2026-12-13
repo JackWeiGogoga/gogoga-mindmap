@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Type how many rows or columns to insert in tables inside nodes (group chat feedback): the insert row / column items in the right-click menu now have a number box. Type 10 to insert 10 at once.
+
 ## [1.34.0] - 2026-12-13
 
 ### Added

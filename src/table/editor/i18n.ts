@@ -2,6 +2,7 @@
 
 const zh = {
   insertRowAbove: "在上方插入行",
+  insertCount: "插入几行 / 几列，可以直接改",
   insertRowsAbove: "在上方插入 {n} 行",
   insertRowsBelow: "在下方插入 {n} 行",
   insertColsLeft: "在左侧插入 {n} 列",
@@ -366,6 +367,7 @@ type Key = keyof typeof zh;
 
 const en: Record<Key, string> = {
   insertRowAbove: "Insert row above",
+  insertCount: "How many to insert; type to change",
   insertRowsAbove: "Insert {n} rows above",
   insertRowsBelow: "Insert {n} rows below",
   insertColsLeft: "Insert {n} columns left",

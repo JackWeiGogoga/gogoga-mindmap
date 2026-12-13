@@ -3284,6 +3284,15 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
   cursor: pointer;
 }
 .ggt-menu button.ggt-menu-item:hover:not(:disabled) { background: var(--background-modifier-hover); }
+/* 插入行、列：右边一个数字框，写插入几行 / 几列 */
+.ggt-menu-count { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: 5px; }
+.ggt-menu-count:hover { background: var(--background-modifier-hover); }
+.ggt-menu .ggt-menu-count button.ggt-menu-item { flex: 1 1 auto; width: auto; min-width: 0; white-space: nowrap; }
+.ggt-menu .ggt-menu-count button.ggt-menu-item:hover:not(:disabled) { background: transparent; }
+.ggt-menu .ggt-menu-count input.ggt-menu-num { flex: none; width: 36px; height: 22px; padding: 0 4px; border: 1px solid var(--background-modifier-border); border-radius: 5px; background: var(--background-primary); box-shadow: none; color: var(--text-normal); font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+.ggt-menu .ggt-menu-count input.ggt-menu-num:focus { border-color: var(--ggt-sel, var(--interactive-accent)); }
+/* 字小于 16px 时 iPhone 点进去会放大整个页面 */
+.is-mobile .ggt-menu .ggt-menu-count input.ggt-menu-num { width: 48px; height: 30px; font-size: 16px; }
 /* 对齐这类：只有图标、排成一排（名字在悬停提示里） */
 .ggt-menu-icons { display: flex; align-items: center; gap: 2px; padding: 2px 4px; }
 .ggt-menu button.ggt-menu-item.is-icon { width: 30px; height: 28px; padding: 0; justify-content: center; color: var(--text-muted); }

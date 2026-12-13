@@ -91,7 +91,20 @@ export interface MenuItem {
   chipGap?: boolean;
   /** 快捷键，灰字写在右边（⌘K）；触屏上不显示 */
   hint?: string;
+  /** 右边带一个数字框（插入几行、几列）：改了数字，文字跟着变，点这一项或按回车就按这个数来 */
+  count?: MenuCount;
 }
+
+interface MenuCount {
+  value: number;
+  max: number;
+  title: (n: number) => string;
+  run: (n: number) => void;
+}
+
+/** 一次最多插入多少行、多少列（数字框里再大就按这个数） */
+const INSERT_ROWS_MAX = 200;
+const INSERT_COLS_MAX = 50;
 
 type SuggestKind = "link" | "tag" | "option";
 
@@ -5929,11 +5942,16 @@ export class TableEditor {
     const k = this.isMulti() && r ? r.r2 - r.r1 + 1 : 1;
     const top = this.isMulti() && r ? r.r1 : p.r;
     const bottom = this.isMulti() && r ? r.r2 : below;
-    const n = (key: "insertRowAbove" | "insertRowBelow" | "insertRowsAbove" | "insertRowsBelow") => t(key).replace("{n}", String(k));
+    const item = (one: "insertRowAbove" | "insertRowBelow", many: "insertRowsAbove" | "insertRowsBelow", icon: string, at: number): MenuItem =>
+      this.countItem(icon, { value: k, max: INSERT_ROWS_MAX, title: (n) => t(n > 1 ? many : one).replace("{n}", String(n)), run: (n) => this.apply(insertRows(tb, at, n), { r: at, c: p.c }) });
     return [
-      { title: n(k > 1 ? "insertRowsAbove" : "insertRowAbove"), icon: "arrow-up-to-line", disabled: top === 0, run: () => this.apply(insertRows(tb, top, k), { r: top, c: p.c }) },
-      { title: n(k > 1 ? "insertRowsBelow" : "insertRowBelow"), icon: "arrow-down-to-line", run: () => this.apply(insertRows(tb, bottom + 1, k), { r: bottom + 1, c: p.c }) },
+      { ...item("insertRowAbove", "insertRowsAbove", "arrow-up-to-line", top), disabled: top === 0 },
+      item("insertRowBelow", "insertRowsBelow", "arrow-down-to-line", bottom + 1),
     ];
+  }
+
+  private countItem(icon: string, count: MenuCount): MenuItem {
+    return { title: count.title(count.value), icon, count, run: () => count.run(count.value) };
   }
 
   /** 插入列：选区跨了几列就一次插几列 */
@@ -5943,13 +5961,12 @@ export class TableEditor {
     const k = this.isMulti() && r ? r.c2 - r.c1 + 1 : 1;
     const left = this.isMulti() && r ? r.c1 : p.c;
     const rr = this.isMulti() && r ? r.c2 : right;
-    const n = (key: "insertColLeft" | "insertColRight" | "insertColsLeft" | "insertColsRight") => t(key).replace("{n}", String(k));
-    const before = () => this.apply(insertCols(tb, left, k), { r: p.r, c: left });
-    const after = () => this.apply(insertCols(tb, rr + 1, k), { r: p.r, c: rr + 1 });
+    const item = (one: "insertColLeft" | "insertColRight", many: "insertColsLeft" | "insertColsRight", icon: string, at: number): MenuItem =>
+      this.countItem(icon, { value: k, max: INSERT_COLS_MAX, title: (n) => t(n > 1 ? many : one).replace("{n}", String(n)), run: (n) => this.apply(insertCols(tb, at, n), { r: p.r, c: at }) });
     // 「左侧 / 右侧」是屏幕上的方向：从右到左的表格里左侧是这一列后面（#23）
     return [
-      { title: n(k > 1 ? "insertColsLeft" : "insertColLeft"), icon: "arrow-left-to-line", run: this.rtl ? after : before },
-      { title: n(k > 1 ? "insertColsRight" : "insertColRight"), icon: "arrow-right-to-line", run: this.rtl ? before : after },
+      item("insertColLeft", "insertColsLeft", "arrow-left-to-line", this.rtl ? rr + 1 : left),
+      item("insertColRight", "insertColsRight", "arrow-right-to-line", this.rtl ? left : rr + 1),
     ];
   }
 
@@ -6555,7 +6572,10 @@ export class TableEditor {
         label.textContent = item.title ?? "";
         continue;
       }
-      const b = pop.appendChild(doc.createElement("button"));
+      const count = item.disabled ? undefined : item.count;
+      const row = count ? pop.appendChild(doc.createElement("div")) : pop;
+      if (count) row.className = "ggt-menu-count";
+      const b = row.appendChild(doc.createElement("button"));
       b.type = "button";
       b.className = "ggt-menu-item" + (item.danger ? " is-danger" : "") + (item.checked ? " is-checked" : "");
       b.disabled = !!item.disabled;
@@ -6564,7 +6584,12 @@ export class TableEditor {
       ic.className = "ggt-menu-icon";
       if (item.icon && this.host.setIcon) this.host.setIcon(ic, item.icon);
       else if (item.iconNode) ic.appendChild(item.iconNode.cloneNode(true));
-      b.appendChild(doc.createElement("span")).textContent = item.title ?? "";
+      const name = b.appendChild(doc.createElement("span"));
+      name.textContent = item.title ?? "";
+      if (count) {
+        this.countBox(row, b, name, count);
+        continue;
+      }
       if (item.hint && !this.touched) {
         const hint = b.appendChild(doc.createElement("span"));
         hint.className = "ggt-menu-hint";
@@ -6630,6 +6655,48 @@ export class TableEditor {
       }
     });
     this.popover = pop;
+  }
+
+  /** 菜单项右边的数字框：打字时左边的文字跟着变；空着、不是数字时按原来的数 */
+  private countBox(row: HTMLElement, button: HTMLElement, name: HTMLElement, count: MenuCount): void {
+    const input = row.appendChild(this.root.ownerDocument.createElement("input"));
+    input.type = "text";
+    input.inputMode = "numeric";
+    input.className = "ggt-menu-num";
+    input.value = String(count.value);
+    input.setAttribute("aria-label", t("insertCount"));
+    input.title = t("insertCount");
+    const digits = () => input.value.replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)).replace(/\D/g, "");
+    const value = () => Math.min(count.max, Number(digits())) || count.value;
+    const sync = () => {
+      const d = digits();
+      const want = Number(d) > count.max ? String(count.max) : d;
+      if (input.value !== want) input.value = want;
+      name.textContent = count.title(value());
+    };
+    const go = () => {
+      const n = value();
+      this.closePopover();
+      count.run(n);
+    };
+    button.addEventListener("click", go);
+    // 中文输入法打字时等选完字再整理
+    input.addEventListener("input", (ev) => (ev as InputEvent).isComposing || sync());
+    input.addEventListener("compositionend", sync);
+    input.addEventListener("focus", () => input.select());
+    input.addEventListener("keydown", (ev) => {
+      if (ev.isComposing || ev.key === "Escape") return;
+      // 别让表格、Obsidian 的快捷键收到
+      ev.stopPropagation();
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        go();
+      } else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+        ev.preventDefault();
+        input.value = String(Math.max(1, Math.min(count.max, value() + (ev.key === "ArrowUp" ? 1 : -1))));
+        sync();
+      }
+    });
   }
 
   private closePopover(): void {
