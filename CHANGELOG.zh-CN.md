@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.35.0] - 2026-12-13
+
 ### 新增
 - 节点里的表格插入行、列时可以输入数字（群友反馈）：右键菜单里「插入行」「插入列」右边多了一个数字框，写 10 就一次插 10 行。
 
@@ -1871,7 +1873,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.34.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.35.0...HEAD
+[1.35.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.34.0...1.35.0
 [1.34.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.33.0...1.34.0
 [1.33.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.2...1.33.0
 [1.32.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.1...1.32.2
