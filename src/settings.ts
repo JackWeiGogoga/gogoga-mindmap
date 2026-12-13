@@ -148,6 +148,8 @@ export interface MindMapSettings {
   outlineFoldSync: boolean;
   /** 脑图里大纲面板的宽度（px），拖右边框改，所有脑图共用（zhiqiang 2026-12-09） */
   outlineWidth: number;
+  /** 大纲面板在脑图的左边还是右边：点面板上的按钮换，所有脑图共用，设置页没有这一项 */
+  outlineSide: "left" | "right";
   /** 点大纲定位节点：居中（默认，以前的做法），或按分支方向靠边（zhiqiang 2026-12-09） */
   outlineReveal: "center" | "edge";
   /** 大纲面板的配色（gogoga德米安 2026-12-10）：不上色 / 按主题标题样式（第几层用 H几）/ 按脑图分支颜色 */
@@ -337,6 +339,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   outlineGuides: true,
   outlineFoldSync: false,
   outlineWidth: 260,
+  outlineSide: "left",
   outlineReveal: "center",
   outlineColors: "off",
   toolbarPosition: "bottom",

@@ -1939,6 +1939,7 @@ export class MindMapCanvas {
     this.toolbarPos = pos;
     this.el.dataset.toolbar = pos;
     if (this.toolbar) this.toolbar.dataset.pos = pos;
+    this.scheduleMinimap();
     this.updateToolbarHideIcons();
     // 弹出方向变了，工具栏上的提示要重新应用
     for (const el of this.toolbarTips) this.applyTip(el);
@@ -7691,7 +7692,19 @@ export class MindMapCanvas {
     if (this.el.style.getPropertyValue("--mm-bottom-inset") !== v) {
       if (v) this.el.style.setProperty("--mm-bottom-inset", v);
       else this.el.style.removeProperty("--mm-bottom-inset");
+      this.scheduleMinimap();
     }
+  }
+
+  /** 画布旁边的面板底部被状态栏（手机上是导航栏）盖住多高 */
+  coverOver(panel: HTMLElement): number {
+    const r = panel.getBoundingClientRect();
+    return this.bottomCover(r.left, r.right, panel);
+  }
+
+  /** 画布挪了位置、大小没变（大纲面板换边）：右下角的状态栏压不压着它要重新量 */
+  moved(): void {
+    this.updateBottomInset();
   }
 
   private insetTimer: number | null = null;
@@ -7725,10 +7738,10 @@ export class MindMapCanvas {
    * 看有没有画出来，不看 offsetParent：手机上那条导航栏是 position: fixed，offsetParent 永远是 null，
    * 以前因此当它不存在，脑图的工具栏被它挡住（#37）。电脑上的状态栏只压在最右下那个窗格上，分屏时别的窗格不受影响
    */
-  private bottomCover(left: number, right: number): number {
-    const doc = this.el.ownerDocument;
+  private bottomCover(left: number, right: number, host = this.el): number {
+    const doc = host.ownerDocument;
     const desktop = !doc.body.classList.contains("is-mobile");
-    const r = this.el.getBoundingClientRect();
+    const r = host.getBoundingClientRect();
     let cover = 0;
     for (const b of doc.querySelectorAll<HTMLElement>(desktop ? ".status-bar" : ".mobile-navbar, .mobile-toolbar")) {
       const br = b.getBoundingClientRect();
@@ -8277,7 +8290,10 @@ export class MindMapCanvas {
     mm.s = s;
     mm.o = { x: ox, y: oy };
     mm.bounds = b;
-    mm.el.setCssStyles({ width: `${w}px`, height: `${h}px` });
+    mm.el.setCssStyles({ width: `${w}px`, height: `${h}px`, bottom: "" });
+    // 画布窄时底部工具栏一直排到左边（还会换行）：缩略图抬到它上面，别压住按钮
+    const bar = this.toolbar;
+    if (bar?.dataset.pos === "bottom" && bar.offsetWidth && bar.offsetLeft < mm.el.offsetLeft + w + 8) mm.el.setCssStyles({ bottom: `${this.el.clientHeight - bar.offsetTop + 8}px` });
     const dpr = this.el.win.devicePixelRatio || 1;
     const cv = mm.map;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
@@ -14107,6 +14123,32 @@ export class MindMapCanvas {
     this.notify();
   }
 
+  /** 备注的纯文字，备注列表用；节点框里画着的表格不算备注，没有备注返回空串 */
+  noteText(node: MindNode): string {
+    const note = this.noteShown(node);
+    if (!note.trim()) return "";
+    const raw = unescapeNote(note);
+    return noteSearchText(raw).trim() || raw.trim();
+  }
+
+  /** 撤销 / 重做（大纲面板里按 ⌘Z 时用） */
+  undo(redo = false): void {
+    if (redo) this.opts.onRedo?.();
+    else this.opts.onUndo?.();
+  }
+
+  /** 打开这条备注：能改就直接编辑（在图上展开着的在原位改），不能改就打开看 */
+  openNote(node: MindNode): void {
+    if (!this.els.has(node.id)) return;
+    if (!this.opts.editable || this.recite) {
+      if (this.popover?.dataset.id !== node.id) this.toggleNotePopover(node);
+      return;
+    }
+    const card = this.noteEls.get(node.id);
+    if (card) this.editNoteCard(node, card);
+    else this.toggleNotePopover(node, true);
+  }
+
   /** 删掉备注：右键的是选中的节点之一时，选中的几个一起删 */
   deleteNote(node: MindNode): void {
     if (!this.opts.editable) return;
@@ -14697,6 +14739,7 @@ export class MindMapCanvas {
       if (this.opts.editable && !this.recite) entries.push({ title: t("menu.editNote"), icon: "pencil", run: () => this.editNoteCard(n, el) });
       if (this.opts.editable && !this.recite) entries.push({ title: t("menu.deleteNote"), icon: "trash-2", run: () => this.deleteNote(n) });
       entries.push({ title: t("canvas.collapseNote"), icon: "chevron-up", run: () => this.toggleNoteCard(n) });
+      if (this.noteEls.size > 1) entries.push({ title: t("canvas.collapseAllNotes"), icon: "chevrons-up", run: () => this.collapseAllNotes() });
       this.showContextMenu(entries, ev);
     });
     this.nodesEl.append(el);
@@ -15075,6 +15118,21 @@ export class MindMapCanvas {
     this.render();
   }
 
+  /** 图上展开的备注全部收起，单独固定的也收（工具栏的按钮不动固定的）；拖过的大小、位置留着 */
+  collapseAllNotes(): void {
+    for (const [id, c] of this.cardState) {
+      const { collapsed: _c, pinned: _p, ...rest } = c;
+      if (Object.keys(rest).length) this.cardState.set(id, rest);
+      else this.cardState.delete(id);
+    }
+    this.emitNoteCards();
+    if (this.notesExpanded) {
+      this.notesExpanded = false;
+      this.opts.onNotesExpandedChange?.(false);
+    }
+    this.render();
+  }
+
   private updateNotesButton(): void {
     const b = this.notesButton;
     if (!b || !this.doc) return;
@@ -15143,6 +15201,8 @@ export class MindMapCanvas {
         if (preview && scope) scope.render(preview, ta.value);
       };
       const apply = () => {
+        // 打开看看又关掉、一个字没动：原文照旧，不重新整理（引用里空行的行尾空格这些）
+        if (ta.value === plain && node.note === initial) return false;
         const next = this.storeNote(node, ta.value.replace(/\s+$/, ""));
         if (next === node.note) return false;
         node.note = next;
@@ -15561,7 +15621,7 @@ export class MindMapCanvas {
     const initial = node.note;
     let ed: LiveNoteEditor | null = null;
     const apply = () => {
-      if (!ed) return false;
+      if (!ed || (ed.value === unescapeNote(initial) && node.note === initial)) return false;
       const next = this.storeNote(node, ed.value.replace(/\s+$/, ""));
       if (next === node.note) return false;
       node.note = next;

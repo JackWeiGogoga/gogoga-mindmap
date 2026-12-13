@@ -1163,6 +1163,15 @@ export default class MindMapPlugin extends Plugin {
     }, 1500);
   }
 
+  /** 大纲面板换边：打开着的脑图一起换，记进设置 */
+  setOutlineSide(side: "left" | "right"): void {
+    this.settings.outlineSide = side;
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP)) {
+      if (leaf.view instanceof MindMapView) leaf.view.syncOutlineSide();
+    }
+    void this.saveSettings();
+  }
+
   /** state.json 读回了别的设备的改动：打开着的脑图跟上 */
   private applyFileState(): void {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP)) {

@@ -1758,6 +1758,10 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
 .mm-view-content.has-outline .mm-outline-host { position: relative; overflow: visible; z-index: 3; }
 .mm-outline-resizer { position: absolute; top: 0; bottom: 0; right: -6px; width: 10px; cursor: col-resize; z-index: 5; touch-action: none; }
 .is-mobile .mm-outline-resizer { right: -12px; width: 22px; }
+/* 面板换到脑图右边（面板上的按钮）：只换排列顺序，分隔线和拖动条跟着换到左边 */
+.mm-view-content.has-outline.is-outline-right .mm-outline-host { order: 1; border-right: 0; border-left: 1px solid var(--background-modifier-border, #e3e3e3); }
+.mm-view-content.is-outline-right .mm-outline-resizer { right: auto; left: -6px; }
+.is-mobile .mm-view-content.is-outline-right .mm-outline-resizer { left: -12px; }
 .mm-outline-resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%); background: transparent; transition: background-color 0.15s; }
 .mm-outline-resizer:hover::after, .is-outline-resizing .mm-outline-resizer::after { background: var(--interactive-accent, #155dff); }
 .mm-view-content.is-outline-resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
@@ -1777,18 +1781,39 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 8px 8px 12px;
+  gap: 4px;
+  padding: 8px 8px 4px 8px;
   color: var(--text-muted, #666);
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
 }
+.mm-outline-tabs { display: flex; min-width: 0; gap: 2px; }
+.mm-outline button.mm-outline-tab { flex: 0 1 auto; min-width: 0; height: 24px; padding: 0 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: none; border-radius: 5px; background: transparent; box-shadow: none; color: var(--text-muted, #666); font-size: 12px; font-weight: 500; cursor: pointer; }
+.mm-outline button.mm-outline-tab:hover { color: var(--text-normal, #1f1f1f); }
+.mm-outline button.mm-outline-tab.is-active { background: var(--background-modifier-hover, #e8e8ea); color: var(--text-normal, #1f1f1f); font-weight: 600; }
+.mm-outline-search { position: relative; flex: none; margin: 0 8px 6px; }
+.mm-outline-search input[type="text"] { width: 100%; height: 26px; padding: 0 24px 0 26px; font-size: 12px; border-radius: 5px; }
+.mm-outline-search-icon { position: absolute; left: 8px; top: 0; height: 26px; display: inline-flex; align-items: center; color: var(--text-faint, #999); pointer-events: none; }
+.mm-outline-search-icon svg { width: 13px; height: 13px; }
+.mm-outline button.mm-outline-search-clear { position: absolute; right: 3px; top: 3px; display: none; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: none; border-radius: 4px; background: transparent; box-shadow: none; color: var(--text-muted, #666); cursor: pointer; }
+.mm-outline.is-searching button.mm-outline-search-clear { display: inline-flex; }
+.mm-outline button.mm-outline-search-clear svg { width: 13px; height: 13px; }
+.mm-outline mark { background: none; color: var(--text-accent, #7c5cff); font-weight: 600; }
+/* 搜索时：自己没命中、因为下级命中才列出来的上级，颜色淡一点 */
+.mm-outline-row.is-context .mm-outline-text { color: var(--text-faint, #999); }
+.mm-outline.is-notes .mm-outline-list, .mm-outline:not(.is-notes) .mm-outline-notes, .mm-outline.is-notes button.mm-outline-levels { display: none; }
+.mm-outline-notes { flex: 1 1 auto; overflow: auto; padding: 0 6px calc(12px + var(--mm-ol-inset, 0px)); }
+.mm-outline-note-row { padding: 5px 8px 6px; border-radius: 5px; cursor: default; }
+.mm-outline-note-row:hover { background-color: var(--background-modifier-hover, #ececee); }
+.mm-outline-note-row.is-selected { background-color: color-mix(in srgb, var(--interactive-accent, #155dff) 14%, transparent); }
+.mm-outline-note-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-normal, #1f1f1f); font-weight: 500; }
+.mm-outline-note-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; color: var(--text-muted, #666); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.mm-outline-empty { padding: 12px 8px; color: var(--text-faint, #999); font-size: 12px; }
 .mm-outline button.mm-outline-close { width: 22px; height: 22px; font-size: 16px; line-height: 1; border: none; background: transparent; box-shadow: none; color: var(--text-muted, #666); border-radius: 5px; cursor: pointer; }
 .mm-outline button.mm-outline-close:hover { background: var(--background-modifier-hover, #e8e8ea); }
 .mm-outline-tools { display: flex; align-items: center; gap: 2px; }
-.mm-outline button.mm-outline-levels { width: 22px; height: 22px; font-size: 15px; line-height: 1; border: none; background: transparent; box-shadow: none; color: var(--text-muted, #666); border-radius: 5px; cursor: pointer; }
-.mm-outline button.mm-outline-levels:hover { background: var(--background-modifier-hover, #e8e8ea); }
-.mm-outline-list { flex: 1 1 auto; overflow: auto; padding: 0 6px 12px; }
+.mm-outline button:is(.mm-outline-levels, .mm-outline-side) { width: 22px; height: 22px; font-size: 15px; line-height: 1; border: none; background: transparent; box-shadow: none; color: var(--text-muted, #666); border-radius: 5px; cursor: pointer; }
+.mm-outline button:is(.mm-outline-levels, .mm-outline-side):hover { background: var(--background-modifier-hover, #e8e8ea); }
+.mm-outline-list { flex: 1 1 auto; overflow: auto; padding: 0 6px calc(12px + var(--mm-ol-inset, 0px)); }
 .mm-outline-row {
   display: flex;
   align-items: center;
@@ -1860,8 +1885,8 @@ body.gg-mm-outline-branch .mm-outline-row {
 body.gg-mm-outline-branch .mm-outline-row .mm-outline-chevron:not(.is-leaf) { color: var(--mm-ol-branch, var(--text-muted, #888)); }
 .mm-outline-note { flex: none; display: inline-flex; align-items: center; color: var(--text-faint, #999); }
 .mm-outline-note svg { width: 13px; height: 13px; }
-.mm-outline button.mm-outline-levels, .mm-outline button.mm-outline-close { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
-.mm-outline button.mm-outline-levels svg, .mm-outline button.mm-outline-close svg { width: 15px; height: 15px; }
+.mm-outline button.mm-outline-levels, .mm-outline button.mm-outline-side, .mm-outline button.mm-outline-close { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.mm-outline button.mm-outline-levels svg, .mm-outline button.mm-outline-side svg, .mm-outline button.mm-outline-close svg { width: 15px; height: 15px; }
 
 /* ---------- 工具栏位置 ---------- */
 

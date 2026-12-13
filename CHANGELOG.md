@@ -4,7 +4,16 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- The outline panel has a Notes tab (#85): it lists every note in the map in outline order. Click one to go to its node, double-click to edit it, without expanding notes on the map.
+- The outline panel has a search box, shared by the outline and the notes.
+- The outline panel can sit to the right of the map (#85): click "Move to the right" at the top of the panel. It's remembered; the default is still left. The toolbar and minimap make room for it.
+- The right-click menu of a note box has "Collapse all notes" (#85), which also collapses notes you kept shown one by one.
+
 ### Changed
+- ⌘/Ctrl+Z and ⌘/Ctrl+Shift+Z undo and redo while the outline panel has the focus.
+- On a narrow canvas where the bottom toolbar takes the full width, the minimap moves above the toolbar instead of covering its buttons.
+- Opening a note's editor and closing it without typing leaves the text exactly as it was. It used to drop trailing spaces on empty quote lines.
 - The Branch structure menu on a floating topic now says which layout applies when none is set (Bilibili feedback): "Default: …" when the central topic is a timeline or fishbone, instead of "Same as parent", and "Same as central topic" when it really follows.
 - Floating topics can now use the logic chart that grows left, and floating topics on the left of a two-sided map can use horizontal timelines. These were grayed out.
 

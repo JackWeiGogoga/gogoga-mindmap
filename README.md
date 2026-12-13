@@ -45,7 +45,7 @@ A `mindmap` code block in an ordinary note is a small map you can edit in place;
 - **XMind import**: Open `.xmind` files directly and convert them to Markdown notes in one click
 - **Export**: PNG, SVG, PDF, or copy as an image
 - **Side by side**: Markdown and the map next to each other, with selection and cursor following each other
-- **Outline panel**: A tree list beside the canvas, synced both ways
+- **Outline panel**: A tree list and all your notes beside the canvas, on either side, synced both ways
 - **Presentation and zen mode**: **Start presentation** walks through the map branch by branch with ←/→; zen mode hides everything but the map
 - **Reading PDFs**: Copy a selection in PDF++ and paste it as a node that links back to the passage
 - **AI-written maps**: A bundled Agent Skill lets AI assistants write mind map notes
@@ -255,7 +255,7 @@ Since a mind map is plain Markdown, any AI that can write a note can write a map
 <details>
 <summary><b>Navigating: outline, lock, focus</b></summary>
 
-- **Outline panel**: the leftmost toolbar button or the command **Toggle outline panel** opens a tree list on the left, linked both ways with the canvas. Formulas in titles render as formulas; turn on "Show full titles in the outline" to wrap long titles instead of cutting them off.
+- **Outline panel**: the leftmost toolbar button or the command **Toggle outline panel** opens a tree list on the left, linked both ways with the canvas. The panel has two tabs, Outline and Notes: Notes lists every note in the map; click one to go to its node, double-click to edit it, without expanding notes on the map. The search box works for both tabs, and **Move to the right** at the top of the panel puts it on the other side of the map (remembered). Formulas in titles render as formulas; turn on "Show full titles in the outline" to wrap long titles instead of cutting them off.
 - **Lock editing**: the lock button next to it (or the command **Lock / unlock editing**) makes the map view-only, so dragging the canvas can't move nodes by accident. Zoom, pan, fold and search still work, folding while locked isn't written to the file, and the lock is remembered per file in the plugin's `state.json`, not in the note.
   In the panel: ↑↓ to move, Tab / Shift+Tab to demote / promote, Alt+↑↓ to reorder, Enter to add a sibling and rename it in place, Delete to delete, Space to fold.
   On the canvas, Alt+arrow keys likewise reorder, promote, and demote.

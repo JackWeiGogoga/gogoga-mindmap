@@ -13,7 +13,7 @@ import { deckIdOf, extractCards } from "./review/mindmap-cards";
 import { MARKDOWN_ICON, MINDMAP_ICON } from "./icon";
 import { parseColorList, type InlineFormat } from "./format";
 import { t } from "./i18n";
-import { OutlinePanel } from "./outline";
+import { OutlinePanel, type OutlineTab } from "./outline";
 import { History } from "./history";
 import { editorChange } from "./editor-push-core";
 import { Transaction } from "@codemirror/state";
@@ -59,6 +59,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
   private outline: OutlinePanel | null = null;
   /** 大纲自己的折叠状态（#49），关掉再开面板还在 */
   private outlineFolded = new Set<string>();
+  private outlineTab: OutlineTab = "outline";
   private outlineHost: HTMLElement | null = null;
   private history = new History();
   private doc: MindDoc | null = null;
@@ -185,10 +186,22 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       },
       folded: this.outlineFolded,
       edge: () => this.plugin.settings.outlineReveal === "edge",
+      side: () => this.plugin.settings.outlineSide,
+      switchSide: () => this.plugin.setOutlineSide(this.plugin.settings.outlineSide === "right" ? "left" : "right"),
+      tab: this.outlineTab,
+      onTab: (tab) => (this.outlineTab = tab),
     });
     this.contentEl.addClass("has-outline");
+    this.syncOutlineSide();
     this.outlineHost.setCssStyles({ width: `${this.clampOutlineWidth(this.plugin.settings.outlineWidth)}px` });
     this.addOutlineResizer(this.outlineHost);
+  }
+
+  /** 面板摆到设置里那一边：只换排列顺序，画布跟着让位，工具栏、缩略图都在画布里面，不会和面板叠在一起 */
+  syncOutlineSide(): void {
+    this.contentEl.toggleClass("is-outline-right", this.plugin.settings.outlineSide === "right");
+    this.outline?.syncSide();
+    this.canvas?.moved();
   }
 
   private closeOutline(): void {
@@ -204,7 +217,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     return Math.round(Math.min(max, Math.max(OUTLINE_MIN_WIDTH, Number.isFinite(w) ? w : OUTLINE_DEFAULT_WIDTH)));
   }
 
-  /** 大纲右边框：拖动改宽度（松手存进设置，所有脑图共用），双击恢复默认 */
+  /** 大纲靠脑图那一侧的边框：拖动改宽度（松手存进设置，所有脑图共用），双击恢复默认 */
   private addOutlineResizer(host: HTMLElement): void {
     const grip = host.createDiv({ cls: "mm-outline-resizer" });
     const apply = (w: number) => {
@@ -222,10 +235,11 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       const x0 = ev.clientX;
       const w0 = host.getBoundingClientRect().width;
       let w = w0;
+      const dir = this.plugin.settings.outlineSide === "right" ? -1 : 1;
       grip.setPointerCapture(ev.pointerId);
       this.contentEl.addClass("is-outline-resizing");
       const move = (e: PointerEvent) => {
-        w = this.clampOutlineWidth(w0 + e.clientX - x0);
+        w = this.clampOutlineWidth(w0 + dir * (e.clientX - x0));
         apply(w);
       };
       const up = () => {
