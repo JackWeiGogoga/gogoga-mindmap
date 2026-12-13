@@ -2147,8 +2147,9 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 .mm-task:hover { opacity: 1; }
 
 /* ---------- 标记选择器 ---------- */
-.mm-marker-picker { gap: 4px; padding: 8px; }
-.mm-marker-row { display: flex; align-items: center; gap: 3px; }
+.mm-marker-picker { gap: 4px; padding: 8px; max-width: calc(100% - 16px); }
+/* 手机、窄分屏里一排放不下就换行 */
+.mm-marker-row { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
 .mm-marker-label { width: 44px; color: var(--text-muted, #666); font-size: 11px; }
 .gg-mm-root button.mm-marker-btn {
   width: 30px;

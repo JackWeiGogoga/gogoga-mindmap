@@ -84,7 +84,7 @@ export function parseAnswerMarker(input: string): string | null {
 /** 可加在节点开头的标记（emoji，存在文字里，任何地方都能显示） */
 /** name 是界面上的分组名，用 getter 在用到时才查字典；emoji 本身是数据，不翻译 */
 export const MARKER_GROUPS: { readonly name: string; emojis: string[]; exclusive: boolean }[] = [
-  { get name() { return t("marker.priority"); }, emojis: ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣"], exclusive: true },
+  { get name() { return t("marker.priority"); }, emojis: ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣"], exclusive: true },
   { get name() { return t("marker.progress"); }, emojis: ["⏳", "✅", "❌"], exclusive: true },
   { get name() { return t("marker.flags"); }, emojis: ["🚩", "🟧", "🟨", "🟩", "🟦", "🟪"], exclusive: false },
   { get name() { return t("marker.symbols"); }, emojis: ["⭐", "❗", "❓", "💡", "⚠️", "🔥", "❤️", "📌"], exclusive: false },

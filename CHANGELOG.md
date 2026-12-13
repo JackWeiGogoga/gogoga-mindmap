@@ -11,6 +11,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 - The right-click menu of a note box has "Collapse all notes" (#85), which also collapses notes you kept shown one by one.
 
 ### Changed
+- Priority markers now go up to 9 instead of 5 (group chat feedback).
+- The setting "Leaf topics get their own step when presenting" is now called "Topics without subtopics get their own step when presenting", which is easier to understand (group chat feedback).
 - ⌘/Ctrl+Z and ⌘/Ctrl+Shift+Z undo and redo while the outline panel has the focus.
 - On a narrow canvas where the bottom toolbar takes the full width, the minimap moves above the toolbar instead of covering its buttons.
 - Opening a note's editor and closing it without typing leaves the text exactly as it was. It used to drop trailing spaces on empty quote lines.
