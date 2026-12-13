@@ -281,6 +281,8 @@ export interface MenuEntry {
   /** 灰掉的原因：悬停显示，点一下弹提示（灰着不说原因，会被当成功能坏了、要付费） */
   why?: string;
   checked?: boolean;
+  /** 颜色菜单：图标涂成这个颜色（算好的 CSS 颜色，菜单在脑图外面，拿不到 --mm-c-* 变量） */
+  swatch?: string;
   run?: () => void;
   separator?: boolean;
   /** 二级菜单；host 拿不到二级菜单时平铺在这一项的位置 */
@@ -3966,6 +3968,7 @@ export class MindMapCanvas {
         submenu: [null, ...this.nodeColors()].map((c) => ({
           title: c ? colorLabel(c) : t("canvas.clearColor"),
           icon: c ? "circle" : "circle-off",
+          swatch: c ? this.swatchCss(c) : undefined,
           checked: (rel.color ?? null) === c,
           run: () => this.setRelColor(rel, c),
         })),
@@ -5623,6 +5626,7 @@ export class MindMapCanvas {
     const entry = (color: string | null): MenuEntry => ({
       title: color ? colorLabel(color) : t("canvas.clearColor"),
       icon: color ? "circle" : "circle-off",
+      swatch: color ? this.swatchCss(color) : undefined,
       checked: (node.calloutColor ?? null) === color,
       run: () => this.setCalloutColor(node, color),
     });
@@ -8653,6 +8657,12 @@ export class MindMapCanvas {
   }
 
   /** 设置里的节点颜色；没设过（或嵌入的图没传）就是内置的九种 */
+  /** 颜色名换成算好的颜色（跟着主题和明暗）；色值原样 */
+  private swatchCss(c: string): string {
+    if (c.startsWith("#") || !(COLOR_NAMES as readonly string[]).includes(c)) return c;
+    return getComputedStyle(this.el).getPropertyValue(`--mm-c-${c}`).trim() || c;
+  }
+
   private nodeColors(): string[] {
     return this.opts.nodeColors?.() ?? [...COLOR_NAMES];
   }

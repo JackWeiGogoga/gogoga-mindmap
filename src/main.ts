@@ -3565,6 +3565,13 @@ export default class MindMapPlugin extends Plugin {
               item.setTitle(e.title ?? "");
               if (e.icon) item.setIcon(e.icon);
               if (e.checked) item.setChecked(true);
+              if (e.swatch) {
+                const ic = (item as unknown as { iconEl?: HTMLElement }).iconEl;
+                if (ic) {
+                  ic.addClass("mm-menu-swatch");
+                  ic.setCssProps({ "--mm-swatch": e.swatch });
+                }
+              }
               // 灰掉又写了原因的：不用 setDisabled（点了没反应），看着灰、悬停显示原因、点一下弹提示（手机上没有悬停）
               const why = e.disabled && e.why && !e.submenu ? e.why : null;
               item.setDisabled(!!e.disabled && !why);

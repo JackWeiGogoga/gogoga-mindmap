@@ -5,6 +5,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 ## [Unreleased]
 
 ### Fixed
+- In the color menus for relationship lines and callouts, every color showed the same empty circle. The circles now show their colors.
 - With a smaller Spacing, folding a branch made its fold button jump outward, farther from the topic than when expanded (group chat feedback). The button now stays put when you fold.
 
 ## [1.32.0] - 2026-12-13

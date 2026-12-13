@@ -4448,3 +4448,6 @@ body.gg-mm-zen-app.is-hidden-frameless:not(.is-fullscreen) .workspace-tabs.mod-t
    display: none 时量到的节点尺寸都是 0，换上去的图挤成一团（#75 追问：带展开备注的嵌入脑图导出重叠） */
 .mm-codeblock.is-export-snap > :not(img.mm-export-snap) { position: absolute !important; inset: 0; visibility: hidden !important; pointer-events: none; }
 .mm-codeblock.is-export-snap > img.mm-export-snap { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+
+/* 颜色菜单（关联线、标注）：圆圈涂成对应颜色 */
+.menu-item-icon.mm-menu-swatch svg { color: var(--mm-swatch); fill: var(--mm-swatch); }
