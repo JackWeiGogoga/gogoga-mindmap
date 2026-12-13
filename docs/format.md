@@ -165,7 +165,7 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 | Marker | Meaning |
 |---|---|
 | `id=r1` | Names this node so relationships can point to it. Letters, digits, `-`, `_`, up to 32 characters; one per node |
-| `rel=r1` / `rel=r1 "depends on"` | Line from this node to the node with `id=r1` (by default a dashed line with an arrow at the end), optionally labeled. The label can use inline formatting such as bold and colors (colors as `<span style='color: …'>` with single quotes, as in summaries). A node can have several |
+| `rel=r1` / `rel=r1 "depends on"` | Line from this node to the node with `id=r1` (by default a dashed line with an arrow at the end), optionally labeled. `<br>` for a line break in the label; the label can use inline formatting such as bold and colors (colors as `<span style='color: …'>` with single quotes, as in summaries). A node can have several |
 | `c=40,-60` | After a `rel=`: a curve dragged by hand (one control point) |
 | `c1=…,… c2=…,…` | After a `rel=`: two control-point handles dragged by hand (relative to the centers of the start and end nodes) |
 | `line=curve` / `straight` / `elbow` | After a `rel=`: shape of that line |

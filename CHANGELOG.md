@@ -4,6 +4,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Relationship labels can have line breaks: as with summaries, press Shift+Enter while editing for a new line and Enter to finish.
+
+### Fixed
+- Table topics: after merging cells down the first column, the next cell in the merge's lower rows could turn bold (or change font) with themes or CSS snippets that style the first cell of each row. Only the real first column follows that style now.
+
 ## [1.30.0] - 2026-12-12
 
 ### Added

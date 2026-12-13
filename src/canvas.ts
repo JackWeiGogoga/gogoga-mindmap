@@ -4001,7 +4001,8 @@ export class MindMapCanvas {
     const ed = this.editInPlace(label, {
       text: summaryFromMarker(before),
       selectAll: true,
-      multiline: false,
+      // Shift+Enter 换行（和概要一样存成 <br>），回车提交
+      multiline: true,
       format: true,
       done: (commit, text) => {
         label.classList.remove("is-editing");
