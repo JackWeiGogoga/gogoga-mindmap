@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-13
+
 ### Added
 - The outline panel has a Notes tab (#85): it lists every note in the map in outline order. Click one to go to its node, double-click to edit it, without expanding notes on the map.
 - The outline panel has a search box, shared by the outline and the notes.
@@ -1858,7 +1860,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.2...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.33.0...HEAD
+[1.33.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.2...1.33.0
 [1.32.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.1...1.32.2
 [1.32.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.0...1.32.1
 [1.32.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.31.0...1.32.0

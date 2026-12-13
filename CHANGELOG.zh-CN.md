@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-13
+
 ### 新增
 - 大纲面板多了「备注」页（#85）：按大纲的顺序列出这张图的所有备注，单击定位到节点，双击直接编辑，不用在图上展开。
 - 大纲面板加了搜索框，大纲和备注共用。
@@ -1858,7 +1860,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.2...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.33.0...HEAD
+[1.33.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.2...1.33.0
 [1.32.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.1...1.32.2
 [1.32.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.0...1.32.1
 [1.32.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.31.0...1.32.0
