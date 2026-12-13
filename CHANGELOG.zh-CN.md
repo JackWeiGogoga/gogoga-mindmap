@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-13
+
 ### 新增
 - 节点里的图片可以放在文字左边或右边（#84）：右键带图片的节点 →「图片位置」，选在文字上面、下面、左边或右边。节点里只有一张图片、并且在文字最前或最后时才有这一项。打开 XMind 文件时，图片在文字左右的主题也照样左右排。
 
@@ -1827,7 +1829,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.31.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.32.0...HEAD
+[1.32.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.31.0...1.32.0
 [1.31.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.30.0...1.31.0
 [1.30.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.29.0...1.30.0
 [1.29.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.28.0...1.29.0
