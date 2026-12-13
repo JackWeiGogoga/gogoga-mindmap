@@ -2945,7 +2945,8 @@ export class MindMapCanvas {
       if (el.dataset.toggle !== toggle) el.dataset.toggle = toggle;
       // 折叠按钮默认离节点 10px；「间距」调小后子节点离得近，按钮会压到子节点上、被挡住一块（zhiqiang 反馈）。
       // 这里给出空当有多宽，放不下默认距离时样式把按钮放到空当正中（按钮大小桌面、触屏不同，在样式里算）
-      const space = toggleSpace(p, toggle, this.layout);
+      // 折叠后没有子节点可量：按展开时子节点会离多远算，按钮不至于一折叠就往外跳（群友反馈）
+      const space = toggleSpace(p, toggle, this.layout, foldedGap(p.node, p.node === base, toggle, this.layoutGaps));
       const spaceCss = space === null ? "" : `${space}px`;
       if (el.style.getPropertyValue("--mm-toggle-space") !== spaceCss) {
         if (spaceCss) el.style.setProperty("--mm-toggle-space", spaceCss);
@@ -15913,11 +15914,18 @@ function edgeInRect(a: { x: number; y: number; w: number; h: number }, b: { x: n
   return x1 < r.x + r.w && x2 > r.x && y1 < r.y + r.h && y2 > r.y;
 }
 
+/** 折叠着的节点：展开时它和子节点之间会空多宽（和排版里同一套间距）；没折叠或没有子节点时返回 null */
+export function foldedGap(n: MindNode, isBase: boolean, toggle: string, g: Pick<LayoutOptions, "gapRoot" | "gapLevel">): number | null {
+  if (!n.folded || !n.children.length) return null;
+  if (toggle === "down" || toggle === "up") return isBase ? Math.round(g.gapRoot * 0.6) : g.gapLevel + 8;
+  return isBase ? g.gapRoot : g.gapLevel;
+}
+
 /**
  * 节点和朝折叠按钮那一边最近的子节点之间的空当（排版坐标）。空当够宽（默认距离放得下最大的按钮）或没有展开的子节点时返回 null
  */
-export function toggleSpace(p: Placed, toggle: string, layout: LayoutResult): number | null {
-  let gap = Infinity;
+export function toggleSpace(p: Placed, toggle: string, layout: LayoutResult, folded: number | null = null): number | null {
+  let gap = folded ?? Infinity;
   for (const c of p.node.children) {
     const q = layout.placed.get(c.id);
     if (!q || layout.floating?.has(c)) continue;
