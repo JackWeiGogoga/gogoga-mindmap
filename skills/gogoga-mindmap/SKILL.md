@@ -67,6 +67,7 @@ One `%%…%%` comment per node holds all its markers, separated by spaces, for e
 | `num=A` | Number the children in a style: `1`, `A` (A. B. C.), `a`, `I` (I. II. III.), `i`, or `1.1` (hierarchical 1 / 1.1 / 1.1.1 through every level below). Case matters. List children are still written as an ordered list `1.` `2.` `3.`; the style is only this marker on the parent |
 | `w=240` | Fixed node width in pixels (60–4000); the text wraps |
 | `fs=1.15` | Text size of this node only, as a multiple of the theme's size (0.5–3; the menu uses 0.75, 0.85, 1.15 and 1.3) |
+| `img=side` | For a node with one image and some text, the image sits beside the text instead of above or below it: written before the text it goes on the left, after the text on the right |
 | `left` / `right` | In the `mindmap` structure, pin a main topic to that side |
 | `layout=org-down` | This branch uses its own structure, different from the map's: `logic-right`, `logic-left`, `org-down`, `org-up`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone`. Use it for a mixed map, such as one main topic laid out as a timeline. Don't point a branch back toward its parent (`logic-left` on a branch that sits to the right of its parent is ignored) |
 | `table` | The node shows a table: the first Markdown table in its note (see below) |

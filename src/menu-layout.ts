@@ -39,6 +39,7 @@ export const MENU_ITEMS: MenuItemDef[] = [
   { id: "copy", place: "top", label: "menu.copy" },
   { id: "copyImage", place: "top", label: "menu.copyImage" },
   { id: "editImage", place: "top", label: "menu.editImage" },
+  { id: "imagePos", place: "top", label: "menu.imagePos" },
   { id: "cut", place: "top", label: "menu.cut" },
   { id: "paste", place: "top", label: "menu.pasteChild" },
   { id: "delete", place: "top", label: "menu.delete", locked: true },

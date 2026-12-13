@@ -3,6 +3,7 @@
  * 内联编辑、备注编辑、键盘操作。不依赖 obsidian 模块，浏览器调试页和代码块渲染器共用。
  */
 
+import { imagePosOf, layoutImageSide, withImagePos, type ImagePos } from "./img-side";
 import { boxGap, dragEdgePath, dropLink, nearReach } from "./drop-near";
 import { childSide, dropSlot, nodeZone, slotGaps } from "./drop-slot";
 import { anchorMap, crossCovered, crossProblem, ownerStructure, type PlacedCross } from "./cross-summary";
@@ -2400,7 +2401,7 @@ export class MindMapCanvas {
       const prog = progMode === "off" || inReview(node) ? null : taskProgress(node);
       const progText = prog ? progressLabel(prog, progMode) : "";
       const progBelow = !!prog && this.opts.taskProgressPos?.() === "below";
-      const contentSig = [node.text, num ?? "", progText + (progBelow ? "\u0002" : ""), this.noteShown(node) ? "n" : "", tableSig, node.folded ? "f" : "", node.children.length, this.opts.theme, node.callout && this.calloutsHidden ? "c" : "", node.hidden ? "h" : ""].join("\u0001");
+      const contentSig = [node.text, num ?? "", progText + (progBelow ? "\u0002" : ""), this.noteShown(node) ? "n" : "", tableSig, node.folded ? "f" : "", node.children.length, this.opts.theme, node.callout && this.calloutsHidden ? "c" : "", node.hidden ? "h" : "", node.imgSide ? "is" : ""].join("\u0001");
       const sig = [
         contentSig,
         node.color ?? "",
@@ -2518,6 +2519,10 @@ export class MindMapCanvas {
           mapPreview: (link, param) => this.mapPreviewFor(node, link, param, usedPreviews),
         });
         this.dropMapPreviews(node.id, usedPreviews);
+        // 图片和文字左右排（#84）：图片在前就在左、在后就在右
+        const side = !!node.imgSide && layoutImageSide(label);
+        el.classList.toggle("is-img-side", side);
+        if (side) el.classList.toggle("is-img-end", label.lastElementChild?.classList.contains("mm-img") ?? false);
         // 嵌入的脑图预览里也可能有视频：只认这个节点自己的
         const frame = [...label.querySelectorAll<HTMLIFrameElement | HTMLMediaElement>(".mm-frame")].find((f) => !f.closest(".mm-map-preview")) ?? null;
         if (frame) this.frames.set(node.id, frame);
@@ -12522,6 +12527,17 @@ export class MindMapCanvas {
     return !!n && !!this.doc && n === this.doc.root && !this.doc.rootFromHeading;
   }
 
+  /** 图片放到文字的上 / 下 / 左 / 右（#84）：上下只换先后，左右另记 img=side */
+  setImagePos(node: MindNode, pos: ImagePos): void {
+    if (!this.opts.editable || this.isFileRoot(node)) return;
+    const next = withImagePos(node.text, pos);
+    if (!next || (next.text === node.text && !!node.imgSide === next.side)) return;
+    node.text = next.text;
+    node.imgSide = next.side || undefined;
+    this.render();
+    this.notify();
+  }
+
   private fileRootNotice(): void {
     this.opts.host?.notice?.(t("why.fileRoot"));
   }
@@ -12965,6 +12981,17 @@ export class MindMapCanvas {
     const target = this.menuImg && this.els.get(node.id)?.contains(this.menuImg) ? this.menuImg : img;
     const edit = editable && target ? this.imageEditEntry(node, target) : null;
     if (edit) entries.push(edit);
+    // 图片在文字的上下左右（#84）：只有「一张图 + 文字」、图在最前或最后的节点有
+    const pos = editable && this.selected.size === 1 && !this.isFileRoot(node) ? imagePosOf(node.text, node.imgSide) : null;
+    if (pos) {
+      const icons: Record<ImagePos, string> = { top: "panel-top", bottom: "panel-bottom", left: "panel-left", right: "panel-right" };
+      entries.push({
+        id: "imagePos",
+        title: t("menu.imagePos"),
+        icon: "layout-panel-left",
+        submenu: (["top", "bottom", "left", "right"] as const).map((p): MenuEntry => ({ title: t(`imagePos.${p}`), icon: icons[p], checked: pos === p, run: () => this.setImagePos(node, p) })),
+      });
+    }
     if (editable) {
       entries.push(
         { id: "cut", title: t("menu.cut"), icon: "scissors", run: () => this.cutSelection() },

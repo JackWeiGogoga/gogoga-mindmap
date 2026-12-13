@@ -131,6 +131,7 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 | `fold` | Collapsed: children are hidden until opened |
 | `w=240` | Fixed width in pixels (60–4000); text wraps |
 | `fs=1.15` | Text size of this node, as a multiple of the theme's size (0.5–3, up to two decimals); its children aren't affected. The menu offers 0.75, 0.85, 1.15 and 1.3 |
+| `img=side` | Image beside the text: for a node with one image at the start or end of its text, the image goes on the left (written before the text) or on the right (written after). Without it the image is above or below the text, by the same order |
 | `num` | Number the children (1. 2. 3.). Not needed when the children are list items: write them as an ordered list |
 | `num=A` | Number the children in a style: `1` (1. 2. 3.), `A` (A. B. C.), `a` (a. b. c.), `I` (I. II. III.), `i` (i. ii. iii.), `1.1` (hierarchical: 1, 1.1, 1.1.1 through every level below). Case matters. List children are still written as an ordered list `1.` `2.` `3.`, so other apps show them numbered; the style lives only in this marker on the parent |
 | `hide` | Kept in the note, not shown in the map |

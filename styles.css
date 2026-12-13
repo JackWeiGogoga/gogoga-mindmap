@@ -1639,6 +1639,13 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
 .gg-mm-root.is-carrying, .gg-mm-root.is-carrying * { cursor: grabbing !important; }
 .gg-mm-node.has-image .mm-label { display: block; text-align: center; }
 .gg-mm-node[data-depth="0"] img.mm-img { max-width: calc(var(--mm-img-thumb-w, 240px) * 4 / 3); }
+/* 图片和文字左右排（#84，%%img=side%%）：图片一边、文字一边，竖着居中；文字那一栏按节点平常的最宽折行，
+   拖过宽度的节点按拖的宽度分给文字 */
+.gg-mm-node.is-img-side { max-width: none; }
+.gg-mm-node.has-image.is-img-side .mm-label { display: flex; align-items: center; gap: 10px; text-align: left; }
+.gg-mm-node.is-img-side .mm-label img.mm-img { flex: none; margin: 0; }
+.gg-mm-node.is-img-side .mm-img-text { flex: 0 1 auto; min-width: 0; max-width: var(--mm-max-width); }
+.gg-mm-node.is-img-side.has-width .mm-img-text { max-width: none; }
 /* PDF 截区（PDF++ 画的裁切图）：外面包着 MarkdownRenderer 的段落和嵌入容器，去掉它们的边距，
    鼠标事件一律交给节点（和普通图片一样按坐标判断点没点在图上） */
 .mm-label .mm-pdf-crop { display: block; position: relative; pointer-events: none; }

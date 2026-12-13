@@ -451,3 +451,28 @@ test("超链接：content.xml（XMind 8）的 xlink:href", async () => {
   assert.match(md, /^## 乙$/m);
   assert.match(md, /^## \[\[说明\.docx\|说明\]\]$/m);
 });
+
+test("图片位置（#84）：XMind 的 left / right 导入成左右排", async () => {
+  const json = JSON.stringify([
+    {
+      title: "S",
+      rootTopic: {
+        title: "根",
+        children: {
+          attached: [
+            { id: "a", title: "图在左", image: { src: "xap:resources/one.png", align: "left" } },
+            { id: "b", title: "图在右", image: { src: "xap:resources/one.png", align: "right" } },
+            { id: "c", title: "图在上", image: { src: "xap:resources/one.png" } },
+            { id: "d", title: "", image: { src: "xap:resources/one.png", align: "left" } },
+          ],
+        },
+      },
+    },
+  ]);
+  const [s] = await parseXmind(makeZip({ "content.json": json, "resources/one.png": "PNG" }));
+  const md = xmindSheetToMarkdown(s, {}, (src) => `附件/${src.split("/").pop()}`);
+  assert.ok(md.includes("## ![[附件/one.png]] 图在左\n%%img=side%%"), md);
+  assert.ok(md.includes("## 图在右 ![[附件/one.png]]\n%%img=side%%"), md);
+  assert.ok(md.includes("## ![[附件/one.png]] 图在上\n\n"), md);
+  assert.ok(md.endsWith("## ![[附件/one.png]]\n"), "只有图片的不加 img=side");
+});

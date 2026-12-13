@@ -27,7 +27,7 @@ export interface XmindTopic {
   /** 标注（XMind 的 callout 主题）；一个主题有好几条时按行合并 */
   callout?: string;
   /** 主题上的图片：src 是包里的路径（去掉 xap: 前缀），after 为真时图片排在文字后面 */
-  image?: { src: string; width?: number; after?: boolean };
+  image?: { src: string; width?: number; after?: boolean; side?: boolean };
   /**
    * 主题上的超链接（XMind 的 href / xlink:href），原样留着，转换时再换成节点文字上的链接：
    * 网址、file://、mailto: 这类写成 [文字](地址)；xap: 是包里的附件，存进 vault；xmind:#id 跳到同一张图里的主题
@@ -124,8 +124,8 @@ function imageOf(src: string | undefined, width: number | undefined, align: stri
   const path = packagePath(src);
   if (!path) return undefined;
   const w = Number.isFinite(width) && width! > 0 ? Math.round(width!) : undefined;
-  // XMind 默认图片在文字上方；align 为 bottom / right 时在文字后面
-  return { src: path, width: w, after: align === "bottom" || align === "right" || undefined };
+  // XMind 默认图片在文字上方；align 为 bottom / right 时在文字后面，left / right 是左右排（#84，写成 img=side）
+  return { src: path, width: w, after: align === "bottom" || align === "right" || undefined, side: align === "left" || align === "right" || undefined };
 }
 
 /** 把 XMind 的 boundary range 落到子主题上："(0,2)" 框住第 0–2 个子主题，"master" 框住主题自己 */
@@ -690,6 +690,8 @@ export function xmindSheetToDoc(
       parent,
       text: withImage(withLink(t.title, t.href, fileLink), t.image, t.image && imageLink ? imageLink(t.image.src) : null),
       note: t.note ?? "",
+      // 图片在文字左右（XMind 的 left / right）：有文字时才排得开
+      imgSide: t.image?.side && t.title && imageLink ? true : undefined,
       color: t.color,
       folded: !!t.folded,
       box: t.box && { ...t.box },

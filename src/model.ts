@@ -83,6 +83,8 @@ export interface MindNode {
   width?: number;
   /** 这个节点的文字大小，相对主题字号的倍数（1.15 大一号），只管自己，不管子节点；%%fs=1.15%%，没有就是正常 */
   textScale?: number;
+  /** 节点里的图片和文字左右排（GitHub #84）：图片写在文字前面就在左、后面就在右；%%img=side%%，没有就是上下排 */
+  imgSide?: boolean;
   /** 思维导图结构里主主题固定在哪一边；%%left%% / %%right%%，没有就按数量自动分 */
   side?: "left" | "right";
   /**
@@ -296,6 +298,7 @@ export function createNode(init: Partial<MindNode> & { parent: MindNode | null }
     summary: init.summary,
     width: init.width,
     textScale: init.textScale,
+    imgSide: init.imgSide,
     side: init.side,
     layout: init.layout,
     review: init.review,
@@ -1017,6 +1020,7 @@ export function cloneTree(node: MindNode, parent: MindNode | null = null): MindN
     summary: node.summary && { ...node.summary },
     width: node.width,
     textScale: node.textScale,
+    imgSide: node.imgSide,
     side: node.side,
     layout: node.layout,
     review: node.review,
