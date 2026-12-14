@@ -682,6 +682,11 @@ export function redrawAllCanvases(): void {
   for (const c of liveCanvases) c.redrawAll();
 }
 
+/** 主题、CSS 片段、明暗变了：节点大小真的变了的脑图重新排版 */
+export function restyleAllCanvases(): void {
+  for (const c of liveCanvases) c.restyled();
+}
+
 /** 设置里改了「备注展开显示」的默认值 */
 /**
  * 节点在树里的文字路径，用来记单条备注的状态：中心主题是空串，往下每层是节点文字，
@@ -1349,6 +1354,7 @@ export class MindMapCanvas {
         } else this.autoRefitIfNeeded();
         // 从看不见变成看得见（后台标签页切过来、侧栏展开）：藏着的时候量的尺寸可能不准
         const visible = this.el.clientWidth > 0 && this.el.clientHeight > 0;
+        if (visible && this.styleSizes) this.scheduleRestyle();
         if (visible && !this.wasVisible) this.scheduleSizeCheck();
         this.wasVisible = visible;
         this.updateBottomInset();
@@ -2150,6 +2156,7 @@ export class MindMapCanvas {
     liveCanvases.delete(this);
     this.sizeCheckCleanup?.();
     for (const t of this.sizeCheckTimers) window.clearTimeout(t);
+    if (this.restyleTimer !== null) window.clearTimeout(this.restyleTimer);
     this.nodeEditor?.destroy();
     this.ro?.disconnect();
     this.noteRo?.disconnect();
@@ -2818,6 +2825,76 @@ export class MindMapCanvas {
         return;
       }
     }
+  }
+
+  /**
+   * 样式变之前各节点的自然大小；null 表示没有待处理的样式变化。
+   * 单独留一份：处理之前别的重排会先把 naturalSizes 量成新的，就看不出变过，大图视口外的旧尺寸也就没人清
+   */
+  private styleSizes: Map<string, Size> | null = null;
+  private restyleTimer: number | null = null;
+
+  /**
+   * 主题、CSS 片段、明暗变了（#87：用片段改节点最大宽度，以前要重开笔记才重新排版）。
+   * 只换颜色的样式不动；大小变了才重排，并让正在看的节点留在原处。Style Settings 拖滑块会连着触发，合并成一次
+   */
+  restyled(): void {
+    if (!this.doc || !this.els.size) return;
+    this.styleSizes ??= new Map(this.naturalSizes);
+    this.scheduleRestyle();
+  }
+
+  private scheduleRestyle(delay = 150): void {
+    if (this.restyleTimer !== null) window.clearTimeout(this.restyleTimer);
+    this.restyleTimer = window.setTimeout(() => {
+      this.restyleTimer = null;
+      this.applyRestyle();
+    }, delay);
+  }
+
+  private applyRestyle(): void {
+    const was = this.styleSizes;
+    if (!was || !this.doc || !this.els.size) return;
+    // 藏着：量不出来，变成看得见时再来（见 ResizeObserver）
+    if (!this.el.isConnected || this.el.clientWidth === 0) return;
+    if (this.editing || this.drag || this.pan || this.marquee || this.present?.anim) {
+      this.scheduleRestyle(400);
+      return;
+    }
+    this.styleSizes = null;
+    // 同层对齐写上去的宽度先撤掉再量，不然放宽了最大宽度也看不出来；没变就原样写回去
+    const aligned = [...this.alignedEls].map((el) => [el, el.style.width] as const);
+    for (const [el] of aligned) el.setCssStyles({ width: "" });
+    let changed = false;
+    for (const [id, el] of this.els) {
+      const s = was.get(id);
+      if (s && el.offsetParent !== null && (Math.abs(el.offsetWidth - s.w) > 0.5 || Math.abs(el.offsetHeight - s.h) > 0.5)) {
+        changed = true;
+        break;
+      }
+    }
+    for (const [el, width] of aligned) el.setCssStyles({ width });
+    if (!changed) return;
+    // 大图：视口外的节点用的是以前量的尺寸、按以前的外观估的，整份不要
+    this.sizeStore.clear();
+    this.tierSig = "";
+    const onScreen = (id: string) => {
+      const p = this.layout?.placed.get(id);
+      return p ? { x: this.tx + p.x * this.k, y: this.ty + p.y * this.k } : null;
+    };
+    const anchor = this.layout ? pickAnchor(this.layout.placed, this.els.keys(), this.primary?.id ?? null, this.viewNow()) : null;
+    const before = anchor ? onScreen(anchor) : null;
+    this.reflow();
+    const after = anchor ? onScreen(anchor) : null;
+    if (before && after && (Math.abs(before.x - after.x) > 0.5 || Math.abs(before.y - after.y) > 0.5)) {
+      this.shiftView(before.x - after.x, before.y - after.y);
+      if (this.virtual) {
+        this.syncWindow();
+        this.drawLayout();
+      }
+    }
+    this.updateImageHandle();
+    this.positionNodebar();
   }
 
   private scheduleReflow(): void {

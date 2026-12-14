@@ -77,7 +77,7 @@ import { NotePickerModal } from "./note-picker";
 import { BlockEditorModal } from "./block-editor";
 import { isStructure } from "./layout";
 import { History } from "./history";
-import { CanvasHost, type CanvasOptions, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, NUM_STYLE_IDS, NUM_STYLE_LABELS, redrawAllCanvases, refreshAllBars, refreshAllRecite, type ReciteOptions, refreshAllNodebars, repositionAllNodebars, setSpacingScale, syncAllToolbarAuto } from "./canvas";
+import { CanvasHost, type CanvasOptions, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, NUM_STYLE_IDS, NUM_STYLE_LABELS, redrawAllCanvases, refreshAllBars, refreshAllRecite, type ReciteOptions, refreshAllNodebars, repositionAllNodebars, restyleAllCanvases, setSpacingScale, syncAllToolbarAuto } from "./canvas";
 import { NUM_STYLES } from "./model";
 import { fillTemplate, foldPlan, frontmatterValue, lineOfPath, parseMarkdown, parseNodeColors, pathAtLine, promoteRoot, RootRule, serializeMarkdown, setFrontmatterValue, withFrontmatter } from "./markdown";
 import { cleanColorNames, useColorNames } from "./color-names";
@@ -490,9 +490,11 @@ export default class MindMapPlugin extends Plugin {
     });
     this.registerEvent(
       this.app.workspace.on("css-change", () => {
-        if (this.settings.levelColors !== "headings") return;
-        this.resetNodeDecor();
-        redrawAllCanvases();
+        if (this.settings.levelColors === "headings") {
+          this.resetNodeDecor();
+          redrawAllCanvases();
+        }
+        restyleAllCanvases();
       }),
     );
     this.applyCustomMarkers(false);
