@@ -913,8 +913,9 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
     if (listStack.length) {
       const indent = indentWidth(leadingWs(raw));
       if (!prevWasBlank && lastListItem && !interruptsParagraph(raw)) {
-        // 紧跟在列表项后面的非空行：懒延续，归该项（能打断段落的块不算，见 interruptsParagraph）
-        push({ node: lastListItem, buf: noteBuf }, raw);
+        // 紧跟在列表项后面的非空行：懒延续，归该项（能打断段落的块不算，见 interruptsParagraph）。
+        // 接在子列表后面那段文字、代码块的后面时，跟着那一段走：归进备注就拆成两截，写回去顺序也反了
+        push(target, raw);
       } else {
         while (listStack.length && listStack[listStack.length - 1].indent >= indent) listStack.pop();
         if (listStack.length) {
