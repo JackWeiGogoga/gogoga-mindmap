@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.39.0] - 2026-12-14
+
 ### Added
 - A whole map can now be written as a list, which edits like an outline: one text size and no depth limit (suggested by U092A and 3C电子黑科技 on Bilibili). Set "New maps are written as" to List and new or empty maps start as a list. The default is still headings, and maps that already have nodes keep the way they are written.
 - Convert a whole map between headings and a list: right-click the central topic → More → "Convert whole map to a list" or "Convert whole map to headings". Both are also commands and can be undone. Colors, notes, summaries and relationships come along. Converting to headings stops at the "Deepest heading level"; anything deeper stays a list. If other notes link to headings of this note, you are asked before converting to a list.
@@ -1921,7 +1923,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.38.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.39.0...HEAD
+[1.39.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.38.0...1.39.0
 [1.38.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.2...1.38.0
 [1.37.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.1...1.37.2
 [1.37.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.0...1.37.1

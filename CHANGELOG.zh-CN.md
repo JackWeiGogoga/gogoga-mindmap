@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.39.0] - 2026-12-14
+
 ### 新增
 - 脑图可以整篇用列表来写，改起来像大纲笔记，字号统一、层级不限（B 站 U092A、3C电子黑科技建议）。设置「新建脑图默认用」选「列表」，新建的和空白的脑图就从列表写起，默认还是标题；已经有节点的脑图照原来的写法，不受影响。
 - 整篇在标题和列表之间转换：右键中心主题 →「更多」→「整篇转为列表」或「整篇转为标题」，也有对应的命令，可以撤销。颜色、备注、概要、关联线都跟着走。转成标题时只转到「标题的最深级别」，更深的还是列表。别的笔记里有链接指向这篇的标题时，转成列表前会先问一下。
@@ -1921,7 +1923,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.38.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.39.0...HEAD
+[1.39.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.38.0...1.39.0
 [1.38.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.2...1.38.0
 [1.37.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.1...1.37.2
 [1.37.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.0...1.37.1
