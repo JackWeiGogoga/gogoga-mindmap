@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.37.0",
+  "date": "2026-12-14",
+  "zh": "### 新增\n- 节点可以设成「无背景」（#88，Bin-T 建议）：选中节点，点浮动工具栏的第二个圆点「⊘」，或者在「···」色板里选，节点变透明，底下就是画布，连线不变。写进笔记是 `%%none%%`。导出 XMind 时也是无填充，导入 XMind 时没有填充的主题同样显示成无背景。多台设备同步的话请都更新到这一版，旧版本会把 `%%none%%` 当成普通文字显示。\n\n### 改进\n- 浮动工具栏的「清除颜色」改名「主题默认色」，圆点直接显示当前主题给这个节点的底色，点了恢复成它。位置和作用不变。",
+  "en": "### Added\n- Nodes can have no background (#88, suggested by Bin-T): select a node and click the second dot (⊘) on the floating toolbar, or pick it in the \"···\" palette. The node turns transparent and shows the canvas behind it; its lines stay. It is saved in the note as `%%none%%`. XMind export writes no fill, and XMind topics without a fill import as no background. If you sync several devices, update all of them: older versions show `%%none%%` as plain text.\n\n### Changed\n- \"Clear color\" on the floating toolbar is now \"Theme default color\". Its dot shows the color the theme gives the selected node, and clicking it goes back to that color. Its place and effect are the same."
+ },
+ {
   "version": "1.36.0",
   "date": "2026-12-14",
   "zh": "### 新增\n- 节点表格里的图片能拖动调整大小（B 站用户反馈）：鼠标移到图片上，按住右下角的小方块左右拖，宽度写进图片链接，双击小方块恢复默认大小。手机、平板上点一下图片就出现小方块，再点一下进入编辑。\n\n### 改进\n- 节点表格里，图片链接写了宽度的（比如 `![[图.png\\|500]]`）按写的宽度显示，列跟着变宽；以前自动列宽最宽只到 240 像素。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-13",
   "zh": "### 新增\n- 关联线上的文字能换行：和概要一样，编辑时按 Shift+Enter 换行，回车完成。\n\n### 修复\n- 节点表格：第一列竖着合并单元格后，合并区下面几行的第二列会变粗（或换了字体），主题或 CSS 片段给每行第一个格子设了样式时会这样。现在只有真正的第一列跟着这类样式走。",
   "en": "### Added\n- Relationship labels can have line breaks: as with summaries, press Shift+Enter while editing for a new line and Enter to finish.\n\n### Fixed\n- Table topics: after merging cells down the first column, the next cell in the merge's lower rows could turn bold (or change font) with themes or CSS snippets that style the first cell of each row. Only the real first column follows that style now."
- },
- {
-  "version": "1.30.0",
-  "date": "2026-12-12",
-  "zh": "### 新增\n- 关联线可以单独改颜色（#83）：右键线 →「线条颜色」，线和箭头一起变，颜色和节点颜色是同一套。\n- 关联线文字能用格式栏（#83）：和概要一样，编辑时选中文字可以加粗、斜体、改文字颜色、上荧光笔，⌘B、⌘I、⌘U 这些快捷键也能用。\n\n### 改进\n- 节点整段文字设了颜色时，自动编号跟着用这个颜色（#83），不再是固定的浅灰。\n- 表格节点的样式加「跟随主题」：表头和边框用主题给 Obsidian 表格设的样式。\n- 手机、平板上点一下已经选中的节点就进入编辑，光标放在点的位置，不用再双击（B 站用户反馈）。双击照旧按设置全选或把光标放到末尾。\n\n### 修复\n- 导入 XMind 时节点上的超链接不见了（B 站用户反馈）：网址、本地文件写成 `[文字](地址)`，附件按原来的文件名存进 vault，跳到另一个主题的写成笔记内的链接。带不过来的（跳到别的 XMind 文件、跳到找不到的主题、文件里缺附件）在顶部提示里算上。\n- 手机、平板上编辑节点时长按文字，出不来复制、搜索这些系统菜单，还会直接退出编辑（B 站用户反馈）。现在长按照常选字、弹系统菜单；标注、概要、关联线文字、备注卡片里也一样。",
-  "en": "### Added\n- Relationship lines can have their own color (#83): right-click a line → Line color. The line and its arrows change together, using the same colors as topics.\n- Relationship labels get the format bar (#83): as with summaries, select text while editing to make it bold or italic, color it or highlight it. Shortcuts like ⌘B, ⌘I and ⌘U work too.\n\n### Improved\n- When a topic's whole text has a color, its automatic number uses that color too (#83) instead of a fixed light gray.\n- Table topics get a \"Follow theme\" style: the header and borders use what your theme sets for Obsidian tables.\n- On phones and tablets, tapping a topic that is already selected starts editing with the cursor where you tapped; no more double tap (Bilibili feedback). Double tap still selects all or puts the cursor at the end, as set in settings.\n\n### Fixed\n- Importing XMind dropped topic hyperlinks (Bilibili feedback): web and local file links become `[text](address)`, attachments are saved into the vault under their original names, and links to another topic become links within the note. Links that can't come along (to another XMind file, to a missing topic, or an attachment missing from the file) are counted in the notice at the top.\n- On phones and tablets, long-pressing text while editing a topic didn't bring up the system menu (copy, search…) and ended editing (Bilibili feedback). Long press now selects text and shows the system menu as usual, also in callouts, summaries, relationship labels and note cards."
  }
 ];

@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-12-14
+
 ### Added
 - Nodes can have no background (#88, suggested by Bin-T): select a node and click the second dot (⊘) on the floating toolbar, or pick it in the "···" palette. The node turns transparent and shows the canvas behind it; its lines stay. It is saved in the note as `%%none%%`. XMind export writes no fill, and XMind topics without a fill import as no background. If you sync several devices, update all of them: older versions show `%%none%%` as plain text.
 
@@ -1892,7 +1894,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.36.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.0...HEAD
+[1.37.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.36.0...1.37.0
 [1.36.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.35.1...1.36.0
 [1.35.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.35.0...1.35.1
 [1.35.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.34.0...1.35.0
