@@ -15401,6 +15401,8 @@ export class MindMapCanvas {
         pop.append(ta);
       }
       this.el.append(pop);
+      // 没有查看窗口可沿用（还没有备注、直接新建）：用设置里的默认大小（#86）；超出画布由 .is-sized 的 max-width / max-height 收住
+      const preset = keep ? undefined : this.savedPopoverSize(node);
       if (keep && scope) {
         // 从查看切过来、开着分栏预览：位置和高度沿用，宽度放宽到够左右两栏（不超出画布）
         const host = this.el.getBoundingClientRect();
@@ -15415,7 +15417,13 @@ export class MindMapCanvas {
         // 分栏要宽一些：两栏各有地方写字
         const host = this.el.getBoundingClientRect();
         pop.classList.add("is-sized");
-        pop.setCssStyles({ width: `${Math.round(Math.max(160, Math.min(680, host.width - 16)))}px`, height: `${Math.round(Math.max(120, Math.min(340, host.height - 16)))}px` });
+        const w = Math.max(preset?.w ?? 0, 160, Math.min(680, host.width - 16));
+        const h = preset?.h ?? Math.max(120, Math.min(340, host.height - 16));
+        pop.setCssStyles({ width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
+        this.placePopover(pop, nodeEl);
+      } else if (preset) {
+        pop.classList.add("is-sized");
+        pop.setCssStyles({ width: `${preset.w}px`, height: `${preset.h}px` });
         this.placePopover(pop, nodeEl);
       } else {
         this.placePopover(pop, nodeEl);
@@ -15780,7 +15788,11 @@ export class MindMapCanvas {
     // card：从卡片进的，高度从卡片高度开始、跟着内容长（fitCardEditor），不保底 200
     if (keep) pop.setCssStyles({ width: `${keep.exact ? keep.w : Math.max(keep.w, 320)}px`, height: `${keep.exact || keep.card ? keep.h : Math.max(keep.h, 200)}px`, left: keep.left, top: keep.top });
     else {
-      pop.setCssStyles({ width: `${Math.round(Math.max(200, Math.min(460, room.width - 16)))}px`, height: `${Math.round(Math.max(140, Math.min(320, room.height - 16)))}px` });
+      // 新建备注没有查看窗口可沿用：用设置里的默认大小（#86），保底和从查看切过来时一样；没设过才是 460×320
+      const saved = this.savedPopoverSize(node);
+      const w = saved ? Math.max(saved.w, 320) : Math.max(200, Math.min(460, room.width - 16));
+      const h = saved ? Math.max(saved.h, 200) : Math.max(140, Math.min(320, room.height - 16));
+      pop.setCssStyles({ width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
       this.placePopover(pop, nodeEl);
     }
     ed.focus();
@@ -15900,6 +15912,17 @@ export class MindMapCanvas {
     this.noteTableEds.add({ el: wrap, ed });
   }
 
+  /** 备注窗口该开多大：这条备注自己拖过的尺寸，没有就用设置里的「查看备注窗口的默认大小」；都没有是 undefined（按内容 / 编辑框自己的默认） */
+  private savedPopoverSize(node: MindNode): PopoverSize | undefined {
+    // 太小的值是坏数据（比如拖到一半弹窗被关掉量成 0），当没记过
+    const ok = (s: PopoverSize | undefined): s is PopoverSize => !!s && s.w >= 160 && s.h >= 48;
+    const c = this.cardState.get(node.id);
+    const own = c?.pw && c.ph ? { w: c.pw, h: c.ph } : undefined;
+    if (ok(own)) return own;
+    const def = this.opts.notePopoverSize?.get();
+    return ok(def) ? def : undefined;
+  }
+
   /**
    * 查看备注的弹窗右下角可以拖动改大小（CSS resize）。拖出来的尺寸记在这条备注上（和展开卡片的大小一样按文件存），
    * 下次打开这条备注直接用；没单独拖过的用全局记的尺寸（以前的版本拖过就有），再没有就按内容。
@@ -15907,21 +15930,13 @@ export class MindMapCanvas {
    * 默认的最大宽高是为了不撑满画布，拖动时放开到画布大小
    */
   private applyPopoverSize(pop: HTMLElement, node: MindNode, nodeEl: HTMLElement): void {
-    const store = this.opts.notePopoverSize;
     const host = this.el.getBoundingClientRect();
     // 画布还没量出尺寸（刚打开、被折叠）时不按它收窄，免得记住的尺寸被压成最小
     const room = (v: number, fallback: number) => (v > 50 ? v - 16 : fallback);
     const lift = () => pop.setCssStyles({ maxWidth: `${room(host.width, 4000)}px`, maxHeight: `${room(host.height, 4000)}px` });
-    // 太小的值是坏数据（比如拖到一半弹窗被关掉量成 0），当没记过
-    const ok = (s: PopoverSize | undefined): s is PopoverSize => !!s && s.w >= 160 && s.h >= 48;
-    const own = (): PopoverSize | undefined => {
-      const c = this.cardState.get(node.id);
-      return c?.pw && c.ph ? { w: c.pw, h: c.ph } : undefined;
-    };
     const size = () => {
-      const mine = own();
-      const saved = ok(mine) ? mine : store?.get();
-      if (ok(saved)) {
+      const saved = this.savedPopoverSize(node);
+      if (saved) {
         lift();
         pop.setCssStyles({ width: `${Math.min(saved.w, room(host.width, saved.w))}px`, height: `${Math.min(saved.h, room(host.height, saved.h))}px` });
       } else pop.setCssStyles({ width: "", height: "", maxWidth: "", maxHeight: "" });
@@ -15936,7 +15951,8 @@ export class MindMapCanvas {
       if (!corner(ev)) return;
       ev.preventDefault();
       ev.stopPropagation();
-      if (own()) this.updateCard(node, { pw: undefined, ph: undefined });
+      const c = this.cardState.get(node.id);
+      if (c?.pw && c.ph) this.updateCard(node, { pw: undefined, ph: undefined });
       size();
       this.placePopover(pop, nodeEl);
     });
