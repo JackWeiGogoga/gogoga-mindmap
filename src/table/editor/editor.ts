@@ -25,6 +25,7 @@ import { isoDate, parseLooseDate, readDate, readProgress, splitTags, writeDate, 
 import { checkFormula, columnNames, formulaError, formulaOf, fxCellNote, fxPlacesOf, isFxCell, setFormula, totalsAllSum } from "../core/ops";
 import { formatFx, type FxEmpty, type FxError, nameOk, prettyOps } from "../core/formula";
 import { openImageViewer } from "../core/image-viewer";
+import { CELL_IMG_MIN, cellEmbeds, setEmbedWidth, widestEmbed } from "../core/cell-image";
 import { type HeadingCandidate, linkInput, rankHeadings } from "../core/link-rank";
 import { fromTSV, sourceAttr, toHTML, toTSV } from "../core/clipboard";
 import { type InlineFormat } from "../core/format";
@@ -501,6 +502,10 @@ export class TableEditor {
   private readonly resizeBar: HTMLElement;
   /** 调行高的线：鼠标靠近任意一行的下边线时出现，横贯整张表；拖动改行高、双击恢复自动 */
   private readonly rowResizeBar: HTMLElement;
+  /** 格子里的图片右下角改大小的手柄；管着哪张图记在 imgAt */
+  private readonly imgHandle: HTMLElement;
+  private imgAt: { p: Pos; n: number; img: HTMLImageElement } | null = null;
+  private imgDragging = false;
   private rowResize: { r: number; rows: number[]; startY: number; startH: number; k: number } | null = null;
   /** 选了一片格子时表格底下的统计条（求和、平均、计数……），表格很长时贴在可视区底边 */
   private readonly statsEl: HTMLElement;
@@ -619,6 +624,10 @@ export class TableEditor {
     this.rowResizeBar.setAttribute("aria-label", t("rowResize"));
     this.rowResizeBar.dataset.ignoreSwipe = "true";
     this.fillHandle.dataset.ignoreSwipe = "true";
+    this.imgHandle = this.root.appendChild(doc.createElement("div"));
+    this.imgHandle.className = "ggt-img-handle";
+    this.imgHandle.setAttribute("aria-label", t("resizeImage"));
+    this.imgHandle.dataset.ignoreSwipe = "true";
     this.rowHandle = this.handle("ggt-row-handle", t("rowMenu"), "grip-vertical");
     this.cornerBtn = this.root.appendChild(doc.createElement("button"));
     this.cornerBtn.setAttribute("type", "button");
@@ -1261,6 +1270,7 @@ export class TableEditor {
       this.placeHandles();
       if (this.resizeBar.classList.contains("is-touch")) this.placeTouchResize();
       if (this.rowResizeBar.classList.contains("is-touch")) this.placeTouchRowResize();
+      this.placeImgHandle();
       // 冻结标题列时，十字高亮竖的色带不能伸进冻结列底下：横向滚动后重新摆
       if (this.root.classList.contains("is-freeze") && this.crossBands.some((b) => b.classList.contains("is-shown"))) this.markCross();
     };
@@ -1707,6 +1717,7 @@ export class TableEditor {
     if (!this.rowResize) this.rowResizeBar.classList.remove("is-shown", "is-active", "is-touch");
     this.placeTouchResize();
     this.placeTouchRowResize();
+    this.hideImgHandle();
   }
 
   /**
@@ -1761,6 +1772,10 @@ export class TableEditor {
 
   /** 状态列的数据格画成彩色标签，别的照常 */
   private fillCell(el: HTMLElement, r: number, c: number, md: string): void {
+    // 格子里图片写着的宽度：自动列宽有上限的地方（脑图节点里 240）靠它放宽，图片拖多大就有多大
+    const imgW = widestEmbed(md);
+    if (imgW) el.style.setProperty("--ggt-img-w", `${imgW}px`);
+    else if (el.style.length) el.style.removeProperty("--ggt-img-w");
     const opts = this.table.meta.opts?.[c];
     const ty = colTypeOf(this.table, c);
     const isData = r >= headRows(this.table) && !(hasTotal(this.table) && r === rowCount(this.table) - 1);
@@ -2348,6 +2363,7 @@ export class TableEditor {
     this.placeHandles();
     this.placeTouchResize();
     this.placeTouchRowResize();
+    this.hideImgHandle();
   }
 
   // ---------- 选中、编辑 ----------
@@ -2930,6 +2946,20 @@ export class TableEditor {
       const rows = this.rowsWith(r);
       this.applyKeepRange(setRowHeight(this.table, rows, null));
     });
+    this.on(this.imgHandle, "pointerdown", (ev) => this.startImgResize(ev));
+    // 手柄压在图片上：点它、双击它都不能落到格子上（会进编辑、打开大图）；脑图画布也别接到
+    for (const type of ["mousedown", "click", "contextmenu"] as const) this.on(this.imgHandle, type, (ev) => ev.stopPropagation());
+    this.on(this.imgHandle, "dblclick", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.saveImgWidth(null);
+    });
+    for (const type of ["touchstart", "touchmove"] as const) {
+      this.on(this.imgHandle, type, (ev) => {
+        ev.stopPropagation();
+        if (type === "touchmove" && ev.cancelable) ev.preventDefault();
+      }, { passive: false });
+    }
     // 手机、平板上拖把手：触摸事件别传到 Obsidian，不然左右拖会被当成拉出侧栏的手势（小红书反馈 iPad 上拖列宽带出左侧栏）
     for (const type of ["touchstart", "touchmove"] as const) {
       this.on(this.rowResizeBar, type, (ev) => {
@@ -2999,6 +3029,7 @@ export class TableEditor {
       if (!Number.isNaN(c) && !this.colLocked()) this.apply(setWidth(this.table, c, null));
     });
     this.on(this.root, "pointermove", (ev) => {
+      if (this.imgDragging) return;
       // 鼠标在全屏按钮上：它压在最后一列的边线上，这时别把调列宽的竖线也亮出来
       const onFs = !!this.fsBtn && this.fsBtn.contains(ev.target as Node);
       if (onFs && !this.resize) this.resizeBar.classList.remove("is-shown");
@@ -3006,6 +3037,7 @@ export class TableEditor {
       if (!this.rowResize) this.placeRowResizeBar(ev.clientX, ev.clientY, onFs || ev.pointerType === "touch");
       if (this.resize || ev.pointerType === "touch" || this.root.classList.contains("is-dragging")) return;
       this.touched = false;
+      this.hoverImg(ev.target as HTMLElement);
       // 刚滚过：浏览器在滚动后补发的鼠标移动不算，等鼠标真的再动
       if (performance.now() - this.scrolledAt < 150) return;
       const cell = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-cell");
@@ -3016,7 +3048,8 @@ export class TableEditor {
         this.placeHandles();
       }
     });
-    this.on(this.root, "pointerleave", () => {
+    this.on(this.root, "pointerleave", (ev) => {
+      if (ev.pointerType !== "touch") this.hideImgHandle();
       // 手指抬起也会补一个 pointerleave：触屏的把手跟着选中走，不在这里收
       if (!this.resize && !this.resizeBar.classList.contains("is-touch")) this.resizeBar.classList.remove("is-shown");
       if (!this.rowResize && !this.rowResizeBar.classList.contains("is-touch")) this.rowResizeBar.classList.remove("is-shown");
@@ -4440,6 +4473,160 @@ export class TableEditor {
     if (next !== cur) this.apply(editCell(this.table, p.r, p.c, next), p);
   }
 
+  // ---------- 拖动改格子里图片的大小 ----------
+
+  private hideImgHandle(): void {
+    if (this.imgDragging) return;
+    this.imgAt = null;
+    this.imgHandle.classList.remove("is-shown");
+  }
+
+  /** 鼠标移到图片上露出手柄，移开收起 */
+  private hoverImg(target: HTMLElement): void {
+    if (this.imgHandle.contains(target)) return;
+    const img = target.closest<HTMLImageElement>(".ggt-content img");
+    if (!img) return this.hideImgHandle();
+    if (this.imgAt?.img !== img || this.imgHandle.classList.contains("is-touch")) this.showImgHandle(img);
+  }
+
+  /** 给这张图放上手柄；只读、编辑着、拖选着、在原文里对不上是哪一张时不放 */
+  private showImgHandle(img: HTMLImageElement): boolean {
+    this.hideImgHandle();
+    const cell = img.closest<HTMLElement>(".ggt-cell");
+    if (!cell || !this.tableEl.contains(cell) || this.host.readonly || this.editing || this.root.classList.contains("is-dragging") || this.root.classList.contains("is-resizing")) return false;
+    const p = { r: Number(cell.dataset.r), c: Number(cell.dataset.c) };
+    const n = this.embedIndex(img, p);
+    if (n < 0) return false;
+    this.imgAt = { p, n, img };
+    this.placeImgHandle();
+    return true;
+  }
+
+  /** 这张图是格子原文里的第几个嵌入；对不上是 -1 */
+  private embedIndex(img: HTMLImageElement, p: Pos): number {
+    const content = img.closest<HTMLElement>(".ggt-content");
+    if (!content) return -1;
+    const all = cellEmbeds(shownText(this.table, p.r, p.c));
+    // 嵌入的笔记、PDF 里面的图片不算；嵌入外面的 iframe 是 ![](视频网址) 画出来的
+    const els = [...content.querySelectorAll<HTMLElement>(".internal-embed, img, iframe")].filter((e) => !e.parentElement?.closest(".internal-embed"));
+    const embed = img.closest<HTMLElement>(".internal-embed");
+    if (embed && !embed.classList.contains("image-embed")) return -1;
+    const at = els.indexOf(embed ?? img);
+    if (at < 0) return -1;
+    if (els.length === all.length) return at;
+    // 个数对不上（格子里还有直接写的 <img> 之类）：按地址找，同一个地址的按次序
+    const src = (e: HTMLElement) => e.getAttribute("src") ?? "";
+    const same = els.filter((e) => src(e) === src(els[at]));
+    const hits = all.flatMap((e, i) => (e.link === src(els[at]) ? [i] : []));
+    return hits.length === same.length ? hits[same.indexOf(els[at])] : -1;
+  }
+
+  /** 手柄放在图片右下角里面一点；图片的角滚出表格的可视区就藏起来 */
+  private placeImgHandle(): void {
+    const h = this.imgHandle;
+    const img = this.imgAt?.img;
+    if (!img) return;
+    if (!img.isConnected || this.editing) return this.hideImgHandle();
+    const b = img.getBoundingClientRect();
+    const sc = this.scroller.getBoundingClientRect();
+    // 行高设小了、文字截断的格子：图片下半截藏在格子里，手柄跟着看得见的那条边
+    const ct = img.closest<HTMLElement>(".ggt-content")?.getBoundingClientRect();
+    const bottom = ct ? Math.min(b.bottom, ct.bottom) : b.bottom;
+    const base = this.root.getBoundingClientRect();
+    const k = this.scale();
+    h.classList.toggle("is-shown", this.imgDragging || (b.width > 0 && b.right > sc.left && b.right <= sc.right + 1));
+    h.classList.toggle("is-touch", this.touched);
+    h.style.left = `${(b.right - base.left) / k}px`;
+    h.style.top = `${(bottom - base.top) / k}px`;
+  }
+
+  private startImgResize(ev: PointerEvent): void {
+    const at = this.imgAt;
+    if (!at || ev.button > 0 || this.host.readonly) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const { img } = at;
+    const els = [img.closest<HTMLElement>(".internal-embed.image-embed"), img].filter((e): e is HTMLElement => !!e);
+    // 这一格里别的图片写着的宽度：把正在拖的这张缩小时，列不能窄过它们
+    const content = img.closest<HTMLElement>(".ggt-content");
+    const others = widestEmbed(setEmbedWidth(shownText(this.table, at.p.r, at.p.c), at.n, null));
+    const before = els.map((e) => ({ width: e.getAttribute("width"), height: e.getAttribute("height") }));
+    const k = this.scale();
+    const widthNow = () => img.getBoundingClientRect().width / k;
+    const startW = widthNow();
+    let w = startW;
+    let moved = false;
+    this.imgDragging = true;
+    this.root.classList.add("is-img-resizing");
+    this.resizeBar.classList.remove("is-shown");
+    this.rowResizeBar.classList.remove("is-shown");
+    try {
+      this.imgHandle.setPointerCapture(ev.pointerId);
+    } catch {
+      // 合成事件
+    }
+    const move = (e: PointerEvent) => {
+      const dx = (e.clientX - ev.clientX) / k;
+      if (!moved && Math.abs(dx) < 2) return;
+      moved = true;
+      w = Math.max(CELL_IMG_MIN, Math.round(startW + dx));
+      // 和写进笔记以后画出来的一样：宽度写在 width 属性上，松手重画不会跳
+      for (const el of els) {
+        el.setAttribute("width", String(w));
+        el.removeAttribute("height");
+      }
+      content?.style.setProperty("--ggt-img-w", `${Math.max(w, others)}px`);
+      this.placeImgHandle();
+      this.placeHandles();
+    };
+    const up = (e: PointerEvent) => {
+      this.imgHandle.removeEventListener("pointermove", move);
+      this.imgHandle.removeEventListener("pointerup", up);
+      this.imgHandle.removeEventListener("pointercancel", up);
+      this.imgDragging = false;
+      this.root.classList.remove("is-img-resizing");
+      if (!moved) return;
+      if (e.type !== "pointercancel") {
+        // 列宽定死了的，图片最宽到格子边：按看到的宽度存
+        this.saveImgWidth(Math.min(w, Math.round(widthNow())));
+        return;
+      }
+      els.forEach((el, i) => {
+        for (const a of ["width", "height"] as const) {
+          const v = before[i][a];
+          if (v === null) el.removeAttribute(a);
+          else el.setAttribute(a, v);
+        }
+      });
+      const old = widestEmbed(shownText(this.table, at.p.r, at.p.c));
+      if (old) content?.style.setProperty("--ggt-img-w", `${old}px`);
+      else content?.style.removeProperty("--ggt-img-w");
+      this.placeImgHandle();
+    };
+    this.imgHandle.addEventListener("pointermove", move);
+    this.imgHandle.addEventListener("pointerup", up);
+    this.imgHandle.addEventListener("pointercancel", up);
+  }
+
+  /** 把宽度写进图片链接（null 去掉宽度，回到默认大小） */
+  private saveImgWidth(width: number | null): void {
+    const at = this.imgAt;
+    if (!at || this.host.readonly) return;
+    const { p, n } = at;
+    const cur = shownText(this.table, p.r, p.c);
+    const next = setEmbedWidth(cur, n, width);
+    if (next === cur) return;
+    // 手指拖的不把焦点放进格子，免得弹出键盘
+    this.apply(editCell(this.table, p.r, p.c, next), this.touched ? undefined : p);
+    if (!this.touched) return;
+    // 手机上手柄留在这张图上，能接着调（图片是异步画出来的，等一下再找）
+    window.setTimeout(() => {
+      if (this.destroyed || this.editing) return;
+      const img = [...(this.cellEl(p)?.querySelectorAll<HTMLImageElement>(".ggt-content img") ?? [])].find((x) => this.embedIndex(x, p) === n);
+      if (img) this.showImgHandle(img);
+    }, 200);
+  }
+
   /** 双击格子里的图片：看大图，能缩放、拖动，点空白处或按 Esc 关掉（见 core/image-viewer.ts） */
   private openLightbox(img: HTMLImageElement): void {
     if (this.root.ownerDocument.querySelector(".ggt-lightbox")) return;
@@ -4607,6 +4794,16 @@ export class TableEditor {
       if (moved || e.type === "pointercancel") return;
       const same = this.sel && this.sel.r === p.r && this.sel.c === p.c;
       if (same && this.editing) return;
+      // 手指点图片：先选中这一格、露出改大小的手柄；再点一下才进编辑（进了编辑图片就变成源码，没法拖）
+      const img = (ev.target as HTMLElement).closest<HTMLImageElement>(".ggt-content img");
+      if (img && this.imgAt?.img !== img) {
+        this.setSel(p, false);
+        this.dropKeyboard();
+        if (this.showImgHandle(img)) return;
+      }
+      // 进编辑后图片收起来、输入框只有一行字高：浏览器随后补发的 mousedown 落在输入框外面，焦点被笔记正文拿走，
+      // 刚进的编辑马上又退了。这一下的 touchend 拦掉，就不补发了
+      if (img) img.addEventListener("touchend", (e) => e.cancelable && e.preventDefault(), { once: true, passive: false });
       this.setSel(p, true);
       this.startEdit(true);
     };

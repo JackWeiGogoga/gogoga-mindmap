@@ -4,6 +4,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Drag to resize images in node tables (Bilibili feedback): hover an image and drag the small square at its bottom-right corner. The width is saved in the image link, and double-clicking the square resets the size. On phones and tablets, tap the image to show the square, and tap again to edit the cell.
+
+### Changed
+- In node tables, images with a width in their link (such as `![[image.png\|500]]`) now show at that width and the column grows with them. Auto-width columns used to stop at 240 px.
+
 ## [1.35.1] - 2026-12-14
 
 ### Fixed

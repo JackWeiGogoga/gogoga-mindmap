@@ -2703,10 +2703,10 @@ body.gg-mm-embed-toolbar-autohide :is(.markdown-preview-view, .markdown-source-v
 /* 四边留一样宽（18px）：表格在节点里居中；左边、上边这条放行手柄和左上角的表格按钮 */
 .gg-mm-node .mm-node-table .ggt { margin: 0; padding: 6px 18px 18px 18px; max-width: none; }
 /*
- * 大表格：没拖过宽度的列最宽 240、文字换行；整张表最宽 / 最高按设置（默认 640 / 480），超出在节点里滚动，
+ * 大表格：没拖过宽度的列最宽 240、文字换行（格子里的图片写了更大的宽度就跟着图片宽）；整张表最宽 / 最高按设置（默认 640 / 480），超出在节点里滚动，
  * 表头吸在顶上。节点设了宽度时表格跟着节点宽，不伸出框外
  */
-.gg-mm-node .mm-node-table .ggt-cell.is-auto-width .ggt-content { max-width: calc(240px * var(--mm-font-scale, 1)); }
+.gg-mm-node .mm-node-table .ggt-cell.is-auto-width .ggt-content { max-width: max(calc(240px * var(--mm-font-scale, 1)), calc(var(--ggt-img-w, 0px) + 2 * var(--ggt-pad-x, 10px))); }
 .gg-mm-node .mm-node-table .ggt-scroll {
   max-width: calc(var(--mm-table-max-w, 640px) * var(--mm-font-scale, 1));
   max-height: calc(var(--mm-table-max-h, 480px) * var(--mm-font-scale, 1));
@@ -3006,6 +3006,8 @@ body { --ggt-styles-loaded: 1; }
 .ggt-content p { margin: 0; }
 /* 格子里的图片：截图动辄上千像素宽，不限制会把整列撑开；列宽设得比 320 窄时跟着列宽 */
 .ggt-content .internal-embed.image-embed { display: inline-block; max-width: 320px; }
+/* 写了宽度的（拖出来的、手写的 |500）照写的来，最宽到格子边 */
+.ggt-content .internal-embed.image-embed[width] { max-width: 100%; }
 .ggt-content img { max-width: 100%; height: auto; vertical-align: middle; }
 .ggt-content.is-empty::after { content: "\200b"; }
 
@@ -3478,7 +3480,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 
 /* 导出 PDF、打印：只留表格本身，手柄、加号、按钮、选区都不要 */
 @media print {
-  .ggt-handle, .ggt-add, .ggt-corner, .ggt-fs-btn, .ggt-resize, .ggt-row-resize, .ggt-stats, .ggt-fill, .ggt-fill-preview, .ggt-range-box, .ggt-cross-band, .ggt-input { display: none !important; }
+  .ggt-handle, .ggt-add, .ggt-corner, .ggt-fs-btn, .ggt-resize, .ggt-row-resize, .ggt-img-handle, .ggt-stats, .ggt-fill, .ggt-fill-preview, .ggt-range-box, .ggt-cross-band, .ggt-input { display: none !important; }
   .ggt .ggt-scroll { -webkit-mask-image: none !important; mask-image: none !important; }
   .ggt .ggt-cell.is-selected { box-shadow: none !important; }
   /* 计算列的 ƒx 标记是编辑时用的，导出不要 */
@@ -3844,6 +3846,12 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt-lightbox > button.ggt-lightbox-close.ggt-lightbox-close:hover { background: rgba(0, 0, 0, 0.8); }
 .is-mobile .ggt-lightbox > button.ggt-lightbox-close.ggt-lightbox-close { width: 44px; height: 44px; line-height: 44px; }
 .ggt-content img { cursor: zoom-in; }
+/* 图片右下角改大小的手柄：鼠标移到图片上、手指点一下图片才出现 */
+.ggt-img-handle { position: absolute; z-index: 4; display: none; box-sizing: border-box; width: 12px; height: 12px; margin: -14px 0 0 -14px; border: 2px solid var(--ggt-sel); border-radius: 3px; background: var(--background-primary); cursor: nwse-resize; touch-action: none; }
+.ggt-img-handle.is-shown { display: block; }
+.ggt-img-handle.is-touch { width: 22px; height: 22px; margin: -24px 0 0 -24px; border-radius: 5px; }
+.ggt-img-handle.is-touch::before { content: ""; position: absolute; inset: -12px; }
+.ggt.is-img-resizing, .ggt.is-img-resizing * { cursor: nwse-resize !important; user-select: none; }
 
 /* 实时预览里格子不在 .markdown-rendered 下面，Obsidian 给行内代码的样式套不上：照它的写法补一份（阅读视图里本来就有） */
 .ggt-content :not(pre) > code { color: var(--code-normal); font-family: var(--font-monospace); background-color: var(--code-background); border-radius: var(--code-radius); font-size: var(--code-size); padding: 0.1em 0.25em; }
