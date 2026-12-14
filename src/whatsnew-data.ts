@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.38.0",
+  "date": "2026-12-14",
+  "zh": "### 新增\n- 多了一种结构「纵向时间轴（左右两侧）」（群友建议）：主主题都在主轴上，每个主主题的子主题左右两边都能有。中间插一个主主题，其他的分支不会换边；子主题拖到哪边就固定在哪边，加、删别的子主题它也不动。在工具栏的结构菜单里选，分支和自由主题也能单独用它。原来的「左右交错」不变。多台设备同步的话请都更新，旧版本不认识这种结构，会按默认结构显示。导出 XMind 时换成它的纵向时间轴（左右交错）。",
+  "en": "### Added\n- New structure, Timeline (vertical, both sides), suggested in the user group: main topics sit on the axis, and each can have subtopics on the left and the right. Inserting a main topic never flips the others, and a subtopic stays on the side you drag it to even as you add or delete others. Pick it from the structure menu in the toolbar; single branches and floating topics can use it too. The alternating timeline is unchanged. If you sync several devices, update all of them: older versions don't know this structure and fall back to the default one. XMind export turns it into XMind's vertical timeline (alternating)."
+ },
+ {
   "version": "1.37.2",
   "date": "2026-12-14",
   "zh": "### 改进\n- 设置里调「节点字号」，标注和关联线上的文字也按同样比例放大缩小（#89，caomei2015 建议）。以前只有节点、概要和备注变，这两样一直是固定大小。已经调过这个设置的话，更新后它们会跟着变；没调过的外观不变。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-13",
   "zh": "### 修复\n- 用格式栏加下划线、加粗、上色时，选中的字挨着已有的高亮、加粗或颜色的开头或结尾，加上的格式会和原来的交错，显示时露出 `==`、`</u>`、`<span …>` 这些源码（群友反馈）。现在选区碰到看不见的标记会自动退到里面，只盖住一段格式一半时扩到整段，标签不再交错。",
   "en": "### Fixed\n- Adding underline, bold or color from the format bar to text right at the start or end of existing highlight, bold or color could interleave the tags, so markup like `==`, `</u>` or `<span …>` showed up (group chat feedback). Selections now step inside hidden markers and grow to cover a whole format they only half cover, so tags no longer cross."
- },
- {
-  "version": "1.32.1",
-  "date": "2026-12-13",
-  "zh": "### 修复\n- 关联线、标注的颜色菜单里，每种颜色前面都是同一个空心圈，看不出是什么颜色。现在圈涂成对应的颜色。\n- 「间距」调小后，折叠一个分支，折叠按钮会往外跳一截，离节点比展开时远（群友反馈）。现在折叠前后按钮位置一样。",
-  "en": "### Fixed\n- In the color menus for relationship lines and callouts, every color showed the same empty circle. The circles now show their colors.\n- With a smaller Spacing, folding a branch made its fold button jump outward, farther from the topic than when expanded (group chat feedback). The button now stays put when you fold."
  }
 ];

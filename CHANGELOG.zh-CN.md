@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.38.0] - 2026-12-14
+
 ### 新增
 - 多了一种结构「纵向时间轴（左右两侧）」（群友建议）：主主题都在主轴上，每个主主题的子主题左右两边都能有。中间插一个主主题，其他的分支不会换边；子主题拖到哪边就固定在哪边，加、删别的子主题它也不动。在工具栏的结构菜单里选，分支和自由主题也能单独用它。原来的「左右交错」不变。多台设备同步的话请都更新，旧版本不认识这种结构，会按默认结构显示。导出 XMind 时换成它的纵向时间轴（左右交错）。
 
@@ -1907,7 +1909,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.2...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.38.0...HEAD
+[1.38.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.2...1.38.0
 [1.37.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.1...1.37.2
 [1.37.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.0...1.37.1
 [1.37.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.36.0...1.37.0

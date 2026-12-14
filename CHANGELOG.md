@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.38.0] - 2026-12-14
+
 ### Added
 - New structure, Timeline (vertical, both sides), suggested in the user group: main topics sit on the axis, and each can have subtopics on the left and the right. Inserting a main topic never flips the others, and a subtopic stays on the side you drag it to even as you add or delete others. Pick it from the structure menu in the toolbar; single branches and floating topics can use it too. The alternating timeline is unchanged. If you sync several devices, update all of them: older versions don't know this structure and fall back to the default one. XMind export turns it into XMind's vertical timeline (alternating).
 
@@ -1907,7 +1909,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.2...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.38.0...HEAD
+[1.38.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.2...1.38.0
 [1.37.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.1...1.37.2
 [1.37.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.0...1.37.1
 [1.37.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.36.0...1.37.0
