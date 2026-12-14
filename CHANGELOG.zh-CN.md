@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.36.0] - 2026-12-14
+
 ### 新增
 - 节点表格里的图片能拖动调整大小（B 站用户反馈）：鼠标移到图片上，按住右下角的小方块左右拖，宽度写进图片链接，双击小方块恢复默认大小。手机、平板上点一下图片就出现小方块，再点一下进入编辑。
 
@@ -1884,7 +1886,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.35.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.36.0...HEAD
+[1.36.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.35.1...1.36.0
 [1.35.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.35.0...1.35.1
 [1.35.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.34.0...1.35.0
 [1.34.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.33.0...1.34.0
