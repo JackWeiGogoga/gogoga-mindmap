@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.35.1",
+  "date": "2026-12-14",
+  "zh": "### 修复\n- 设置「查看备注窗口的默认大小」对新建备注不起作用，添加备注时打开的编辑框总是一样大（#86，caomei2015 反馈）。现在也按设置的大小打开，留空时和以前一样。",
+  "en": "### Fixed\n- \"Default size of the note window\" was ignored when adding a note, so the editor always opened at the same size (#86, reported by caomei2015). It now opens at the size you set; if you leave the setting empty, nothing changes."
+ },
+ {
   "version": "1.35.0",
   "date": "2026-12-13",
   "zh": "### 新增\n- 节点里的表格插入行、列时可以输入数字（群友反馈）：右键菜单里「插入行」「插入列」右边多了一个数字框，写 10 就一次插 10 行。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-12",
   "zh": "### 改进\n- 概要文字和它括住的节点一样大：以前固定比节点小一号，也不跟设置里的脑图字号变。现在按层级的样式、自定义主题、脑图字号都跟着走；某个节点自己放大缩小不影响概要。\n\n### 修复\n- 表格节点：格子里一整行只有 `#`、`-`、`*`、`>`、`1.`、`---` 这类符号时显示不出来，现在原样显示。",
   "en": "### Improved\n- Summary labels now match the size of the topics they cover. They used to be a fixed size smaller than topics and ignored the map font size setting; now they follow level styles, custom themes and the map font size. Resizing a single topic doesn't change its summary.\n\n### Fixed\n- Table topics: a cell line holding only `#`, `-`, `*`, `>`, `1.`, `---` and the like showed up blank; it now shows the characters as typed."
- },
- {
-  "version": "1.28.0",
-  "date": "2026-12-11",
-  "zh": "### 改进\n- 节点表格粘贴带图片、带合并单元格的表格：从 Excel、飞书、网页复制的表格，图片不再丢（网上的图写成 `![](网址)`，嵌在网页里或电脑上的图存成附件），原表里合并的单元格贴过来也是合并的。",
-  "en": "### Improved\n- Pasting into node tables keeps images and merged cells: tables copied from Excel, Feishu or web pages no longer lose their images (web images become `![](url)`, embedded or local images are saved as attachments), and merged cells stay merged."
  }
 ];
