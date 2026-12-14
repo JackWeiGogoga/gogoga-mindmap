@@ -203,13 +203,14 @@ body { --gg-mm-styles-loaded: 1; }
   /* 按文字宽度，最宽 240px，超过就折行、全部显示（以前单行省略号截断，长的说明看不全）；
      绝对定位的元素宽度会被挤到最窄，编辑时 CodeMirror 自动折行会变成一个字一行（竖着），所以宽度固定按内容算 */
   width: max-content;
-  max-width: 240px;
+  max-width: calc(240px * var(--mm-font-scale, 1));
   padding: 1px 6px;
   border-radius: 4px;
   background: var(--mm-bg, transparent);
   font-family: var(--mm-font);
-  font-size: 12px;
-  line-height: 17px;
+  /* 跟设置里的「节点字号」一起缩放（#89），最宽、行高同比例，折行位置不变 */
+  font-size: calc(12px * var(--mm-font-scale, 1));
+  line-height: calc(17px * var(--mm-font-scale, 1));
   color: inherit;
   opacity: 0.85;
   white-space: pre-wrap;
@@ -222,7 +223,7 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-rel-label.is-editing { cursor: text; user-select: text; min-width: 40px; outline: none; box-shadow: 0 0 0 1.5px var(--mm-selection); }
 .mm-rel-label.is-empty { display: none; }
 /* 编辑框通用的 max-width: 100% 是按外层算的，关联线标签挂在一层宽度为 0 的图层上，会被压成 0（一个字一行）：按自己的最宽 240px */
-.gg-mm-root .mm-rel-label.mm-has-editor { max-width: 240px; }
+.gg-mm-root .mm-rel-label.mm-has-editor { max-width: calc(240px * var(--mm-font-scale, 1)); }
 /* 编辑时和显示时一样居中，切换时文字不左右跳 */
 .gg-mm-root .mm-rel-label.mm-has-editor .cm-content { text-align: center; }
 /* 选中关联线时两头的控制点手柄（#28）：空心圆，细线连到线头；拖它改弧度 */
@@ -2563,14 +2564,15 @@ body.gg-mm-embed-toolbar-autohide :is(.markdown-preview-view, .markdown-source-v
   position: absolute;
   box-sizing: border-box;
   width: max-content;
-  max-width: 240px;
+  max-width: calc(240px * var(--mm-font-scale, 1));
   padding: 5px 10px;
   border: 1.5px solid var(--mm-callout-color, var(--mm-line));
   border-radius: 10px;
   background: var(--mm-callout-bg, var(--mm-bg, var(--background-primary)));
   font-family: var(--mm-font);
-  font-size: 13px;
-  line-height: 18px;
+  /* 跟设置里的「节点字号」一起缩放（#89） */
+  font-size: calc(13px * var(--mm-font-scale, 1));
+  line-height: calc(18px * var(--mm-font-scale, 1));
   color: var(--mm-callout-fg, inherit);
   cursor: default;
   user-select: none;
