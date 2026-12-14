@@ -6,7 +6,7 @@
 import { t } from "./i18n";
 import { type BranchLayout, createNode, DocStyle, MindDoc, MindNode } from "./model";
 import { isFishbone, isTimeline, isTimelineH, type Structure } from "./layout";
-import { DEFAULT_STYLE, serializeMarkdown } from "./markdown";
+import { DEFAULT_STYLE, NO_FILL, serializeMarkdown } from "./markdown";
 import { maxHeading as headingMax } from "./heading-limit";
 
 export interface XmindTopic {
@@ -252,7 +252,8 @@ function floatPos(x: number | undefined, y: number | undefined, i: number): { x:
 function fromJsonTopic(t: JsonTopic, lost: XmindLost = noLoss(), isRoot = false): XmindTopic {
   // XMind 写的是 svg:fill
   const fill = t.style?.properties?.["svg:fill"] ?? t.style?.properties?.["fill"];
-  const color = fill && /^#[0-9a-f]{6}/i.test(fill) ? fill.slice(0, 7).toLowerCase() : undefined;
+  // 填充写着 none、或者全透明的：无背景
+  const color = !fill ? undefined : /^(?:none|transparent|#[0-9a-f]{6}00)$/i.test(fill) ? NO_FILL : /^#[0-9a-f]{6}/i.test(fill) ? fill.slice(0, 7).toLowerCase() : undefined;
   const notes: string[] = [];
   const plain = t.notes?.plain?.content?.trim();
   if (plain) notes.push(plain);

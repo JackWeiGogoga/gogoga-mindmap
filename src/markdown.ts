@@ -19,6 +19,8 @@ import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayo
 
 export const COLOR_NAMES = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"] as const;
 export type ColorName = (typeof COLOR_NAMES)[number];
+/** 节点颜色的特殊值：无背景（%%none%%，#88）。只用在节点上，关联线、标注、设置里的颜色列表都没有它 */
+export const NO_FILL = "none";
 
 const LIST_RE = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
 const FENCE_RE = /^[ \t]{0,3}(`{3,}|~{3,})/;
@@ -264,7 +266,7 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
       marker.num = true;
       marker.numStyle = t.slice(4) as NumStyle;
     }
-    else if ((COLOR_NAMES as readonly string[]).includes(lower)) marker.color = lower;
+    else if ((COLOR_NAMES as readonly string[]).includes(lower) || lower === NO_FILL) marker.color = lower;
     // 内存里保留 # 前缀，直接当 CSS 颜色用
     else if (HEX_RE.test(t)) marker.color = lower.startsWith("#") ? lower : `#${lower}`;
     else return { text: text.trimEnd(), marker: { folded: false } };

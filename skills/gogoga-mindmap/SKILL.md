@@ -62,6 +62,7 @@ One `%%…%%` comment per node holds all its markers, separated by spaces, for e
 | Marker | Meaning |
 |---|---|
 | `red` `orange` `yellow` `green` `teal` `blue` `purple` `pink` `gray`, or a hex color without `#` like `a3e5a2` | Node color |
+| `none` | No background (transparent node). Omit the color for the theme's default |
 | `fold` | Collapsed: children are hidden until clicked |
 | `num` | Number this node's children (1. 2. 3.). Only needed when the children are headings; list children are numbered by writing them as an ordered list |
 | `num=A` | Number the children in a style: `1`, `A` (A. B. C.), `a`, `I` (I. II. III.), `i`, or `1.1` (hierarchical 1 / 1.1 / 1.1.1 through every level below). Case matters. List children are still written as an ordered list `1.` `2.` `3.`; the style is only this marker on the parent |

@@ -127,6 +127,7 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 | Marker | Meaning |
 |---|---|
 | `red` `orange` `yellow` `green` `teal` `blue` `purple` `pink` `gray` | Node color, follows the theme and dark mode |
+| `none` | No background: the node is see-through and shows the canvas behind it. Leave the color out to get the theme's default color for that level |
 | `a3e5a2` (6- or 3-digit hex, no `#`) | Fixed color. No `#`, because Obsidian indexes `#a3e5a2` inside a comment as a tag; `#` is still accepted when reading |
 | `fold` | Collapsed: children are hidden until opened |
 | `w=240` | Fixed width in pixels (60–4000); text wraps |

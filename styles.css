@@ -481,6 +481,8 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-node[data-color="purple"] { --mm-node-bg: var(--mm-c-purple); --mm-node-fg: var(--mm-c-fg); }
 .gg-mm-node[data-color="pink"]   { --mm-node-bg: var(--mm-c-pink);   --mm-node-fg: var(--mm-c-fg); }
 .gg-mm-node[data-color="gray"]   { --mm-node-bg: var(--mm-c-gray);   --mm-node-fg: var(--mm-c-fg); }
+/* 无背景（%%none%%，#88）：底下就是画布，文字用画布上的正常颜色 */
+.gg-mm-node[data-color="none"]   { --mm-node-bg: transparent;        --mm-node-fg: var(--text-normal, #1f1f1f); }
 .gg-mm-node.has-color {
   background: var(--mm-node-bg);
   color: var(--mm-node-fg);
@@ -1169,6 +1171,8 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
 }
 .mm-swatch:hover { transform: scale(1.2); }
 .mm-swatch .mm-icon { font-size: 13px; }
+/* 节点色板第一格「主题默认色」 */
+.mm-node-palette .mm-palette-swatch.is-theme { box-shadow: inset 0 0 0 1px var(--background-modifier-border, #ddd); }
 
 .mm-note-editor {
   display: block;

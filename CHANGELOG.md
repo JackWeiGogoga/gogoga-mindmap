@@ -4,6 +4,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Nodes can have no background (#88, suggested by Bin-T): select a node and click the second dot (⊘) on the floating toolbar, or pick it in the "···" palette. The node turns transparent and shows the canvas behind it; its lines stay. It is saved in the note as `%%none%%`. XMind export writes no fill, and XMind topics without a fill import as no background. If you sync several devices, update all of them: older versions show `%%none%%` as plain text.
+
+### Changed
+- "Clear color" on the floating toolbar is now "Theme default color". Its dot shows the color the theme gives the selected node, and clicking it goes back to that color. Its place and effect are the same.
+
 ## [1.36.0] - 2026-12-14
 
 ### Added

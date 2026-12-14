@@ -172,7 +172,7 @@ import { moveImageWithin, putImage, type Side, takeImage } from "./node-carry";
 import { type CustomSplit, type SplitRule, splitText } from "./split";
 import { splitAtCaret } from "./caret-split";
 import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-layout";
-import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, normalizeNote, parseClipboard, subtreeToList, unescapeNote } from "./markdown";
+import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, NO_FILL, normalizeNote, parseClipboard, subtreeToList, unescapeNote } from "./markdown";
 import { maxHeading } from "./heading-limit";
 import { anchorOf, clampPopover, linkSegment, placeByAnchor, type PopRect } from "./note-popover-drag";
 
@@ -2457,18 +2457,20 @@ export class MindMapCanvas {
       el.dataset.id = node.id;
       el.dataset.depth = String(Math.min(rel, 3));
       if (branch !== undefined) el.dataset.branch = String(branch);
-      if (node.color) {
-        if ((COLOR_NAMES as readonly string[]).includes(node.color)) {
-          el.dataset.color = node.color;
+      // 下划线式的层级本来就没有背景：设成「无背景」和没设颜色一样，照样画下划线
+      const color = node.color === NO_FILL && isUnderlineAt(theme, rel) ? undefined : node.color;
+      if (color) {
+        if ((COLOR_NAMES as readonly string[]).includes(color) || color === NO_FILL) {
+          el.dataset.color = color;
         } else {
-          el.style.setProperty("--mm-node-bg", node.color);
-          el.style.setProperty("--mm-node-fg", contrastText(node.color));
+          el.style.setProperty("--mm-node-bg", color);
+          el.style.setProperty("--mm-node-fg", contrastText(color));
           el.classList.add("has-custom-color");
         }
         el.classList.add("has-color");
       }
       // 按层级着色（设置里）：节点背景混一点这一层的颜色，自己设过颜色的节点不动
-      const level = node.color ? null : (nodeDecor.levelColor?.(node.depth) ?? null);
+      const level = color ? null : (nodeDecor.levelColor?.(node.depth) ?? null);
       if (level) {
         // 用在背景（连同连线）还是文字（#72）
         const target = nodeDecor.levelTarget?.() ?? "bg";
@@ -2477,7 +2479,7 @@ export class MindMapCanvas {
         if (target !== "bg") el.classList.add("has-level-text");
       }
       // PDF++ 标注颜色的外框（设置里）：自己设过颜色的节点不动
-      const pdf = node.color ? null : (nodeDecor.pdfBorder?.(node.text) ?? null);
+      const pdf = color ? null : (nodeDecor.pdfBorder?.(node.text) ?? null);
       if (pdf) {
         el.style.setProperty("--mm-pdf-border", pdf);
         el.classList.add("has-pdf-border");
@@ -2489,7 +2491,7 @@ export class MindMapCanvas {
       if (node.textScale) el.style.setProperty("--mm-text-scale", String(node.textScale));
       // 「显示隐藏的节点」开着时才会在树里遇到：半透明、虚线框，一眼看出它在脑图里是藏着的
       if (node.hidden) el.classList.add("is-hidden-node");
-      if (isUnderlineAt(theme, rel) && !node.color) {
+      if (isUnderlineAt(theme, rel) && !color) {
         el.classList.add("is-underline");
       }
       if (this.selected.has(node)) el.classList.add("is-selected");
@@ -2967,7 +2969,7 @@ export class MindMapCanvas {
 
     let edgeIndex = 0;
     const cover = this.virtual ? this.covered : null;
-    const anchorBottom = (p: Placed) => isUnderlineAt(theme, p.node.depth - base.depth) && !p.node.color;
+    const anchorBottom = (p: Placed) => isUnderlineAt(theme, p.node.depth - base.depth) && (!p.node.color || p.node.color === NO_FILL);
     for (const child of this.layout.placed.values()) {
       const parentNode = child.node.parent;
       if (!parentNode) continue;
@@ -7567,8 +7569,10 @@ export class MindMapCanvas {
       const b = createEl("button");
       b.type = "button";
       b.className = "mm-swatch";
-      this.tip(b, color ? t("canvas.colorTip", { color: colorLabel(color) }) : t("canvas.clearColor"));
-      if (color) b.style.setProperty("--swatch", color.startsWith("#") ? color : `var(--mm-c-${color})`);
+      this.tip(b, !color ? t("canvas.themeColor") : color === NO_FILL ? t("canvas.noFill") : t("canvas.colorTip", { color: colorLabel(color) }));
+      // 主题默认色：圆点的颜色在 paintThemeSwatch 里跟着选中的节点换
+      if (!color) b.classList.add("is-theme");
+      else if (color !== NO_FILL) b.style.setProperty("--swatch", color.startsWith("#") ? color : `var(--mm-c-${color})`);
       else b.append(icon("none"));
       b.addEventListener("click", (ev) => {
         ev.stopPropagation();
@@ -7577,6 +7581,7 @@ export class MindMapCanvas {
       colors.append(b);
     };
     swatch(null);
+    swatch(NO_FILL);
     for (const c of this.nodeColors()) swatch(c);
     // 「···」：色板里选任意颜色（写成 %%#e5484d%% 这样的色值）
     const more = createEl("button");
@@ -8212,7 +8217,7 @@ export class MindMapCanvas {
       if (names && Object.keys(names.node).length) {
         const used: string[] = [];
         walkMap(doc.root, (n) => {
-          if (n.color) used.push(n.color);
+          if (n.color && n.color !== NO_FILL) used.push(n.color);
         });
         entries = legendEntries(names, this.nodeColors(), used);
       }
@@ -8566,6 +8571,7 @@ export class MindMapCanvas {
       this.nodebar = this.buildNodebar();
       this.el.append(this.nodebar);
     }
+    this.paintThemeSwatch();
     // 正拖着，位置跟着指针走
     if (this.nodebarDragging) return;
     const r = this.screenRectOf(this.primary!);
@@ -8701,6 +8707,32 @@ export class MindMapCanvas {
   private swatchCss(c: string): string {
     if (c.startsWith("#") || !(COLOR_NAMES as readonly string[]).includes(c)) return c;
     return getComputedStyle(this.el).getPropertyValue(`--mm-c-${c}`).trim() || c;
+  }
+
+  /** 选中的节点不设颜色时主题给它的底色（各层、各分支不一样，自定义主题也算）：造一个同层的空节点量一下 */
+  private themeFill(): string {
+    const el = this.primary && this.els.get(this.primary.id);
+    if (!el) return "";
+    const probe = this.nodesEl.createDiv({ cls: "gg-mm-node" });
+    probe.setCssStyles({ visibility: "hidden" });
+    for (const k of ["depth", "branch"]) if (el.dataset[k] !== undefined) probe.dataset[k] = el.dataset[k];
+    if (this.primary && isUnderlineAt(resolveTheme(this.opts.theme), Number(el.dataset.depth))) probe.classList.add("is-underline");
+    const c = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return c;
+  }
+
+  private themeSwatchKey = "";
+
+  /** 浮动工具栏第一个圆点画成主题的底色；平移缩放时也会走到这里，选中的节点和主题没变就不重新量 */
+  private paintThemeSwatch(): void {
+    const b = this.nodebar?.querySelector<HTMLElement>(".mm-swatch.is-theme");
+    const el = this.primary && this.els.get(this.primary.id);
+    if (!b || !el) return;
+    const key = [el.dataset.depth, el.dataset.branch, this.el.dataset.theme, this.el.dataset.custom, this.el.dataset.branchColors, this.el.doc.body.hasClass("theme-dark")].join("|");
+    if (key === this.themeSwatchKey && b.style.getPropertyValue("--swatch")) return;
+    this.themeSwatchKey = key;
+    b.style.setProperty("--swatch", this.themeFill());
   }
 
   private nodeColors(): string[] {
@@ -12704,7 +12736,7 @@ export class MindMapCanvas {
     const common = kind === "node" ? this.nodeColors() : ((kind === "text" ? this.opts.textColors?.() : this.opts.highlightColors?.()) ?? []);
     const pick = (c: string | null) => {
       close();
-      if (c !== null) mem.remember(kind, c);
+      if (c !== null && !(kind === "node" && c === NO_FILL)) mem.remember(kind, c);
       if (kind === "node") this.applyColor(c);
       else {
         this.formatText(colorFormat(kind, c));
@@ -12719,14 +12751,22 @@ export class MindMapCanvas {
       defaultAlpha: kind === "bg" ? 60 : 100,
       paint: (b, c) => paintColor(b, c, kind),
       label: (c) => (kind === "node" ? colorLabel(c) : colorTitle(c, kind)),
-      noneLabel: kind === "text" ? t("palette.noText") : kind === "bg" ? t("palette.noHighlight") : t("palette.noNodeColor"),
+      noneLabel: kind === "text" ? t("palette.noText") : kind === "bg" ? t("palette.noHighlight") : t("canvas.themeColor"),
       extras:
         kind === "bg" && !common.includes(THEME_HIGHLIGHT)
           ? [{ value: THEME_HIGHLIGHT, label: t("palette.themeHighlight"), paint: (b) => paintColor(b, THEME_HIGHLIGHT, "bg") }]
-          : [],
+          : kind === "node"
+            ? [{ value: NO_FILL, label: t("canvas.noFill"), paint: (b) => b.classList.add("is-none") }]
+            : [],
       onPick: pick,
       tip: (b, text) => this.tip(b, text),
     });
+    // 节点颜色的第一格是「主题默认色」：画成主题的底色，划掉的那个样子留给后面的「无背景」
+    const first = kind === "node" ? pal.querySelector<HTMLElement>(".mm-palette-swatch.is-none") : null;
+    if (first) {
+      first.classList.replace("is-none", "is-theme");
+      first.setCssStyles({ background: this.themeFill() });
+    }
     pal.dataset.kind = kind;
     pal.classList.add("mm-node-palette");
     const close = this.showNodePanel(pal, anchor);
@@ -13566,7 +13606,7 @@ export class MindMapCanvas {
     const host = this.el.getBoundingClientRect();
     const r = anchor.getBoundingClientRect();
     const menu = this.buildMenu(
-      kids.map((c) => ({ label: plainText(c.text) || t("canvas.emptyNode"), active: c === current, run: () => this.focusOn(c), color: c.color ?? null })),
+      kids.map((c) => ({ label: plainText(c.text) || t("canvas.emptyNode"), active: c === current, run: () => this.focusOn(c), color: c.color && c.color !== NO_FILL ? c.color : null })),
       null,
       () => this.closeCrumbMenu(),
       { x: r.left - host.left, y: r.bottom - host.top + 4 },

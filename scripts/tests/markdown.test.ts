@@ -920,3 +920,14 @@ test("概要文字换行：编辑框里的换行存成 <br>，读回来变回换
   assert.equal(doc.root.children[0].summary?.text, "一<br>二");
   assert.equal(serializeMarkdown(doc), md);
 });
+
+test("节点颜色「无背景」%%none%%：读写往返、和别的标记一起写；关联线、标注的颜色不认 none（#88）", () => {
+  const src = "# 中心\n\n## 甲\n%%none fold%%\n\n- 甲一 %%none%%\n- 甲二 %%none w=240%%\n";
+  const doc = parseMarkdown(src);
+  const a = doc.root.children[0];
+  assert.deepEqual([a.color, a.folded, a.children[0].color, a.children[1].color, a.children[1].width], ["none", true, "none", "none", 240]);
+  assert.equal(a.children[0].text, "甲一");
+  assert.equal(serializeMarkdown(doc), src);
+  const bad = parseMarkdown('# 中心\n\n- 甲 %%callout "标" cc=none%%\n').root.children[0];
+  assert.equal(bad.callout, undefined);
+});

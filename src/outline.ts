@@ -10,6 +10,7 @@ import type { MindMapCanvas } from "./canvas";
 import { t } from "./i18n";
 import { InlineEditor } from "./inline-editor";
 import { plainText } from "./inline";
+import { NO_FILL } from "./markdown";
 import { isSummaryTopic, MindNode, numberLabel, topicsOf, walkMap, withTopics } from "./model";
 import { BRANCH_COLOR_COUNT } from "./theme";
 
@@ -332,7 +333,7 @@ export class OutlinePanel {
       });
       row.append(chevron);
 
-      if (node.color) {
+      if (node.color && node.color !== NO_FILL) {
         const dot = createSpan();
         dot.className = "mm-outline-dot";
         dot.dataset.color = node.color;

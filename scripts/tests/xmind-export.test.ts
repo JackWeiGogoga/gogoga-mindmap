@@ -155,3 +155,12 @@ test("提示里列出变了样的内容；都带上了不提示", async () => {
   assert.equal(describeExportLost(a.out.lost), "有些内容到 XMind 里变了样：1 个公式只留源码、1 个视频、音频或嵌入的文件只留名字");
   assert.equal(describeExportLost((await run("# 根\n\n- 甲\n")).out.lost), "");
 });
+
+test("无背景（%%none%%）：导出写 svg:fill none，导回来还是无背景（#88）", async () => {
+  const { out, kids } = await run("# 根\n\n- 甲 %%none%%\n- 乙\n");
+  assert.equal(kids[0].style.properties["svg:fill"], "none");
+  assert.equal(kids[1].style, undefined);
+  const back = xmindSheetToMarkdown((await parseXmind(packXmind(out)))[0], { maxHeadingLevel: 1 });
+  assert.match(back, /甲 %%none%%/);
+  assert.ok(!/乙 %%/.test(back));
+});

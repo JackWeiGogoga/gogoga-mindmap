@@ -6,7 +6,7 @@
 
 import { Text } from "@codemirror/state";
 import { fencedLines } from "./fence";
-import { COLOR_NAMES, splitMarker } from "./markdown";
+import { COLOR_NAMES, NO_FILL, splitMarker } from "./markdown";
 import { lineContentRange } from "./note-format-core";
 import { headingRe } from "./heading-limit";
 
@@ -37,7 +37,7 @@ export function lineColors(doc: Text, upTo = doc.lines): Map<number, NodeColor> 
       const next = doc.line(n + 1).text.trim();
       if (next.startsWith("%%") && splitMarker(next).text === "") {
         const color = splitMarker(next).marker.color;
-        if (color) out.set(n, { color, named: isNamedColor(color) });
+        if (color && color !== NO_FILL) out.set(n, { color, named: isNamedColor(color) });
       }
     }
     if (text.trim().startsWith("%%")) continue;
@@ -45,7 +45,7 @@ export function lineColors(doc: Text, upTo = doc.lines): Map<number, NodeColor> 
     const body = text.replace(BLOCK_ID, "");
     if (!body.includes("%%")) continue;
     const sm = splitMarker(body);
-    if (sm.text !== body.trimEnd() && sm.marker.color) out.set(n, { color: sm.marker.color, named: isNamedColor(sm.marker.color) });
+    if (sm.text !== body.trimEnd() && sm.marker.color && sm.marker.color !== NO_FILL) out.set(n, { color: sm.marker.color, named: isNamedColor(sm.marker.color) });
   }
   return out;
 }

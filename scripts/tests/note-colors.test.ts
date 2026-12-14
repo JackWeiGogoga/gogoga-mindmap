@@ -6,7 +6,7 @@ import { colorRanges, lineColors, sectionColors } from "../../src/note-colors-co
 const doc = (s: string) => Text.of(s.split("\n"));
 
 test("哪几行带节点颜色：行尾标记、标题下面的标记行、自定义色；普通注释和代码块里的不算", () => {
-  const d = doc("# 中心\n\n## 章节\n%%red fold%%\n\n- 甲 %%blue%%\n- 乙 %%#ff8800%%\n- 丙 %%这是注释%%\n- 丁\n\n```\n- 戊 %%red%%\n```");
+  const d = doc("# 中心\n\n## 章节\n%%red fold%%\n\n- 甲 %%blue%%\n- 乙 %%#ff8800%%\n- 丙 %%这是注释%%\n- 丁\n- 己 %%none%%\n\n```\n- 戊 %%red%%\n```");
   const m = lineColors(d);
   assert.deepEqual([...m.entries()].map(([n, c]) => [n, c.color, c.named]), [
     [3, "red", true],

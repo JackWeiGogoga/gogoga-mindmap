@@ -7,7 +7,7 @@ import { t } from "./i18n";
 import { highlightColor } from "./format";
 import { IMAGE_MIN_WIDTH, isPdfCrop, mayBeMap, mediaKind, plainText, splitMarkers } from "./inline";
 import { floatDefault, type Structure } from "./layout";
-import { unescapeNote } from "./markdown";
+import { NO_FILL, unescapeNote } from "./markdown";
 import { boxGroups, type BranchLayout, isFloatTopic, MindDoc, MindNode, numberLabel, ownLayout, summaryGroups } from "./model";
 import { TOKEN_RE } from "./tokens";
 
@@ -107,6 +107,8 @@ function newXmindId(): string {
 }
 
 function fillStyle(color: string | undefined): Json | undefined {
+  // 无背景（%%none%%）
+  if (color === NO_FILL) return { id: newXmindId(), properties: { "svg:fill": "none" } };
   const hex = hexOf(color);
   return hex ? { id: newXmindId(), properties: { "svg:fill": hex, "fill-pattern": "solid", "fo:color": textOn(hex) } } : undefined;
 }
