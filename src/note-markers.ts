@@ -1,8 +1,8 @@
 /** 「笔记里的脑图节点标记」的显示部分：藏着的标记画成一个小灰点（悬停看原文，点一下露出原文），或者什么都不画（规则见 note-markers-core） */
 
-import { type EditorState, type Extension, type Range, StateField } from "@codemirror/state";
+import { type EditorState, type Extension, Prec, type Range, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
-import { allHidden, markerGuards } from "./note-markers-core";
+import { allHidden, cursorAfterMarker, insideMarker, joinPoint, lineEndAfterMarker, markerGuards } from "./note-markers-core";
 
 class MarkerDot extends WidgetType {
   constructor(
@@ -65,5 +65,26 @@ export function noteMarkersExtension(mode: "dot" | "hide", active: (s: EditorSta
     update: (deco, tr) => (tr.docChanged || tr.selection || active(tr.state) !== active(tr.startState) ? build(tr.state, mode, active) : deco),
     provide: (f) => [EditorView.decorations.from(f), EditorView.atomicRanges.of((view) => view.state.field(f))],
   });
-  return [field, markerGuards(active)];
+  // 在所有按键绑定（含别的插件最高优先级的）之前跑；返回 false，回车照常交给它们处理
+  const aroundMarkers = Prec.highest(
+    EditorView.domEventHandlers({
+      keydown: (ev, view) => {
+        if ((ev.key !== "Enter" && ev.key !== "Backspace") || ev.isComposing || ev.keyCode === 229 || ev.metaKey || ev.ctrlKey || ev.altKey || !active(view.state)) return false;
+        if (ev.key === "Backspace") {
+          // Outliner 接行后自己放光标，按没挪标记算的，会落进标记里：这次按键处理完再挪到接上的地方
+          const join = joinPoint(view.state);
+          const { doc } = view.state;
+          if (join !== null)
+            queueMicrotask(() => {
+              if (view.state.doc !== doc && insideMarker(view.state)) view.dispatch({ selection: { anchor: join } });
+            });
+          return false;
+        }
+        const end = lineEndAfterMarker(view.state);
+        if (end !== null) view.dispatch({ selection: { anchor: end }, annotations: cursorAfterMarker.of(true) });
+        return false;
+      },
+    }),
+  );
+  return [field, aroundMarkers, markerGuards(active)];
 }

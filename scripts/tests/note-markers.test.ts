@@ -154,3 +154,37 @@ test("只选中一行看得见的文字删掉：标记留着（节点的颜色�
   const st = run(mk(d, a), { changes: { from: a, to: d.indexOf(" %%id") }, userEvent: "delete.selection" });
   assert.equal(st.doc.toString(), "- 甲 %%red%%\n %%id=r1%%");
 });
+
+test("回车前把光标挪到标记后面（真正的行尾）：只在列表项、光标后面只剩藏着的标记时", async () => {
+  const { cursorAfterMarker, lineEndAfterMarker } = await import("../../src/note-markers-core");
+  const doc = "# 中心\n\n- 乙 %%green%%\n\t- 乙一\n\n## 甲 %%red%%\n";
+  const at = doc.indexOf("乙 ") + 1;
+  const end = doc.indexOf("\n\t- 乙一");
+  const s = mk(doc, at);
+  assert.equal(lineEndAfterMarker(s), end);
+  assert.equal(lineEndAfterMarker(mk(doc, at - 1)), null, "光标在文字中间");
+  assert.equal(lineEndAfterMarker(mk(doc, doc.indexOf("甲") + 1)), null, "标题照旧");
+  const moved = s.update({ selection: { anchor: end }, annotations: cursorAfterMarker.of(true) }).state;
+  assert.equal(moved.selection.main.head, end, "带着记号的不会被挪回去");
+});
+
+test("在列表项开头退格，把换行和项目符号一起删（Outliner）：文字接到标记前面，自己的标记不要", () => {
+  for (const tail of ["", " %%red%%"]) {
+    const doc = `- 乙 %%green%%\n\t- 乙一${tail}\n- 丙`;
+    const from = doc.indexOf("\n\t- ");
+    const tr = mk(doc, from + 4).update({ changes: { from, to: from + 4 }, userEvent: "delete.backward" });
+    assert.equal(tr.newDoc.toString(), "- 乙乙一 %%green%%\n- 丙");
+  }
+});
+
+test("Outliner 接行是把下一行整段重写、不带 delete：一样接到标记前面；备注行也是", () => {
+  const doc = "- 乙 %%green%%\n\t- 乙一\n- 丙";
+  const from = doc.indexOf("\n\t- ");
+  const tr = mk(doc, from + 4).update({ changes: { from: 0, to: from + 6, insert: "- 乙 %%green%%乙一" } });
+  assert.equal(tr.newDoc.toString(), "- 乙乙一 %%green%%\n- 丙");
+  const note = "- 甲 %%blue%%\n\t说明\n- 乙";
+  const at = note.indexOf("\n\t");
+  assert.equal(mk(note, at + 2).update({ changes: { from: at, to: at + 4, insert: "说明" } }).newDoc.toString(), "- 甲说明 %%blue%%\n- 乙");
+  // 别的插件的其他改动照它的来
+  assert.equal(mk(doc, 3).update({ changes: { from: 2, to: 3, insert: "改" } }).newDoc.toString(), "- 改 %%green%%\n\t- 乙一\n- 丙");
+});

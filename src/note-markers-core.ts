@@ -12,7 +12,7 @@
  * 光标进到标记里（点小圆点）就露出原文，可以手改；改动都在露出的标记里时不拦。不是脑图标记的普通注释不动
  */
 
-import { EditorSelection, EditorState, type Extension, Prec, type Text, Transaction, type TransactionSpec, findClusterBreak } from "@codemirror/state";
+import { Annotation, EditorSelection, EditorState, type Extension, Prec, type Text, Transaction, type TransactionSpec, findClusterBreak } from "@codemirror/state";
 import { fencedLines } from "./fence";
 import { MARKER_RE, splitMarker } from "./markdown";
 import { headingRe } from "./heading-limit";
@@ -100,10 +100,45 @@ export function allHidden(state: EditorState): MarkerRange[] {
   return out;
 }
 
+/** 光标这次就要停在标记后面（见 lineEndAfterMarker），keepCursorBefore 不拦 */
+export const cursorAfterMarker = Annotation.define<boolean>();
+
+/**
+ * 光标在列表项文字末尾、后面只剩藏着的标记：返回标记后面（真正的行尾），否则 null。
+ * 按回车前先把光标挪过去：Outliner 这类插件自己处理回车，看到光标后面还有字就当成在行中间拆开，
+ * 会把标记连同整支子节点搬到新的一行；挪到行尾，它和 Obsidian 都按「在行尾回车」来
+ */
+export function lineEndAfterMarker(state: EditorState): number | null {
+  const sel = state.selection;
+  if (sel.ranges.length > 1 || !sel.main.empty) return null;
+  const pos = sel.main.head;
+  const line = state.doc.lineAt(pos);
+  if (!/^[ \t]*(?:[-*+]|\d+[.)])[ \t]/.test(line.text)) return null;
+  const r = hiddenAround(state, line.number).find((x) => !x.own && x.from <= pos && pos < x.to);
+  return r ? r.to : null;
+}
+
+/** 光标在一行的文字开头（项目符号、缩进后面），上一行末尾有藏着的标记：返回接行的位置（标记前面），否则 null */
+export function joinPoint(state: EditorState): number | null {
+  const sel = state.selection;
+  if (sel.ranges.length > 1 || !sel.main.empty) return null;
+  const line = state.doc.lineAt(sel.main.head);
+  if (line.number < 2 || !/^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?$/.test(line.text.slice(0, sel.main.head - line.from))) return null;
+  const prev = state.doc.line(line.number - 1);
+  return hiddenAround(state, prev.number).find((x) => !x.own && x.to === prev.to)?.from ?? null;
+}
+
+/** 光标是不是在某个行尾标记里面（不含两头） */
+export function insideMarker(state: EditorState): boolean {
+  const { head, empty } = state.selection.main;
+  const r = empty ? markersOfLine(state.doc, state.doc.lineAt(head).number).find((x) => !x.own) : undefined;
+  return !!r && head > r.from && head < r.to;
+}
+
 /** 光标不停在藏着的标记后面：挪到标记前；从标记前往右走（落到标记后）就直接去下一行开头 */
 function keepCursorBefore(active: (s: EditorState) => boolean): Extension {
   return EditorState.transactionFilter.of((tr) => {
-    if (!tr.selection && !tr.docChanged) return tr;
+    if ((!tr.selection && !tr.docChanged) || tr.annotation(cursorAfterMarker)) return tr;
     const st = tr.state;
     if (!active(st)) return tr;
     const sel = st.selection;
@@ -135,7 +170,9 @@ export function trimChange(c: { from: number; to: number; insert: string }, dele
 /** 删字、打字、接行碰到藏着的标记时改写（规则见文件开头） */
 function guardEdits(active: (s: EditorState) => boolean): Extension {
   return EditorState.transactionFilter.of((tr) => {
-    if (!tr.docChanged || tr.isUserEvent("move") || !(tr.isUserEvent("delete") || tr.isUserEvent("input"))) return tr;
+    if (!tr.docChanged || tr.isUserEvent("move") || tr.isUserEvent("undo") || tr.isUserEvent("redo")) return tr;
+    // 别的插件用编辑器接口改的不带 delete / input：只管接行（规则 1），其余照它的来
+    const typed = tr.isUserEvent("delete") || tr.isUserEvent("input");
     const st = tr.startState;
     if (!active(st) || st.selection.ranges.length > 1) return tr;
     const raw: { from: number; to: number; insert: string }[] = [];
@@ -159,18 +196,24 @@ function guardEdits(active: (s: EditorState) => boolean): Extension {
       // 不然标记会接到上一行末尾变成别的节点的，或者标题的标记行没了主
       // 只选中看得见的文字删（打算重写这一行）不算：要带上换行，或者一直选到行尾
       const wholeLine = c.from < r.owner || (r.own && c.to > r.from) || (c.from <= r.owner && c.to >= r.to);
-      if (wholeLine && c.from < r.from && c.from <= r.owner && c.to >= r.from && c.to <= r.to && !c.insert) {
+      if (typed && wholeLine && c.from < r.from && c.from <= r.owner && c.to >= r.from && c.to <= r.to && !c.insert) {
         const to = Math.min(doc.length, r.to + (r.own && c.to > r.from ? 1 : 0));
         return spec([{ from: c.from, to }], c.from);
       }
       // 1 接行：删掉标记后面的换行（下一行开头退格、标记后 Delete），下一行的字接到标记前面
-      if (c.from === r.to && c.to === r.to + 1 && !c.insert && r.to < doc.length) {
-        const next = doc.lineAt(r.to + 1);
+      // Outliner 在列表项、备注行开头退格是把换行、缩进和项目符号一次去掉，下一行的字原样重写一遍，也算
+      const gone = c.from === r.to && c.to > r.to ? doc.sliceString(r.to, c.to) : "";
+      const joinTo = c.to - c.insert.length;
+      if (gone.endsWith(c.insert) && /^\n(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+|[ \t]+)?$/.test(gone.slice(0, gone.length - c.insert.length))) {
+        const next = doc.lineAt(joinTo);
         if (!next.text) return tr;
         // 下一行是带标记行的标题：接上来它的标记行就没主了，不接
         if (markersOfLine(doc, next.number).some((x) => x.own)) return [];
-        return spec([{ from: r.from, insert: next.text }, { from: r.to, to: next.to }], r.from);
+        // 接上来的那一行自己的标记不要了：两个标记写在一行，前一个会变成文字
+        const end = markerInLine(next.text, next.from)?.from ?? next.to;
+        return spec([{ from: r.from, insert: doc.sliceString(joinTo, Math.max(joinTo, end)) }, { from: r.to, to: next.to }], r.from);
       }
+      if (!typed) continue;
       // 2 回车（插入以换行开头）落在标记前、最多顺手删了标记前的空格：换行放到标记后面
       if (c.insert.startsWith("\n") && c.from >= r.from && c.from <= r.from + (r.own ? 0 : r.inner - 2 - r.from) && c.to <= r.inner - 2) {
         return spec([{ from: r.to, insert: c.insert }], r.to + c.insert.length);

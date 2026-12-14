@@ -4,10 +4,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
-## [1.38.0] - 2026-12-14
-
 ### Added
-- New structure, Timeline (vertical, both sides), suggested in the user group: main topics sit on the axis, and each can have subtopics on the left and the right. Inserting a main topic never flips the others, and a subtopic stays on the side you drag it to even as you add or delete others. Pick it from the structure menu in the toolbar; single branches and floating topics can use it too. The alternating timeline is unchanged. If you sync several devices, update all of them: older versions don't know this structure and fall back to the default one. XMind export turns it into XMind's vertical timeline (alternating).
 - A whole map can now be written as a list, which edits like an outline: one text size and no depth limit (suggested by U092A and 3C电子黑科技 on Bilibili). Set "New maps are written as" to List and new or empty maps start as a list. The default is still headings, and maps that already have nodes keep the way they are written.
 - Convert a whole map between headings and a list: right-click the central topic → More → "Convert whole map to a list" or "Convert whole map to headings". Both are also commands and can be undone. Colors, notes, summaries and relationships come along. Converting to headings stops at the "Deepest heading level"; anything deeper stays a list. If other notes link to headings of this note, you are asked before converting to a list.
 
@@ -17,6 +14,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 ### Fixed
 - Several lines of text or a code block after a list item's sub-list were split in two. Deleting that child node or editing the item's note then dropped lines from the code block. They now stay in one piece.
 - List nodes without text disappeared when the note was opened again.
+- With Outliner installed, pressing Enter at the end of a list item that has a color, fold or other marker moved the marker and all child items to the new line, and Backspace at the start of the next item left the marker stuck in the middle of the text. Both are fixed for the two settings that hide markers in notes.
+
+## [1.38.0] - 2026-12-14
+
+### Added
+- New structure, Timeline (vertical, both sides), suggested in the user group: main topics sit on the axis, and each can have subtopics on the left and the right. Inserting a main topic never flips the others, and a subtopic stays on the side you drag it to even as you add or delete others. Pick it from the structure menu in the toolbar; single branches and floating topics can use it too. The alternating timeline is unchanged. If you sync several devices, update all of them: older versions don't know this structure and fall back to the default one. XMind export turns it into XMind's vertical timeline (alternating).
 
 ## [1.37.2] - 2026-12-14
 
