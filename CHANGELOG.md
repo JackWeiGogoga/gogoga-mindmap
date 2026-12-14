@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.37.2] - 2026-12-14
+
 ### Changed
 - "Node text size" in settings now scales callouts and relationship labels too (#89, suggested by caomei2015). Before, only nodes, summaries and notes changed while these two stayed at a fixed size. If you have already changed this setting they will follow it after updating; at 100% nothing looks different.
 
@@ -1902,7 +1904,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.2...HEAD
+[1.37.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.1...1.37.2
 [1.37.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.0...1.37.1
 [1.37.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.36.0...1.37.0
 [1.36.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.35.1...1.36.0

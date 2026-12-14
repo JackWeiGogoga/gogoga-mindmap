@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.37.2",
+  "date": "2026-12-14",
+  "zh": "### 改进\n- 设置里调「节点字号」，标注和关联线上的文字也按同样比例放大缩小（#89，caomei2015 建议）。以前只有节点、概要和备注变，这两样一直是固定大小。已经调过这个设置的话，更新后它们会跟着变；没调过的外观不变。",
+  "en": "### Changed\n- \"Node text size\" in settings now scales callouts and relationship labels too (#89, suggested by caomei2015). Before, only nodes, summaries and notes changed while these two stayed at a fixed size. If you have already changed this setting they will follow it after updating; at 100% nothing looks different."
+ },
+ {
   "version": "1.37.1",
   "date": "2026-12-14",
   "zh": "### 修复\n- 换主题、开关 CSS 片段后节点大小变了，打开着的脑图没有跟着重新排版，节点间距不对，要关掉笔记再打开才好（#87，Airpy 发现）。现在会自动重新排版，正在看的节点留在原处。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-13",
   "zh": "### 修复\n- 关联线、标注的颜色菜单里，每种颜色前面都是同一个空心圈，看不出是什么颜色。现在圈涂成对应的颜色。\n- 「间距」调小后，折叠一个分支，折叠按钮会往外跳一截，离节点比展开时远（群友反馈）。现在折叠前后按钮位置一样。",
   "en": "### Fixed\n- In the color menus for relationship lines and callouts, every color showed the same empty circle. The circles now show their colors.\n- With a smaller Spacing, folding a branch made its fold button jump outward, farther from the topic than when expanded (group chat feedback). The button now stays put when you fold."
- },
- {
-  "version": "1.32.0",
-  "date": "2026-12-13",
-  "zh": "### 新增\n- 节点里的图片可以放在文字左边或右边（#84）：右键带图片的节点 →「图片位置」，选在文字上面、下面、左边或右边。节点里只有一张图片、并且在文字最前或最后时才有这一项。打开 XMind 文件时，图片在文字左右的主题也照样左右排。",
-  "en": "### Added\n- Images in a topic can sit to the left or right of the text (#84): right-click a topic with an image → Image position, then pick above, below, left or right of the text. It's there when the topic has one image at the start or end of its text. XMind files with images beside the text open the same way."
  }
 ];
