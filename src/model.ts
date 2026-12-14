@@ -262,6 +262,8 @@ export interface DocStyle {
   blankBeforeHeading: boolean;
   /** 深于这个级别的标题节点，新建子节点时改用列表 */
   maxHeadingLevel: number;
+  /** 设置「新建脑图默认用」选了列表：还没有任何节点的图，第一个节点写成列表。有了节点就跟着已有的走，不看它 */
+  listRoot?: boolean;
   /** 这张图只把标题当节点（列表都是标题的备注）：新节点都写成标题，写回时备注里的列表不用包起来 */
   headingsOnly?: boolean;
   /** 设置「列表项下的备注写成引用块」：列表项的备注每行前加 > 写回，读的时候去掉一层（quoteListNote / unquoteListNote） */
@@ -691,6 +693,7 @@ function refreshDepth(node: MindNode): void {
 export function kindForNewChild(parent: MindNode, style: DocStyle): { kind: NodeKind; level: number } {
   const sibling = parent.children[0];
   if (sibling) return { kind: sibling.kind, level: sibling.level };
+  if (!parent.parent && style.listRoot) return { kind: "list", level: 0 };
   if (parent.kind === "heading" && parent.level + 1 <= Math.min(maxHeading(), style.maxHeadingLevel)) {
     return { kind: "heading", level: parent.level + 1 };
   }
@@ -962,7 +965,7 @@ function settleKind(node: MindNode, style: DocStyle, promoted?: MindNode[]): voi
 }
 
 /** 列表项改写成标题：属于它的块 ID 并进文字（标题行不单独写 ^id），前置段落交给父节点 */
-function toHeading(node: MindNode, level: number): void {
+export function toHeading(node: MindNode, level: number): void {
   if (node.kind === "list") {
     if (node.blockId) {
       node.text = `${node.text} ^${node.blockId}`.trim();

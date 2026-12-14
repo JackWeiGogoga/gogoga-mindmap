@@ -15,7 +15,7 @@
 import { fontSizeOk } from "./table/core/table";
 import { normalizeBreaks } from "./paste-link";
 import { headingRe, maxHeading } from "./heading-limit";
-import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayout, inheritsHierarchy, isNumStyle, type NumStyle, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, Boundary, createNode, findByPath, FloatPos, type FloatFrame, HiddenSpan, unifyFrames, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes } from "./model";
+import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayout, inheritsHierarchy, isNumStyle, type NumStyle, numberLabel, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, Boundary, createNode, findByPath, FloatPos, type FloatFrame, HiddenSpan, unifyFrames, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes, toHeading } from "./model";
 
 export const COLOR_NAMES = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"] as const;
 export type ColorName = (typeof COLOR_NAMES)[number];
@@ -735,6 +735,9 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
 
   const tokens = tokenize(lines.slice(start));
 
+  // 只把标题当节点：整篇一个标题都没有、只有列表时不管这个设置，列表照样是节点，不然整张图是空的
+  const headingsOnly = !!opts.headingsOnly && (tokens.some((t) => t.t === "heading") || !tokens.some((t) => t.t === "list"));
+
   // 根节点先按合成处理，若第一个标题是唯一的 H1 就升格为根
   const root = createNode({ parent: null, kind: "heading", level: 0, text: opts.fallbackTitle ?? "" });
   const h1Count = tokens.filter((t) => t.t === "heading" && t.level === 1).length;
@@ -780,7 +783,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
       tok = tokens[ti] = { t: "line", raw: tok.raw };
     }
     // 只把标题当节点：列表项就是普通的一行，跟着段落进标题的备注
-    if (tok.t === "list" && opts.headingsOnly) tok = tokens[ti] = { t: "line", raw: tok.raw };
+    if (tok.t === "list" && headingsOnly) tok = tokens[ti] = { t: "line", raw: tok.raw };
     // tokenize 一行出一个 token，所以 token 序号加上 frontmatter 的行数就是源文本行号
     const lineNo = start + ti;
     if (tok.t === "heading") {
@@ -977,7 +980,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
     blankBeforeList: blankBeforeList ?? opts.style?.blankBeforeList ?? DEFAULT_STYLE.blankBeforeList,
     // 一样多（或没有可比的）时保持插件原来的写法：空一行
     blankBeforeHeading: headingGaps + headingTight ? headingGaps >= headingTight : (opts.style?.blankBeforeHeading ?? DEFAULT_STYLE.blankBeforeHeading),
-    headingsOnly: opts.headingsOnly || undefined,
+    headingsOnly: headingsOnly || undefined,
     quoteListNotes: opts.quoteListNotes || undefined,
     foldIds: foldIds || undefined,
   };
@@ -1115,7 +1118,9 @@ export function serializeMarkdown(doc: MindDoc): string {
     const blockId = style.foldIds && node.folded ? foldSuffix(node) : node.blockId ? ` ^${node.blockId}` : "";
     // 没有文字的节点（只放了表格）：标记紧跟在项目符号后面，不留两个空格
     const marker = node.text ? formatMarker(markerOf(node), false, frameTitle(node)) : formatMarker(markerOf(node), false, frameTitle(node)).trimStart();
-    out.push(`${style.indent.repeat(depth)}${bullet} ${node.text}${marker}${blockId}`.trimEnd() + (node.hardBreak ? "  " : ""));
+    const line = `${bullet} ${node.text}${marker}${blockId}`.trimEnd();
+    // 空节点留着项目符号后面的空格：只写一个「-」读回来不是列表项（缩进在上一项下面时还会被当成标题的下划线），节点就丢了
+    out.push(style.indent.repeat(depth) + (line === bullet ? `${bullet} ` : line) + (node.hardBreak ? "  " : ""));
     lastNode = node;
     nodeEnd = out.length;
     if (node.note) {
@@ -1215,6 +1220,83 @@ export function convertLevelKind(node: MindNode, kind: NodeKind, style: DocStyle
     for (const c of parent.children) c.kind = "list";
   }
   void style;
+  return true;
+}
+
+/** 整篇转换时，第 level 级能不能写成标题：和新建节点一样，受设置「标题的最深级别」管 */
+function headingFits(level: number, style: DocStyle): boolean {
+  return level <= Math.min(maxHeading(), style.maxHeadingLevel);
+}
+
+/** 整篇里有没有能转成 kind 的节点（没有就不给「整篇转为……」） */
+export function canConvertAll(doc: MindDoc, kind: NodeKind): boolean {
+  let found = false;
+  const visit = (node: MindNode) => {
+    for (const c of fileChildren(node)) {
+      if (kind === "list" ? c.kind === "heading" : c.kind === "list" && node.kind === "heading" && headingFits(node.level + 1, doc.style)) found = true;
+      if (!found) visit(c);
+    }
+  };
+  visit(doc.root);
+  return found;
+}
+
+/**
+ * 整篇在标题和列表之间转换，中心主题不动。转成标题时只转到「标题的最深级别」，更深的还是列表。
+ * 树的结构、文字、标记都不变；夹在子节点之间、后面的段落（lead / tail）换了写法没有原来的位置可放时，跟着最近的一段走，不丢
+ */
+export function convertAllKinds(doc: MindDoc, kind: NodeKind): boolean {
+  if (!canConvertAll(doc, kind)) return false;
+  const toList = (node: MindNode) => {
+    const kids = fileChildren(node);
+    const first = kids.find((c) => c.kind === "heading");
+    if (first) {
+      // 标题写法里 tail 在列表子节点和标题子节点中间，都成了列表就是第一个标题子节点的前置段落
+      if (node.tail) {
+        first.lead = node.tail;
+        node.tail = "";
+      }
+      for (const c of kids) {
+        if (c.kind !== "heading") continue;
+        c.kind = "list";
+        c.level = 0;
+        c.markerGap = undefined;
+        // 标题末尾的 ^id 是写在文字里的，列表项单独记
+        const id = splitBlockId(c.text);
+        c.text = id.text;
+        c.blockId = id.blockId;
+      }
+    }
+    kids.forEach(toList);
+  };
+  const toHeadings = (node: MindNode) => {
+    const kids = fileChildren(node);
+    const level = node.level + 1;
+    const lists = node.kind === "heading" && headingFits(level, doc.style) ? kids.filter((c) => c.kind === "list") : [];
+    if (lists.length) {
+      // 中心主题是文件名时没处写 %%num%%：编号直接写进标题文字
+      if (node === doc.root && !doc.rootFromHeading && node.numbered) {
+        const labels = lists.map((c) => numberLabel(c));
+        lists.forEach((c, i) => {
+          if (labels[i]) c.text = `${labels[i]} ${c.text}`.trimEnd();
+        });
+        node.numbered = undefined;
+        node.numStyle = undefined;
+      }
+      // 子标题之间、后面的段落会被算进上一个子标题，所以都挪到父节点的备注里
+      const loose = [...lists.map((c) => c.lead), node.tail].filter(Boolean);
+      if (loose.length) node.note = [node.note, ...loose.map((l) => normalizeNote(l, false))].filter(Boolean).join("\n\n");
+      node.tail = "";
+      for (const c of lists) {
+        c.lead = "";
+        toHeading(c, level);
+        // 标题行末尾的 # 会被当成收尾的记号吃掉
+        c.text = c.text.replace(/(^|[ \t])(#+)$/, "$1\\$2");
+      }
+    }
+    kids.forEach(toHeadings);
+  };
+  (kind === "list" ? toList : toHeadings)(doc.root);
   return true;
 }
 

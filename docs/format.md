@@ -60,9 +60,10 @@ An embed can show only one branch, or set the zoom or size: `![[Product launch#T
 - **The central topic** is the single level-1 heading `#`. Without one, the file name is used. With the setting "Use the file name as the central topic" on, the file name is always used and the level-1 heading becomes a first-level branch.
 - **`##` to `######`** are the levels below it, in order. Don't skip levels.
 - **List items** (`-`, `*`, `+` or `1.`) below headings are deeper levels; each extra indent is one level deeper. The plugin writes tabs and also reads space indentation.
+- **A whole map can be just a list**: with no headings at all, start at `- `. The first-level items are the main topics, and the file name is the central topic.
 - **Ordered lists** (`1.` `2.` `3.`) mean the children are numbered, and the map shows the numbers. Heading children can't be an ordered list, so they use the `num` marker instead (see below).
 - Headings stop at H6; deeper levels become list items. With the Extended Headings plugin enabled, lines starting with 7–12 `#` are heading nodes too, up to the maximum level set in that plugin; without it they stay plain text, as in Obsidian. When you add nodes in the map, the level at which lists start is a setting (level 4 by default). It only affects newly written nodes: any mix of headings and lists is read.
-- Two settings change how notes are read, without changing the files: with "Only headings as nodes" on, only headings are nodes in mind map notes, and lists and paragraphs under a heading become its note (code-block maps are not affected); "Use the file name as the central topic" is described above.
+- Two settings change how notes are read, without changing the files: with "Only headings as nodes" on, only headings are nodes in mind map notes, and lists and paragraphs under a heading become its note (code-block maps are not affected, and in a note with lists but no headings at all, the list items are still nodes); "Use the file name as the central topic" is described above.
 - Each node can carry an Obsidian block id at the end of its line: `- Launch date ^abc123`. The plugin keeps it, so links like `[[Note#^abc123]]` don't break.
 
 ## Notes

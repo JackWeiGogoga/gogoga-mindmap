@@ -20,6 +20,7 @@ The plugin has no file format of its own: a mind map is a plain Markdown note. H
 - The single `#` heading is the central topic. Write exactly one. Without one, the file name is used.
 - `##` to `######` headings are the levels below it, in order. Don't skip levels.
 - Below headings, nested list items (`-`) are deeper levels. Indent with one tab per level.
+- A map can also be a plain nested list with no headings at all: first-level items are the main topics and the file name is the central topic. Good for outlines made of many short lines; use headings when nodes carry longer text.
 - Numbered children: write list children as an ordered list (`1.` `2.` `3.`); the map shows the numbers. For heading children, put `num` in the parent's marker instead (see Markers).
 - A plain paragraph right under a heading or list item is that node's **note** (shown behind a ≡ icon, not on the canvas). Under a list item, indent it to the item's child level.
 - A note that itself contains list items or headings must be wrapped in a `> [!note]` callout, every line prefixed with `> `. Otherwise those lines turn into nodes. Always leave one blank line after the last `>` line, even when the next node follows right away: without it, Obsidian's Live Preview pulls the next list items into the callout.
@@ -176,7 +177,7 @@ mindmap-structure: org-down
 
 ## Checklist before handing it over
 
-- Exactly one `#` heading, no skipped heading levels, tabs for list indentation.
+- Exactly one `#` heading (none in a list-only map), no skipped heading levels, tabs for list indentation.
 - Markers under headings are on their own line; markers on list items are at the end of the line. Every word in a marker is one the table above lists.
 - Frontmatter values are the plain words from the table (`mindmap-background` in quotes).
 - Notes containing lists or headings are wrapped in `> [!note]` and followed by a blank line.

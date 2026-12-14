@@ -1372,6 +1372,26 @@ export default class MindMapPlugin extends Plugin {
     })();
   }
 
+  /** 库里有多少处链接（含嵌入）指向这篇笔记的标题（keep 这个标题除外）：整篇转为列表前提醒用 */
+  countHeadingLinks(file: TFile, keep: string): number {
+    const { metadataCache } = this.app;
+    const plain = (s: string) => stripHeadingForLink(s).trim().toLowerCase();
+    let n = 0;
+    for (const [src, targets] of Object.entries(metadataCache.resolvedLinks)) {
+      // 自己链自己的写法 [[#标题]] 不在 resolvedLinks 里，单独看一遍
+      if (src !== file.path && !targets[file.path]) continue;
+      const cache = metadataCache.getCache(src);
+      for (const l of [...(cache?.links ?? []), ...(cache?.embeds ?? []), ...(cache?.frontmatterLinks ?? [])]) {
+        const hash = l.link.indexOf("#");
+        if (hash < 0 || l.link[hash + 1] === "^") continue;
+        const path = l.link.slice(0, hash);
+        if (path ? metadataCache.getFirstLinkpathDest(path, src) !== file : src !== file.path) continue;
+        if (plain(l.link.slice(hash + 1)) !== plain(keep)) n++;
+      }
+    }
+    return n;
+  }
+
   /** 中心主题规则这类影响解析的设置变了：已打开的脑图重新解析 */
   reloadMaps(): void {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP)) {
@@ -2618,6 +2638,8 @@ export default class MindMapPlugin extends Plugin {
     exportCommand("toggle-recite", t("command.toggleRecite"), async (v) => v.toggleRecite());
     exportCommand("toggle-zen", t("command.toggleZen"), async (v) => v.toggleZen());
     exportCommand("toggle-toolbar", t("command.toggleToolbar"), async (v) => v.toggleToolbar());
+    exportCommand("convert-to-list", t("command.convertToList"), async (v) => v.convertAll("list"));
+    exportCommand("convert-to-headings", t("command.convertToHeadings"), async (v) => v.convertAll("heading"));
     exportCommand("start-present", t("command.startPresent"), async (v) => v.startPresent());
     exportCommand("toggle-pdf-excerpt", t("command.togglePdfExcerpt"), async (v) => this.pdfExcerpt.toggle(v));
     exportCommand("toggle-callouts", t("command.toggleCallouts"), async (v) => v.toggleCallouts());
@@ -2797,6 +2819,8 @@ export default class MindMapPlugin extends Plugin {
   /** 内置的起始内容：跟随界面语言；只影响新建的文件 */
   private defaultContent(title: string): string {
     const iconLine = this.settings.listIcon ? `${ICON_KEY}: ${this.settings.listIcon}\n` : "";
+    // 列表写法不写一级标题：中心主题就是文件名，和大纲笔记一样
+    if (this.settings.newMapFormat === "list") return `---\n${FRONTMATTER_KEY}: true\n${iconLine}---\n\n${[1, 2, 3].map((n) => `- ${t("newFile.topic", { n })}\n`).join("")}`;
     const topics = [1, 2, 3].map((n) => `## ${t("newFile.topic", { n })}\n`).join("\n");
     return `---\n${FRONTMATTER_KEY}: true\n${iconLine}---\n\n# ${title}\n\n${topics}`;
   }
@@ -2832,7 +2856,7 @@ export default class MindMapPlugin extends Plugin {
       const state: BlockState = this.blockStates.get(key) ?? { view: null, viewAuto: true, keepView: false, selected: null, editable: false, focused: false, history: new History() };
       this.blockStates.set(key, state);
 
-      const style = { maxHeadingLevel: this.settings.maxHeadingLevel, indent: indentString(this.settings.indent) };
+      const style = { maxHeadingLevel: this.settings.maxHeadingLevel, listRoot: this.settings.newMapFormat === "list", indent: indentString(this.settings.indent) };
       const doc = parseMarkdown(source, { fallbackTitle: "", style });
       const structure = frontmatterValue(doc.frontmatter, "mindmap-structure");
       const theme = frontmatterValue(doc.frontmatter, "mindmap-theme");
@@ -3119,7 +3143,7 @@ export default class MindMapPlugin extends Plugin {
    */
   private openBlockEditor(ctx: MarkdownPostProcessorContext, el: HTMLElement, state: BlockState, source: string): void {
     const target = this.blockTarget(ctx, el);
-    const style = { maxHeadingLevel: this.settings.maxHeadingLevel, indent: indentString(this.settings.indent) };
+    const style = { maxHeadingLevel: this.settings.maxHeadingLevel, listRoot: this.settings.newMapFormat === "list", indent: indentString(this.settings.indent) };
     let current = source.replace(/\n$/, "");
     let writing = Promise.resolve();
     const name = this.app.vault.getAbstractFileByPath(ctx.sourcePath)?.name.replace(/\.md$/, "") ?? "";

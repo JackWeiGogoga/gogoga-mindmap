@@ -6,6 +6,7 @@ import { loadXmindImage } from "./xmind-images";
 import { getImageMaxWidth } from "./inline";
 import { canExportPdf, type ExportExt, printMobilePdf, saveExport } from "./export-save";
 import { mergeExternal, preserveFormat } from "./merge";
+import { confirmBox } from "./confirm";
 import type { DiagOrigin } from "./diag";
 import { under } from "./review/service";
 import { blankBeforeNodeTables } from "./node-table";
@@ -478,6 +479,21 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     if (c) c.setTheme(c.getTheme());
   }
 
+  convertAll(kind: "heading" | "list"): Promise<void> {
+    return this.canvas?.convertAll(kind) ?? Promise.resolve();
+  }
+
+  /** 整篇转换前：只认标题的设置开着时转了会有节点变成备注，不转；转列表会让指向标题的链接失效，先问 */
+  private async beforeConvertAll(kind: "heading" | "list"): Promise<boolean> {
+    if (this.plugin.settings.headingsOnly) {
+      new Notice(t("notice.convertHeadingsOnly"));
+      return false;
+    }
+    if (kind !== "list" || !this.file) return true;
+    const n = this.plugin.countHeadingLinks(this.file, this.doc?.rootFromHeading ? this.doc.root.text : "");
+    return !n || confirmBox(this.app, t("confirm.headingLinks", { n: String(n) }), t("confirm.convert"), t("customTheme.cancel"));
+  }
+
   setFoldLevel(level: number | null): void {
     this.canvas?.setFoldLevel(level);
   }
@@ -575,6 +591,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       },
       onToggleOutline: () => void this.toggleOutline(),
       onZen: (on) => this.zenChrome(on),
+      beforeConvertAll: (kind) => this.beforeConvertAll(kind),
       onSideBySide: Platform.isPhone ? undefined : () => {
         if (this.file) void this.plugin.openSideBySide(this.file, this.leaf);
       },
@@ -1594,7 +1611,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       fallbackTitle: this.file?.basename ?? "",
       ...this.plugin.rootRule(),
       // 只把标题当节点时新节点一律写成标题，能写到六级
-      style: { maxHeadingLevel: this.plugin.settings.headingsOnly ? maxHeading() : this.plugin.settings.maxHeadingLevel, indent: indentString(this.plugin.settings.indent) },
+      style: { listRoot: this.plugin.settings.newMapFormat === "list", maxHeadingLevel: this.plugin.settings.headingsOnly ? maxHeading() : this.plugin.settings.maxHeadingLevel, indent: indentString(this.plugin.settings.indent) },
     });
   }
 

@@ -283,6 +283,8 @@ export interface MindMapSettings {
   renameWithRoot: boolean;
   /** 笔记的脑图只把标题当节点，列表都算标题的备注（代码块里的脑图不受影响） */
   headingsOnly: boolean;
+  /** 新建的、空白的脑图写成标题还是列表；有了节点就跟着已有的走 */
+  newMapFormat: "heading" | "list";
   /** 列表项下的备注写成引用块：每行前加 > 写回，读的时候去掉一层（默认关） */
   quoteListNotes: boolean;
   /** 嵌入的脑图的工具栏：full 和打开的脑图一样；custom 按 embedToolbarLayout 摆（以前的 autohide 拆成了下面的开关） */
@@ -405,6 +407,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   fileNameAsRoot: false,
   renameWithRoot: true,
   headingsOnly: false,
+  newMapFormat: "heading",
   quoteListNotes: false,
   followActiveNote: false,
   spacingScale: 100,
@@ -524,6 +527,7 @@ export class MindMapSettingTab extends PluginSettingTab {
       case "headingsOnly":
       case "quoteListNotes":
       case "maxHeadingLevel":
+      case "newMapFormat":
         return p.reloadMaps();
       case "notesExpanded":
         return syncNotesExpandedAll();
@@ -856,6 +860,7 @@ export class MindMapSettingTab extends PluginSettingTab {
         () => t(`settings.exportLocation.${settings.exportLocation}`),
       ),
       page(t("settings.group.newMap"), t("settings.page.newMap"), [
+        dropdown("newMapFormat", t("settings.newMapFormat.name"), t("settings.newMapFormat.desc"), { heading: t("settings.newMapFormat.heading"), list: t("settings.newMapFormat.list") }, ["list", "outline", "列表", "大纲", "标题", "格式"]),
         this.templateSetting(),
         dropdown("newMapFolder", t("settings.newMapFolder.name"), t("settings.newMapFolder.desc"), { default: t("settings.newMapFolder.default"), current: t("settings.newMapFolder.current"), custom: t("settings.newMapFolder.custom") }, ["folder", "文件夹", "新建", "位置", "存放"]),
         text("newMapFolderPath", t("settings.newMapFolderPath.name"), t("settings.newMapFolderPath.desc"), t("settings.newNoteFolderPath.placeholder"), ["folder", "文件夹", "路径"]),

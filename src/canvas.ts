@@ -173,7 +173,7 @@ import { moveImageWithin, putImage, type Side, takeImage } from "./node-carry";
 import { type CustomSplit, type SplitRule, splitText } from "./split";
 import { splitAtCaret } from "./caret-split";
 import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-layout";
-import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, NO_FILL, normalizeNote, parseClipboard, subtreeToList, unescapeNote } from "./markdown";
+import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, canConvertAll, convertAllKinds, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, NO_FILL, normalizeNote, parseClipboard, subtreeToList, unescapeNote } from "./markdown";
 import { maxHeading } from "./heading-limit";
 import { anchorOf, clampPopover, linkSegment, placeByAnchor, type PopRect } from "./note-popover-drag";
 
@@ -403,6 +403,8 @@ export interface CanvasOptions {
   onToggleOutline?: () => void;
   /** 提供则空白处右键菜单里有「Markdown 和思维导图分屏对照」（只在脑图视图里，嵌入的没有） */
   onSideBySide?: () => void;
+  /** 整篇在标题和列表之间转换前问一下（有链接指向这篇的标题、设置里只认标题……），返回 false 就不转 */
+  beforeConvertAll?: (kind: "heading" | "list") => Promise<boolean>;
   /** 禅模式开关（#43）：视图收起 / 还原 Obsidian 自己的界面；嵌入的脑图不给，就没有禅模式 */
   onZen?: (on: boolean) => void;
   /** 提供则工具栏出现「锁定编辑」按钮：锁住后只能看（缩放、平移、折叠），参数是锁上之后的状态 */
@@ -13287,8 +13289,10 @@ export class MindMapCanvas {
       const canHeading = !!parent && parent.kind === "heading" && parent.level + 1 <= maxHeading();
       more.push(
         // 已经是标题 / 列表的那一项不出现；别的原因转不了的灰着、说原因
-        ...(node.kind === "heading" ? [] : [{ id: "convert", title: t("menu.toHeading"), icon: "heading", disabled: !parent || topic || !canHeading, why: !parent ? t("why.rootConvert") : topic ? t("why.topicConvert") : t("why.toHeading"), run: () => this.convertLevel(node, "heading") }]),
-        ...(node.kind === "list" ? [] : [{ id: "convert", title: t("menu.toList"), icon: "list", disabled: !parent || topic || !!this.doc?.style.headingsOnly, why: !parent ? t("why.rootConvert") : topic ? t("why.topicConvert") : t("why.headingsOnly"), run: () => this.convertLevel(node, "list") }]),
+        // 中心主题：整篇转，能转的才出现
+        ...(parent || !this.doc ? [] : (["list", "heading"] as const).filter((k) => canConvertAll(this.doc!, k)).map((k) => ({ id: "convert", title: t(k === "list" ? "menu.allToList" : "menu.allToHeading"), icon: k, run: () => void this.convertAll(k) }))),
+        ...(node.kind === "heading" || !parent ? [] : [{ id: "convert", title: t("menu.toHeading"), icon: "heading", disabled: topic || !canHeading, why: topic ? t("why.topicConvert") : t("why.toHeading"), run: () => this.convertLevel(node, "heading") }]),
+        ...(node.kind === "list" || !parent ? [] : [{ id: "convert", title: t("menu.toList"), icon: "list", disabled: topic || !!this.doc?.style.headingsOnly, why: topic ? t("why.topicConvert") : t("why.headingsOnly"), run: () => this.convertLevel(node, "list") }]),
       );
       more.push({
         id: "split",
@@ -13396,6 +13400,23 @@ export class MindMapCanvas {
     const review = this.doc ? this.reviewMenu(this.doc.root) : [];
     if (review.length) entries.push({ separator: true }, { title: t("menu.reviewGroup"), icon: "layers", submenu: review });
     return entries;
+  }
+
+  /** 整篇转成标题或列表；命令面板在没有可转的节点时给一句提示 */
+  async convertAll(kind: "heading" | "list"): Promise<void> {
+    if (!this.doc || !this.opts.editable) return;
+    if (this.editing) this.commitEdit();
+    const doc = this.doc;
+    if (!canConvertAll(doc, kind)) {
+      this.opts.host?.notice?.(t(kind === "list" ? "notice.alreadyList" : "notice.alreadyHeading"));
+      return;
+    }
+    if (this.opts.beforeConvertAll && !(await this.opts.beforeConvertAll(kind))) return;
+    // 等确认的时候笔记可能在别处改过、重新解析了：转现在的这份
+    if (!this.doc || !this.opts.editable || !convertAllKinds(this.doc, kind)) return;
+    this.render();
+    this.notify();
+    this.opts.host?.notice?.(t(kind === "list" ? "notice.convertedList" : "notice.convertedHeading"));
   }
 
   private convertLevel(node: MindNode, kind: "heading" | "list"): void {
