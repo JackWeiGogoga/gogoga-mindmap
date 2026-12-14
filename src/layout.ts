@@ -10,7 +10,8 @@
  *   tree-right   树形图：子节点在父节点下方向右缩进，像文件树
  *   timeline-*   时间轴：主主题按顺序串在一条带箭头的主轴上（横向从左到右、纵向从上到下），
  *                每个主主题连同分支照现成的结构排（横向用树形图、纵向用逻辑图），
- *                同侧 / 交错地挂在主轴旁边；交错时相邻分支在两侧，往中间挤
+ *                同侧 / 交错地挂在主轴旁边；交错时相邻分支在两侧，往中间挤；
+ *                timeline-v-both 的主主题在主轴上，每个主主题的子节点左右两边都能有（见 splitBoth）
  *   fishbone-*   鱼骨图：中心主题是鱼头（right 在右、left 在左），一条横向主骨通到鱼头；主主题挂在斜着的大骨末端，
  *                上下交替，第一个离鱼头最近；二级主题从大骨上横着伸出（小骨），三级以下挂在二级下面按树形图缩进
  */
@@ -31,6 +32,7 @@ export type Structure =
   | "timeline-v-right"
   | "timeline-v-left"
   | "timeline-v-alt"
+  | "timeline-v-both"
   | "fishbone-right"
   | "fishbone-left";
 /** label 是 getter：模块加载时界面语言还没定，用到时再取 */
@@ -46,6 +48,7 @@ export const STRUCTURES: { id: Structure; readonly label: string }[] = [
   { id: "timeline-v-right", get label() { return t("structure.timelineVRight"); } },
   { id: "timeline-v-left", get label() { return t("structure.timelineVLeft"); } },
   { id: "timeline-v-alt", get label() { return t("structure.timelineVAlt"); } },
+  { id: "timeline-v-both", get label() { return t("structure.timelineVBoth"); } },
   { id: "fishbone-right", get label() { return t("structure.fishboneRight"); } },
   { id: "fishbone-left", get label() { return t("structure.fishboneLeft"); } },
 ];
@@ -89,6 +92,8 @@ export interface LayoutOptions {
   leftward?: boolean;
   /** 混合结构内部用：组织结构图（向上）先按向下排再翻过来，排的时候是 true */
   upward?: boolean;
+  /** 混合结构内部用：纵向时间轴（左右两侧）的一个主主题连同分支。子节点按 splitBoth 分两边，两边都从上往下排 */
+  bothSides?: boolean;
   /** 正在拖的自由主题临时排在这里（不改 node.float）；返回 undefined 就按 node.float 排 */
   floatAt?: (node: MindNode) => { x: number; y: number } | undefined;
   /** 跨级概要的文字伸出了共同上级的分支：这些节点（共同上级）在堆叠方向上前后各让出这么多。layoutMap 第二遍排版时填 */
@@ -265,7 +270,7 @@ export function branchStructure(layout: BranchLayout, leftward: boolean): { stru
 function branchOptions(opts: LayoutOptions, b: { structure: Structure; leftward: boolean }): LayoutOptions {
   const axis = isTimeline(b.structure) || isFishbone(b.structure);
   const gapRoot = b.structure === "org-down" || b.structure === "org-up" ? Math.ceil((opts.gapLevel + 8) / 0.6) : opts.gapLevel;
-  return { ...opts, structure: b.structure, leftward: b.leftward, upward: false, gapRoot, gapMain: axis ? opts.gapMain : opts.gapSibling };
+  return { ...opts, structure: b.structure, leftward: b.leftward, upward: false, bothSides: false, gapRoot, gapMain: axis ? opts.gapMain : opts.gapSibling };
 }
 
 /**
@@ -322,6 +327,44 @@ export function splitSides(kids: MindNode[]): { right: MindNode[]; left: MindNod
     } else left.push(k);
   }
   return { right, left };
+}
+
+/**
+ * 纵向时间轴（左右两侧）里一个主主题的子节点分到哪边：都没标时和左右分布一样，前一半在右、后一半在左；
+ * 有一个标了 %%left%% / %%right%%，没标的就都在右边。这样固定以后只用标左边的，在笔记里再加一行也不会把别的挤到对面
+ */
+export function splitBoth(kids: MindNode[]): { right: MindNode[]; left: MindNode[] } {
+  const half = Math.ceil(kids.length / 2);
+  const marked = kids.some((k) => k.side);
+  const onLeft = (k: MindNode, i: number) => (marked ? k.side === "left" : i >= half);
+  return { right: kids.filter((k, i) => !onLeft(k, i)), left: kids.filter(onLeft) };
+}
+
+/**
+ * 脑图里加、删、挪了子节点以后，让原来就在的留在原来那边（不然按前一半后一半重新分，就有分支跑到对面）。
+ * was 是改动前各在哪边（新节点也可以写进去，表示想放哪边）。重新分的结果和原来一样时什么都不标；
+ * 会变时只给左边的标 left，一个左边的都没有才给第一个标 right。
+ * 没说放哪边的新节点：已有两个以上而且都在同一边就跟着，否则放少的那边。改了标记返回 true
+ */
+export function settleSides(kids: MindNode[], was: ReadonlyMap<MindNode, "left" | "right">): boolean {
+  const right = new Set(splitBoth(kids).right);
+  const known = kids.map((k) => k.side ?? was.get(k));
+  let l = known.filter((s) => s === "left").length;
+  let r = known.filter((s) => s === "right").length;
+  const fresh = known.some((s) => !s);
+  const moved = kids.some((k, i) => known[i] && (right.has(k) ? "right" : "left") !== known[i]);
+  if (!moved && !(fresh && l >= 2 && !r)) return false;
+  kids.forEach((k, i) => {
+    let s = known[i];
+    if (!s) {
+      s = l + r >= 2 && !l ? "right" : l + r >= 2 && !r ? "left" : l < r ? "left" : "right";
+      if (s === "left") l++;
+      else r++;
+    }
+    if (s === "left") k.side = "left";
+  });
+  if (!l && kids.length > 1 && !kids.some((k) => k.side)) kids[0].side = "right";
+  return true;
 }
 
 export function layoutTree(
@@ -609,10 +652,10 @@ export function layoutTree(
   } else if (opts.structure === "tree-right") {
     layoutTreeRight(root, kids);
   } else if (opts.structure === "mindmap" && (kids.length > 1 || kids.some((k) => k.side === "left"))) {
-    const { right, left } = splitSides(kids);
+    const { right, left } = opts.bothSides ? splitBoth(kids) : splitSides(kids);
     placeColumn(root, right, "right", 0);
-    // 左侧顺时针：从下往上排，所以堆叠顺序取反
-    placeColumn(root, left.reverse(), "left", 0);
+    // 左侧顺时针：从下往上排，所以堆叠顺序取反。时间轴按先后读，左边也从上往下
+    placeColumn(root, opts.bothSides ? left : left.reverse(), "left", 0);
   } else {
     placeColumn(root, kids, opts.leftward ? "left" : "right", 0);
   }
@@ -624,6 +667,7 @@ export function layoutTree(
     const s = opts.structure;
     const horiz = isTimelineH(s);
     const alt = s.endsWith("-alt");
+    const both = s === "timeline-v-both";
     const gap = opts.gapMain;
     const cross = opts.gapSibling;
     const rp = placed.get(parent.id)!;
@@ -664,7 +708,7 @@ export function layoutTree(
       const other = alt && i % 2 === 1;
       const up = horiz && other;
       const mirror = !horiz && (s === "timeline-v-left" || other);
-      const sub = layoutTree(c, measure, { ...opts, structure: horiz ? "tree-right" : "logic-right", gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
+      const sub = layoutTree(c, measure, { ...opts, structure: horiz ? "tree-right" : both ? "mindmap" : "logic-right", bothSides: both, gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
       const own = (n: MindNode) => n === c;
       const mx = (x: number, w: number) => (mirror ? -(x + w) : x);
       const m = sub.placed.get(c.id)!;
@@ -674,19 +718,26 @@ export function layoutTree(
       let mainPart: Bounds | null = { x: mx(m.x, m.w), y: m.y, w: m.w, h: m.h };
       for (const x of sub.callouts) if (own(x.node)) mainPart = union(mainPart, { x: mx(x.x, x.w), y: x.y, w: x.w, h: x.h });
       for (const x of subNotes) if (own(x.node)) mainPart = union(mainPart, { x: mx(x.x, x.w), y: x.y, w: x.w, h: x.h });
-      // 分支里其余的部分
-      let rest: Bounds | null = null;
-      for (const p of sub.placed.values()) if (!own(p.node)) rest = union(rest, { x: mx(p.x, p.w), y: p.y, w: p.w, h: p.h });
-      for (const x of [...sub.callouts, ...subNotes]) if (!own(x.node)) rest = union(rest, { x: mx(x.x, x.w), y: x.y, w: x.w, h: x.h });
-      for (const x of sub.boxes) rest = union(rest, { x: mx(x.x, x.w), y: x.y, w: x.w, h: x.h });
+      // 分支里其余的部分；左右两侧的时间轴，主轴左边的另算一块（合在一起会把主轴也占住，上下主主题白白拉开）
+      // 只在 addRest 里改：写成 as，免得 TS 把它收窄成 null
+      let rest = null as Bounds | null;
+      let restLeft = null as Bounds | null;
+      const addRest = (b: Bounds) => {
+        const q = { x: mx(b.x, b.w), y: b.y, w: b.w, h: b.h };
+        if (both && q.x + q.w / 2 < 0) restLeft = union(restLeft, q);
+        else rest = union(rest, q);
+      };
+      for (const p of sub.placed.values()) if (!own(p.node)) addRest(p);
+      for (const x of [...sub.callouts, ...subNotes]) if (!own(x.node)) addRest(x);
+      for (const x of sub.boxes) addRest(x);
       for (const x of sub.summaries) {
-        rest = union(rest, { x: mx(x.brace.x, x.brace.w), y: x.brace.y, w: x.brace.w, h: x.brace.h });
-        if (x.label) rest = union(rest, { x: mx(x.label.x, x.label.w), y: x.label.y, w: x.label.w, h: x.label.h });
+        addRest(x.brace);
+        if (x.label) addRest(x.label);
       }
       // 朝上长：分支整块挪到主主题上面，阅读顺序不变（仍是从上往下）
       const restDy = up && rest && mainPart ? mainPart.y - opts.gapLevel - (rest.y + rest.h) : 0;
       if (rest) rest = { ...rest, y: rest.y + restDy };
-      const parts = [mainPart!, ...(rest ? [rest] : [])];
+      const parts = [mainPart!, ...(rest ? [rest] : []), ...(restLeft ? [restLeft] : [])];
       // 套着主主题的外框：成员四周留出外框的留白（顶上还有标题），框外面的概要另占一块，后面的分支都要让开
       const g = groupOf(c);
       const sg = summaryOf(c);
@@ -720,6 +771,8 @@ export function layoutTree(
         const bone = p.bone && moveSeg(p.bone, (x) => (mirror ? -x : x) + dx, dy + (own(p.node) ? 0 : restDy));
         placed.set(p.node.id, { ...p, ...at(p, p.node), ...moveEntry(p, (x) => (mirror ? -x : x) + dx, dy + (own(p.node) ? 0 : restDy)), side, ...(bone ? { bone } : {}) });
       }
+      // 子节点全在左边的主主题：折叠按钮也放左边
+      if (both && c.children.length && !splitBoth(c.children).right.length) placed.get(c.id)!.toggle = "left";
       // 分支里设了自己结构的子分支：它们的主轴跟着分支一起挪
       for (const sp of allSpines(sub)) nestedSpines.push(moveSpine(sp, (x) => (mirror ? -x : x) + dx, dy + restDy));
       for (const x of sub.callouts) addCallout(x.node, at(x, x.node), x.dir);

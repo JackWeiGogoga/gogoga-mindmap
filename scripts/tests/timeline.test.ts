@@ -1,15 +1,15 @@
 /**
- * 时间轴结构（五种）：程序生成各种写法的笔记排一遍，检查
+ * 时间轴结构（六种）：程序生成各种写法的笔记排一遍，检查
  * 节点（连同展开的备注）互不重叠、主主题按笔记顺序串在主轴上、分支长在约定的一侧、主轴不从节点里穿过、
  * 交错的确实轮流长在两侧；原有四种结构的排布由 layout-golden 守着不变
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseMarkdown } from "../../src/markdown";
-import { Bounds, DEFAULT_LAYOUT, edgeGeometry, edgePath, isTimelineH, layoutMap, Structure } from "../../src/layout";
+import { parseMarkdown, serializeMarkdown } from "../../src/markdown";
+import { Bounds, DEFAULT_LAYOUT, edgeGeometry, edgePath, isTimelineH, layoutMap, settleSides, splitBoth, Structure } from "../../src/layout";
 import { visibleChildren, walk, type MindNode } from "../../src/model";
 
-const STRUCTS: Structure[] = ["timeline-h", "timeline-h-alt", "timeline-v-right", "timeline-v-left", "timeline-v-alt"];
+const STRUCTS: Structure[] = ["timeline-h", "timeline-h-alt", "timeline-v-right", "timeline-v-left", "timeline-v-alt", "timeline-v-both"];
 const measure = (n: MindNode) => ({ w: 24 + Math.min(n.text.length, 24) * 9, h: n.depth === 0 ? 48 : n.depth === 1 ? 34 : 26 });
 const measureNote = (n: MindNode) => (n.note ? { w: 60 + (n.note.length % 7) * 30, h: 22 + (n.note.length % 3) * 16 } : null);
 
@@ -76,7 +76,14 @@ for (const structure of STRUCTS) {
           if (!q) return;
           if (want === "down") assert.ok(q.y > p.y + p.h, `${where}：${n.text} 应在主轴下方`);
           if (want === "up") assert.ok(q.y + q.h < p.y, `${where}：${n.text} 应在主轴上方`);
-          if (want === "right") assert.ok(q.x > p.x + p.w, `${where}：${n.text} 应在主轴右边`);
+          if (structure === "timeline-v-both") {
+            // 主主题的子节点分两边，再往下都跟着自己那一支
+            let top = n;
+            while (top.parent !== m) top = top.parent!;
+            const left = splitBoth(m.children).left.includes(top);
+            assert.equal(q.side, left ? "left" : "right", `${where}：${n.text} 的方向`);
+            assert.ok(left ? q.x + q.w < p.x : q.x > p.x + p.w, `${where}：${n.text} 应在主轴${left ? "左" : "右"}边`);
+          } else if (want === "right") assert.ok(q.x > p.x + p.w, `${where}：${n.text} 应在主轴右边`);
           if (want === "left") assert.ok(q.x + q.w < p.x, `${where}：${n.text} 应在主轴左边`);
           const e = edgePath(edgeGeometry(res.placed.get(n.parent!.id)!, q), "elbow");
           assert.ok(!/NaN/.test(e), `${where}：${n.text} 的连线`);
@@ -153,4 +160,95 @@ test("时间轴：套着主主题的外框、概要不盖住框外的节点", ()
       }
     }
   }
+});
+
+// ---- 纵向时间轴（左右两侧） ----
+
+const BOTH = { ...DEFAULT_LAYOUT, structure: "timeline-v-both" as Structure };
+const layBoth = (root: MindNode) => layoutMap(root, measure, BOTH);
+/** 每个节点（按文字）在哪边 */
+const sidesOf = (root: MindNode) => Object.fromEntries([...layBoth(root).placed.values()].filter((p) => p.node.depth === 2).map((p) => [p.node.text, p.side]));
+
+test("左右两侧：中间插一个主主题，别的分支都不换边（左右交错会换）", () => {
+  const src = "# 根\n\n## A\n- a1\n- a2\n- a3\n\n## B\n- b1\n\n## C\n- c1\n- c2\n";
+  const before = sidesOf(parseMarkdown(src).root);
+  const after = sidesOf(parseMarkdown(src.replace("## B", "## 新\n- n1\n- n2\n\n## B")).root);
+  for (const [k, v] of Object.entries(before)) assert.equal(after[k], v, k);
+  assert.deepEqual(before, { a1: "right", a2: "right", a3: "left", b1: "right", c1: "right", c2: "left" });
+});
+
+test("左右两侧：两边都从上往下排，标了的按标的来，没标的在右边", () => {
+  const { root } = parseMarkdown("# 根\n\n## A\n- a1 %%left%%\n- a2\n- a3 %%left%%\n- a4\n");
+  const r = layBoth(root);
+  const y = (t: string) => [...r.placed.values()].find((p) => p.node.text === t)!.y;
+  assert.deepEqual(sidesOf(root), { a1: "left", a2: "right", a3: "left", a4: "right" });
+  assert.ok(y("a1") < y("a3") && y("a2") < y("a4"));
+});
+
+test("左右两侧：子节点全在左边时折叠按钮也在左边", () => {
+  const { root } = parseMarkdown("# 根\n\n## A\n- a1 %%left%%\n\n## B\n- b1\n\n## C %%fold%%\n- c1 %%left%%\n");
+  const r = layBoth(root);
+  const toggle = (t: string) => [...r.placed.values()].find((p) => p.node.text === t)!.toggle;
+  assert.deepEqual(["A", "B", "C"].map(toggle), ["left", undefined, "left"]);
+});
+
+test("左右两侧：相邻主主题一个只有右边、一个只有左边时往中间挤", () => {
+  const kids = (m: string) => [1, 2, 3, 4].map((i) => `- ${m}${i}${m === "b" ? " %%left%%" : " %%right%%"}`).join("\n");
+  const h = (s: Structure) => layoutMap(parseMarkdown(`# 根\n\n## A\n${kids("a")}\n\n## B\n${kids("b")}\n`).root, measure, { ...DEFAULT_LAYOUT, structure: s }).bounds.h;
+  assert.ok(h("timeline-v-both") < h("timeline-v-right"));
+});
+
+test("settleSides：加、删、挪子节点，原来就在的都不换边，只标需要标的", () => {
+  const r = rng(7);
+  for (let round = 0; round < 400; round++) {
+    const n = Math.floor(r() * 6);
+    const doc = parseMarkdown("# 根\n\n## A\n" + Array.from({ length: n }, (_, i) => `- k${i}${r() < 0.2 ? (r() < 0.5 ? " %%left%%" : " %%right%%") : ""}\n`).join(""));
+    const A = doc.root.children[0];
+    const side = (k: MindNode) => (splitBoth(A.children).left.includes(k) ? "left" : "right") as "left" | "right";
+    for (let step = 0; step < 6; step++) {
+      const was = new Map(A.children.map((k) => [k, side(k)] as const));
+      const want = new Map(was);
+      const op = r();
+      const at = Math.floor(r() * (A.children.length + 1));
+      if (op < 0.35 || !A.children.length) {
+        // 新节点：一半说了放哪边
+        const made = parseMarkdown("# x\n\n## y\n- 新\n").root.children[0].children[0];
+        made.parent = A;
+        A.children.splice(at, 0, made);
+        if (r() < 0.5) {
+          const s = r() < 0.5 ? "left" : "right";
+          was.set(made, s);
+          want.set(made, s);
+        }
+      } else if (op < 0.6) {
+        want.delete(A.children.splice(Math.min(at, A.children.length - 1), 1)[0]);
+      } else if (op < 0.8) {
+        const [k] = A.children.splice(Math.min(at, A.children.length - 1), 1);
+        A.children.splice(Math.floor(r() * (A.children.length + 1)), 0, k);
+      } else {
+        // 拖到另一边
+        const k = A.children[Math.min(at, A.children.length - 1)];
+        k.side = undefined;
+        const s = was.get(k) === "left" ? "right" : "left";
+        was.set(k, s);
+        want.set(k, s);
+      }
+      settleSides(A.children, was);
+      for (const [k, s] of want) assert.equal(side(k), s, `第 ${round} 轮第 ${step} 步：${k.text}`);
+    }
+    // 写进笔记再读回来还是这样
+    const back = parseMarkdown(serializeMarkdown(doc));
+    assert.deepEqual(splitBoth(back.root.children[0].children).left.length, splitBoth(A.children).left.length);
+  }
+});
+
+test("settleSides：不会换边的时候一个标记都不加", () => {
+  const { root } = parseMarkdown("# 根\n\n## A\n- a\n- b\n- c\n");
+  const kids = root.children[0].children;
+  const c = kids.pop()!;
+  // 一右一左，右边后面再加一个（回车）：正好还是前一半在右
+  assert.equal(settleSides(kids, new Map([[kids[0], "right"], [kids[1], "left"]])), false);
+  kids.splice(1, 0, c);
+  assert.equal(settleSides(kids, new Map([[kids[0], "right"], [c, "right"], [kids[2], "left"]])), false);
+  assert.ok(kids.every((k) => !k.side));
 });

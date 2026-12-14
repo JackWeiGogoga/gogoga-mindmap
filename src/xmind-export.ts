@@ -65,10 +65,11 @@ const STRUCTURE_CLASS: Record<Structure, string> = {
   "tree-right": "org.xmind.ui.tree.right",
   "timeline-h": "org.xmind.ui.timeline.horizontal.down",
   "timeline-h-alt": "org.xmind.ui.timeline.horizontal",
-  // XMind 的纵向时间轴只有左右交错一种
+  // XMind 的纵向时间轴只有一种，左右交错
   "timeline-v-right": "org.xmind.ui.timeline.vertical",
   "timeline-v-left": "org.xmind.ui.timeline.vertical",
   "timeline-v-alt": "org.xmind.ui.timeline.vertical",
+  "timeline-v-both": "org.xmind.ui.timeline.vertical",
   "fishbone-left": "org.xmind.ui.fishbone.leftHeaded",
   "fishbone-right": "org.xmind.ui.fishbone.rightHeaded",
 };

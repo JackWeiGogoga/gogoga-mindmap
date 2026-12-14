@@ -99,7 +99,7 @@ Payment provider review can take up to three weeks.
 | Key | Values | Meaning |
 |---|---|---|
 | `mindmap` | `true` | This note is a mind map. Not needed in a code block |
-| `mindmap-structure` | `logic-right` (default), `logic-left`, `mindmap`, `org-down`, `org-up`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone-right`, `fishbone-left` | Structure of the whole map: logic chart (rightward / leftward), left and right, org chart (downward / upward), tree, five timelines, two fishbones |
+| `mindmap-structure` | `logic-right` (default), `logic-left`, `mindmap`, `org-down`, `org-up`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `timeline-v-both`, `fishbone-right`, `fishbone-left` | Structure of the whole map: logic chart (rightward / leftward), left and right, org chart (downward / upward), tree, six timelines, two fishbones |
 | `mindmap-theme` | `snow` (default), `rainbow`, `business`, `warm`, `mono`, `line`, `forest`, or the id of a custom theme (written by the plugin when you pick it in the toolbar) | Theme. Custom themes live in the settings; on a device without that theme the default theme is used |
 | `mindmap-edge` | `curve`, `elbow`, `straight` | Line shape; leave out to follow the theme |
 | `mindmap-edge-dash` | `true`, `false` | Dashed / solid; leave out to follow the theme |
@@ -142,8 +142,8 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 
 | Marker | Meaning |
 |---|---|
-| `left` / `right` | In the left-and-right structure (or under a floating topic set to left and right), pin this child to that side |
-| `layout=org-down` | This branch uses its own structure: `logic-right`, `logic-left`, `org-down`, `org-up`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `fishbone`; floating topics can also use `mindmap` (left and right), which has no effect on an attached branch. A structure that would grow back into the line to the parent (such as `logic-left` on a branch to the right of its parent) is ignored, and the branch follows its parent's structure |
+| `left` / `right` | In the left-and-right structure (or under a floating topic set to left and right), pin this child to that side. In `timeline-v-both`, the children of each main topic (the direct children of the axis root) are pinned the same way. With no mark there, the first half goes right and the rest left; once one of them has a mark, the unmarked ones all go right |
+| `layout=org-down` | This branch uses its own structure: `logic-right`, `logic-left`, `org-down`, `org-up`, `tree-right`, `timeline-h`, `timeline-h-alt`, `timeline-v-right`, `timeline-v-left`, `timeline-v-alt`, `timeline-v-both`, `fishbone`; floating topics can also use `mindmap` (left and right), which has no effect on an attached branch. A structure that would grow back into the line to the parent (such as `logic-left` on a branch to the right of its parent) is ignored, and the branch follows its parent's structure |
 | `float x=320 y=-80` | Floating topic: a child of the central topic drawn unconnected, offset by that many pixels from the central topic |
 | `frame=f1` / `frame=f1 "Ideas"` | After `float`: a boundary around floating topics. Every floating topic in the same boundary carries the same `frame=` id (letters, digits, `-`, `_`, up to 32 characters); the title is written on the first one in the note only. A boundary of one topic is fine. Only floating topics use it; attached branches use `box` |
 

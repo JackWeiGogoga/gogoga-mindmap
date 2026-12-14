@@ -92,6 +92,7 @@ import {
   isFishbone,
   edgePath,
   isTimeline,
+  settleSides,
   isTimelineH,
   layoutMap,
   type LayoutArgs,
@@ -2325,6 +2326,7 @@ export class MindMapCanvas {
     this.needsRender = false;
     this.closePopover();
     this.editing = null;
+    this.keepSides();
     this.rebuild();
     this.updateCalloutButton();
     this.updateNotesButton();
@@ -3003,6 +3005,7 @@ export class MindMapCanvas {
       },
     ];
     this.layout = layoutMap(base, ...this.layoutArgs);
+    this.rememberSides(base);
     // 第一次打开时先别补建：等 render() 把镜头放好（适应画布 / 恢复视口）再按那个视口建
     if (this.virtual && !this.windowDeferred) this.syncWindow();
     this.drawLayout();
@@ -7438,8 +7441,86 @@ export class MindMapCanvas {
     return fl ? (fl === "logic-left" ? fl : branchStructure(fl, false).structure) : this.opts.structure;
   }
 
-  /** 子节点分左右两列的根：左右分布的图的根，或者设成左右分布的自由主题 */
+  /** 纵向时间轴（左右两侧）的主主题：自己在主轴上，子节点分左右两列 */
+  private isBothMain(n: MindNode): boolean {
+    const p = n.parent;
+    if (!p || n === (this.focusRoot ?? this.doc?.root) || isSummaryTopic(n) || this.isFloating(n)) return false;
+    return this.isStructureRoot(p) && this.kidsStructure(p) === "timeline-v-both";
+  }
+
+  /**
+   * 纵向时间轴（左右两侧）：每个主主题的子节点上次排在哪边。加、删、挪子节点以后重画前按它固定左右（keepSides），
+   * 别的分支不会因为重新分一半跑到对面。想让新节点去哪边也写在这里（putOnSide）
+   */
+  private sidesWere = new Map<MindNode, Map<MindNode, "left" | "right">>();
+
+  private sideOfKid(n: MindNode): "left" | "right" | undefined {
+    const s = this.layout?.placed.get(n.id)?.side;
+    return s === "left" || s === "right" ? s : undefined;
+  }
+
+  private rememberSides(base: MindNode): void {
+    const roots: MindNode[] = [];
+    if (this.baseStructure() === "timeline-v-both") roots.push(base);
+    for (const p of this.layout!.placed.values()) if (p.node !== base && p.node.layout === "timeline-v-both") roots.push(p.node);
+    const now: typeof this.sidesWere = new Map();
+    for (const r of roots)
+      for (const m of visibleChildren(r)) {
+        if (!this.isBothMain(m)) continue;
+        // 折叠着的看不到子节点，沿用折叠前记下的
+        const old = this.sidesWere.get(m);
+        if (m.folded) {
+          if (old) now.set(m, old);
+          continue;
+        }
+        const sides = new Map<MindNode, "left" | "right">();
+        for (const c of m.children) {
+          const s = this.sideOfKid(c);
+          if (s) sides.set(c, s);
+        }
+        now.set(m, sides);
+      }
+    // 只看某个分支时，没画出来的主主题先留着，回到整张图还用得上
+    for (const [m, old] of this.sidesWere) {
+      let top = m;
+      while (top.parent) top = top.parent;
+      if (top === this.doc!.root && !this.layout!.placed.has(m.id)) now.set(m, old);
+      else if (m === base && this.focusRoot) now.set(m, old);
+    }
+    this.sidesWere = now;
+  }
+
+  private keepSides(): void {
+    if (!this.opts.editable) return;
+    for (const [m, was] of this.sidesWere) {
+      if (!this.isBothMain(m)) continue;
+      settleSides(m.children, was);
+      // 挪到别处去了的：那边不分左右就不留标记
+      for (const c of was.keys()) if (c.side && c.parent && c.parent !== m && !this.isMapRoot(c.parent)) c.side = undefined;
+    }
+  }
+
+  /** 把 node（已经或马上要挂到 parent 下）放到这一边。时间轴（左右两侧）交给 keepSides 按需要标，其余直接标在节点上 */
+  private putOnSide(node: MindNode, parent: MindNode, side: "left" | "right"): void {
+    if (!this.isBothMain(parent)) {
+      node.side = side;
+      return;
+    }
+    node.side = undefined;
+    const was = this.sidesWere.get(parent) ?? new Map<MindNode, "left" | "right">();
+    was.set(node, side);
+    this.sidesWere.set(parent, was);
+  }
+
+  /** 紧挨着 sel 新加的兄弟 made：和 sel 在同一边 */
+  private followSide(made: MindNode, sel: MindNode): void {
+    const side = sel.parent && this.isBothMain(sel.parent) ? this.sideOfKid(sel) : sel.side;
+    if (side && made.parent) this.putOnSide(made, made.parent, side);
+  }
+
+  /** 子节点分左右两列的根：左右分布的图的根，设成左右分布的自由主题，或者纵向时间轴（左右两侧）的主主题 */
   private isMapRoot(n: MindNode): boolean {
+    if (this.isBothMain(n)) return true;
     if (n === (this.focusRoot ?? this.doc?.root)) return this.baseStructure() === "mindmap";
     return ownLayout(n) === "mindmap" && this.isFloating(n);
   }
@@ -10174,6 +10255,8 @@ export class MindMapCanvas {
       if (next) this.select(next);
       return true;
     }
+    // 左右两侧都有分支的：← → 各进各的那边，和左右分布的中心主题一样走
+    if (structure === "timeline-v-both") return false;
     // 朝分支长的方向：进到子节点（横向朝上的分支，离主轴最近的是最后一个）
     const toward =
       (key === "ArrowDown" && p.side === "down") || (key === "ArrowUp" && p.side === "up") || (key === "ArrowRight" && p.side === "right") || (key === "ArrowLeft" && p.side === "left");
@@ -10632,7 +10715,9 @@ export class MindMapCanvas {
       const root = hit.node === (this.focusRoot ?? this.doc?.root) || isSummaryTopic(hit.node) || this.isFloating(hit.node) || this.isStructureRoot(hit.node) || mainBone;
       const zone = root ? "child" : nodeZone(hit.side === "rib" ? { ...hit, side: hit.toggle === "left" ? "left" : "right" } : hit, wx, wy);
       const sibling = zone === "child" ? null : this.siblingDrop(hit, zone, exclude);
-      return sibling ?? { parent: hit.node, index: hit.node.children.length, kind: "node" };
+      // 时间轴（左右两侧）的主主题：压在左半边挂到左边，右半边挂到右边
+      const half = this.isBothMain(hit.node) ? ({ side: wx < hit.x + hit.w / 2 ? "left" : "right" } as const) : {};
+      return sibling ?? { parent: hit.node, index: hit.node.children.length, kind: "node", ...half };
     }
     // 鱼骨图的主骨上：先于「节点屁股后面」判断，二级主题下面挂子节点的那块空白一直延伸到主骨边上。
     // 混合结构里每个设成鱼骨图的分支都有自己的主骨
@@ -10657,14 +10742,16 @@ export class MindMapCanvas {
       const kids = kidsOf(rp);
       const side = wx < rp.x + rp.w / 2 ? "left" : "right";
       const col = kids.filter((k) => k.side === side);
-      const pad = DEFAULT_LAYOUT.gapMain;
+      // 时间轴（左右两侧）的主主题上下挨得近，范围收小一点，免得伸到邻居的分支里
+      const main = this.isBothMain(rp.node);
+      const pad = main ? DEFAULT_LAYOUT.gapSibling : DEFAULT_LAYOUT.gapMain;
       const inCol =
         col.length &&
         wx >= Math.min(...col.map((k) => k.x)) - 12 &&
         wx <= Math.max(...col.map((k) => k.x + k.w)) + 12 &&
         wy >= Math.min(...col.map((k) => k.y)) - pad &&
         wy <= Math.max(...col.map((k) => this.dropBox(k).y + this.dropBox(k).h)) + pad;
-      const nearRoot = !col.length && Math.abs(wy - (rp.y + rp.h / 2)) < 80 && (side === "left" ? wx < rp.x : wx > rp.x + rp.w);
+      const nearRoot = !col.length && Math.abs(wy - (rp.y + rp.h / 2)) < (main ? rp.h / 2 + pad : 80) && (main ? (side === "left" ? rp.x - wx : wx - rp.x - rp.w) < 160 : true) && (side === "left" ? wx < rp.x : wx > rp.x + rp.w);
       if (inCol || nearRoot) {
         const t = this.sideDropTarget(rp, kids, wx, wy);
         const slot = t.slot ?? 0;
@@ -10723,11 +10810,21 @@ export class MindMapCanvas {
    */
   private behindTarget(placed: Placed[], wx: number, wy: number, near: (...boxes: Bounds[]) => boolean): DropTarget | null {
     const base = this.focusRoot ?? this.doc?.root;
-    let best: { p: Placed; d: number } | null = null;
+    let best: { p: Placed; d: number; side?: "left" | "right" } | null = null;
     for (const p of placed) {
       if (p.node === base || !near(p)) continue;
-      const kids = visibleChildren(p.node).map((c) => this.layout!.placed.get(c.id)).filter((k): k is Placed => !!k);
+      let kids = visibleChildren(p.node).map((c) => this.layout!.placed.get(c.id)).filter((k): k is Placed => !!k);
       let d = -1;
+      if (this.isBothMain(p.node)) {
+        if (wy < p.y || wy > p.y + p.h) continue;
+        const side = wx < p.x + p.w / 2 ? "left" : "right";
+        kids = kids.filter((k) => k.side === side);
+        d = side === "right" ? wx - p.x - p.w : p.x - wx;
+        const kidEdge = kids.length ? Math.min(...kids.map((k) => (side === "right" ? k.x - p.x - p.w : p.x - k.x - k.w))) : Infinity;
+        if (d <= 4 || d > Math.min(96, kidEdge - 4)) continue;
+        if (!best || d < best.d) best = { p, d, side };
+        continue;
+      }
       if (p.side === "right" || p.side === "left") {
         if (wy < p.y || wy > p.y + p.h) continue;
         const outer = p.side === "right" ? p.x + p.w : p.x;
@@ -10748,7 +10845,7 @@ export class MindMapCanvas {
       }
       if (!best || d < best.d) best = { p, d };
     }
-    return best ? { parent: best.p.node, index: best.p.node.children.length, kind: "node" } : null;
+    return best ? { parent: best.p.node, index: best.p.node.children.length, kind: "node", ...(best.side ? { side: best.side } : {}) } : null;
   }
 
   /**
@@ -10779,7 +10876,7 @@ export class MindMapCanvas {
 
   /**
    * 思维导图结构里中心主题两侧的落点：按鼠标在中心主题哪边决定 side，只在那一侧的主主题之间找位置。
-   * 左侧是倒序排的（文档里靠后的在上面），所以插入下标要反过来算。
+   * 左侧是倒序排的（文档里靠后的在上面），所以插入下标要反过来算；时间轴（左右两侧）的左边是顺着排的，不用。
    */
   private dropBoxes: { layout: LayoutResult; notes: Map<MindNode, PlacedNote> } | null = null;
   /** 节点连同它下面展开的备注框占的范围（拖放时兄弟之间的空隙、插入横线都从这个范围外面算） */
@@ -10817,7 +10914,7 @@ export class MindMapCanvas {
     if (!list.length) return { parent: p.node, index: children.length, kind: "gap", side, slot: 0 };
     const above = list.filter((k) => k.y + k.h / 2 < wy).length;
     let index: number;
-    if (side === "right") {
+    if (side === "right" || this.isBothMain(p.node)) {
       index = above < list.length ? children.indexOf(list[above].node) : children.indexOf(list[list.length - 1].node) + 1;
     } else {
       // 屏幕上从上到下文档下标递减：插到上方那个节点之前、下方那个节点之后
@@ -10871,7 +10968,7 @@ export class MindMapCanvas {
     if (commit && target && this.doc && this.isFloating(node)) {
       if (target.parent !== node && !isAncestor(node, target.parent)) {
         clearFloat(node);
-        if (target.side) node.side = target.side;
+        if (target.side) this.putOnSide(node, target.parent, target.side);
         if (target.parent.folded) target.parent.folded = false;
         moveNode(node, target.parent, target.index, this.doc.style, this.promoted);
         this.select(node);
@@ -10892,12 +10989,14 @@ export class MindMapCanvas {
       if (!sameSpot) {
         if (target.side) {
           // 第一次在左右分布里拖主主题时，把所有主主题当前在哪边都记下来，免得别的分支被自动挤到另一边
-          for (const c of parent.children) {
-            const s = this.layout?.placed.get(c.id)?.side;
-            if (!c.side && !c.float && (s === "left" || s === "right")) c.side = s;
-          }
-          node.side = target.side;
-        } else if (parent !== (this.focusRoot ?? this.doc.root)) {
+          // 时间轴（左右两侧）由 keepSides 管，只标需要标的
+          if (!this.isBothMain(parent))
+            for (const c of parent.children) {
+              const s = this.layout?.placed.get(c.id)?.side;
+              if (!c.side && !c.float && (s === "left" || s === "right")) c.side = s;
+            }
+          this.putOnSide(node, parent, target.side);
+        } else if (parent !== (this.focusRoot ?? this.doc.root) || (node.parent && this.isBothMain(node.parent))) {
           node.side = undefined;
         }
         if (sideChange && parent.children.indexOf(node) === target.index) {
@@ -10931,7 +11030,7 @@ export class MindMapCanvas {
     }
     // 记下落点后面第一个不被拖走的兄弟，挨个插到它前面；没有就追加到末尾
     const anchor = parent.children.slice(target.index).find((c) => !movers.includes(c)) ?? null;
-    if (target.side) {
+    if (target.side && !this.isBothMain(parent)) {
       for (const c of parent.children) {
         const s = this.layout?.placed.get(c.id)?.side;
         if (!c.side && !c.float && (s === "left" || s === "right")) c.side = s;
@@ -10943,7 +11042,7 @@ export class MindMapCanvas {
       // 自由主题被拖进树里就挂上了
       if (m.float) clearFloat(m);
       if (!moveNode(m, parent, at, this.doc.style, this.promoted)) continue;
-      if (target.side) m.side = target.side;
+      if (target.side) this.putOnSide(m, parent, target.side);
       else if (parent !== (this.focusRoot ?? this.doc.root)) m.side = undefined;
     }
     this.select(null);
@@ -11100,8 +11199,7 @@ export class MindMapCanvas {
         const order = op === "up" ? group : [...group].reverse();
         const stuck = new Set<MindNode>();
         for (const m of order) {
-          const i = kids.indexOf(m);
-          const j = i + dir;
+          const j = this.sibIndex(m, dir);
           const other = kids[j];
           if (j < 0 || j >= kids.length || (stuck.has(other) && group.includes(other))) {
             stuck.add(m);
@@ -11248,10 +11346,17 @@ export class MindMapCanvas {
   moveSibling(node: MindNode, delta: number): boolean {
     const parent = node.parent;
     if (!parent) return false;
-    const idx = parent.children.indexOf(node);
-    const to = idx + delta;
+    const to = this.sibIndex(node, delta);
     if (to < 0 || to >= parent.children.length) return false;
     return this.moveNodeTo(node, parent, delta > 0 ? to + 1 : to);
+  }
+
+  /** 往上 / 往下挪一格换到第几个。时间轴（左右两侧）里跳过对面那边的，不然笔记里换了位置、图上看不出动；出界返回 -1 */
+  private sibIndex(node: MindNode, dir: number): number {
+    const kids = node.parent!.children;
+    let j = kids.indexOf(node) + dir;
+    if (this.isBothMain(node.parent!)) while (kids[j] && this.sideOfKid(kids[j]) !== this.sideOfKid(node)) j += dir;
+    return j < kids.length ? j : -1;
   }
 
   toggleFold(node: MindNode): void {
@@ -11292,7 +11397,7 @@ export class MindMapCanvas {
     // 中心主题是唯一的一级标题：加同级 = 再加一个一级标题，中心主题换成文件名（#27）
     const node = sel === this.doc.root ? addRootSibling(this.doc, this.opts.fallbackTitle?.() ?? "", !before) : addSibling(sel, "", !before);
     if (!node) return;
-    if (sel.side) node.side = sel.side;
+    this.followSide(node, sel);
     this.select(node);
     this.render();
     // 先进编辑再居中：编辑框会把节点撑宽，按撑宽后的大小算中心
@@ -11438,6 +11543,11 @@ export class MindMapCanvas {
     // 概要主题不在兄弟里，给它插父节点没有意义
     const made = insertParents([...this.selected].filter((n) => !isSummaryTopic(n)), this.doc.style);
     if (!made.length) return;
+    // 时间轴（左右两侧）：新节点留在收进去的第一个原来那边
+    for (const n of made) {
+      const side = n.children[0] && this.sideOfKid(n.children[0]);
+      if (side && n.parent && this.isBothMain(n.parent)) this.putOnSide(n, n.parent, side);
+    }
     this.select(made[0]);
     for (const n of made.slice(1)) this.select(n, "add");
     this.setPrimary(made[0]);
@@ -11459,7 +11569,10 @@ export class MindMapCanvas {
       const parent = v.parent;
       if (!parent) continue;
       const idx = parent.children.indexOf(v);
+      const side = this.isBothMain(parent) ? this.sideOfKid(v) : undefined;
       const kids = removeNodeKeepChildren(v, this.doc.style);
+      // 时间轴（左右两侧）：接上来的子节点留在它原来那边
+      if (side) for (const c of kids) this.putOnSide(c, parent, side);
       if (v === primary) next = kids[0] ?? parent.children[Math.min(idx, parent.children.length - 1)] ?? parent;
     }
     // 多选时接上来的子节点自己也可能被删了，挂不回根上的就退回根
@@ -14194,7 +14307,7 @@ export class MindMapCanvas {
     let made: MindNode | null;
     if (asSibling) {
       made = addSibling(node, tail, true);
-      if (made && node.side) made.side = node.side;
+      if (made) this.followSide(made, node);
     } else {
       node.folded = false;
       continueHierarchy(node);

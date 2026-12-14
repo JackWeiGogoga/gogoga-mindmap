@@ -22,8 +22,9 @@ export type BranchLayout =
   | "timeline-v-right"
   | "timeline-v-left"
   | "timeline-v-alt"
+  | "timeline-v-both"
   | "fishbone";
-export const BRANCH_LAYOUTS: readonly BranchLayout[] = ["logic-right", "logic-left", "mindmap", "org-down", "org-up", "tree-right", "timeline-h", "timeline-h-alt", "timeline-v-right", "timeline-v-left", "timeline-v-alt", "fishbone"];
+export const BRANCH_LAYOUTS: readonly BranchLayout[] = ["logic-right", "logic-left", "mindmap", "org-down", "org-up", "tree-right", "timeline-h", "timeline-h-alt", "timeline-v-right", "timeline-v-left", "timeline-v-alt", "timeline-v-both", "fishbone"];
 export function isBranchLayout(s: unknown): s is BranchLayout {
   return (BRANCH_LAYOUTS as readonly unknown[]).includes(s);
 }
@@ -85,7 +86,10 @@ export interface MindNode {
   textScale?: number;
   /** 节点里的图片和文字左右排（GitHub #84）：图片写在文字前面就在左、后面就在右；%%img=side%%，没有就是上下排 */
   imgSide?: boolean;
-  /** 思维导图结构里主主题固定在哪一边；%%left%% / %%right%%，没有就按数量自动分 */
+  /**
+   * 思维导图结构里主主题、纵向时间轴（左右两侧）里主主题的子节点固定在哪一边；%%left%% / %%right%%，
+   * 没有就按数量自动分（见 layout.ts 的 splitSides / splitBoth）
+   */
   side?: "left" | "right";
   /**
    * 这个分支自己的结构（混合结构）：子节点按它排，不跟随上级；%%layout=fishbone%%。

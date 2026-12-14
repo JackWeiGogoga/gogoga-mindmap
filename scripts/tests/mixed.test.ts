@@ -81,7 +81,7 @@ function assignLayouts(root: MindNode, structure: Structure, seed: number): Mind
 
 const hit = (a: Bounds, b: Bounds) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
 
-const STRUCTS: Structure[] = ["logic-right", "mindmap", "org-down", "tree-right", "timeline-h", "timeline-v-right", "timeline-v-alt", "fishbone-right", "fishbone-left"];
+const STRUCTS: Structure[] = ["logic-right", "mindmap", "org-down", "tree-right", "timeline-h", "timeline-v-right", "timeline-v-alt", "timeline-v-both", "fishbone-right", "fishbone-left"];
 
 for (const structure of STRUCTS) {
   test(`混合结构（整图 ${structure}）：节点互不重叠、分支整块不压到父节点`, () => {
