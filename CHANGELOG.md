@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.40.0] - 2026-12-15
+
+### Added
+- Tables in mind maps can go without a header, same as gogoga Table 0.55.0 (suggested by ZhangLe_1949101 on Bilibili): pick 0 under **Header rows** in the table menu and the first row is drawn as an ordinary row, without bold text or tint. You can insert rows above it, delete it and drag it, and sorting and totals include it.
+
 ## [1.39.0] - 2026-12-14
 
 ### Added
@@ -1923,7 +1928,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.39.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.40.0...HEAD
+[1.40.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.39.0...1.40.0
 [1.39.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.38.0...1.39.0
 [1.38.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.2...1.38.0
 [1.37.2]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.37.1...1.37.2

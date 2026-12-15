@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.40.0",
+  "date": "2026-12-15",
+  "zh": "### 新增\n- 脑图里的表格也可以不要表头（和表格插件 0.55.0 一样，B 站 ZhangLe_1949101 建议）：表格左上角菜单「表头行数」选 0，第一行就画成普通的行，不加粗、没有底色；能在它上面插行、删掉、拖动，排序、合计也算上它。",
+  "en": "### Added\n- Tables in mind maps can go without a header, same as gogoga Table 0.55.0 (suggested by ZhangLe_1949101 on Bilibili): pick 0 under **Header rows** in the table menu and the first row is drawn as an ordinary row, without bold text or tint. You can insert rows above it, delete it and drag it, and sorting and totals include it."
+ },
+ {
   "version": "1.39.0",
   "date": "2026-12-14",
   "zh": "### 新增\n- 脑图可以整篇用列表来写，改起来像大纲笔记，字号统一、层级不限（B 站 U092A、3C电子黑科技建议）。设置「新建脑图默认用」选「列表」，新建的和空白的脑图就从列表写起，默认还是标题；已经有节点的脑图照原来的写法，不受影响。\n- 整篇在标题和列表之间转换：右键中心主题 →「更多」→「整篇转为列表」或「整篇转为标题」，也有对应的命令，可以撤销。颜色、备注、概要、关联线都跟着走。转成标题时只转到「标题的最深级别」，更深的还是列表。别的笔记里有链接指向这篇的标题时，转成列表前会先问一下。\n\n### 改进\n- 开着「只把标题当节点」时，整篇没有标题、只有列表的笔记以前打开是空的，现在列表照样是节点。\n\n### 修复\n- 列表项的子列表后面再写几行文字或一个代码块，脑图会把它拆成两截；这时删掉那个子节点，或者改这个节点的备注，代码块会缺行。现在是完整的一段。\n- 没写字的列表节点存进笔记后，重新打开就不见了。\n- 装了 Outliner 时，在 Markdown 里对带颜色、折叠这些标记的列表项行尾按回车，标记会连同子节点一起跑到新的一行；在下一项开头退格接上来，标记会夹在文字中间失效。标记藏起来的两种显示方式下都修好了。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-13",
   "zh": "### 新增\n- 导出为 XMind（群友反馈）：视图菜单（右上角 ⋯）或命令「导出为 XMind」，存成 `.xmind` 文件，图片打包在里面，别人用 XMind 打开能接着编辑。节点、备注、颜色、折叠、结构、外框、概要、标注、关联线、自由主题都带过去；有内容变了样（比如节点里的表格放进了备注），导出完会列出来。\n\n### 修复\n- 打开、转换 `.xmind` 文件时，新版 XMind 里给主题填的颜色没带过来。",
   "en": "### Added\n- Export as XMind (group chat feedback): from the view menu (⋯ in the top-right corner) or the \"Export as XMind\" command. Images are packed into the `.xmind` file, so others can open it in XMind and keep editing. Topics, notes, colors, folding, structure, boundaries, summaries, callouts, relationships and floating topics come along; if anything changed (for example, a table in a node moved to the note), a notice lists it after the export.\n\n### Fixed\n- Opening or converting `.xmind` files from recent XMind versions dropped the fill color of topics."
- },
- {
-  "version": "1.33.0",
-  "date": "2026-12-13",
-  "zh": "### 新增\n- 大纲面板多了「备注」页（#85）：按大纲的顺序列出这张图的所有备注，单击定位到节点，双击直接编辑，不用在图上展开。\n- 大纲面板加了搜索框，大纲和备注共用。\n- 大纲面板可以放到脑图右边（#85）：点面板右上角的「换到右边」，会记住，默认还是左边。工具栏、缩略图跟着让位。\n- 备注框的右键菜单多了「收起全部备注」（#85）：单独固定的也一起收。\n\n### 改进\n- 优先级标记从 5 个加到 9 个（群友反馈）。\n- 设置「演示时叶子主题也单独占一步」改成「演示时没有子主题的主题也单独占一步」，说法更好懂（群友反馈）。\n- 焦点在大纲面板里时也能按 ⌘Z 撤销、⌘⇧Z 重做。\n- 画布很窄、底部工具栏排满时，缩略图抬到工具栏上面，不再压住按钮。\n- 打开备注编辑框、什么都没改就关掉，笔记原文一个字符都不动；以前会去掉引用空行的行尾空格。\n- 自由主题的「分支结构」菜单写清楚了没单独设时按什么排（B 站用户反馈）：中心主题是时间轴、鱼骨图时写「默认：逻辑图（向右）」，不再写「跟随上级」让人以为改不了；真的跟着走时写「跟随中心主题」。\n- 自由主题可以选「逻辑图（向左）」了；左右分布的图里，放在左边的自由主题也能选横向时间轴。以前是灰的。\n\n### 修复\n- 装了 gogoga Table 时，往空备注里（或全选备注后）粘贴表格，图上会多出一个同样的表格节点（群友反馈）。现在只贴进备注。",
-  "en": "### Added\n- The outline panel has a Notes tab (#85): it lists every note in the map in outline order. Click one to go to its node, double-click to edit it, without expanding notes on the map.\n- The outline panel has a search box, shared by the outline and the notes.\n- The outline panel can sit to the right of the map (#85): click \"Move to the right\" at the top of the panel. It's remembered; the default is still left. The toolbar and minimap make room for it.\n- The right-click menu of a note box has \"Collapse all notes\" (#85), which also collapses notes you kept shown one by one.\n\n### Changed\n- Priority markers now go up to 9 instead of 5 (group chat feedback).\n- The setting \"Leaf topics get their own step when presenting\" is now called \"Topics without subtopics get their own step when presenting\", which is easier to understand (group chat feedback).\n- ⌘/Ctrl+Z and ⌘/Ctrl+Shift+Z undo and redo while the outline panel has the focus.\n- On a narrow canvas where the bottom toolbar takes the full width, the minimap moves above the toolbar instead of covering its buttons.\n- Opening a note's editor and closing it without typing leaves the text exactly as it was. It used to drop trailing spaces on empty quote lines.\n- The Branch structure menu on a floating topic now says which layout applies when none is set (Bilibili feedback): \"Default: …\" when the central topic is a timeline or fishbone, instead of \"Same as parent\", and \"Same as central topic\" when it really follows.\n- Floating topics can now use the logic chart that grows left, and floating topics on the left of a two-sided map can use horizontal timelines. These were grayed out.\n\n### Fixed\n- With gogoga Table installed, pasting a table into an empty note (or over a fully selected one) also added the same table to the map as a new topic (group chat feedback). It now only goes into the note."
  }
 ];
