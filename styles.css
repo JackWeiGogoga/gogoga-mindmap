@@ -3331,6 +3331,12 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt-menu button.ggt-menu-item.is-icon { width: 30px; height: 28px; padding: 0; justify-content: center; color: var(--text-muted); }
 .ggt-menu button.ggt-menu-item.is-icon svg { width: 16px; height: 16px; }
 .ggt-menu button.ggt-menu-item.is-icon.is-checked { background: var(--background-modifier-active-hover, var(--background-modifier-hover)); color: var(--interactive-accent); }
+/* 整表菜单里带名字的图标排（对齐）：画成和别的小按钮一样的方框，选中是蓝框（和样式、行距、表头行数一样） */
+.ggt-menu-icons.is-chips { gap: 4px; padding: 4px 8px 4px 4px; }
+.ggt-menu .ggt-menu-icons.is-chips button.ggt-menu-item.is-icon { width: 30px; height: 24px; border: 1px solid var(--background-modifier-border); border-radius: 5px; background: var(--background-primary); color: var(--text-normal); box-shadow: none; }
+.ggt-menu .ggt-menu-icons.is-chips button.ggt-menu-item.is-icon:hover { border-color: var(--text-muted); }
+.ggt-menu .ggt-menu-icons.is-chips button.ggt-menu-item.is-icon.is-checked { background: var(--background-primary); color: var(--text-normal); outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.ggt-menu .ggt-menu-icons.is-chips button.ggt-menu-item.is-icon svg { width: 15px; height: 15px; }
 .ggt-menu-icons-sep { width: 1px; height: 16px; margin: 0 4px; background: var(--background-modifier-border); }
 .ggt-menu button.ggt-menu-item:disabled { opacity: 0.4; cursor: default; }
 /* 灰掉但写了原因的项：悬停看原因、点一下弹提示（见 explainDisabled） */
@@ -3362,12 +3368,19 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 /* 文字大小：一排大小不同的「A」，和色块一样的小方块 */
 .ggt-menu-sizes { display: flex; align-items: center; gap: 4px; padding: 4px 8px; }
 .ggt-menu-sizes-label { flex: 1 1 auto; margin-right: 4px; color: var(--text-faint); font-size: 0.92em; white-space: nowrap; }
+/* 整表菜单：好几排都带名字时，名字对成一列（宽度按最宽的那个量），按钮都从同一条竖线开始 */
+.ggt-menu.is-label-col .ggt-menu-sizes-label { flex: 0 0 var(--ggt-label-w, auto); margin-right: 10px; }
+.ggt-menu-icons > .ggt-menu-sizes-label { padding-left: 4px; }
+.ggt-menu.is-label-col .ggt-menu-icons > .ggt-menu-sizes-label { flex-basis: calc(var(--ggt-label-w, auto) + 4px); margin-right: 10px; }
 .ggt-menu button.ggt-size-chip { display: flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0; border: 1px solid var(--background-modifier-border); border-radius: 5px; background: var(--background-primary); box-shadow: none; color: var(--text-normal); font-size: calc(13px * var(--ggt-chip, 1)); font-weight: 500; line-height: 1; cursor: pointer; }
 .ggt-menu button.ggt-size-chip:hover { border-color: var(--text-muted); }
 /* 表头行数那一排后面接着「表标题」「表注」：隔开一点，按字宽排 */
 .ggt-menu button.ggt-size-chip.is-gap { margin-left: 10px; }
 .ggt-menu button.ggt-size-chip.is-wide { width: auto; padding: 0 7px; font-size: 12px; }
 .ggt-menu button.ggt-size-chip.is-checked { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+/* 样式那排：设置里选的那个右上角一个小圆点（点它就回到跟着设置走） */
+.ggt-menu button.ggt-size-chip.has-dot { position: relative; }
+.ggt-menu button.ggt-size-chip.has-dot::after { content: ""; position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 50%; background: var(--interactive-accent); }
 .ggt-menu button.ggt-size-chip:disabled { opacity: 0.4; cursor: default; }
 .ggt-menu button.ggt-swatch.is-checked { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .ggt-menu button.ggt-swatch[data-bg="none"] { background: linear-gradient(135deg, transparent 45%, var(--text-faint) 45%, var(--text-faint) 55%, transparent 55%), var(--background-primary); }
@@ -3569,6 +3582,14 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt[data-preset="academic"] tbody tr:last-child .ggt-cell { border-bottom: 1.5px solid var(--text-normal); }
 /* 没有表头的三线表：只剩顶线和底线 */
 .ggt.is-no-head[data-preset="academic"] .ggt-table tbody tr:first-child .ggt-cell { border-top: 1.5px solid var(--text-normal); }
+
+/* 无边框：一条线都没有，用来多栏排版（B 站反馈）。线只是变透明、宽度不变，鼠标移上去显示虚线时表格不跳。
+   变量只设在 .ggt-table 上：--ggt-line 还用在筛选框、卡片这些表格外面的东西上，它们照旧有边框。
+   能编辑的表（不是 is-readonly）鼠标移上去、或正在编辑格子时，显示淡淡的虚线辅助线；阅读视图、导出 PDF 都没有线 */
+.ggt[data-preset="borderless"] .ggt-table { --ggt-line: transparent; --ggt-line-strong: transparent; }
+.ggt[data-preset="borderless"]:not(.is-readonly):is(:hover, :focus-within) .ggt-table { --ggt-line: var(--background-modifier-border); --ggt-line-strong: var(--background-modifier-border); }
+.ggt[data-preset="borderless"]:not(.is-readonly):is(:hover, :focus-within) .ggt-table .ggt-cell { border-style: dashed !important; }
+@media print { .ggt[data-preset="borderless"] .ggt-table { --ggt-line: transparent !important; --ggt-line-strong: transparent !important; } }
 
 /* 跟随主题（#37）：表头底色、表头文字颜色和字重、表头下面那条线、边框都用主题（或 CSS 片段、Style Settings）给 Obsidian 表格设的变量；
    主题没设的就和 Obsidian 默认表格一样（表头不铺底色） */

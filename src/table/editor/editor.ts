@@ -90,6 +90,8 @@ export interface MenuItem {
   chipText?: string;
   /** 和同一排前面的小按钮隔开一点（表头行数后面接着表标题、表注） */
   chipGap?: boolean;
+  /** 小按钮右上角加一个小圆点（样式那排：设置里选的那个，点它就回到跟着设置走） */
+  chipDot?: boolean;
   /** 快捷键，灰字写在右边（⌘K）；触屏上不显示 */
   hint?: string;
   /** 右边带一个数字框（插入几行、几列）：改了数字，文字跟着变，点这一项或按回车就按这个数来 */
@@ -5588,16 +5590,45 @@ export class TableEditor {
     const tb = this.table;
     const keep = (next: Table) => this.applyKeepRange(next);
     const lockedWhy = this.lockedWhy();
-    const look = (style: TableStyle | null): MenuItem => ({
-      title: style ? t(`style_${style}`) : t("followSettings"),
-      checked: (tb.meta.style ?? null) === style,
-      run: () => keep(setTableLook(this.table, { style })),
+    // 样式排成一排小按钮（菜单矮一些），勾的是这张表实际用的样式；没有「跟随设置」这一项：
+    // 选到和设置里一样的就去掉表格自己的（跟着设置走），和斑马纹一样
+    const defStyle = (this.root.dataset.defPreset ?? "default") as TableStyle;
+    const look = (style: TableStyle): MenuItem => ({
+      chipText: t(`style_${style}`),
+      chipGap: false,
+      rowLabel: style === TABLE_STYLES[0] ? t("tableStyle") : undefined,
+      // 设置里选的那个带小圆点：点它就回到跟着设置走
+      chipDot: style === defStyle,
+      title: t(`style_${style}`) + (style === defStyle ? t("styleIsDefault") : "") + t("styleTipSep") + t(`styleTip_${style}`),
+      checked: (tb.meta.style ?? defStyle) === style,
+      run: () => keep(setTableLook(this.table, { style: style === defStyle ? null : style })),
     });
-    const dens = (density: TableDensity | null): MenuItem => ({
-      title: density ? t(`density_${density}`) : t("followSettings"),
-      checked: (tb.meta.density ?? null) === density,
-      run: () => keep(setTableLook(this.table, { density })),
+    // 行距和样式一样排成一排（写在「行距」后面），没有「跟随设置」：选到和设置一样的就去掉表格自己的；设置里的那个带小圆点
+    const defDensity = (this.root.dataset.defDensity ?? "comfortable") as TableDensity;
+    const dens = (density: TableDensity, i: number): MenuItem => ({
+      chipText: t(`density_${density}`),
+      chipGap: false,
+      chipDot: density === defDensity,
+      rowLabel: i === 0 ? t("rowSpacing") : undefined,
+      title: t(`density_${density}`) + (density === defDensity ? t("styleIsDefault") : ""),
+      checked: (tb.meta.density ?? defDensity) === density,
+      run: () => keep(setTableLook(this.table, { density: density === defDensity ? null : density })),
     });
+    const widthChips = (): MenuItem[] => {
+      const w = tb.meta.w ?? [];
+      const all = colCount(tb) > 0 && Array.from({ length: colCount(tb) }, (_, c) => w[c]).every((x) => x != null);
+      const ws = all ? (w as number[]).slice(0, colCount(tb)) : [];
+      const sum = ws.reduce((a, b) => a + b, 0);
+      const avail = (this.root.parentElement?.clientWidth ?? 0) - 4 - this.mobileRoom();
+      const fit = all && Math.abs(sum - avail) <= Math.max(3, colCount(tb));
+      const even = all && !fit && Math.max(...ws) - Math.min(...ws) <= 1;
+      const auto = !w.some((x) => x != null);
+      return [
+        { chipText: t("widthChipAuto"), chipGap: false, rowLabel: t("colWidthRow"), title: t("autoWidthAll"), checked: auto, ...lockedWhy, run: () => keep(autoWidthAll(this.table)) },
+        { chipText: t("widthChipEven"), chipGap: false, title: t("distributeCols"), checked: even, ...lockedWhy, run: () => keep(setWidths(this.table, this.colWidths().map((_, _i, all) => all.reduce((a, b) => a + b, 0) / all.length))) },
+        { chipText: t("widthChipFit"), chipGap: false, title: t("fitWidth"), checked: fit, ...lockedWhy, run: () => keep(setWide(setWidths(this.table, this.fitWidths()), false)) },
+      ];
+    };
     const align = (a: Align, title: string, icon: string): MenuItem => ({
       title,
       icon,
@@ -5611,28 +5642,12 @@ export class TableEditor {
       { title: t("searchRows"), icon: "search", inline: true, run: () => this.openFilter() },
       ...(this.host.cards ? [{ title: t("cardView"), icon: "layout-grid", inline: true, run: () => this.setView(true) }] : []),
       { separator: true },
-      { title: t("tableStyle") },
-      look(null),
+      // 外观：样式、斑马纹、行距、文字大小、对齐。名字都写在左边对成一列（菜单渲染时量最宽的那个），不再单占一行
       ...TABLE_STYLES.map((x) => look(x)),
-      // 斑马纹是另一个开关，哪种样式都能加（#28）；切到和设置一样时就去掉表格自己的，跟着设置走
-      {
-        title: t("zebra"),
-        icon: "rows-3",
-        checked: this.zebraOn(),
-        run: () => {
-          const next = !this.zebraOn();
-          keep(setTableLook(this.table, { zebra: next === (this.root.dataset.defZebra === "1") ? null : next }));
-        },
-      },
-      { separator: true },
-      { title: t("rowSpacing") },
-      dens(null),
-      ...TABLE_DENSITIES.map((x) => dens(x)),
+      ...TABLE_DENSITIES.map((x, i) => dens(x, i)),
       // 选到设置里的默认就去掉表格自己的（跟着设置走）；其余的写进表格，包括「正常」
       ...this.sizeItems(t("tableFontSize"), tb.meta.fs ?? this.defFontSize(), (v) => keep(setTableFontSize(this.table, v)), this.defFontSize()),
-      { separator: true },
-      { title: t("align") },
-      align("left", t("alignAllLeft"), "align-left"),
+      { ...align("left", t("alignAllLeft"), "align-left"), rowLabel: t("align") },
       align("center", t("alignAllCenter"), "align-center"),
       align("right", t("alignAllRight"), "align-right"),
       ...(["top", "middle", "bottom"] as const).map((v): MenuItem => {
@@ -5645,7 +5660,9 @@ export class TableEditor {
           run: () => keep(vAlignAll(this.table, val)),
         };
       }),
-      { separator: true },
+      // 列宽也是多选一：自动（没设列宽、按内容排，默认）/ 平均（各列一样宽）/ 撑满（加起来正好是页面宽度）；
+      // 自己拖过的三个都不亮。平均、撑满点了是按现在的页面宽度算好写进去
+      ...widthChips(),
       // 表头行数排成一排（0 1 2 3），菜单矮一些，矮窗口里不用滚。0 是没有表头
       ...Array.from({ length: MAX_HEAD_ROWS + 1 }, (_, i): MenuItem => ({
         chipText: String(i),
@@ -5658,6 +5675,17 @@ export class TableEditor {
       })),
       ...this.captionItems(),
       { separator: true },
+      // 开关都是打勾的行，放在一起：斑马纹、折叠、标题列、冻结、锁定列宽
+      // 斑马纹是另一个开关，哪种样式都能加（#28）；切到和设置一样时就去掉表格自己的，跟着设置走
+      {
+        title: t("zebra"),
+        icon: "rows-3",
+        checked: this.zebraOn(),
+        run: () => {
+          const next = !this.zebraOn();
+          keep(setTableLook(this.table, { zebra: next === (this.root.dataset.defZebra === "1") ? null : next }));
+        },
+      },
       {
         title: t("foldTable"),
         icon: "chevrons-down-up",
@@ -5673,21 +5701,15 @@ export class TableEditor {
       // 冻结是标题列的选项：标题列开着才出现
       // 从列菜单冻结了好几列时也算勾着：再点一下是取消冻结
       ...(tb.meta.headerCol ? [{ title: t("freezeHeaderCol"), icon: "pin", checked: frozenCols(tb) > 0, run: () => keep(frozenCols(this.table) > 0 ? setFreeze(this.table, null) : setTableLook(this.table, { freeze: true })) }] : []),
-      { separator: true },
-      { title: t("distributeCols"), icon: "columns-3", ...lockedWhy, run: () => keep(setWidths(this.table, this.colWidths().map((_, _i, all) => all.reduce((a, b) => a + b, 0) / all.length))) },
-      { title: t("fitWidth"), icon: "move-horizontal", ...lockedWhy, run: () => keep(setWide(setWidths(this.table, this.fitWidths()), false)) },
-      // 没拖过列宽、没上过色时不出现（灰着不说原因，会被当成功能坏了）
-      ...(tb.meta.w?.some((x) => x != null) ? [{ title: t("autoWidthAll"), icon: "move-horizontal", ...lockedWhy, run: () => keep(autoWidthAll(this.table)) }] : []),
       { title: t("lockColWidth"), icon: "lock", checked: tb.meta.lock === 1, run: () => keep(setColLock(this.table, this.table.meta.lock !== 1)) },
-      ...(Object.keys(tb.meta.bg ?? {}).length || Object.keys(tb.meta.fg ?? {}).length ? [{ title: t("clearAllBg"), icon: "paintbrush", run: () => keep(clearAllBg(this.table)) }] : []),
       { separator: true },
       { title: t("copyTable"), icon: "copy", run: () => this.copyWhole(false) },
       // 移动表格用：复制整张表（带样式）再删掉。不能删表的地方（没有删除入口）不出现
       ...(this.host.onDeleteTable ? [{ title: t("cutTable"), icon: "scissors", run: () => this.copyWhole(false, true) }] : []),
       { title: t("copyMarkdown"), icon: "file-code", run: () => this.copyWhole(true) },
+      ...(Object.keys(tb.meta.bg ?? {}).length || Object.keys(tb.meta.fg ?? {}).length ? [{ title: t("clearAllBg"), icon: "paintbrush", run: () => keep(clearAllBg(this.table)) }] : []),
       ...(this.host.indentTable
         ? [
-            { separator: true },
             // 表格上方是列表项才能缩进、本来在列表里才能减少缩进：用不了的不出现
             ...([1, -1] as const).filter((dir) => this.host.canIndentTable?.(dir)).map((dir): MenuItem => ({
               title: t(dir > 0 ? "indentTable" : "outdentTable"),
@@ -5916,7 +5938,10 @@ export class TableEditor {
     b.disabled = false;
     b.classList.add("is-disabled");
     b.setAttribute("aria-disabled", "true");
-    b.title = why;
+    // 排成一排的小按钮、图标靠 aria-label 显示提示（Obsidian 的），原因接在名字后面；普通菜单项用 title。两个都写会冒出两个提示
+    const label = b.getAttribute("aria-label");
+    if (label) b.setAttribute("aria-label", label + t("styleTipSep") + why);
+    else b.title = why;
     b.addEventListener("click", (ev) => {
       ev.preventDefault();
       this.host.notice?.(why);
@@ -6442,7 +6467,6 @@ export class TableEditor {
             b.type = "button";
             b.dataset.bg = color;
             b.setAttribute("aria-label", t(color));
-            b.title = t(color);
             b.addEventListener("click", () => {
               openColors = null;
               change(recolorOption(this.table, c, cur, color), { v: cur, at: "swatch" });
@@ -6711,12 +6735,13 @@ export class TableEditor {
         b.className = "ggt-size-chip" + (item.checked ? " is-checked" : "");
         b.textContent = item.chipText ?? "A";
         if (item.chipGap) b.classList.add("is-gap");
+        if (item.chipDot) b.classList.add("has-dot");
         // 写着两个字以上的（表标题、表注）按字宽排
         if ((item.chipText?.length ?? 0) > 1 && item.chipGap !== undefined) b.classList.add("is-wide");
         if (item.sizeChip) b.setCssProps({ "--ggt-chip": String(item.sizeChip) });
         b.disabled = !!item.disabled;
+        // 只写 aria-label：Obsidian 会拿它显示提示，再写 title 会冒出第二个（系统的）提示
         b.setAttribute("aria-label", item.title ?? "");
-        b.title = item.title ?? "";
         if (this.explainDisabled(b, item)) continue;
         b.addEventListener("click", () => {
           this.closePopover();
@@ -6736,8 +6761,8 @@ export class TableEditor {
           b.dataset.fg = item.swatch;
           b.textContent = "A";
         } else b.dataset.bg = item.swatch;
+        // 只写 aria-label：Obsidian 会拿它显示提示，再写 title 会冒出第二个（系统的）提示
         b.setAttribute("aria-label", item.title ?? "");
-        b.title = item.title ?? "";
         b.addEventListener("click", () => {
           this.closePopover();
           item.run?.();
@@ -6745,20 +6770,25 @@ export class TableEditor {
         continue;
       }
       if (item.inline && item.run) {
-        if (!swatches || !swatches.classList.contains("ggt-menu-icons")) {
+        if (!swatches || !swatches.classList.contains("ggt-menu-icons") || item.rowLabel) {
           swatches = pop.appendChild(doc.createElement("div"));
-          swatches.className = "ggt-menu-icons";
+          swatches.className = "ggt-menu-icons" + (item.rowLabel ? " is-chips" : "");
+          if (item.rowLabel) {
+            const label = swatches.appendChild(doc.createElement("span"));
+            label.className = "ggt-menu-sizes-label";
+            label.textContent = item.rowLabel;
+          }
         }
         // 第二组（比如上下对齐接在左右对齐后面）中间留一道竖线
-        if (item.inline && swatches.childElementCount && (swatches.lastElementChild as HTMLElement).dataset.group !== (item.icon?.startsWith("align-vertical") ? "v" : "h")) swatches.appendChild(doc.createElement("span")).className = "ggt-menu-icons-sep";
+        if (item.inline && swatches.querySelector("button") && (swatches.lastElementChild as HTMLElement).dataset.group !== (item.icon?.startsWith("align-vertical") ? "v" : "h")) swatches.appendChild(doc.createElement("span")).className = "ggt-menu-icons-sep";
         const b = swatches.appendChild(doc.createElement("button"));
         b.type = "button";
         b.className = "ggt-menu-item is-icon" + (item.checked ? " is-checked" : "");
         b.dataset.group = item.icon?.startsWith("align-vertical") ? "v" : "h";
         b.disabled = !!item.disabled;
         b.setAttribute("role", "menuitem");
+        // 只写 aria-label：Obsidian 会拿它显示提示，再写 title 会冒出第二个（系统的）提示
         b.setAttribute("aria-label", item.title ?? "");
-        b.title = item.title ?? "";
         if (item.icon && this.host.setIcon) this.host.setIcon(b, item.icon);
         else b.textContent = (item.title ?? "").slice(0, 2);
         b.addEventListener("click", () => {
@@ -6811,6 +6841,12 @@ export class TableEditor {
       });
     }
     if (pop.lastElementChild?.classList.contains("ggt-menu-sep")) pop.lastElementChild.remove();
+    // 两排以上带名字的（整表菜单：样式、行距、文字大小、对齐、表头行数、列宽）：名字对成一列，按钮都从同一条竖线开始
+    const rowLabels = Array.from(pop.querySelectorAll<HTMLElement>(".ggt-menu-sizes-label"));
+    if (rowLabels.length >= 2) {
+      pop.classList.add("is-label-col");
+      pop.setCssProps({ "--ggt-label-w": Math.ceil(Math.max(...rowLabels.map((l) => l.getBoundingClientRect().width))) + "px" });
+    }
     // 放在点击处，超出可见区域就往回挪。手机上键盘弹着时窗口底部被挡住，按 visualViewport 算可见区域；
     // 菜单比可见区域还高就限高、里面滚动，顶边不再跑到状态栏后面
     const place = () => {
