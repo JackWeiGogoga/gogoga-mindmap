@@ -16,7 +16,7 @@
 import { type ColorMemory } from "../core/color-palette";
 import { createFormatBar } from "../core/format-bar";
 import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, colName, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, ROW_MIN_H, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
-import { headRows, setFolded, setColLock, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, cellAlignOf, setCellAlign, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, frozenCols, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
+import { firstMovable, headRows, setFolded, setColLock, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, cellAlignOf, setCellAlign, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, frozenCols, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { filterRows, safeWhileFiltered } from "../core/rowfilter";
 import { CARD_MAX_W, CARD_MIN_W, CARD_WIDTHS, autoCover, cardLayout, cardWidth, hasImage, isCardView, setCardCover, setCardField, setCardView, setCardWidth } from "../core/cards";
 import { COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
@@ -1107,7 +1107,7 @@ export class TableEditor {
         this.openFilter();
         return true;
       case "insert-row-above":
-        if (r.r1 === 0) return false;
+        if (r.r1 < firstMovable(tb)) return false;
         this.apply(insertRows(tb, r.r1, rows), { r: r.r1, c: p.c });
         return true;
       case "insert-row-below":
@@ -1120,7 +1120,7 @@ export class TableEditor {
         else this.apply(insertCols(tb, r.c2 + 1, cols), { r: p.r, c: r.c2 + 1 });
         return true;
       case "duplicate-row":
-        if (p.r === 0) return false;
+        if (p.r < firstMovable(tb)) return false;
         this.apply(duplicateRow(tb, p.r), { r: p.r + 1, c: p.c });
         return true;
       case "duplicate-col":
@@ -1134,7 +1134,7 @@ export class TableEditor {
           this.apply(n, { r: 0, c: p.c });
           return true;
         }
-        if (r.r1 === 0 || rowCount(tb) - rows < 2) return false;
+        if (r.r1 < firstMovable(tb) || rowCount(tb) - rows < 2) return false;
         if (deleteRow(tb, r.r2) === tb) return false;
         let n = tb;
         for (let i = r.r2; i >= r.r1; i--) n = deleteRow(n, i);
@@ -1422,7 +1422,10 @@ export class TableEditor {
 
   private stickHeader(): void {
     const head = this.tableEl.tHead;
-    if (!head) return;
+    if (!head) {
+      this.root.classList.remove("is-stuck", "is-native-stick", "is-sd");
+      return;
+    }
     const outer = this.outer;
     let offset = 0;
     if (outer) {
@@ -1613,18 +1616,19 @@ export class TableEditor {
       if (w) col.style.width = `${w}px`;
       if (set.length) col.setCssProps({ "--ggt-pct": `${(((w || avg) / total) * 100).toFixed(3)}%` });
     }
-    const thead = this.tableEl.appendChild(doc.createElement("thead"));
+    // 表头可以有几行（注释里的 head）：都放进 thead，一起吸顶。没有表头（head 0）就不建 thead，第一行也放进 tbody
+    const head = headRows(tb);
+    this.root.classList.toggle("is-no-head", head === 0);
+    const thead = head > 0 ? this.tableEl.appendChild(doc.createElement("thead")) : null;
     // 表头格子是新建的，还没挪过（render 最后的 stickHeader 会按现在的滚动位置再挪）
     this.headShift = 0;
     const tbody = this.tableEl.appendChild(doc.createElement("tbody"));
-    // 表头可以有几行（注释里的 head）：都放进 thead，一起吸顶
-    const head = headRows(tb);
     // 冻结前几列（标题列那个开关是冻结 1 列，列菜单能冻结到任意一列）
     const frz = frozenCols(tb);
     const freeze = frz > 0;
     this.root.classList.toggle("is-freeze", freeze);
     for (let r = 0; r < rows; r++) {
-      const tr = (r < head ? thead : tbody).appendChild(doc.createElement("tr"));
+      const tr = (r < head && thead ? thead : tbody).appendChild(doc.createElement("tr"));
       // 搜索着：没对上的行藏起来（格子照常建，行号、选区、合并都不变）
       if (this.shown && !this.shown.has(r)) tr.className = "ggt-filtered-out";
       // 拖过行高的行：这一行按设的高度画，超出的字藏起来（跨几行的合并格不限，见下面 is-rh）
@@ -5243,10 +5247,12 @@ export class TableEditor {
       // 合成事件
     }
     const marked = () => Array.from(this.tableEl.querySelectorAll<HTMLElement>(row ? `.ggt-cell[data-r="${from}"]` : `.ggt-cell[data-c="${from}"]`));
+    /** 能拖的行从第几行开始：有表头时第 0 行不动 */
+    const top = firstMovable(this.table);
     /** 指针落在第几条缝上（0 = 第一行 / 列前面），返回挪过去以后的下标 */
     const slotAt = (x: number, y: number): { index: number; at: number } => {
       const cells = row
-        ? Array.from({ length: rowCount(this.table) - 1 }, (_, i) => this.cellEl({ r: i + 1, c: 0 }))
+        ? Array.from({ length: rowCount(this.table) - top }, (_, i) => this.cellEl({ r: i + top, c: 0 }))
         : Array.from({ length: colCount(this.table) }, (_, c) => this.cellEl({ r: 0, c }));
       const rects = cells.map((c) => c?.getBoundingClientRect()).filter((r): r is DOMRect => !!r);
       let slot = rects.length;
@@ -5270,13 +5276,13 @@ export class TableEditor {
             : this.rtl
               ? rects[rects.length - 1].left
               : rects[rects.length - 1].right;
-      // 行的下标从 1 开始（第 0 行是表头）
-      const fromIdx = row ? from - 1 : from;
+      // 行的下标从 top 开始（有表头时第 0 行是表头）
+      const fromIdx = row ? from - top : from;
       const dest = slot > fromIdx ? slot - 1 : slot;
-      return { index: row ? dest + 1 : dest, at: edge };
+      return { index: row ? dest + top : dest, at: edge };
     };
     // 表头必须在第一行：表头的行手柄拖不动，只能点开菜单
-    const fixed = row && from === 0;
+    const fixed = row && from < top;
     const move = (e: PointerEvent) => {
       if (fixed) return;
       if (!dragging) {
@@ -5640,15 +5646,15 @@ export class TableEditor {
         };
       }),
       { separator: true },
-      // 表头行数排成一排（1 2 3），菜单矮一些，矮窗口里不用滚
-      ...Array.from({ length: MAX_HEAD_ROWS }, (_, i): MenuItem => ({
-        chipText: String(i + 1),
+      // 表头行数排成一排（0 1 2 3），菜单矮一些，矮窗口里不用滚。0 是没有表头
+      ...Array.from({ length: MAX_HEAD_ROWS + 1 }, (_, i): MenuItem => ({
+        chipText: String(i),
         rowLabel: i === 0 ? t("headerRows") : undefined,
-        title: t("headerRowsN").replace("{n}", String(i + 1)),
-        checked: headRows(tb) === i + 1,
-        disabled: headRows(tb) !== i + 1 && !canSetHead(tb, i + 1),
-        why: rowCount(tb) - (i + 1) < 1 ? t("whyHeadRowsFew").replace("{n}", String(i + 1)) : t("whyHeadRowsMerge").replace("{n}", String(i + 1)),
-        run: () => keep(setTableLook(this.table, { head: i + 1 })),
+        title: i === 0 ? t("headerRowsNone") : t("headerRowsN").replace("{n}", String(i)),
+        checked: headRows(tb) === i,
+        disabled: headRows(tb) !== i && !canSetHead(tb, i),
+        why: rowCount(tb) - i < 1 ? t("whyHeadRowsFew").replace("{n}", String(i)) : t("whyHeadRowsMerge").replace("{n}", String(i)),
+        run: () => keep(setTableLook(this.table, { head: i })),
       })),
       ...this.captionItems(),
       { separator: true },
@@ -5656,8 +5662,8 @@ export class TableEditor {
         title: t("foldTable"),
         icon: "chevrons-down-up",
         checked: tb.meta.fold === 1,
-        disabled: tb.meta.fold !== 1 && rowCount(tb) <= headRows(tb),
-        why: t("whyFoldNoRows"),
+        disabled: tb.meta.fold !== 1 && (headRows(tb) === 0 || rowCount(tb) <= headRows(tb)),
+        why: headRows(tb) === 0 ? t("whyFoldNoHead") : t("whyFoldNoRows"),
         run: () => {
           this.localUnfold = false;
           keep(setFolded(this.table, this.table.meta.fold !== 1));
@@ -5923,7 +5929,7 @@ export class TableEditor {
     const head = p.r < headRows(tb);
     return [
       ...this.insertRowItems(p),
-      { title: t("duplicateRow"), icon: "copy-plus", disabled: p.r === 0, why: t("whyDupHead"), run: () => this.apply(duplicateRow(tb, p.r), { r: p.r + 1, c: p.c }) },
+      { title: t("duplicateRow"), icon: "copy-plus", disabled: p.r < firstMovable(tb), why: t("whyDupHead"), run: () => this.apply(duplicateRow(tb, p.r), { r: p.r + 1, c: p.c }) },
       { separator: true },
       { title: t("moveRowUp"), icon: "arrow-up", disabled: head || moveRow(tb, p.r, p.r - 1) === tb, run: () => this.apply(moveRow(tb, p.r, p.r - 1), { r: p.r - 1, c: p.c }) },
       { title: t("moveRowDown"), icon: "arrow-down", disabled: head || moveRow(tb, p.r, p.r + 1) === tb, run: () => this.apply(moveRow(tb, p.r, p.r + 1), { r: p.r + 1, c: p.c }) },
@@ -5936,7 +5942,7 @@ export class TableEditor {
       })(),
       { separator: true },
       // 选中了好几行时和插入一样按选区来
-      this.isMulti() ? this.deleteItems(p)[0] : { title: p.r === 0 ? t("deleteHeadRow") : t("deleteRow"), icon: "trash-2", danger: true, disabled: deleteRow(tb, p.r) === tb, run: () => this.apply(deleteRow(tb, p.r), { r: Math.min(p.r, rowCount(tb) - 2), c: p.c }) },
+      this.isMulti() ? this.deleteItems(p)[0] : { title: p.r < firstMovable(tb) ? t("deleteHeadRow") : t("deleteRow"), icon: "trash-2", danger: true, disabled: deleteRow(tb, p.r) === tb, run: () => this.apply(deleteRow(tb, p.r), { r: Math.min(p.r, rowCount(tb) - 2), c: p.c }) },
     ];
   }
 
@@ -6116,10 +6122,10 @@ export class TableEditor {
     const cols = r.c2 - r.c1 + 1;
     return [
       {
-        title: rows > 1 ? t("deleteRows").replace("{n}", String(rows)) : r.r1 === 0 ? t("deleteHeadRow") : t("deleteRow"),
+        title: rows > 1 ? t("deleteRows").replace("{n}", String(rows)) : r.r1 < firstMovable(tb) ? t("deleteHeadRow") : t("deleteRow"),
         icon: "trash-2",
         danger: true,
-        disabled: rows === 1 ? deleteRow(tb, r.r1) === tb : r.r1 === 0 || rowCount(tb) - rows < 2 || deleteRow(tb, r.r2) === tb,
+        disabled: rows === 1 ? deleteRow(tb, r.r1) === tb : r.r1 < firstMovable(tb) || rowCount(tb) - rows < 2 || deleteRow(tb, r.r2) === tb,
         run: () => this.runCommand("delete-row"),
       },
       {
@@ -6142,7 +6148,7 @@ export class TableEditor {
     const item = (one: "insertRowAbove" | "insertRowBelow", many: "insertRowsAbove" | "insertRowsBelow", icon: string, at: number): MenuItem =>
       this.countItem(icon, { value: k, max: INSERT_ROWS_MAX, title: (n) => t(n > 1 ? many : one).replace("{n}", String(n)), run: (n) => this.apply(insertRows(tb, at, n), { r: at, c: p.c }) });
     return [
-      { ...item("insertRowAbove", "insertRowsAbove", "arrow-up-to-line", top), disabled: top === 0 },
+      { ...item("insertRowAbove", "insertRowsAbove", "arrow-up-to-line", top), disabled: top < firstMovable(tb) },
       item("insertRowBelow", "insertRowsBelow", "arrow-down-to-line", bottom + 1),
     ];
   }
@@ -6529,7 +6535,7 @@ export class TableEditor {
     };
     draw();
     // 放在这一列表头下面；下面放不下放上面；手机键盘弹出时跟着可见区域重新放
-    const anchor = this.cellEl({ r: headRows(this.table) - 1, c }) ?? this.root;
+    const anchor = this.cellEl({ r: Math.max(0, headRows(this.table) - 1), c }) ?? this.root;
     const win = doc.defaultView ?? window;
     const place = () => {
       if (this.popover !== pop) return;
@@ -7026,7 +7032,7 @@ export class TableEditor {
       } else return;
       ev.stopPropagation();
     });
-    const anchor = this.cellEl({ r: headRows(tb) - 1, c: p.c }) ?? this.root;
+    const anchor = this.cellEl({ r: Math.max(0, headRows(tb) - 1), c: p.c }) ?? this.root;
     const ar = anchor.getBoundingClientRect();
     const vw = doc.documentElement.clientWidth;
     const vh = doc.documentElement.clientHeight;
@@ -7165,7 +7171,7 @@ export class TableEditor {
       if (ok.disabled) return;
       const src = input.value.trim();
       this.closePopover();
-      this.apply(setFormula(this.table, c, src, places), this.sel ?? { r: headRows(this.table) - 1, c });
+      this.apply(setFormula(this.table, c, src, places), this.sel ?? { r: Math.max(0, headRows(this.table) - 1), c });
       this.input.focus();
     };
     cancel.addEventListener("click", close);
@@ -7198,7 +7204,7 @@ export class TableEditor {
       ev.stopPropagation();
     });
     // 挂在这一列表头（最后一行）下面，放不下就往上、往左挪
-    const anchor = this.cellEl({ r: headRows(tb) - 1, c }) ?? this.root;
+    const anchor = this.cellEl({ r: Math.max(0, headRows(tb) - 1), c }) ?? this.root;
     const ar = anchor.getBoundingClientRect();
     const vw = doc.documentElement.clientWidth;
     const vh = doc.documentElement.clientHeight;

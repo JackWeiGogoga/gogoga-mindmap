@@ -273,7 +273,7 @@ function sanitizeMeta(raw: Record<string, unknown>): TableMeta {
     else delete meta.trunc;
   }
   if (raw.wide !== undefined && raw.wide !== 1) delete meta.wide;
-  if (raw.head !== undefined && !(raw.head === 2 || raw.head === 3)) delete meta.head;
+  if (raw.head !== undefined && !(raw.head === 0 || raw.head === 2 || raw.head === 3)) delete meta.head;
   if (raw.calc !== undefined) {
     const calc = Array.isArray(raw.calc) ? raw.calc.map((x) => ((CALCS as readonly unknown[]).includes(x) ? (x as Calc) : null)) : [];
     if (calc.some(Boolean)) meta.calc = calc;

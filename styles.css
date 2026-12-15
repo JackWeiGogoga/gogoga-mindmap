@@ -2983,6 +2983,8 @@ body { --ggt-styles-loaded: 1; }
 .ggt .ggt-table tbody .ggt-cell:first-child:not([data-c="0"]) { font-family: inherit !important; font-style: inherit !important; font-variant: inherit !important; }
 .ggt .ggt-table tbody .ggt-cell:first-child:not([data-c="0"]):not(.is-total-row) { font-weight: inherit !important; }
 .ggt .ggt-table thead .ggt-cell { border-top: 1px solid var(--ggt-line); background: var(--ggt-head-bg); font-weight: var(--font-semibold, 600); }
+/* 没有表头（head 0）：顶上的边框画在第一行上 */
+.ggt.is-no-head .ggt-table tbody tr:first-child .ggt-cell { border-top: 1px solid var(--ggt-line); }
 .ggt .ggt-cell[data-align="center"] { text-align: center; }
 .ggt .ggt-cell[data-valign="middle"] { vertical-align: middle; }
 .ggt .ggt-cell[data-valign="bottom"] { vertical-align: bottom; }
@@ -3068,6 +3070,7 @@ body { --ggt-styles-loaded: 1; }
 /* 预设：极简线（只有横线，表头下面一道深线） */
 .ggt[data-preset="minimal"] .ggt-cell { border-left: 0 !important; border-right: 0; }
 .ggt[data-preset="minimal"] thead .ggt-cell { background: transparent; border-top: 0; border-bottom: 1.5px solid var(--text-normal); }
+.ggt.is-no-head[data-preset="minimal"] .ggt-table tbody tr:first-child .ggt-cell { border-top: 0; }
 
 /* 列宽线：鼠标靠近任意两列之间的竖线时出现，贯穿整张表 */
 .ggt-resize {
@@ -3542,6 +3545,8 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt[data-preset="academic"] .ggt-cell { border-left: 0 !important; border-right: 0; border-bottom: 0; background: transparent; }
 .ggt[data-preset="academic"] thead .ggt-cell { border-top: 1.5px solid var(--text-normal); border-bottom: 1px solid var(--text-normal); background: transparent; }
 .ggt[data-preset="academic"] tbody tr:last-child .ggt-cell { border-bottom: 1.5px solid var(--text-normal); }
+/* 没有表头的三线表：只剩顶线和底线 */
+.ggt.is-no-head[data-preset="academic"] .ggt-table tbody tr:first-child .ggt-cell { border-top: 1.5px solid var(--text-normal); }
 
 /* 跟随主题（#37）：表头底色、表头文字颜色和字重、表头下面那条线、边框都用主题（或 CSS 片段、Style Settings）给 Obsidian 表格设的变量；
    主题没设的就和 Obsidian 默认表格一样（表头不铺底色） */
@@ -3965,6 +3970,10 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt.is-strict[data-preset="academic"] .ggt-table .ggt-cell { border-bottom: 0 !important; }
 .ggt.is-strict[data-preset="academic"] .ggt-table thead .ggt-cell { border-top: 1.5px solid var(--text-normal) !important; border-bottom: 1px solid var(--text-normal) !important; }
 .ggt.is-strict[data-preset="academic"] .ggt-table tbody tr:last-child .ggt-cell { border-bottom: 1.5px solid var(--text-normal) !important; }
+/* 没有表头：顶边框画在第一行上（极简线没有顶线） */
+.ggt.is-strict.is-no-head .ggt-table tbody tr:first-child .ggt-cell { border-top: 1px solid var(--ggt-line) !important; }
+.ggt.is-strict.is-no-head[data-preset="minimal"] .ggt-table tbody tr:first-child .ggt-cell { border-top: 0 !important; }
+.ggt.is-strict.is-no-head[data-preset="academic"] .ggt-table tbody tr:first-child .ggt-cell { border-top: 1.5px solid var(--text-normal) !important; }
 .ggt.ggt.is-strict[data-preset="theme"] .ggt-table thead .ggt-cell:not([data-fg]), .ggt.ggt.is-strict[data-preset="theme"] .ggt-table .ggt-cell.is-head-col:not([data-fg]) { color: var(--table-header-color, var(--text-normal)) !important; }
 .ggt.ggt.is-strict[data-preset="theme"]:not(.is-head-plain) .ggt-table thead .ggt-cell { font-weight: var(--table-header-weight, var(--font-semibold, 600)) !important; }
 .ggt.ggt.is-strict[data-preset="theme"] .ggt-table thead tr:last-child .ggt-cell { border-bottom: var(--table-header-border-width, 1px) solid var(--table-header-border-color, var(--ggt-line)) !important; }

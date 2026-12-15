@@ -3,7 +3,7 @@
  * 增删、移动行列时，注释里按坐标记的东西（底色）和按列记的东西（列宽）跟着挪。
  */
 
-import { type Align, type Calc, type CellColor, type ColType, cellFromSource, cellRef, parseRange, parseRef, rangeRef, type Rect, ROW_MAX_H, ROW_MIN_H, type Table, type TableDensity, type TableMeta, type TableStyle, type VAlign } from "./table";
+import { type Align, type Calc, type CellColor, type ColType, cellFromSource, cellRef, colName, parseRange, parseRef, rangeRef, type Rect, ROW_MAX_H, ROW_MIN_H, type Table, type TableDensity, type TableMeta, type TableStyle, type VAlign } from "./table";
 import { fillSeries } from "./fill";
 import { formatNumber, joinTags, type NumFmt, readDate, reformatDate, reformatNumber, splitTags, trimZeros, type Ymd } from "./coltype";
 import { evalFormula, type FxEmpty, type FxError, type FxNode, formatFx, formulaRefs, fxEmptyOf, fxErrorOf, nameOk, parseFormula, renameInFormula } from "./formula";
@@ -41,20 +41,27 @@ export const rowCount = (t: Table) => t.cells.length;
 /** 表头最多几行 */
 export const MAX_HEAD_ROWS = 3;
 
-/** 表头占几行（注释里的 head，没写是 1）；至少留一行数据 */
+/** 表头占几行（注释里的 head，没写是 1；0 是没有表头，Markdown 的第一行也当普通的行）；至少留一行数据 */
 export function headRows(t: Table): number {
   const h = t.meta.head;
+  if (h === 0) return 0;
   return typeof h === "number" && h > 1 ? Math.max(1, Math.min(h, MAX_HEAD_ROWS, t.cells.length - 1)) : 1;
 }
 
-/** 表头设成 h 行：要有足够的数据行，也不能有合并区域横跨表头和正文的分界线 */
+/** 不能动的第一行：有表头时第一行（Markdown 的表头行）前面不能插、不能挪走；没有表头时都能动 */
+export function firstMovable(t: Table): number {
+  return headRows(t) === 0 ? 0 : 1;
+}
+
+/** 表头设成 h 行：要有足够的数据行，也不能有合并区域横跨表头和正文的分界线。0 是没有表头 */
 export function canSetHead(t: Table, h: number): boolean {
+  if (h === 0) return true;
   if (h < 1 || h > MAX_HEAD_ROWS || t.cells.length - h < 1) return false;
   return !merges(t).some((m) => m.r1 < h && m.r2 >= h);
 }
 
 function withHead(n: Table, h: number): void {
-  if (h > 1) n.meta.head = h;
+  if (h !== 1) n.meta.head = h;
   else delete n.meta.head;
 }
 export const colCount = (t: Table) => t.align.length;
@@ -143,9 +150,9 @@ export function setCell(t: Table, r: number, c: number, text: string): Table {
   return n;
 }
 
-/** 在第 at 行前面插入一行（at = 行数时加在最后）。表头（第 0 行）前面不能插 */
+/** 在第 at 行前面插入一行（at = 行数时加在最后）。表头（第 0 行）前面不能插；没有表头时能插在最前面 */
 export function insertRow(t: Table, at: number): Table {
-  let i = Math.max(1, Math.min(at, rowCount(t)));
+  let i = Math.max(firstMovable(t), Math.min(at, rowCount(t)));
   // 合计行一直在最后：往最后加的行加在它前面
   if (hasTotal(t) && i === rowCount(t)) i = rowCount(t) - 1;
   const n = cloneTable(t);
@@ -163,6 +170,7 @@ export function insertRow(t: Table, at: number): Table {
 export function deleteRow(t: Table, r: number): Table {
   const h = headRows(t);
   if (r === 0 && h === 1) return deleteFirstHeadRow(t);
+  // 没有表头：哪一行都能删（下一行顶上去当 Markdown 的表头行），至少留一行
   if (r < 0 || r >= rowCount(t) || (r >= h && rowCount(t) - h <= 1)) return t;
   const n = cloneTable(t);
   if (r < h) withHead(n, h - 1);
@@ -569,7 +577,11 @@ export function setTableLook(t: Table, look: { style?: TableStyle | null; densit
     if (look.freeze && n.meta.headerCol) n.meta.freeze = 1;
     else delete n.meta.freeze;
   }
-  if (look.head !== undefined) withHead(n, look.head);
+  if (look.head !== undefined) {
+    withHead(n, look.head);
+    // 没有表头就没有「只显示表头」的折叠
+    if (look.head === 0) delete n.meta.fold;
+  }
   if (look.style !== undefined) {
     if (look.style) n.meta.style = look.style;
     else delete n.meta.style;
@@ -583,13 +595,14 @@ export function setTableLook(t: Table, look: { style?: TableStyle | null; densit
     if (look.zebra === null) delete n.meta.zebra;
     else n.meta.zebra = look.zebra ? 1 : 0;
   }
-  return n;
+  // 改了表头行数，列名跟着变（没有表头时是 A、B、C）：公式里引用的列名一起换
+  return look.head !== undefined ? followRenames(t, n) : n;
 }
 
 /** 折叠 / 展开整张表（只显示表头）；没有表头以外的行时折了也没意义，不折 */
 export function setFolded(t: Table, on: boolean): Table {
   if (on === (t.meta.fold === 1)) return t;
-  if (on && rowCount(t) <= headRows(t)) return t;
+  if (on && (headRows(t) === 0 || rowCount(t) <= headRows(t))) return t;
   const n = cloneTable(t);
   if (on) n.meta.fold = 1;
   else delete n.meta.fold;
@@ -793,7 +806,7 @@ export function sortRows(t: Table, c: number, desc: boolean, lastFixed = false, 
 
 /** 在第 r 行下面复制一行（底色一起复制） */
 export function duplicateRow(t: Table, r: number): Table {
-  if (r < 1 || r >= rowCount(t)) return t;
+  if (r < firstMovable(t) || r >= rowCount(t)) return t;
   const n = insertRow(t, r + 1);
   n.cells[r + 1] = t.cells[r].slice();
   for (const key of ["bg", "fg", "fz", "al"] as const) {
@@ -1192,9 +1205,10 @@ export function isFxCell(t: Table, r: number, c: number): boolean {
   return !(hasTotal(t) && r === rowCount(t) - 1);
 }
 
-/** 每列的列名：表头最后一行的文字（合并的取左上角那格），换行算空格 */
+/** 每列的列名：表头最后一行的文字（合并的取左上角那格），换行算空格。没有表头时是列号 A、B、C */
 export function columnNames(t: Table): string[] {
   const r = headRows(t) - 1;
+  if (r < 0) return Array.from({ length: colCount(t) }, (_, c) => colName(c));
   return Array.from({ length: colCount(t) }, (_, c) => {
     const m = mergeAt(t, r, c);
     const src = m ? t.cells[m.r1][m.c1] : (t.cells[r]?.[c] ?? "");
@@ -1456,8 +1470,8 @@ export function subTable(t: Table, rect: Rect): Table {
   };
   const meta: TableMeta = { ...cloneMeta(t.meta) };
   const oldHead = headRows(t);
-  const head = r1 < oldHead ? Math.max(1, oldHead - r1) : 1;
-  if (head > 1) meta.head = head;
+  const head = oldHead === 0 ? 0 : r1 < oldHead ? Math.max(1, oldHead - r1) : 1;
+  if (head !== 1) meta.head = head;
   else delete meta.head;
   meta.w = cols(t.meta.w) as TableMeta["w"];
   meta.opts = cols(t.meta.opts) as TableMeta["opts"];
