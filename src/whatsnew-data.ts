@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.41.0",
+  "date": "2026-12-15",
+  "zh": "### 新增\n- 多了一种结构「表格」：脑图排成一张树状表格，同一层的主题在同一列，上级格子盖住它下面的几行，没有下级的格子一直延伸到最后一列。整张图用：工具栏的结构菜单里选「表格」；只让某个分支用：右键它 →「更多」→「分支结构」→「表格」。分支挂在中心主题左边时，表格往左展开。\n- 表格里用方向键在格子之间走：→ 进下一列，← 回上一级，↑↓ 到正上方、正下方的格子；Tab、Enter 新建的主题直接是格子，折叠、撤销照常用。表格里的主题跟着表格排，不能再单独设结构；备注不展开成卡片（点备注图标看），标注不显示，外框和概要加在整张表外面。多台设备同步的话请都更新，旧版本不认识这种结构，会按默认结构显示。",
+  "en": "### Added\n- New structure: Table. The map is laid out as a tree table: topics at the same level share a column, a parent cell spans the rows below it, and cells without subtopics stretch to the last column. For the whole map, pick Table in the structure menu on the toolbar; for one branch, right-click it → More → Branch structure → Table. A table branch on the left of the central topic grows to the left.\n- Move between cells with the arrow keys: → goes to the next column, ← back to the parent, ↑ and ↓ to the cell right above or below. Topics added with Tab or Enter become cells, and folding and undo work as usual. Topics inside a table follow the table and can't have their own structure; notes stay collapsed (click the note icon), callouts aren't shown, and boundaries and summaries go around the whole table. If you sync across devices, update them all: older versions don't know this structure and show the default one instead."
+ },
+ {
   "version": "1.40.0",
   "date": "2026-12-15",
   "zh": "### 新增\n- 脑图里的表格也可以不要表头（和表格插件 0.55.0 一样，B 站 ZhangLe_1949101 建议）：表格左上角菜单「表头行数」选 0，第一行就画成普通的行，不加粗、没有底色；能在它上面插行、删掉、拖动，排序、合计也算上它。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-13",
   "zh": "### 新增\n- 节点里的表格插入行、列时可以输入数字（群友反馈）：右键菜单里「插入行」「插入列」右边多了一个数字框，写 10 就一次插 10 行。",
   "en": "### Added\n- Type how many rows or columns to insert in tables inside nodes (group chat feedback): the insert row / column items in the right-click menu now have a number box. Type 10 to insert 10 at once."
- },
- {
-  "version": "1.34.0",
-  "date": "2026-12-13",
-  "zh": "### 新增\n- 导出为 XMind（群友反馈）：视图菜单（右上角 ⋯）或命令「导出为 XMind」，存成 `.xmind` 文件，图片打包在里面，别人用 XMind 打开能接着编辑。节点、备注、颜色、折叠、结构、外框、概要、标注、关联线、自由主题都带过去；有内容变了样（比如节点里的表格放进了备注），导出完会列出来。\n\n### 修复\n- 打开、转换 `.xmind` 文件时，新版 XMind 里给主题填的颜色没带过来。",
-  "en": "### Added\n- Export as XMind (group chat feedback): from the view menu (⋯ in the top-right corner) or the \"Export as XMind\" command. Images are packed into the `.xmind` file, so others can open it in XMind and keep editing. Topics, notes, colors, folding, structure, boundaries, summaries, callouts, relationships and floating topics come along; if anything changed (for example, a table in a node moved to the note), a notice lists it after the export.\n\n### Fixed\n- Opening or converting `.xmind` files from recent XMind versions dropped the fill color of topics."
  }
 ];
