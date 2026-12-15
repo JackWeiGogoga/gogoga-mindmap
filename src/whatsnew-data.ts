@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.42.0",
+  "date": "2026-12-15",
+  "zh": "### 新增\n- 脑图里的表格加了「无边框」样式（和表格插件 0.56.0 一样）：一条线都没有，适合多栏排版；编辑时鼠标移上去显示淡淡的虚线，阅读视图、导出 PDF 里没有线。\n\n### 改进\n- 脑图里表格左上角的菜单整理了一遍（和表格插件 0.56.0 一样）：样式、行距、文字大小、对齐、列宽、表头行数都排成一排按钮，名字在左边对成一列；开关放在一起。样式改名为网格、极简、三线表、无边框、主题；去掉「跟随设置」，设置里选的那个带小圆点；列宽变成自动、平均、撑满三选一。\n\n### 修复\n- 脑图里表格菜单的按钮鼠标停上去冒出两个一样的提示。",
+  "en": "### Added\n- Tables in mind maps get the **None** style (same as gogoga Table 0.56.0): no lines at all, handy for side-by-side layouts; faint dashed lines show while you hover to edit, none in reading view or PDF export.\n\n### Changed\n- The table menu for tables in mind maps is tidier (same as gogoga Table 0.56.0): style, row spacing, text size, align, column widths and header rows are each one row of buttons with names lined up on the left, and the toggles sit together. Styles are renamed Grid, Minimal, 3-line, None and Theme; \"Follow settings\" is gone and the button chosen in settings has a small dot; column widths are a choice of Auto, Even and Fit.\n\n### Fixed\n- Buttons in the table menu for tables in mind maps showed the same tooltip twice."
+ },
+ {
   "version": "1.41.0",
   "date": "2026-12-15",
   "zh": "### 新增\n- 多了一种结构「表格」：脑图排成一张树状表格，同一层的主题在同一列，上级格子盖住它下面的几行，没有下级的格子一直延伸到最后一列。整张图用：工具栏的结构菜单里选「表格」；只让某个分支用：右键它 →「更多」→「分支结构」→「表格」。分支挂在中心主题左边时，表格往左展开。\n- 表格里用方向键在格子之间走：→ 进下一列，← 回上一级，↑↓ 到正上方、正下方的格子；Tab、Enter 新建的主题直接是格子，折叠、撤销照常用。表格里的主题跟着表格排，不能再单独设结构；备注不展开成卡片（点备注图标看），标注不显示，外框和概要加在整张表外面。多台设备同步的话请都更新，旧版本不认识这种结构，会按默认结构显示。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-14",
   "zh": "### 修复\n- 设置「查看备注窗口的默认大小」对新建备注不起作用，添加备注时打开的编辑框总是一样大（#86，caomei2015 反馈）。现在也按设置的大小打开，留空时和以前一样。",
   "en": "### Fixed\n- \"Default size of the note window\" was ignored when adding a note, so the editor always opened at the same size (#86, reported by caomei2015). It now opens at the size you set; if you leave the setting empty, nothing changes."
- },
- {
-  "version": "1.35.0",
-  "date": "2026-12-13",
-  "zh": "### 新增\n- 节点里的表格插入行、列时可以输入数字（群友反馈）：右键菜单里「插入行」「插入列」右边多了一个数字框，写 10 就一次插 10 行。",
-  "en": "### Added\n- Type how many rows or columns to insert in tables inside nodes (group chat feedback): the insert row / column items in the right-click menu now have a number box. Type 10 to insert 10 at once."
  }
 ];

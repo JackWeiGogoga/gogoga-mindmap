@@ -4,6 +4,17 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.42.0] - 2026-12-15
+
+### Added
+- Tables in mind maps get the **None** style (same as gogoga Table 0.56.0): no lines at all, handy for side-by-side layouts; faint dashed lines show while you hover to edit, none in reading view or PDF export.
+
+### Changed
+- The table menu for tables in mind maps is tidier (same as gogoga Table 0.56.0): style, row spacing, text size, align, column widths and header rows are each one row of buttons with names lined up on the left, and the toggles sit together. Styles are renamed Grid, Minimal, 3-line, None and Theme; "Follow settings" is gone and the button chosen in settings has a small dot; column widths are a choice of Auto, Even and Fit.
+
+### Fixed
+- Buttons in the table menu for tables in mind maps showed the same tooltip twice.
+
 ## [1.41.0] - 2026-12-15
 
 ### Added
@@ -1934,7 +1945,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.41.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.42.0...HEAD
+[1.42.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.41.0...1.42.0
 [1.41.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.40.0...1.41.0
 [1.40.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.39.0...1.40.0
 [1.39.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.38.0...1.39.0
