@@ -845,6 +845,28 @@ body { --gg-mm-styles-loaded: 1; }
   border-radius: 4px;
 }
 
+/* ---------- 表格结构的格子（layout-table.ts） ----------
+   节点框撑满排版给的格子（--mm-cell-w / --mm-cell-h，量自然尺寸前 canvas 会先撤掉 is-cell）。
+   格子线用 outline 画在框里面，不改框的大小；相邻格子在排版里叠 1px，两条线落在同一处 */
+.gg-mm-root .gg-mm-node.is-cell {
+  width: var(--mm-cell-w) !important;
+  height: var(--mm-cell-h);
+  max-width: none;
+  border-color: transparent;
+  border-radius: 0;
+  outline: 1px solid var(--mm-line);
+  outline-offset: -1px;
+}
+/* 选中、悬停的格子浮到邻格上面，选中框不被盖住 */
+.gg-mm-root .gg-mm-node.is-cell:hover,
+.gg-mm-root .gg-mm-node.is-cell.is-selected,
+.gg-mm-root .gg-mm-node.is-cell.is-editing { z-index: 1; }
+/* 折叠按钮压在格子朝子节点那条边线的正中，没有短线 */
+.gg-mm-node.is-cell .mm-toggle { --mm-toggle-off: -8px; top: 50%; }
+.gg-mm-node.is-cell .mm-toggle::before { display: none; }
+/* 表格里不画概要，概要主题有节点框也藏起来 */
+.gg-mm-node.is-unplaced { display: none; }
+
 /* ---------- 工具栏 ---------- */
 /* 类名带 gg-：.mm-toolbar 和 markmap（Mindmap NextGen 等插件）撞名，两边样式会互相影响（#63） */
 

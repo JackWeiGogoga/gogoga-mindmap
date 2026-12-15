@@ -65,9 +65,15 @@ function assignLayouts(root: MindNode, structure: Structure, seed: number): Mind
   const isAxis = (s: string) => s.startsWith("timeline-") || s.startsWith("fishbone");
   /** 子节点沿主轴排的节点（整图根是时间轴、鱼骨图，或分支设成了它们）：它的子节点是主主题，不能设 */
   const axisRoots = new Set<MindNode>(isAxis(structure) ? [root] : []);
+  /** 表格里面不再嵌别的结构（第一期）：设成表格的分支下面不抽 */
+  const inTable = (n: MindNode) => {
+    for (let a = n.parent; a; a = a.parent) if (a.layout === "table" || (a === root && structure === "table")) return true;
+    return false;
+  };
   walk(root, (n) => {
     if (n === root || !n.children.length) return;
     if (n.parent && axisRoots.has(n.parent)) return;
+    if (inTable(n)) return;
     if (r() < 0.45) {
       // 左右分布只给自由主题（见 floatmap.test.ts），普通分支不抽它
       const pool = BRANCH_LAYOUTS.filter((l) => l !== "mindmap");
@@ -98,12 +104,14 @@ for (const structure of STRUCTS) {
         assert.ok(res.placed.has(n.id), `${where}：${n.text} 没排进去`);
       });
       // 节点和展开的备注互不重叠
-      const rects: { b: Bounds; who: string; owner: MindNode }[] = [];
-      for (const p of res.placed.values()) rects.push({ b: p, who: p.node.text, owner: p.node });
+      const rects: { b: Bounds; who: string; owner: MindNode; cell?: string }[] = [];
+      for (const p of res.placed.values()) rects.push({ b: p, who: p.node.text, owner: p.node, cell: p.cell });
       for (const nt of res.notes) rects.push({ b: nt, who: `${nt.node.text} 的备注`, owner: nt.node });
       for (let i = 0; i < rects.length; i++)
         for (let j = i + 1; j < rects.length; j++) {
           if (rects[i].owner === rects[j].owner) continue;
+          // 同一张表格的格子边框叠在一起（见 table.test.ts）
+          if (rects[i].cell && rects[i].cell === rects[j].cell) continue;
           assert.ok(!hit(rects[i].b, rects[j].b), `${where}：${rects[i].who} 和 ${rects[j].who} 重叠`);
         }
       // 设了结构的分支：子孙都在它那一块里，这一块不压到父节点
@@ -123,6 +131,10 @@ for (const structure of STRUCTS) {
       // 每个设成时间轴、鱼骨图（而且生效）的分支都有自己的主轴，主主题的那一段在里面
       for (const n of set) {
         if (!n.layout!.startsWith("timeline") && n.layout !== "fishbone") continue;
+        // 向上的组织结构图里，往下长的纵向时间轴朝着父节点，排版当没设（layout.ts growsAgainst）
+        let up: MindNode | null = n.parent;
+        while (up && !up.layout) up = up.parent;
+        if (up?.layout === "org-up" && n.layout!.startsWith("timeline-v")) continue;
         const kids = visibleChildren(n);
         if (!kids.length) continue;
         const sp = allSpines(res).find((s) => s.segs.has(kids[0].id));
@@ -216,6 +228,8 @@ function toggleRect(p: { x: number; y: number; w: number; h: number; side: strin
 test("混合结构：分支根节点的折叠按钮不被别的节点压住", () => {
   for (const structure of ["logic-right", "mindmap", "org-down", "tree-right"] as Structure[]) {
     for (const lay of BRANCH_LAYOUTS) {
+      // 表格的折叠按钮压在格子线上（styles.css .is-cell .mm-toggle），本来就盖在子格子上
+      if (lay === "table") continue;
       for (const side of ["right", "left"]) {
         if (side === "left" && structure !== "mindmap") continue;
         const doc = parseMarkdown(`# 根\n\n- 甲\n- 分支 %%${side} layout=${lay}%%\n\t- 第一个主题\n\t\t- 细节\n\t- 第二个\n\t- 第三个比较长的主题\n- 乙\n`);

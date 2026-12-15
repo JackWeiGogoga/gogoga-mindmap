@@ -1011,6 +1011,10 @@ export class MindMapCanvas {
   private naturalSizes = new Map<string, Size>();
   /** 被同层对齐写过 style.width 的节点 */
   private alignedEls = new Set<HTMLElement>();
+  /** 表格结构里撑满格子的节点（is-cell）：量自然尺寸前要先撤掉 */
+  private cellEls = new Set<HTMLElement>();
+  /** 有节点框、但这次没排进去的节点（表格里的概要主题），藏着 */
+  private unplacedEls = new Set<HTMLElement>();
   /** 节点内容的签名，用来判断能否原样复用元素 */
   private elSigs = new WeakMap<HTMLElement, string>();
   /** 只跟「节点里画什么」有关的签名；它没变就别动 DOM 子节点（iframe 重新插入会重新加载） */
@@ -2869,6 +2873,8 @@ export class MindMapCanvas {
     // 同层对齐写上去的宽度先撤掉再量，不然放宽了最大宽度也看不出来；没变就原样写回去
     const aligned = [...this.alignedEls].map((el) => [el, el.style.width] as const);
     for (const [el] of aligned) el.setCssStyles({ width: "" });
+    const cells = [...this.cellEls];
+    for (const el of cells) el.classList.remove("is-cell");
     let changed = false;
     for (const [id, el] of this.els) {
       const s = was.get(id);
@@ -2878,6 +2884,7 @@ export class MindMapCanvas {
       }
     }
     for (const [el, width] of aligned) el.setCssStyles({ width });
+    for (const el of cells) el.classList.add("is-cell");
     if (!changed) return;
     // 大图：视口外的节点用的是以前量的尺寸、按以前的外观估的，整份不要
     this.sizeStore.clear();
@@ -2963,11 +2970,14 @@ export class MindMapCanvas {
       const el = this.els.get(remeasure.id);
       if (el) {
         if (this.alignedEls.delete(el)) el.setCssStyles({ width: "" });
+        if (this.cellEls.delete(el)) el.classList.remove("is-cell");
         this.naturalSizes.set(remeasure.id, { w: el.offsetWidth, h: el.offsetHeight });
       }
     } else {
       for (const el of this.alignedEls) el.setCssStyles({ width: "" });
       this.alignedEls.clear();
+      for (const el of this.cellEls) el.classList.remove("is-cell");
+      this.cellEls.clear();
       this.naturalSizes.clear();
       for (const [id, el] of this.els) this.naturalSizes.set(id, { w: el.offsetWidth, h: el.offsetHeight });
     }
@@ -3036,6 +3046,19 @@ export class MindMapCanvas {
       if (el.dataset.side !== p.side) el.dataset.side = p.side;
       const toggle = p.toggle ?? (p.side === "left" || p.side === "down" || p.side === "up" ? p.side : "right");
       if (el.dataset.toggle !== toggle) el.dataset.toggle = toggle;
+      // 表格的格子：节点框撑满排版给的格子（量尺寸前会先撤掉，见 reflow）；折叠按钮压在格子右边线上，不用算空当
+      if (p.cell) {
+        const cw = `${round2(p.w)}px`;
+        const ch = `${round2(p.h)}px`;
+        if (el.style.getPropertyValue("--mm-cell-w") !== cw) el.style.setProperty("--mm-cell-w", cw);
+        if (el.style.getPropertyValue("--mm-cell-h") !== ch) el.style.setProperty("--mm-cell-h", ch);
+        if (!this.cellEls.has(el)) {
+          el.classList.add("is-cell");
+          this.cellEls.add(el);
+        }
+        continue;
+      }
+      if (this.cellEls.delete(el)) el.classList.remove("is-cell");
       // 折叠按钮默认离节点 10px；「间距」调小后子节点离得近，按钮会压到子节点上、被挡住一块（zhiqiang 反馈）。
       // 这里给出空当有多宽，放不下默认距离时样式把按钮放到空当正中（按钮大小桌面、触屏不同，在样式里算）
       // 折叠后没有子节点可量：按展开时子节点会离多远算，按钮不至于一折叠就往外跳（群友反馈）
@@ -3046,12 +3069,23 @@ export class MindMapCanvas {
         else el.style.removeProperty("--mm-toggle-space");
       }
     }
+    // 表格里不画概要，概要主题没排进去：有节点框也藏起来（不然停在上次的位置或左上角）
+    const anyCell = this.cellEls.size > 0;
+    for (const [id, el] of this.els) {
+      const off = anyCell && !this.layout.placed.has(id);
+      if (off !== this.unplacedEls.has(el)) {
+        el.classList.toggle("is-unplaced", off);
+        if (off) this.unplacedEls.add(el);
+        else this.unplacedEls.delete(el);
+      }
+    }
     // 中心主题的主轴和设了自己结构（时间轴、鱼骨图）的分支各自的主轴
     const spines = allSpines(this.layout);
 
     let edgeIndex = 0;
     const cover = this.virtual ? this.covered : null;
-    const anchorBottom = (p: Placed) => isUnderlineAt(theme, p.node.depth - base.depth) && (!p.node.color || p.node.color === NO_FILL);
+    // 表格的格子四边都有框，连线照常接在左右边的正中
+    const anchorBottom = (p: Placed) => !p.cell && isUnderlineAt(theme, p.node.depth - base.depth) && (!p.node.color || p.node.color === NO_FILL);
     for (const child of this.layout.placed.values()) {
       const parentNode = child.node.parent;
       if (!parentNode) continue;
@@ -3061,6 +3095,8 @@ export class MindMapCanvas {
       if (!parent) continue;
       // 大图：只画建了 DOM 的那片范围里的连线
       if (cover && !edgeInRect(parent, child, cover)) continue;
+      // 同一张表格里的格子拼在一起，不画连线（表格的根格子和表格外面的父节点照常连）
+      if (child.cell && child.cell === parent.cell) continue;
       // 时间轴的主主题：不和中心主题连线，改画主轴上从前一个连过来的那一段
       let seg: Segment | undefined;
       for (const sp of spines) if ((seg = sp.segs.get(child.node.id))) break;
@@ -3279,6 +3315,8 @@ export class MindMapCanvas {
     this.frames.delete(id);
     this.dropMapPreviews(id);
     this.alignedEls.delete(el);
+    this.cellEls.delete(el);
+    this.unplacedEls.delete(el);
     this.naturalSizes.delete(id);
     this.els.delete(id);
     el.remove();
@@ -5643,7 +5681,8 @@ export class MindMapCanvas {
   /** 布局前把要显示的标注气泡建好（布局要量它的尺寸）；隐藏时只建临时浮出的那一条 */
   private syncCallouts(base: MindNode): void {
     const need = new Set<string>();
-    const show = (n: MindNode) => n.callout !== undefined && (!this.calloutsHidden || this.peekCallout === n || this.editingCallout === n);
+    // 表格的格子挨在一起，放不下标注（第一期不画）
+    const show = (n: MindNode) => n.callout !== undefined && (!this.calloutsHidden || this.peekCallout === n || this.editingCallout === n) && !this.inTable(n);
     const visit = (n: MindNode) => {
       if (show(n)) {
         need.add(n.id);
@@ -7549,6 +7588,11 @@ export class MindMapCanvas {
     return this.opts.structure;
   }
 
+  /** node 在表格里（表格的根格子也算）：子节点按表格排，格子里不画展开的备注、标注 */
+  private inTable(node: MindNode): boolean {
+    return this.kidsStructure(node) === "table";
+  }
+
   /**
    * 混合结构：node 不能单独设结构的原因（能设返回 null）。中心主题在工具栏里改；概要主题、自由主题不行；
    * 时间轴、鱼骨图的主主题沿主轴 / 主骨排，第一期也不行（它们下面的主题可以）
@@ -7564,6 +7608,8 @@ export class MindMapCanvas {
     const pl = ownLayout(p);
     const ps: Structure | undefined = p === base ? this.baseStructure() : pl && !this.branchLayoutBlocked(p) ? branchStructure(pl, false).structure : undefined;
     if (ps && (isTimeline(ps) || isFishbone(ps))) return t("menu.branchLayoutMainTopic");
+    // 表格里面不再嵌别的结构（第一期）
+    if (this.kidsStructure(p) === "table") return t("menu.branchLayoutInTable");
     return null;
   }
 
@@ -10180,13 +10226,39 @@ export class MindMapCanvas {
     // 左右分布的自由主题两边都有子节点，在下面按左右分别进
     if (root && own !== structure && own !== "mindmap" && !isTimeline(own) && !isFishbone(own)) {
       const into =
-        own === "org-down" ? "ArrowDown" : own === "org-up" ? "ArrowUp" : own === "logic-right" && this.layout.placed.get(visibleChildren(node)[0]?.id ?? "")?.side === "left" ? "ArrowLeft" : "ArrowRight";
+        own === "org-down"
+          ? "ArrowDown"
+          : own === "org-up"
+            ? "ArrowUp"
+            : (own === "logic-right" || own === "table") && this.layout.placed.get(visibleChildren(node)[0]?.id ?? "")?.side === "left"
+              ? "ArrowLeft"
+              : "ArrowRight";
       if (key === into) {
         const kids = visibleChildren(node);
-        if (kids.length && own === "tree-right") this.select(kids[0]);
+        if (kids.length && (own === "tree-right" || own === "table")) this.select(kids[0]);
         else forward(kids);
         return;
       }
+    }
+    // 表格的格子：左右是父子（进到最上面那个子格子），上下找紧挨着的那一格（可能是别的分组里的，也可能是延伸过来的浅层格子）。
+    // 表格分支的根格子只管进到子格子（上面处理过），回父节点、找兄弟按它父节点那一层的结构走
+    if (p.cell && (p.cell !== node.id || own === structure)) {
+      const toward = p.side === "left" ? "ArrowLeft" : "ArrowRight";
+      if (key === toward) {
+        const kids = visibleChildren(node);
+        if (kids.length) this.select(kids[0]);
+        else forward(kids);
+      } else if (key === "ArrowLeft" || key === "ArrowRight") back(node);
+      else {
+        const x = p.side === "left" ? p.x + p.w - 2 : p.x + 2;
+        const y = key === "ArrowUp" ? p.y - 2 : p.y + p.h + 2;
+        for (const q of this.layout.placed.values()) {
+          if (q.cell !== p.cell || q === p || x < q.x || x > q.x + q.w || y < q.y || y > q.y + q.h) continue;
+          this.select(q.node);
+          break;
+        }
+      }
+      return;
     }
     if (structure === "org-down" || structure === "org-up") {
       // 向下（向上）结构：上下是父子，左右在兄弟间找最近的
@@ -10537,7 +10609,8 @@ export class MindMapCanvas {
     const base = this.focusRoot ?? this.doc!.root;
     // 时间轴 / 鱼骨图的根：主主题之间连的是主轴（主骨）线段，不是树线，不画占位块和预览线（退回插入条）
     const rootStructure = this.isStructureRoot(target.parent) ? this.kidsStructure(target.parent) : null;
-    const axis = !!rootStructure && (isTimeline(rootStructure) || isFishbone(rootStructure));
+    // 表格里的格子挨在一起，也没有连线：同样只画插入条
+    const axis = (!!rootStructure && (isTimeline(rootStructure) || isFishbone(rootStructure))) || this.inTable(target.parent);
     // 子节点长的方向：有兄弟看兄弟，否则按父节点是什么推。
     // 横向时间轴 / 鱼骨图的主主题自己是 down / up，它的子节点却按树形图排：朝上的是 tree-up，鱼骨的是小骨；小骨的子节点是 tree
     const grand = target.parent.parent;
@@ -14909,7 +14982,8 @@ export class MindMapCanvas {
       const note = this.noteShown(n);
       if (note) {
         const card = this.cardState.get(n.id);
-        const text = this.notesExpanded || card?.pinned ? this.cardText(n) : "";
+        // 表格的格子挨在一起，备注不展开，点图标弹窗看
+        const text = (this.notesExpanded || card?.pinned) && !this.inTable(n) ? this.cardText(n) : "";
         const shown = !!text && this.cardOpen(card);
         const icon = this.els.get(n.id)?.querySelector<HTMLElement>(".mm-note-icon");
         // 没开「展开备注」、也没固定的：点图标弹窗看

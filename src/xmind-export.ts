@@ -72,6 +72,8 @@ const STRUCTURE_CLASS: Record<Structure, string> = {
   "timeline-v-both": "org.xmind.ui.timeline.vertical",
   "fishbone-left": "org.xmind.ui.fishbone.leftHeaded",
   "fishbone-right": "org.xmind.ui.fishbone.rightHeaded",
+  // 官方 xmind-model 的结构表里没有树状表格，这个标识没在 XMind 里核对过
+  table: "org.xmind.ui.treetable",
 };
 const classOf = (s: BranchLayout | Structure) => STRUCTURE_CLASS[s === "fishbone" ? "fishbone-left" : s];
 

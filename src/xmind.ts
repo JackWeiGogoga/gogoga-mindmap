@@ -65,6 +65,7 @@ const XMIND_STRUCTURES: Record<string, Structure> = {
   "org.xmind.ui.timeline.vertical": "timeline-v-alt",
   "org.xmind.ui.fishbone.leftHeaded": "fishbone-left",
   "org.xmind.ui.fishbone.rightHeaded": "fishbone-right",
+  "org.xmind.ui.treetable": "table",
 };
 
 /** 整张图（中心主题）的结构；认不出返回 undefined */

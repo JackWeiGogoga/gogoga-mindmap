@@ -14,11 +14,13 @@
  *                timeline-v-both 的主主题在主轴上，每个主主题的子节点左右两边都能有（见 splitBoth）
  *   fishbone-*   鱼骨图：中心主题是鱼头（right 在右、left 在左），一条横向主骨通到鱼头；主主题挂在斜着的大骨末端，
  *                上下交替，第一个离鱼头最近；二级主题从大骨上横着伸出（小骨），三级以下挂在二级下面按树形图缩进
+ *   table        表格（树状表格）：每个节点一个格子，第几级在第几列，不画连线（见 layout-table.ts）
  */
 
 import { t } from "./i18n";
 import { boxGroups, type BranchLayout, isSummaryTopic, MindNode, ownLayout, type RelArrow, type RelShape, summaryGroups, visibleChildren, walkMap } from "./model";
 import { placeCrosses, type PlacedCross } from "./cross-summary";
+import { layoutTable } from "./layout-table";
 
 export type Structure =
   | "logic-right"
@@ -34,7 +36,8 @@ export type Structure =
   | "timeline-v-alt"
   | "timeline-v-both"
   | "fishbone-right"
-  | "fishbone-left";
+  | "fishbone-left"
+  | "table";
 /** label 是 getter：模块加载时界面语言还没定，用到时再取 */
 export const STRUCTURES: { id: Structure; readonly label: string }[] = [
   { id: "logic-right", get label() { return t("structure.logicRight"); } },
@@ -51,6 +54,7 @@ export const STRUCTURES: { id: Structure; readonly label: string }[] = [
   { id: "timeline-v-both", get label() { return t("structure.timelineVBoth"); } },
   { id: "fishbone-right", get label() { return t("structure.fishboneRight"); } },
   { id: "fishbone-left", get label() { return t("structure.fishboneLeft"); } },
+  { id: "table", get label() { return t("structure.table"); } },
 ];
 export function isFishbone(s: Structure): boolean {
   return s === "fishbone-right" || s === "fishbone-left";
@@ -151,6 +155,11 @@ export interface Placed {
    * 不从分支里穿过去
    */
   entry?: number;
+  /**
+   * 表格结构里的格子：值是这张表的根节点 id。节点框撑满 x、y、w、h（不是量出来的大小），和相邻格子边框叠在一起，
+   * 同一张表里的格子之间不画连线
+   */
+  cell?: string;
 }
 
 export interface Bounds {
@@ -259,6 +268,8 @@ export function branchStructure(layout: BranchLayout, leftward: boolean): { stru
   if (layout === "org-up") return { structure: layout, leftward: false, toggle: "up" };
   // 左右分布（只有自由主题能用）：两边都有子节点，不随左右镜像；折叠按钮照常放右边
   if (layout === "mindmap") return { structure: layout, leftward: false, toggle: "right" };
+  // 表格：挂在父节点左边时整块镜像，根格子在最右边一列，往左长
+  if (layout === "table") return { structure: layout, leftward, toggle: leftward ? "left" : "right" };
   return { structure: layout, leftward: false, toggle: layout === "org-down" || layout.startsWith("timeline-v") ? "down" : "right" };
 }
 
@@ -383,6 +394,7 @@ export function layoutTree(
   // 逻辑图（向左）就是整块朝左长的逻辑图；组织结构图（向上）按向下排好再上下翻过来
   if (opts.structure === "logic-left") return layoutTree(root, measure, { ...opts, structure: "logic-right", leftward: true }, measureSummary, skip, measureCallout, measureNote);
   if (opts.structure === "org-up") return mirrorUp(layoutTree(root, measure, { ...opts, structure: "org-down", upward: true }, measureSummary, skip, measureCallout, measureNote), root);
+  if (opts.structure === "table") return layoutTable(root, measure, !!opts.leftward, skip);
   /** 根的子节点里去掉 skip 的；没有 skip 时原样返回，和以前完全一样 */
   const childrenOf = (p: MindNode): MindNode[] => (skip?.size && p === root ? p.children.filter((c) => !skip.has(c)) : p.children);
   const sizes = new Map<string, Size>();
@@ -1382,7 +1394,7 @@ export type LayoutArgs = Parameters<typeof layoutMap> extends [MindNode, ...infe
 
 /** 没设自己结构的自由主题按什么排：中心主题是这几种时跟着它，时间轴、鱼骨图、左右分布时是逻辑图 */
 export function floatDefault(map: Structure): Structure {
-  return map === "org-down" || map === "org-up" || map === "tree-right" || map === "logic-left" ? map : "logic-right";
+  return map === "org-down" || map === "org-up" || map === "tree-right" || map === "logic-left" || map === "table" ? map : "logic-right";
 }
 
 /** 每个自由主题单独排成一棵小树，加进 main */

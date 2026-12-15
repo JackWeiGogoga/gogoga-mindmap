@@ -16,6 +16,8 @@ const INLINE_PROPS = [
   // 展开的备注：超出最大高度的部分照画面裁掉，底部渐隐
   "overflow", "max-height", "mask-image", "-webkit-mask-image",
   "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin",
+  // 表格结构的格子线画在 outline 上
+  "outline", "outline-offset",
 ];
 
 export interface ExportOptions {

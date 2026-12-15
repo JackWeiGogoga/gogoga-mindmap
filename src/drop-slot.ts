@@ -45,6 +45,7 @@ export function nodeZone(p: Bounds & { side: Side }, wx: number, wy: number): Zo
 export function childSide(s: Structure): Side | null {
   switch (s) {
     case "logic-right":
+    case "table":
       return "right";
     case "logic-left":
       return "left";

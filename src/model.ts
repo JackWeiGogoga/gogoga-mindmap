@@ -23,8 +23,9 @@ export type BranchLayout =
   | "timeline-v-left"
   | "timeline-v-alt"
   | "timeline-v-both"
-  | "fishbone";
-export const BRANCH_LAYOUTS: readonly BranchLayout[] = ["logic-right", "logic-left", "mindmap", "org-down", "org-up", "tree-right", "timeline-h", "timeline-h-alt", "timeline-v-right", "timeline-v-left", "timeline-v-alt", "timeline-v-both", "fishbone"];
+  | "fishbone"
+  | "table";
+export const BRANCH_LAYOUTS: readonly BranchLayout[] = ["logic-right", "logic-left", "mindmap", "org-down", "org-up", "tree-right", "timeline-h", "timeline-h-alt", "timeline-v-right", "timeline-v-left", "timeline-v-alt", "timeline-v-both", "fishbone", "table"];
 export function isBranchLayout(s: unknown): s is BranchLayout {
   return (BRANCH_LAYOUTS as readonly unknown[]).includes(s);
 }
