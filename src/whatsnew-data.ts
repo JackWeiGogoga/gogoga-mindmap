@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.46.0",
+  "date": "2026-12-16",
+  "zh": "### 改进\n- 脑图里的表格跟上表格插件 0.58.0：节点表格左上角菜单的列宽选「撑满」时，表格注释里也会记上撑满（`\"fit\":1`），「撑满」按钮一直亮着。这篇笔记用装了表格插件 0.58.0 的编辑器打开时，这张表会跟着页面宽度放大缩小。节点里、备注面板里的表格和以前一样，按存的列宽显示。",
+  "en": "### Changed\n- Tables in mind maps follow gogoga Table 0.58.0: choosing **Fit** under Widths in a node table's menu now also marks the table as Fit (`\"fit\":1` in its comment), and the Fit button stays lit. If the note is opened in the editor with gogoga Table 0.58.0, that table keeps filling the page as it gets wider or narrower. Inside nodes and in the note panel, tables look the same as before and keep their saved widths."
+ },
+ {
   "version": "1.45.0",
   "date": "2026-12-16",
   "zh": "### 新增\n- 一下选中整个分支（gogoga-mindmap#91）：右键 →「折叠与视图」→「选中整个分支」，这个节点和它下面所有节点一起选上，折叠起来的也算；多选几个节点再用，就把这几个分支都选上。选中后可以整个分支一起清除颜色、清除标记、固定显示或收起备注。也注册成了命令，可以在「设置 → 快捷键」里绑键。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-14",
   "zh": "### 改进\n- 设置里调「节点字号」，标注和关联线上的文字也按同样比例放大缩小（#89，caomei2015 建议）。以前只有节点、概要和备注变，这两样一直是固定大小。已经调过这个设置的话，更新后它们会跟着变；没调过的外观不变。",
   "en": "### Changed\n- \"Node text size\" in settings now scales callouts and relationship labels too (#89, suggested by caomei2015). Before, only nodes, summaries and notes changed while these two stayed at a fixed size. If you have already changed this setting they will follow it after updating; at 100% nothing looks different."
- },
- {
-  "version": "1.37.1",
-  "date": "2026-12-14",
-  "zh": "### 修复\n- 换主题、开关 CSS 片段后节点大小变了，打开着的脑图没有跟着重新排版，节点间距不对，要关掉笔记再打开才好（#87，Airpy 发现）。现在会自动重新排版，正在看的节点留在原处。",
-  "en": "### Fixed\n- When switching themes or toggling a CSS snippet changed node sizes, open mind maps were not laid out again, so spacing was off until you reopened the note (#87, found by Airpy). They now update automatically, keeping the node you are looking at in place."
  }
 ];

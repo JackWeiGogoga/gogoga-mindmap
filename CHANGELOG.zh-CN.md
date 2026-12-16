@@ -4,6 +4,11 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.46.0] - 2026-12-16
+
+### 改进
+- 脑图里的表格跟上表格插件 0.58.0：节点表格左上角菜单的列宽选「撑满」时，表格注释里也会记上撑满（`"fit":1`），「撑满」按钮一直亮着。这篇笔记用装了表格插件 0.58.0 的编辑器打开时，这张表会跟着页面宽度放大缩小。节点里、备注面板里的表格和以前一样，按存的列宽显示。
+
 ## [1.45.0] - 2026-12-16
 
 ### 新增
@@ -1970,7 +1975,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.45.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.46.0...HEAD
+[1.46.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.45.0...1.46.0
 [1.45.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.44.0...1.45.0
 [1.44.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.43.0...1.44.0
 [1.43.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.42.0...1.43.0
