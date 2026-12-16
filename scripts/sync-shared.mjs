@@ -6,8 +6,10 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { PLUGINS_DIR, refuseInWorktree } from "./siblings.mjs";
 
-export const ROOT = path.resolve("..");
+/** 兄弟仓库所在的目录（在 worktree 里也指向主仓库旁边，见 siblings.mjs） */
+export const ROOT = PLUGINS_DIR;
 
 /** 共用的源码：src/<名字> → 目标仓库的 src/shared/<名字> */
 const VIEWER = ["image-viewer.ts"];
@@ -72,6 +74,7 @@ export function putCss(css, name) {
 }
 
 function main() {
+  refuseInWorktree("同步共用代码");
   const list = pairs();
   for (const [from, to] of list) {
     mkdirSync(path.dirname(to), { recursive: true });
