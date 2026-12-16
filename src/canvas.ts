@@ -10163,6 +10163,18 @@ export class MindMapCanvas {
     this.positionNodebar();
   }
 
+  /**
+   * 「选中整个分支」（#91）：这个节点连同下面所有节点一起选中，折叠起来看不见的也选上（清颜色、清标记要能改到它们）。
+   * 右键的是多选里的一个，就把选中的这几个分支都选上；主选中节点是右键的那个
+   */
+  selectBranch(node: MindNode): void {
+    const roots = this.selected.size > 1 && this.selected.has(node) ? [...this.selected] : [node];
+    this.selected.clear();
+    for (const r of roots) walkMap(r, (n) => this.selected.add(n));
+    this.setPrimary(node);
+    this.syncSelectionClasses();
+  }
+
   private selectAll(): void {
     if (!this.doc) return;
     this.selected.clear();
@@ -13273,6 +13285,7 @@ export class MindMapCanvas {
             ? { title: t("menu.exitFocus"), icon: "minimize", run: () => this.exitFocus() }
             : { title: t("menu.focusBranch"), icon: "focus", disabled: leaf, why: t("why.leaf"), run: () => this.focusOn(node) },
           { title: `${t("menu.fitBranch")}  ${sc("Mod", "Shift", "0")}`, icon: "scan", run: () => this.fitBranch(node) },
+          { title: t("menu.selectBranch"), icon: "list-tree", disabled: leaf, why: t("why.leaf"), run: () => this.selectBranch(node) },
           ...(this.opts.embedded ? [] : [{ title: t("menu.presentFromHere"), icon: "presentation", run: () => this.startPresent(node) }]),
         ],
       },

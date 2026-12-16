@@ -2674,6 +2674,7 @@ export default class MindMapPlugin extends Plugin {
     exportCommand("toggle-fold", t("command.toggleFold"), async (v) => v.toggleFoldSelected());
     for (const n of [1, 2, 3, 4, 5]) exportCommand(`show-level-${n}`, t("command.showLevel", { n }), async (v) => v.showLevelFromSelected(n));
     exportCommand("fit-branch", t("command.fitBranch"), async (v) => v.fitSelectedBranch());
+    exportCommand("select-branch", t("command.selectBranch"), async (v) => v.selectSelectedBranch());
     exportCommand("toggle-box", t("command.toggleBox"), async (v) => v.toggleBoxOnSelected());
     exportCommand("toggle-summary", t("command.toggleSummary"), async (v) => v.toggleSummaryOnSelected());
     exportCommand("toggle-numbering", t("command.toggleNumbering"), async (v) => v.toggleNumberingOnSelected());

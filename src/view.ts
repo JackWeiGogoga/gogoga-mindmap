@@ -439,6 +439,11 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     this.excerptAction.addClass("is-active", "mm-excerpt-action");
   }
 
+  selectSelectedBranch(): void {
+    const n = this.canvas?.getPrimary();
+    if (n) this.canvas?.selectBranch(n);
+  }
+
   fitSelectedBranch(): void {
     const n = this.canvas?.getPrimary();
     if (n) this.canvas?.fitBranch(n);
