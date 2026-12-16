@@ -26,6 +26,7 @@ function cloneMeta(m: TableMeta): TableMeta {
   if (m.al) out.al = { ...m.al };
   if (m.rh) out.rh = { ...m.rh };
   if (m.trunc) out.trunc = m.trunc.slice();
+  if (m.hide) out.hide = m.hide.slice();
   if (m.calc) out.calc = m.calc.slice();
   if (m.fx) out.fx = m.fx.slice();
   if (m.fxd) out.fxd = m.fxd.slice();
@@ -124,7 +125,7 @@ function remapMerges(meta: TableMeta, fr: (r: number) => number | null, fc: (c: 
 }
 
 /** 按列记的设置（列宽、合计方式、状态选项）：插、删、挪列时一起改 */
-const COL_KEYS = ["w", "calc", "opts", "va", "fx", "fxd", "ty", "cv", "trunc"] as const;
+const COL_KEYS = ["w", "calc", "opts", "va", "fx", "fxd", "ty", "cv", "trunc", "hide"] as const;
 function spliceCols(meta: TableMeta, n: number, op: (a: unknown[]) => void): void {
   for (const key of COL_KEYS) {
     const src = meta[key] as unknown[] | undefined;
@@ -686,6 +687,61 @@ export function setTrunc(t: Table, cols: readonly number[], on: boolean): Table 
   for (const c of ok) a[c] = on ? 1 : null;
   if (a.some(Boolean)) n.meta.trunc = a;
   else delete n.meta.trunc;
+  return n;
+}
+
+/**
+ * 表格视图里藏着的列（注释 hide）。全都标了藏（手改坏的）就当没藏：至少留一列看得见
+ */
+export function hiddenCols(t: Table): number[] {
+  const n = colCount(t);
+  const out: number[] = [];
+  for (let c = 0; c < n; c++) if (t.meta.hide?.[c] === 1) out.push(c);
+  return out.length >= n ? [] : out;
+}
+
+/** 这一列在表格视图里藏着 */
+export function isHiddenCol(t: Table, c: number): boolean {
+  return t.meta.hide?.[c] === 1 && hiddenCols(t).includes(c);
+}
+
+/** 看得见的列号（从小到大） */
+export function visibleCols(t: Table): number[] {
+  const h = new Set(hiddenCols(t));
+  return Array.from({ length: colCount(t) }, (_, c) => c).filter((c) => !h.has(c));
+}
+
+/** 藏起 / 显示几列。藏完一列都不剩的不藏（原样返回） */
+export function setHidden(t: Table, cols: readonly number[], on: boolean): Table {
+  const n0 = colCount(t);
+  const ok = cols.filter((c) => c >= 0 && c < n0);
+  const now = new Set(hiddenCols(t));
+  if (ok.every((c) => now.has(c) === on)) return t;
+  const a = Array.from({ length: n0 }, (_, i) => (now.has(i) ? (1 as const) : null));
+  for (const c of ok) a[c] = on ? 1 : null;
+  if (a.every(Boolean)) return t;
+  const n = cloneTable(t);
+  if (a.some(Boolean)) n.meta.hide = a;
+  else delete n.meta.hide;
+  return n;
+}
+
+/**
+ * 去掉隐藏的列（复制选区按看到的复制）。合并格的左上角在隐藏列里、又横跨到看得见的列：内容挪到它看得见的第一列，不丢字
+ */
+export function withoutHiddenCols(t: Table): Table {
+  const hid = new Set(hiddenCols(t));
+  if (!hid.size) return t;
+  let n = cloneTable(t);
+  for (const m of merges(t)) {
+    if (!hid.has(m.c1)) continue;
+    let keep = m.c1;
+    while (keep <= m.c2 && hid.has(keep)) keep++;
+    if (keep > m.c2) continue;
+    n.cells[m.r1][keep] = mergedText(t, m);
+  }
+  for (const c of [...hid].sort((a, b) => b - a)) n = deleteCol(n, c);
+  delete n.meta.hide;
   return n;
 }
 
@@ -1499,6 +1555,7 @@ export function subTable(t: Table, rect: Rect): Table {
   meta.fz = shift(t.meta.fz);
   meta.al = shift(t.meta.al);
   meta.trunc = cols(t.meta.trunc) as TableMeta["trunc"];
+  meta.hide = cols(t.meta.hide) as TableMeta["hide"];
   if (t.meta.rh) {
     const rh: Record<string, number> = {};
     for (const [k, v] of Object.entries(t.meta.rh)) {

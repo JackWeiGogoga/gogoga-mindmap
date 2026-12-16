@@ -93,6 +93,11 @@ export interface TableMeta {
   rh?: Record<string, number>;
   /** 每列文字过长时：1 是不换行、超出的显示成「…」，null 是照常换行 */
   trunc?: (1 | null)[];
+  /**
+   * 表格视图里藏起来的列：1 藏、null 照常显示（群友：多列时只看关心的几列）。只是不画，格子、公式、合计都照常；
+   * 旧版本、没装插件时全部显示。卡片视图不看它（卡片用 cv）
+   */
+  hide?: (1 | null)[];
   /** 表头行数（2、3）：Markdown 只认第一行是表头，往下几行也画成表头、一起吸顶，排序合计不算它们。不写就是 1 */
   head?: number;
   /** 这张表自己的样式、行距（不写就跟着设置走） */
@@ -277,6 +282,11 @@ function sanitizeMeta(raw: Record<string, unknown>): TableMeta {
     const tr = Array.isArray(raw.trunc) ? raw.trunc.map((x) => (x === 1 ? (1 as const) : null)) : [];
     if (tr.some(Boolean)) meta.trunc = tr;
     else delete meta.trunc;
+  }
+  if (raw.hide !== undefined) {
+    const hd = Array.isArray(raw.hide) ? raw.hide.map((x) => (x === 1 ? (1 as const) : null)) : [];
+    if (hd.some(Boolean)) meta.hide = hd;
+    else delete meta.hide;
   }
   if (raw.wide !== undefined && raw.wide !== 1) delete meta.wide;
   if (raw.fit !== undefined && raw.fit !== 1) delete meta.fit;
@@ -500,7 +510,7 @@ export function metaToWrite(meta: TableMeta, cols: number): TableMeta | null {
   if (out.fz && !Object.keys(out.fz).length) delete out.fz;
   if (out.al && !Object.keys(out.al).length) delete out.al;
   if (out.rh && !Object.keys(out.rh).length) delete out.rh;
-  for (const key of ["calc", "opts", "va", "ty", "trunc"] as const) {
+  for (const key of ["calc", "opts", "va", "ty", "trunc", "hide"] as const) {
     const a = out[key] as unknown[] | undefined;
     if (!a) continue;
     const b = a.slice(0, cols);

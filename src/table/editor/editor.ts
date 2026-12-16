@@ -19,7 +19,7 @@ import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, colName, typ
 import { firstMovable, headRows, setFolded, setColLock, setFit, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, cellAlignOf, setCellAlign, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, frozenCols, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { filterRows, safeWhileFiltered } from "../core/rowfilter";
 import { CARD_MAX_W, CARD_MIN_W, CARD_WIDTHS, autoCover, cardLayout, cardWidth, hasImage, isCardView, setCardCover, setCardField, setCardView, setCardWidth } from "../core/cards";
-import { COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
+import { hiddenCols, setHidden, visibleCols, withoutHiddenCols, COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
 import { addOption, applyPreset, cleanOptionName, moveOption, optionEntries, optionUsage, type OptionPreset, presetFor, presetFromColumn, presetMatches, recolorOption, removeOption, renameOption } from "../core/options";
 import { isoDate, parseLooseDate, readDate, readProgress, splitTags, writeDate, type Ymd } from "../core/coltype";
 import { checkFormula, columnNames, formulaError, formulaOf, fxCellNote, fxPlacesOf, isFxCell, setFormula, totalsAllSum } from "../core/ops";
@@ -59,7 +59,9 @@ function lineIndexAt(v: number, lines: { a: number; b: number }[], rev: boolean,
   for (let i = 0; i < n; i++) if (w < L[i].b) return i;
   if (!extend) return n - 1;
   const last = L[n - 1];
-  return n - 1 + Math.ceil((w - last.b) / Math.max(20, last.b - last.a));
+  // 往外推的一格按最后一个有宽度的（末尾几列隐藏时缩成了线）
+  const sized = [...L].reverse().find((l) => l.b - l.a > 0) ?? last;
+  return n - 1 + Math.ceil((w - last.b) / Math.max(20, sized.b - sized.a));
 }
 import { t } from "./i18n";
 import { closeMenus } from "./close-menus";
@@ -821,9 +823,12 @@ export class TableEditor {
     const rows = this.shownRows();
     const cols = colCount(tb);
     if (!rows || !cols) return false;
-    this.setSel({ r: 0, c: 0 }, true);
-    this.anchor = { r: 0, c: 0 };
-    this.sel = { r: rows - 1, c: cols - 1 };
+    // 两头放在看得见的列上（输入框要放进选中的那一格）
+    const vis = visibleCols(tb);
+    const c0 = vis[0] ?? 0;
+    this.setSel({ r: 0, c: c0 }, true);
+    this.anchor = { r: 0, c: c0 };
+    this.sel = { r: rows - 1, c: vis[vis.length - 1] ?? cols - 1 };
     this.lineSel = true;
     this.deleteArmed = armed && !!this.host.onDeleteTable;
     this.root.classList.toggle("is-delete-armed", this.deleteArmed);
@@ -836,7 +841,8 @@ export class TableEditor {
   /** 选区是不是整张表（折着时是画出来的那几行） */
   private wholeSelected(): boolean {
     const r = this.rangeRect();
-    return !!r && r.r1 === 0 && r.c1 === 0 && r.r2 >= this.shownRows() - 1 && r.c2 >= colCount(this.table) - 1;
+    const vis = visibleCols(this.table);
+    return !!r && r.r1 === 0 && r.c1 <= (vis[0] ?? 0) && r.r2 >= this.shownRows() - 1 && r.c2 >= (vis[vis.length - 1] ?? colCount(this.table) - 1);
   }
 
   /** 折着的表：在这一张编辑器里先展开（不改文件），要去的那一行藏着的时候用（搜索跳过来、宿主要选某一格） */
@@ -1139,7 +1145,9 @@ export class TableEditor {
     const tb = this.table;
     const r = this.rangeRect() ?? { r1: p.r, c1: p.c, r2: p.r, c2: p.c };
     const rows = r.r2 - r.r1 + 1;
-    const cols = r.c2 - r.c1 + 1;
+    // 选区跨过隐藏的列：按看得见的列数插、只删看得见的列
+    const vcols = this.rangeVisCols(r);
+    const cols = Math.max(1, vcols.length);
     switch (id) {
       case "search-rows":
         this.openFilter();
@@ -1180,9 +1188,9 @@ export class TableEditor {
         return true;
       }
       case "delete-col": {
-        if (colCount(tb) - cols < 1) return false;
+        if (visibleCols(tb).length - vcols.length < 1) return false;
         let n = tb;
-        for (let i = r.c2; i >= r.c1; i--) n = deleteCol(n, i);
+        for (const i of vcols.slice().reverse()) n = deleteCol(n, i);
         this.apply(n, { r: p.r, c: Math.min(r.c1, colCount(n) - 1) });
         return true;
       }
@@ -1207,13 +1215,13 @@ export class TableEditor {
       case "align-right": {
         const a = id.slice(6) as Align;
         let n = tb;
-        for (let c = r.c1; c <= r.c2; c++) n = setAlign(n, c, a);
+        for (const c of vcols) n = setAlign(n, c, a);
         this.applyKeepRange(n);
         return true;
       }
       case "select-row":
-        this.anchor = { r: p.r, c: 0 };
-        this.sel = { r: p.r, c: colCount(tb) - 1 };
+        this.anchor = { r: p.r, c: visibleCols(tb)[0] ?? 0 };
+        this.sel = { r: p.r, c: visibleCols(tb).pop() ?? colCount(tb) - 1 };
         this.lineSel = true;
         this.markSel();
         return true;
@@ -1621,6 +1629,9 @@ export class TableEditor {
     const rows = this.shownRows();
     const cols = colCount(tb);
     if (this.sel) this.sel = this.canon({ r: Math.min(this.sel.r, rows - 1), c: Math.min(this.sel.c, cols - 1) });
+    // 选中的格子所在的列刚藏起来：挪到旁边看得见的列
+    if (this.sel && !this.shownAt(this.sel.r, this.sel.c)) this.sel = this.canon({ r: this.sel.r, c: this.landCol(this.sel.r, this.sel.c) });
+    if (this.anchor && !this.shownAt(this.anchor.r, this.anchor.c)) this.anchor = null;
     if (this.anchor) this.anchor = { r: Math.min(this.anchor.r, rows - 1), c: Math.min(this.anchor.c, cols - 1) };
     this.root.classList.toggle("is-folded", folded);
     this.root.classList.toggle("is-filtering", !!this.shown);
@@ -1642,18 +1653,27 @@ export class TableEditor {
     const colgroup = this.tableEl.appendChild(doc.createElement("colgroup"));
     // 拖过列宽的：再记一份按比例的宽度（没拖过的列按拖过的平均宽度算）。Export Image 这类插件把画好的表格复制一份去截图，
     // 复制件上没有脚本，「列宽按比例缩放」不起作用，靠样式里用这份比例缩到图片宽（#7）
-    const ws = Array.from({ length: cols }, (_, c) => widthOf(tb, c) ?? 0);
+    // 隐藏的列（注释 hide）：<col> 留着（第几个 <col> 就是第几列，量位置按它找），但不显示、不占宽；格子不画
+    const hid = cards ? new Set<number>() : this.hiddenSet();
+    const ws = Array.from({ length: cols }, (_, c) => (hid.has(c) ? 0 : (widthOf(tb, c) ?? 0)));
     const set = ws.filter((w) => w > 0);
     const avg = set.length ? set.reduce((a, b) => a + b, 0) / set.length : 0;
-    const total = ws.reduce((a, w) => a + (w || avg), 0);
+    const total = ws.reduce((a, w, c) => (hid.has(c) ? a : a + (w || avg)), 0);
     if (set.length) this.tableEl.setCssProps({ "--ggt-total": `${Math.ceil(total)}px` });
     else this.tableEl.style.removeProperty("--ggt-total");
     for (let c = 0; c < cols; c++) {
       const col = colgroup.appendChild(doc.createElement("col"));
+      if (hid.has(c)) {
+        col.className = "ggt-hidden-col";
+        continue;
+      }
       const w = ws[c];
       if (w) col.style.width = `${w}px`;
       if (set.length) col.setCssProps({ "--ggt-pct": `${(((w || avg) / total) * 100).toFixed(3)}%` });
     }
+    this.root.classList.toggle("has-hidden-cols", hid.size > 0);
+    let firstVis = 0;
+    while (hid.has(firstVis)) firstVis++;
     // 表头可以有几行（注释里的 head）：都放进 thead，一起吸顶。没有表头（head 0）就不建 thead，第一行也放进 tbody
     const head = headRows(tb);
     this.root.classList.toggle("is-no-head", head === 0);
@@ -1679,16 +1699,25 @@ export class TableEditor {
         // 合并的格子：左上角那格跨行跨列，其余不画
         const m = ms.find((x) => r >= x.r1 && r <= x.r2 && c >= x.c1 && c <= x.c2);
         if (m && (m.r1 !== r || m.c1 !== c)) continue;
+        // 隐藏的列不画；合并格横跨隐藏列时只跨看得见的那几列（全藏着就不画）
+        let span = 1;
+        if (m) {
+          span = 0;
+          for (let j = m.c1; j <= m.c2; j++) if (!hid.has(j)) span++;
+          if (!span) continue;
+        } else if (hid.has(c)) continue;
         const cell = tr.appendChild(doc.createElement(r < head ? "th" : "td"));
         cell.className = "ggt-cell";
         if (m) {
-          cell.colSpan = m.c2 - m.c1 + 1;
+          cell.colSpan = span;
           cell.rowSpan = Math.min(m.r2, rows - 1) - m.r1 + 1;
           cell.classList.add("is-merged");
           for (let i = m.r1; i <= m.r2; i++) for (let j = m.c1; j <= m.c2; j++) this.grid[i][j] = cell;
         } else this.grid[r][c] = cell;
         cell.dataset.r = String(r);
         cell.dataset.c = String(c);
+        // 第一列藏起来了：看得见的最左一格补上原来第一列的左边框（样式表按 data-c="0" 画）
+        if (firstVis > 0 && c <= firstVis) cell.classList.add("is-first-vis");
         // 单格设过的对齐优先（合并格记在左上角），没有就跟列
         const a = cellAlignOf(tb, r, c);
         if (a) cell.dataset.align = a;
@@ -1731,7 +1760,7 @@ export class TableEditor {
     if (folded && !cards) {
       const bar = tbody.createEl("tr").createEl("td");
       bar.className = "ggt-fold-bar";
-      bar.colSpan = cols;
+      bar.colSpan = cols - hid.size;
       const btn = bar.createEl("button");
       btn.type = "button";
       btn.className = "ggt-fold-btn";
@@ -1749,6 +1778,7 @@ export class TableEditor {
     }
     if (cards) this.renderCards();
     else if (this.cardsEl.firstChild) this.cardsEl.replaceChildren();
+    if (hid.size && !cards) this.markHiddenCols(hid);
     this.fitCols();
     this.placeFrozen();
     this.markSel();
@@ -1763,6 +1793,68 @@ export class TableEditor {
   }
 
   /**
+   * 隐藏的列留个记号：每段连着的隐藏列，在表头那一行它们原来所在的边线上画一个小标记，点一下把这几列显示出来。
+   * 标记放进边线右边那一格（后面没有看得见的列时放进左边那一格）的里面贴着边；那一格是横跨这条边线的合并格时，
+   * 往下找一行边线露出来的。只读时只显示、点了没反应（不写文件）
+   */
+  private markHiddenCols(hid: Set<number>): void {
+    const tb = this.table;
+    const cols = colCount(tb);
+    const vis = visibleCols(tb);
+    const visSet = new Set(vis);
+    const runs: [number, number][] = [];
+    for (let c = 0; c < cols; c++) {
+      if (!hid.has(c)) continue;
+      const last = runs[runs.length - 1];
+      if (last && last[1] === c - 1) last[1] = c;
+      else runs.push([c, c]);
+    }
+    // 合并格占着的看得见的列：头一列和最后一列
+    const span = (r: number, c: number): [number, number] => {
+      const m = mergeAt(tb, r, c);
+      if (!m) return [c, c];
+      const v = vis.filter((x) => x >= m.c1 && x <= m.c2);
+      return [v[0], v[v.length - 1]];
+    };
+    for (const [a, b] of runs) {
+      const next = vis.find((x) => x > b);
+      const prev = vis.filter((x) => x < a).pop();
+      const col = next ?? prev;
+      if (col === undefined || !visSet.has(col)) continue;
+      const atStart = next !== undefined;
+      let host: HTMLElement | null = null;
+      for (let r = 0; r < this.grid.length && !host; r++) {
+        const el = this.grid[r]?.[col];
+        if (!el || el.parentElement?.classList.contains("ggt-filtered-out")) continue;
+        const [s0, s1] = span(r, col);
+        if (atStart ? s0 === col : s1 === col) host = el;
+      }
+      if (!host) continue;
+      const n = b - a + 1;
+      const label = t("showHiddenCols").replace("{n}", String(n));
+      const mark = host.createEl("button", { cls: `ggt-hidden-mark ${atStart ? "is-start" : "is-end"}` });
+      mark.type = "button";
+      mark.dataset.c1 = String(a);
+      mark.dataset.c2 = String(b);
+      mark.setAttribute("aria-label", label);
+      mark.title = this.host.readonly ? t("hiddenColsNote").replace("{n}", String(n)) : label;
+      mark.tabIndex = -1;
+      // 不走格子的按下（选中、拖选、长按菜单）
+      mark.addEventListener("pointerdown", (ev) => {
+        ev.stopPropagation();
+        ev.preventDefault();
+      });
+      mark.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (this.host.readonly) return;
+        const all = Array.from({ length: n }, (_, i) => a + i);
+        this.apply(setHidden(this.table, all, false), { r: this.sel?.r ?? Math.min(headRows(this.table), rowCount(this.table) - 1), c: a });
+      });
+    }
+  }
+
+  /**
    * 冻结了好几列：第二列起的格子要贴在前面几列的右边，离左边（从右到左时离右边）多远按列的实际位置量，写进 --ggt-fl。
    * 列宽变了（拖列宽、编辑时自动列宽变宽、按比例缩放）都要重新量
    */
@@ -1770,10 +1862,12 @@ export class TableEditor {
     const fz = this.root.classList.contains("is-freeze") ? frozenCols(this.table) : 0;
     if (fz <= 1) return;
     const boxes = this.colBoxes();
-    const first = boxes[0];
-    if (!first || !first.width) return;
+    // 隐藏的列宽度是 0：从看得见的第一列量起；落在隐藏列上的（横跨它的合并格）按它右边看得见的那列算
+    const first = boxes.slice(0, fz).find((b) => b.width > 0);
+    if (!first) return;
     const k = this.scale();
     const off = boxes.slice(0, fz).map((b) => Math.max(0, Math.round(((this.rtl ? first.right - b.right : b.left - first.left) / k) * 100) / 100));
+    for (let c = fz - 2; c >= 0; c--) if (!boxes[c].width) off[c] = off[c + 1];
     const seen = new Set<HTMLElement>();
     for (const row of this.grid)
       for (let c = 0; c < fz; c++) {
@@ -1806,9 +1900,11 @@ export class TableEditor {
   private frozenWidth(): number {
     const fz = this.root.classList.contains("is-freeze") ? frozenCols(this.table) : 0;
     if (!fz) return 0;
-    const boxes = this.colBoxes();
-    const a = boxes[0];
-    const b = boxes[fz - 1];
+    const vis = this.colBoxes()
+      .slice(0, fz)
+      .filter((x) => x.width > 0);
+    const a = vis[0];
+    const b = vis[vis.length - 1];
     return a && b ? Math.max(a.right, b.right) - Math.min(a.left, b.left) : 0;
   }
 
@@ -2216,6 +2312,21 @@ export class TableEditor {
     return r;
   }
 
+  /** (r, c) 是不是画出来的那一格（合并格看它左上角那一行、看得见的第一列） */
+  private isShownAnchor(r: number, c: number): boolean {
+    const m = mergeAt(this.table, r, c);
+    if (!m) return true;
+    return m.r1 === r && (this.visSpan(m.c1, m.c2)?.[0] ?? m.c1) === c;
+  }
+
+  /** 这片里看得见的列 */
+  private rangeVisCols(r: Rect): number[] {
+    const hid = this.hiddenSet();
+    const out: number[] = [];
+    for (let c = r.c1; c <= r.c2; c++) if (!hid.has(c)) out.push(c);
+    return out;
+  }
+
   /** 选了不止一格（一整块合并的格子算一格） */
   private isMulti(): boolean {
     const r = this.rangeRect();
@@ -2229,7 +2340,9 @@ export class TableEditor {
     const r = this.rangeRect();
     if (!r) return [];
     const out: Pos[] = [];
-    for (let i = r.r1; i <= r.r2; i++) for (let j = r.c1; j <= r.c2; j++) out.push({ r: i, c: j });
+    // 隐藏的列不算（看不见的格子不清空、不设颜色）；横跨到看得见的列的合并格整块算
+    const hid = this.hiddenSet();
+    for (let i = r.r1; i <= r.r2; i++) for (let j = r.c1; j <= r.c2; j++) if (!hid.has(j) || this.shownAt(i, j)) out.push({ r: i, c: j });
     return out;
   }
 
@@ -2240,8 +2353,11 @@ export class TableEditor {
     // 按行、列的实际位置算（不按格子拼）：碰到合并格时框的形状也对
     const top = this.lineBox(r.r1, true);
     const bottom = this.lineBox(r.r2, true);
-    const c1 = this.lineBox(r.c1, false);
-    const c2 = this.lineBox(r.c2, false);
+    // 两头是隐藏的列：按选区里看得见的头尾两列量
+    const vs = this.visSpan(r.c1, r.c2);
+    if (!vs) return null;
+    const c1 = this.lineBox(vs[0], false);
+    const c2 = this.lineBox(vs[1], false);
     // 从右到左的表格第一列在右边：两头按屏幕上的左右取
     const left = { a: Math.min(c1.a, c2.a) };
     const right = { b: Math.max(c1.b, c2.b) };
@@ -2306,8 +2422,9 @@ export class TableEditor {
     const y = (v: number) => (v - base.top) / k + this.scroller.scrollTop;
     const top = y(this.lineBox(r1, true).a);
     const bottom = y(this.lineBox(r2, true).b);
-    const left = x(this.lineBox(c1, false).a);
-    const right = x(this.lineBox(c2, false).b);
+    const vs = this.visSpan(c1, c2) ?? [c1, c2];
+    const left = x(this.lineBox(vs[0], false).a);
+    const right = x(this.lineBox(vs[1], false).b);
     const tl = x(tb.left);
     const tr = x(tb.right);
     const tt = y(tb.top);
@@ -2654,26 +2771,36 @@ export class TableEditor {
     // 折着时藏着的行走不进去
     const rows = this.shownRows();
     const cols = colCount(this.table);
+    const hid = this.hiddenSet();
+    const vis = visibleCols(this.table);
     const m = mergeAt(this.table, this.sel.r, this.sel.c);
     let { r, c } = this.sel;
     if (m) {
       if (dr > 0) r = m.r2;
       if (dc > 0) c = m.c2;
     }
+    // 左右走跳过隐藏的列；走到头外面全是隐藏的列，就停在原地
+    const step = (from: number): number => {
+      let x = from + dc;
+      while (dc && x >= 0 && x < cols && hid.has(x)) x += dc;
+      return x;
+    };
     if (extend && !this.shown) {
       const nr = Math.max(0, Math.min(rows - 1, r + dr));
-      const nc = Math.max(0, Math.min(cols - 1, c + dc));
+      let nc = step(c);
+      if (nc < 0 || nc >= cols) nc = c;
       this.setSel({ r: nr, c: nc }, true, true);
       return;
     }
-    c += dc;
+    const c0 = c;
+    c = step(c);
     if (wrap && c >= cols) {
-      c = 0;
+      c = vis[0] ?? 0;
       r++;
     } else if (wrap && c < 0) {
-      c = cols - 1;
+      c = vis[vis.length - 1] ?? cols - 1;
       r--;
-    }
+    } else if (c < 0 || c >= cols) c = c0;
     r += dr;
     // 搜索着：跳过藏起来的行
     if (this.shown) {
@@ -2688,14 +2815,50 @@ export class TableEditor {
     if (r >= rows) {
       if (wrap && !this.folded() && !this.shown) {
         // 最后一格按 Tab：加一行，和飞书、Notion 一样
-        this.apply(insertRow(this.table, rows), { r: rows, c: 0 });
+        this.apply(insertRow(this.table, rows), { r: rows, c: vis[0] ?? 0 });
         return;
       }
       this.setSel(null, false);
       this.host.onLeave?.("below");
       return;
     }
-    this.setSel({ r, c: Math.max(0, Math.min(cols - 1, c)) }, true);
+    this.setSel({ r, c: this.landCol(r, Math.max(0, Math.min(cols - 1, c))) }, true);
+  }
+
+  /**
+   * 这一格画出来了没有：隐藏的列不画，除非它在横跨到看得见的列的合并格里（那块画在看得见的列上）
+   */
+  private shownAt(r: number, c: number): boolean {
+    const hid = this.hiddenSet();
+    if (!hid.has(c)) return true;
+    const m = mergeAt(this.table, r, c);
+    if (!m) return false;
+    for (let j = m.c1; j <= m.c2; j++) if (!hid.has(j)) return true;
+    return false;
+  }
+
+  /** 上下走到隐藏的列里（从横跨隐藏列的合并格往下走）：换成右边（没有就左边）最近的看得见的列 */
+  private landCol(r: number, c: number): number {
+    if (this.shownAt(r, c)) return c;
+    const vis = visibleCols(this.table);
+    return vis.find((x) => x > c) ?? vis.filter((x) => x < c).pop() ?? c;
+  }
+
+  /** 隐藏的列（按表格对象记一份，表没换就不重算） */
+  private hidCache: { t: Table; set: Set<number> } | null = null;
+  private hiddenSet(): Set<number> {
+    if (this.hidCache?.t !== this.table) this.hidCache = { t: this.table, set: new Set(hiddenCols(this.table)) };
+    return this.hidCache.set;
+  }
+
+  /** c1～c2 里看得见的第一列和最后一列（选区框、十字高亮按它们量位置）；都藏着是 null */
+  private visSpan(c1: number, c2: number): [number, number] | null {
+    const hid = this.hiddenSet();
+    let a = c1;
+    let b = c2;
+    while (a <= c2 && hid.has(a)) a++;
+    while (b >= c1 && hid.has(b)) b--;
+    return a <= b ? [a, b] : null;
   }
 
   // ---------- 事件 ----------
@@ -2937,6 +3100,22 @@ export class TableEditor {
         return;
       }
       if (target.closest(".ggt-cell") && !this.editing) this.startEdit(true);
+    });
+    // 只读的表（阅读视图、脑图里只读的节点表格等）单击格子里的图片：看大图，带这张表的图片组。
+    // 单击在只读时没有别的用途；拦住冒泡，阅读视图里 Obsidian 自带的看图不再叠一层。包在链接里的图按链接走；
+    // 按下后拖动过的不算（拖画布、拖选文字从图片上开始）
+    let down: { x: number; y: number } | null = null;
+    this.on(this.tableEl, "pointerdown", (ev) => {
+      down = { x: ev.clientX, y: ev.clientY };
+    });
+    this.on(this.tableEl, "click", (ev) => {
+      if (!this.host.readonly || ev.button !== 0) return;
+      const target = ev.target as HTMLElement;
+      const img = target.closest(".ggt-cell") ? target.closest<HTMLImageElement>(".ggt-content img") : null;
+      if (!img || img.closest("a") || (down && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 6)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.openLightbox(img);
     });
     // 右键格子里的图片、双链：弹出 Obsidian 原生的菜单（只读的表也弹，只是不能从格子里删图）
     this.on(this.tableEl, "contextmenu", (ev) => {
@@ -4175,7 +4354,7 @@ export class TableEditor {
     const state: { plan: { dir: FillDir; count: number } | null; copy: boolean } = { plan: null, copy: ev.altKey };
     // 每一行、每一列的屏幕位置（表格外面按最后一行 / 列的大小往外推）
     const rows = Array.from({ length: rowCount(this.table) }, (_, r) => this.lineBox(r, true));
-    const cols = Array.from({ length: colCount(this.table) }, (_, c) => this.lineBox(c, false));
+    const cols = this.colLines();
     const indexAt = (v: number, lines: { a: number; b: number }[]) => lineIndexAt(v, lines, lines === cols && this.rtl, true);
     const move = (e: PointerEvent) => {
       state.copy = e.altKey;
@@ -4199,7 +4378,8 @@ export class TableEditor {
       this.fillPreview.classList.remove("is-shown");
       const p = state.plan;
       if (!p) return;
-      const { table, filled } = fillRange(this.table, src, p.dir, p.count, state.copy);
+      const { table: filledTable, filled } = fillRange(this.table, src, p.dir, p.count, state.copy);
+      const table = this.keepHiddenCells(this.table, filledTable, filled);
       if (table === this.table) return;
       // 填完选中整片（原来的 + 填上的）
       this.apply(table, { r: filled.r2, c: filled.c2 });
@@ -4213,6 +4393,25 @@ export class TableEditor {
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
     handle.addEventListener("pointercancel", cancel);
+  }
+
+  /**
+   * 填充跨过隐藏的列：隐藏列里看不见的格子不改（原来的行留原来的字，新加的行空着）。
+   * 横跨到看得见的列的合并格照常填
+   */
+  private keepHiddenCells(prev: Table, next: Table, area: Rect): Table {
+    const hid = this.hiddenSet();
+    if (!hid.size || next === prev) return next;
+    const old = rowCount(prev) - (hasTotal(prev) ? 1 : 0);
+    let out = next;
+    for (let c = area.c1; c <= area.c2; c++) {
+      if (!hid.has(c) || c >= colCount(prev)) continue;
+      for (let r = area.r1; r <= area.r2; r++) {
+        if (mergeAt(next, r, c) && this.shownAt(r, c)) continue;
+        out = setCell(out, r, c, r < old ? (prev.cells[r]?.[c] ?? "") : "");
+      }
+    }
+    return out;
   }
 
   /** 手指按住选区右下角的圆点拖：从选区左上角扩到手指下的格子，松手出菜单（合并在最上面） */
@@ -4231,11 +4430,11 @@ export class TableEditor {
     this.touched = true;
     const start = { r: src.r1, c: src.c1 };
     const rows = Array.from({ length: rowCount(this.table) }, (_, r) => this.lineBox(r, true));
-    const cols = Array.from({ length: colCount(this.table) }, (_, c) => this.lineBox(c, false));
+    const cols = this.colLines();
     const indexAt = (v: number, lines: { a: number; b: number }[]) => lineIndexAt(v, lines, lines === cols && this.rtl);
     let last = "";
     const move = (e: PointerEvent) => {
-      const to = { r: Math.max(start.r, indexAt(e.clientY, rows)), c: Math.max(start.c, indexAt(e.clientX, cols)) };
+      const to = { r: Math.max(start.r, indexAt(e.clientY, rows)), c: Math.max(start.c, this.visColAt(indexAt(e.clientX, cols))) };
       const key = `${to.r},${to.c}`;
       if (key === last) return;
       last = key;
@@ -4265,6 +4464,31 @@ export class TableEditor {
     if (!a) return undefined;
     const bottom = Math.max(this.lineBox(r.r2, true).b, f ? f.bottom + 12 : 0);
     return { top: a.top, bottom };
+  }
+
+  /**
+   * 每列在屏幕上的起止（按位置找第几列用）。隐藏的列缩成前一列末尾的一条线（前面没有就是后一列开头），
+   * 按位置找不会落到它上面（表格左边外面除外，见 visColAt）
+   */
+  private colLines(): { a: number; b: number }[] {
+    const hid = this.hiddenSet();
+    const out = Array.from({ length: colCount(this.table) }, (_, c) => (hid.has(c) ? null : this.lineBox(c, false)));
+    let prev: { a: number; b: number } | null = null;
+    for (let c = 0; c < out.length; c++) {
+      const b = out[c];
+      if (b) prev = b;
+      else if (prev) out[c] = this.rtl ? { a: prev.a, b: prev.a } : { a: prev.b, b: prev.b };
+    }
+    const next = out.find((b) => b);
+    const lines = out.map((b) => b ?? (next ? (this.rtl ? { a: next.b, b: next.b } : { a: next.a, b: next.a }) : { a: 0, b: 0 }));
+    return lines;
+  }
+
+  /** 按位置找到的列是隐藏的（只会在表格左边外面）：换成最近的看得见的列 */
+  private visColAt(c: number): number {
+    if (!this.hiddenSet().has(c)) return c;
+    const vis = visibleCols(this.table);
+    return vis.find((x) => x > c) ?? vis.filter((x) => x < c).pop() ?? c;
   }
 
   /** 第 i 行（或列）在屏幕上的起止 */
@@ -4316,10 +4540,12 @@ export class TableEditor {
     const r = this.rangeRect();
     if (!r) return [];
     const grid: string[][] = [];
+    // 隐藏的列不复制（按看到的样子）
+    const cols = this.rangeVisCols(r);
     for (let i = r.r1; i <= r.r2; i++) {
       const row: string[] = [];
-      // 被合并盖住的格子按看到的样子复制成空的
-      for (let j = r.c1; j <= r.c2; j++) row.push(isCovered(this.table, i, j) ? "" : shownText(this.table, i, j));
+      // 被合并盖住的格子按看到的样子复制成空的；左上角藏着的合并格，内容算在它看得见的第一列
+      for (const j of cols) row.push(this.isShownAnchor(i, j) ? shownText(this.table, i, j) : "");
       grid.push(row);
     }
     return grid;
@@ -4342,7 +4568,7 @@ export class TableEditor {
     const grid = this.rangeGrid();
     const r = this.rangeRect();
     ev.clipboardData.setData("text/plain", toTSV(grid));
-    ev.clipboardData.setData("text/html", r ? this.styledHTML(r, this.sourceOf(r)) : toHTML(grid, false));
+    ev.clipboardData.setData("text/html", r ? this.styledHTML(r, this.sourceOf(r), false, true) : toHTML(grid, false));
     if (cut && !this.host.readonly) this.applyKeepRange(clearCells(this.table, this.rangeCells()));
   }
 
@@ -4352,8 +4578,9 @@ export class TableEditor {
    */
   /** 这片格子截成的表格原文（带设置注释）：至少 2 行 2 列才算一张表，不然返回 null */
   private sourceOf(rect: Rect): string[] | null {
-    if (rect.r2 - rect.r1 < 1 || rect.c2 - rect.c1 < 1) return null;
-    return serializeTable(subTable(this.table, rect));
+    // 隐藏的列不算（按看到的复制）
+    if (rect.r2 - rect.r1 < 1 || this.rangeVisCols(rect).length < 2) return null;
+    return serializeTable(withoutHiddenCols(subTable(this.table, rect)));
   }
 
   /** 表格菜单里的复制：整张表带样式（粘到别的笔记原样还原），或者只要 Markdown 表格 */
@@ -4386,34 +4613,60 @@ export class TableEditor {
    * 复制出去的 HTML 表格（粘到 Word、飞书、邮件）。颜色一律按浅色主题取、半透明的叠在白底上算成实色：
    * 暗色主题下屏幕上的表头、标签是深底浅字，原样带过去在白纸上很难看。plain：只要表格，不带任何颜色
    */
-  private styledHTML(rect: Rect, source: readonly string[] | null = null, plain = false): string {
+  private styledHTML(rect: Rect, source: readonly string[] | null = null, plain = false, skipHidden = false): string {
     const body = this.root.ownerDocument.body;
     const dark = body.classList.contains("theme-dark");
     // 同一个任务里切过去、取完色马上切回来，屏幕不会闪
     if (dark && !plain) body.classList.replace("theme-dark", "theme-light");
     try {
-      return this.buildHTML(rect, source, plain);
+      return this.buildHTML(rect, source, plain, skipHidden);
     } finally {
       if (dark && !plain) body.classList.replace("theme-light", "theme-dark");
     }
   }
 
-  private buildHTML(rect: Rect, source: readonly string[] | null, plain: boolean): string {
+  private buildHTML(rect: Rect, source: readonly string[] | null, plain: boolean, skipHidden = false): string {
     const tb = this.table;
     const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const win = this.root.ownerDocument.defaultView ?? window;
     const cols = Array.from(this.tableEl.querySelectorAll("col"));
+    // 复制选区时不要隐藏的列（复制整张表时都要）
+    const hid = skipHidden ? this.hiddenSet() : new Set<number>();
+    const width = (a: number, b: number) => {
+      let n = 0;
+      for (let j = a; j <= b; j++) if (!hid.has(j)) n++;
+      return n;
+    };
     let html = `<table data-ggt="1"${source ? sourceAttr(source) : ""} style="border-collapse:collapse">`;
     html += "<colgroup>";
     const k = this.scale();
-    for (let c = rect.c1; c <= rect.c2; c++) html += `<col style="width:${Math.round((cols[c] ? this.colBox(c).width || 80 * k : 80 * k) / k)}px">`;
+    for (let c = rect.c1; c <= rect.c2; c++) if (!hid.has(c)) html += `<col style="width:${Math.round((cols[c] ? this.colBox(c).width || 80 * k : 80 * k) / k)}px">`;
     html += "</colgroup>";
     for (let r = rect.r1; r <= rect.r2; r++) {
       html += "<tr>";
       for (let c = rect.c1; c <= rect.c2; c++) {
         const m = mergeAt(tb, r, c);
-        // 被合并盖住、而左上角也在复制范围里：不单独写
-        if (m && (m.r1 !== r || m.c1 !== c) && m.r1 >= rect.r1 && m.c1 >= rect.c1) continue;
+        let span = "";
+        if (hid.size) {
+          // 隐藏的列不写；合并格写在它在这一片里的第一行、看得见的第一列，只跨看得见的列
+          if (m) {
+            const first = this.visSpan(Math.max(m.c1, rect.c1), Math.min(m.c2, rect.c2))?.[0];
+            if (first !== c || Math.max(m.r1, rect.r1) !== r) continue;
+            const cs2 = width(c, Math.min(m.c2, rect.c2));
+            const rs2 = Math.min(m.r2, rect.r2) - r + 1;
+            if (cs2 > 1) span += ` colspan="${cs2}"`;
+            if (rs2 > 1) span += ` rowspan="${rs2}"`;
+          } else if (hid.has(c)) continue;
+        } else {
+          // 被合并盖住、而左上角也在复制范围里：不单独写
+          if (m && (m.r1 !== r || m.c1 !== c) && m.r1 >= rect.r1 && m.c1 >= rect.c1) continue;
+          if (m && m.r1 === r && m.c1 === c) {
+            const cs2 = Math.min(m.c2, rect.c2) - c + 1;
+            const rs2 = Math.min(m.r2, rect.r2) - r + 1;
+            if (cs2 > 1) span += ` colspan="${cs2}"`;
+            if (rs2 > 1) span += ` rowspan="${rs2}"`;
+          }
+        }
         const el = this.cellEl({ r, c });
         const cs = el ? win.getComputedStyle(el) : null;
         const styles = ["border:1px solid #d9d9d9", "padding:6px 10px", `vertical-align:${vAlignOf(tb, c) ?? "top"}`];
@@ -4428,13 +4681,6 @@ export class TableEditor {
         // 文字大小（整表 × 格子）：粘到 Word 里也大一号 / 小一号
         const size = (tb.meta.fs ?? this.defFontSize()) * (fontSizeOf(tb, r, c) ?? 1);
         if (!plain && size !== 1) styles.push(`font-size:${Math.round(size * 100)}%`);
-        let span = "";
-        if (m && m.r1 === r && m.c1 === c) {
-          const cs2 = Math.min(m.c2, rect.c2) - c + 1;
-          const rs2 = Math.min(m.r2, rect.r2) - r + 1;
-          if (cs2 > 1) span += ` colspan="${cs2}"`;
-          if (rs2 > 1) span += ` rowspan="${rs2}"`;
-        }
         // 内容：格子里渲染出来的样子；勾选框换成符号，状态标签带上颜色
         let inner = esc(shownText(tb, r, c)).replace(/\n/g, "<br>");
         const content = el?.querySelector<HTMLElement>(".ggt-content");
@@ -4508,12 +4754,29 @@ export class TableEditor {
   /** 贴一张剪贴板里的表：格子、合并（#36） */
   private pasteClip(clip: ClipTable, r0: number, c0: number): void {
     const { grid } = clip;
-    let next = pasteGrid(this.table, r0, c0, grid);
-    for (const m of clip.merges) next = mergeCells(next, { r1: m.r1 + r0, c1: m.c1 + c0, r2: m.r2 + r0, c2: m.c2 + c0 });
+    // 隐藏的列跳过：第 k 列贴进 c0 起第 k 个看得见的列（表格右边不够就往后加列）；隐藏列的格子原样不动
+    const hid = this.hiddenSet();
+    const width = Math.max(...grid.map((x) => x.length));
+    const to: number[] = [];
+    for (let c = c0; to.length < width; c++) if (!hid.has(c) || c >= colCount(this.table)) to.push(c);
+    const span = to[to.length - 1] - c0 + 1;
+    const wide =
+      span === width
+        ? grid
+        : grid.map((row, i) => {
+            // 贴到合计行上面为止（pasteGrid 在它前面加行）：那以下是新加的空行
+            const tb = this.table;
+            const end = rowCount(tb) - (hasTotal(tb) && r0 < rowCount(tb) - 1 ? 1 : 0);
+            const out = Array.from({ length: span }, (_, j) => (r0 + i < end ? (tb.cells[r0 + i]?.[c0 + j] ?? "") : ""));
+            row.forEach((v, k) => (out[to[k] - c0] = v));
+            return out;
+          });
+    let next = pasteGrid(this.table, r0, c0, wide);
+    for (const m of clip.merges) next = mergeCells(next, { r1: m.r1 + r0, c1: to[m.c1] ?? m.c1 + c0, r2: m.r2 + r0, c2: to[m.c2] ?? m.c2 + c0 });
     this.anchor = null;
     this.apply(next, { r: r0, c: c0 });
     // 粘贴进来的那一片选中
-    if (grid.length > 1 || grid[0].length > 1) this.setSel({ r: r0 + grid.length - 1, c: c0 + Math.max(...grid.map((x) => x.length)) - 1 }, true, true);
+    if (grid.length > 1 || width > 1) this.setSel({ r: r0 + grid.length - 1, c: to[width - 1] ?? c0 + width - 1 }, true, true);
   }
 
   /** 表里有嵌在网页里、在电脑上的图：先存成附件，再贴（#36） */
@@ -4692,9 +4955,13 @@ export class TableEditor {
 
   /**
    * 看大图：能缩放、拖动，点空白处或按 Esc 关掉（见 core/image-viewer.ts）。
-   * all 是同一组的图（默认这张表格子里的所有图，按格子顺序）：←/→、两边的箭头、左右滑切换
+   * all 是同一组的图（默认这张表看得见的格子里的图，按格子顺序；隐藏的列不画格子，搜索筛掉、折叠起来的行
+   * 格子还在但 display:none，不算进去）：←/→、两边的箭头、左右滑切换
    */
-  private openLightbox(img: HTMLImageElement, all = [...this.root.querySelectorAll<HTMLImageElement>(".ggt-cell img")]): void {
+  private openLightbox(
+    img: HTMLImageElement,
+    all = [...this.root.querySelectorAll<HTMLImageElement>(".ggt-cell img")].filter((x) => x === img || x.getClientRects().length > 0),
+  ): void {
     if (this.root.ownerDocument.querySelector(".ggt-lightbox")) return;
     const gallery = { items: all.map((x) => ({ src: x.dataset.full || x.currentSrc || x.src, alt: x.alt })), index: Math.max(0, all.indexOf(img)) };
     openImageViewer(img, "ggt-lightbox", t("closeImage"), undefined, gallery);
@@ -4762,10 +5029,10 @@ export class TableEditor {
     }, 500);
     const measure = () => {
       rows = Array.from({ length: rowCount(this.table) }, (_, r) => this.lineBox(r, true));
-      cols = Array.from({ length: colCount(this.table) }, (_, c) => this.lineBox(c, false));
+      cols = this.colLines();
     };
     const selectAt = (x: number, y: number) => {
-      const to = { r: indexAt(y, rows), c: indexAt(x, cols) };
+      const to = { r: indexAt(y, rows), c: this.visColAt(indexAt(x, cols)) };
       const key = `${to.r},${to.c}`;
       if (key === last) return;
       last = key;
@@ -4894,17 +5161,26 @@ export class TableEditor {
     // 指针在填充柄上：那是拖填充，不是调列宽（填充柄正好在选区右下角的列边线上）
     const fb = this.fillHandle.classList.contains("is-shown") ? this.fillHandle.getBoundingClientRect() : null;
     const onFill = !!fb && x >= fb.left - 4 && x <= fb.right + 4 && y >= fb.top - 4 && y <= fb.bottom + 4;
-    if (!onFill && y >= t.top && y <= t.bottom && !this.root.classList.contains("is-dragging")) {
+    // 指针在隐藏列的标记上：那是点标记显示隐藏的列，不是调列宽（标记正好在列边线上）
+    const onMark = Array.from(this.tableEl.querySelectorAll<HTMLElement>(".ggt-hidden-mark")).some((m) => {
+      const b = m.getBoundingClientRect();
+      return x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
+    });
+    if (!onFill && !onMark && y >= t.top && y <= t.bottom && !this.root.classList.contains("is-dragging")) {
       // 指针所在的格子：合并格跨了几列，它里面的列分界线不能拖（点在合并格中间是点格子）
       const under = Array.from(this.tableEl.querySelectorAll<HTMLTableCellElement>(".ggt-cell")).find((el) => {
         const b = el.getBoundingClientRect();
         return x >= b.left - 4 && x <= b.right + 4 && y >= b.top && y <= b.bottom && el.colSpan > 1;
       });
-      const c1 = under ? Number(under.dataset.c) : -1;
-      const c2 = under ? c1 + under.colSpan - 1 : -1;
+      let c1 = under ? Number(under.dataset.c) : -1;
+      let c2 = under ? c1 + under.colSpan - 1 : -1;
+      // 横跨隐藏列的合并格：按它在表里占的列算
+      const um = under ? mergeAt(this.table, Number(under.dataset.r), c1) : null;
+      if (um) [c1, c2] = this.visSpan(um.c1, um.c2) ?? [um.c1, um.c2];
       const boxes = this.colBoxes();
       boxes.forEach((box, c) => {
-        if (c >= c1 && c < c2) return;
+        // 隐藏的列没有边线可拖
+        if ((c >= c1 && c < c2) || !box.width) return;
         // 拖的是每列结尾那条边：从左到右是右边线，从右到左是左边线（#23）
         const end = this.rtl ? box.left : box.right;
         if (hit < 0 && Math.abs(x - end) <= 4) {
@@ -4978,7 +5254,9 @@ export class TableEditor {
     // 撑满的表（还有设置「默认撑满」下没设过列宽、正铺满着的）：总宽不变，只在这条线两边的两列之间挪宽度。
     // 按下时把各列眼前的宽度写死（固定布局），拖的时候别的列不跟着动。最右边那条线是表格的外边，拖它就是不要撑满了
     const fill = this.fillLike();
-    const pair = fill && c + 1 < colCount(this.table) ? c + 1 : -1;
+    // 右边隔着隐藏的列：和右边看得见的那一列之间挪
+    const nextVis = visibleCols(this.table).find((x) => x > c);
+    const pair = fill && nextVis !== undefined ? nextVis : -1;
     let frozen: number[] = [];
     if (pair >= 0) {
       frozen = this.colWidths();
@@ -5031,7 +5309,8 @@ export class TableEditor {
       this.resize = null;
       if (!r) return;
       const w = parseFloat(r.col.style.width);
-      if (Math.abs(w - r.startW) < 1) {
+      // 没拖动（按下就松开）：自动宽度的列 style 里没有宽度，w 是 NaN，也算没改
+      if (!(Math.abs(w - r.startW) >= 1)) {
         this.fitCols();
         return;
       }
@@ -5040,14 +5319,14 @@ export class TableEditor {
         const ws = r.frozen.slice();
         ws[r.c] = w;
         ws[r.pair] = r.frozen[r.c] + r.frozen[r.pair] - w;
-        this.apply(setFit(setWidths(this.table, ws), true));
+        this.apply(setFit(this.visWidths(ws), true));
         return;
       }
       if (r.fill && this.fillMode()) {
         // 撑满的表拖最右边那条线：改的是整张表的宽度，按眼前的宽度存、去掉撑满；拖得比正文宽就和平常一样记 wide
         const avail = this.availWidth();
         const wide = this.root.dataset.defFit === "1" && avail > 0 && this.tableEl.offsetWidth > avail + 1;
-        this.apply(setWide(setFit(setWidths(this.table, this.colWidths()), false), wide));
+        this.apply(setWide(setFit(this.visWidths(this.colWidths()), false), wide));
         return;
       }
       // 开着「列宽按比例缩放」时，拖得表格比正文宽了：用户就是想让这张表左右滑动，记下来，以后不缩它（群里反馈）；
@@ -5056,7 +5335,7 @@ export class TableEditor {
       const fit = this.root.dataset.defFit === "1";
       const avail = this.availWidth();
       const wide = fit && avail > 0 && this.tableEl.offsetWidth > avail + 1;
-      if (wide) this.apply(setWide(r.scale !== 1 ? setWidths(this.table, this.colWidths()) : setWidth(this.table, r.c, w), true));
+      if (wide) this.apply(setWide(r.scale !== 1 ? this.visWidths(this.colWidths()) : setWidth(this.table, r.c, w), true));
       else {
         // 缩着拖的：看到的宽度换算回没缩时的宽度再存，重新缩放后和拖到的差不多
         const n = setWidth(this.table, r.c, Math.round(w / r.scale));
@@ -5148,7 +5427,8 @@ export class TableEditor {
   /** 拖第 r 行的下边线时一起改高度的行：选着整几行（点行手柄选的）、拖的是其中一行时是这几行，否则只有这一行 */
   private rowsWith(r: number): number[] {
     const rect = this.isMulti() ? this.rangeRect() : null;
-    if (rect && rect.c1 === 0 && rect.c2 === colCount(this.table) - 1 && r >= rect.r1 && r <= rect.r2) return Array.from({ length: rect.r2 - rect.r1 + 1 }, (_, i) => rect.r1 + i);
+    const vis = visibleCols(this.table);
+    if (rect && rect.c1 <= (vis[0] ?? 0) && rect.c2 >= (vis[vis.length - 1] ?? colCount(this.table) - 1) && r >= rect.r1 && r <= rect.r2) return Array.from({ length: rect.r2 - rect.r1 + 1 }, (_, i) => rect.r1 + i);
     return [r];
   }
 
@@ -5345,10 +5625,11 @@ export class TableEditor {
     const top = firstMovable(this.table);
     /** 指针落在第几条缝上（0 = 第一行 / 列前面），返回挪过去以后的下标 */
     const slotAt = (x: number, y: number): { index: number; at: number } => {
-      const cells = row
-        ? Array.from({ length: rowCount(this.table) - top }, (_, i) => this.cellEl({ r: i + top, c: 0 }))
-        : Array.from({ length: colCount(this.table) }, (_, c) => this.cellEl({ r: 0, c }));
-      const rects = cells.map((c) => c?.getBoundingClientRect()).filter((r): r is DOMRect => !!r);
+      // 能落的位置：行是表头下面的每一行；列是看得见的每一列（隐藏的列不画，跳过）
+      const keys = row ? Array.from({ length: rowCount(this.table) - top }, (_, i) => i + top) : visibleCols(this.table);
+      const found = keys.map((k) => ({ k, b: (row ? this.cellEl({ r: k, c: this.visColAt(0) }) : this.cellEl({ r: 0, c: k }))?.getBoundingClientRect() }));
+      const hits = found.filter((x): x is { k: number; b: DOMRect } => !!x.b);
+      const rects = hits.map((x) => x.b);
       let slot = rects.length;
       for (let i = 0; i < rects.length; i++) {
         const mid = row ? rects[i].top + rects[i].height / 2 : rects[i].left + rects[i].width / 2;
@@ -5370,10 +5651,10 @@ export class TableEditor {
             : this.rtl
               ? rects[rects.length - 1].left
               : rects[rects.length - 1].right;
-      // 行的下标从 top 开始（有表头时第 0 行是表头）
-      const fromIdx = row ? from - top : from;
-      const dest = slot > fromIdx ? slot - 1 : slot;
-      return { index: row ? dest + top : dest, at: edge };
+      // 插到第 slot 个位置的前面（最后是插到最后一个后面）：换成挪过去以后的下标
+      if (slot >= hits.length) return { index: hits[hits.length - 1].k, at: edge };
+      const before = hits[slot].k;
+      return { index: before > from ? before - 1 : before, at: edge };
     };
     // 表头必须在第一行：表头的行手柄拖不动，只能点开菜单
     const fixed = row && from < top;
@@ -5405,8 +5686,8 @@ export class TableEditor {
         // 点手柄：选中整行 / 整列，再打开菜单
         // 选区的两头直接给，不经过 setSel：合并格会把起点挪到它的左上角（别的行），整行就选歪了
         if (this.editing) this.commit();
-        this.anchor = row ? { r: p.r, c: 0 } : { r: 0, c: p.c };
-        this.sel = row ? { r: p.r, c: colCount(this.table) - 1 } : { r: this.shownRows() - 1, c: p.c };
+        this.anchor = row ? { r: p.r, c: this.visColAt(0) } : { r: 0, c: p.c };
+        this.sel = row ? { r: p.r, c: visibleCols(this.table).pop() ?? colCount(this.table) - 1 } : { r: this.shownRows() - 1, c: p.c };
         this.lineSel = true;
         this.markSel();
         // 手机上点手柄只是要菜单：不聚焦输入框（会弹键盘把菜单挡住），已经弹着的键盘也收起来
@@ -5506,7 +5787,7 @@ export class TableEditor {
       if (q.c === 0) return true;
       // 第一列是从上一行合并下来的（这一行左边没有自己的格子）：这一行最左边画出来的那格就是行首
       let covered = true;
-      for (let c = 0; c < q.c && covered; c++) covered = isCovered(this.table, q.r, c);
+      for (let c = 0; c < q.c && covered; c++) covered = isCovered(this.table, q.r, c) || this.hiddenSet().has(c);
       if (covered) return true;
       const el = this.cellEl(q);
       if (!el) return false;
@@ -5717,9 +5998,9 @@ export class TableEditor {
       return [
         { chipText: t("widthChipAuto"), chipGap: false, rowLabel: t("colWidthRow"), title: t("autoWidthAll"), checked: auto, ...lockedWhy, run: () => keep(autoWidthAll(this.table)) },
         // 平均：按眼前的总宽平分、写成像素，不再撑满
-        { chipText: t("widthChipEven"), chipGap: false, title: t("distributeCols"), checked: even, ...lockedWhy, run: () => keep(setFit(setWidths(this.table, this.colWidths().map((_, _i, all) => all.reduce((a, b) => a + b, 0) / all.length)), false)) },
+        { chipText: t("widthChipEven"), chipGap: false, title: t("distributeCols"), checked: even, ...lockedWhy, run: () => keep(setFit(this.visWidths(this.colWidths().map((_, _i, all) => all.reduce((a, b) => a + b, 0) / Math.max(1, all.length - this.hiddenSet().size))), false)) },
         // 撑满：按现在的正文宽度算成像素写进 w（旧版本照常显示），再记上 fit，以后按正文宽度放大缩小
-        { chipText: t("widthChipFit"), chipGap: false, title: t("fitWidth"), checked: fit, ...lockedWhy, run: () => keep(setFit(setWidths(this.table, this.fitWidths()), true)) },
+        { chipText: t("widthChipFit"), chipGap: false, title: t("fitWidth"), checked: fit, ...lockedWhy, run: () => keep(setFit(this.visWidths(this.fitWidths()), true)) },
       ];
     };
     const align = (a: Align, title: string, icon: string): MenuItem => ({
@@ -5734,6 +6015,8 @@ export class TableEditor {
       ...(this.host.fullscreen && !this.inFullscreen ? [{ title: t("fullscreen"), icon: "maximize-2", inline: true, run: () => this.openFullscreen() }] : []),
       { title: t("searchRows"), icon: "search", inline: true, run: () => this.openFilter() },
       ...(this.host.cards ? [{ title: t("cardView"), icon: "layout-grid", inline: true, run: () => this.setView(true) }] : []),
+      // 有隐藏的列时才出现（菜单平时不加高）
+      ...(hiddenCols(tb).length ? [{ title: t("showAllCols").replace("{n}", String(hiddenCols(tb).length)), icon: "eye", run: () => keep(setHidden(this.table, hiddenCols(this.table), false)) }] : []),
       { separator: true },
       // 外观：样式、斑马纹、行距、文字大小、对齐。名字都写在左边对成一列（菜单渲染时量最宽的那个），不再单占一行
       ...TABLE_STYLES.map((x) => look(x)),
@@ -5795,7 +6078,7 @@ export class TableEditor {
       // 从列菜单冻结了好几列时也算勾着：再点一下是取消冻结
       ...(tb.meta.headerCol ? [{ title: t("freezeHeaderCol"), icon: "pin", checked: frozenCols(tb) > 0, run: () => keep(frozenCols(this.table) > 0 ? setFreeze(this.table, null) : setTableLook(this.table, { freeze: true })) }] : []),
       // 撑满的表锁上：锁成眼前看到的宽度（setColLock 去掉撑满），以后电脑、手机都按这个宽度
-      { title: t("lockColWidth"), icon: "lock", checked: tb.meta.lock === 1, run: () => keep(setColLock(this.table.meta.lock !== 1 && this.fillMode() ? setWidths(this.table, this.colWidths()) : this.table, this.table.meta.lock !== 1)) },
+      { title: t("lockColWidth"), icon: "lock", checked: tb.meta.lock === 1, run: () => keep(setColLock(this.table.meta.lock !== 1 && this.fillMode() ? this.visWidths(this.colWidths()) : this.table, this.table.meta.lock !== 1)) },
       { separator: true },
       { title: t("copyTable"), icon: "copy", run: () => this.copyWhole(false) },
       // 移动表格用：复制整张表（带样式）再删掉。不能删表的地方（没有删除入口）不出现
@@ -5860,7 +6143,7 @@ export class TableEditor {
   private colRectsOk: boolean | null = null;
   private colRectsUsable(): boolean {
     if (this.colRectsOk !== null) return this.colRectsOk;
-    const cols = this.tableEl.querySelectorAll("col");
+    const cols = this.tableEl.querySelectorAll("col:not(.ggt-hidden-col)");
     if (cols.length < 2) return true;
     const a = cols[0].getBoundingClientRect();
     const b = cols[1].getBoundingClientRect();
@@ -5892,9 +6175,12 @@ export class TableEditor {
   private colBoxes(): { left: number; right: number; width: number }[] {
     const cols = Array.from(this.tableEl.querySelectorAll("col"));
     const rects = cols.map((col) => col.getBoundingClientRect());
-    if (rects.every((b) => b.width > 0) && this.colRectsUsable()) return rects.map((b) => ({ left: b.left, right: b.right, width: b.width }));
+    // 隐藏的列不占地方：宽度 0（不量）
+    const hidden = cols.map((col) => col.classList.contains("ggt-hidden-col"));
+    const none = { left: 0, right: 0, width: 0 };
+    if (rects.every((b, i) => hidden[i] || b.width > 0) && this.colRectsUsable()) return rects.map((b, i) => (hidden[i] ? none : { left: b.left, right: b.right, width: b.width }));
     const fromCells = this.cellColBoxes();
-    return cols.map((_c, i) => fromCells[i] ?? (rects[i].width > 0 ? { left: rects[i].left, right: rects[i].right, width: rects[i].width } : { left: 0, right: 0, width: 0 }));
+    return cols.map((_c, i) => (hidden[i] ? none : (fromCells[i] ?? (rects[i].width > 0 ? { left: rects[i].left, right: rects[i].right, width: rects[i].width } : none))));
   }
 
   /** 从格子量每列的起止（合并格只算它两头那一列）。只要第 only 列时找到就停 */
@@ -5902,11 +6188,18 @@ export class TableEditor {
     const n = this.tableEl.querySelectorAll("col").length;
     const left: number[] = new Array<number>(n).fill(NaN);
     const right: number[] = new Array<number>(n).fill(NaN);
-    let missing = only === undefined ? 2 * n : 2;
+    const hid = this.hiddenSet();
+    let missing = only === undefined ? 2 * (n - hid.size) : 2;
     const want = (i: number) => only === undefined || i === only;
     for (const el of Array.from(this.tableEl.querySelectorAll<HTMLTableCellElement>(".ggt-cell"))) {
-      const c0 = Number(el.dataset.c);
-      const c1 = c0 + (el.colSpan || 1) - 1;
+      let c0 = Number(el.dataset.c);
+      let c1 = c0 + (el.colSpan || 1) - 1;
+      // 横跨隐藏列的合并格：两头按它占着的看得见的列算
+      if (hid.size && (el.colSpan > 1 || hid.has(c0))) {
+        const m = mergeAt(this.table, Number(el.dataset.r), c0);
+        const v = m ? this.visSpan(m.c1, m.c2) : null;
+        if (v) [c0, c1] = v;
+      }
       if (!(c0 >= 0 && c0 < n)) continue;
       if (!want(c0) && !want(c1)) continue;
       const r = el.getBoundingClientRect();
@@ -5926,7 +6219,16 @@ export class TableEditor {
     return left.map((l, i) => (Number.isNaN(l) || Number.isNaN(right[i]) ? undefined : { left: l, right: right[i], width: right[i] - l }));
   }
 
-  /** 每列现在实际的宽度 */
+  /** 按眼前的宽度存列宽：隐藏的列量不到宽度，留着它原来存的（再显示出来时还是原来的宽度） */
+  private visWidths(ws: readonly number[]): Table {
+    const hid = this.hiddenSet();
+    return setWidths(
+      this.table,
+      ws.map((w, c) => (hid.has(c) ? (widthOf(this.table, c) ?? 0) : w)),
+    );
+  }
+
+  /** 每列现在实际的宽度（隐藏的列是 0） */
   private colWidths(): number[] {
     const k = this.scale();
     return this.colBoxes().map((b) => b.width / k);
@@ -5964,7 +6266,8 @@ export class TableEditor {
     }
     if (this.resize) return;
     const fill = this.fillMode();
-    if (!fill && (this.root.dataset.defFit !== "1" || tb.meta.wide || !tb.meta.w?.some((x) => x != null))) return;
+    const hid = this.hiddenSet();
+    if (!fill && (this.root.dataset.defFit !== "1" || tb.meta.wide || !tb.meta.w?.some((x, c) => x != null && !hid.has(c)))) return;
     // 撑满的宽度和点「撑满」时算的一样（外层左右各留一点放手柄、加号）
     const avail = fill ? this.fullAvail() : this.availWidth();
     const natural = t.offsetWidth;
@@ -5977,7 +6280,8 @@ export class TableEditor {
     // 不换行的列（日期这类）缩到比内容还窄，字会伸进右边的格子（群友手机竖屏的打卡表）：这些列至少留够内容的宽度，
     // 剩下的宽度再按比例分给其余的列；分完还放不下的照样横向滚动
     const floor = this.nowrapWidths(cols.length);
-    const fixed = new Set<number>();
+    // 隐藏的列不占宽度：当成定死的 0 宽，不参与按比例分
+    const fixed = new Set<number>(hid);
     let f = 1;
     const share = () => {
       const rest = ws.reduce((a, w, i) => (fixed.has(i) ? a : a + w), 0);
@@ -6070,7 +6374,7 @@ export class TableEditor {
     if (fit) this.root.classList.add("is-fit");
     // 很长的一段字按内容排会把别的列挤没：最多占总宽的三分之二，别的列每列至少留 MIN_FIT_COL
     const total = others.reduce((a, b) => a + b, 0);
-    return Math.max(40, Math.min(Math.ceil(w), Math.floor((total * 2) / 3), total - MIN_FIT_COL * (cols.length - 1)));
+    return Math.max(40, Math.min(Math.ceil(w), Math.floor((total * 2) / 3), total - MIN_FIT_COL * (cols.length - this.hiddenSet().size - 1)));
   }
 
   /**
@@ -6080,14 +6384,15 @@ export class TableEditor {
   private fillSetWidths(cols: readonly number[], w: number): Table {
     const ws = this.colWidths();
     const total = ws.reduce((a, b) => a + b, 0);
-    const rest = ws.map((_x, i) => i).filter((i) => !cols.includes(i));
+    const hid = this.hiddenSet();
+    const rest = ws.map((_x, i) => i).filter((i) => !cols.includes(i) && !hid.has(i));
     const restSum = rest.reduce((a, i) => a + ws[i], 0);
     const room = total - w * cols.length;
     const next = ws.slice();
     for (const c of cols) next[c] = w;
-    if (!rest.length || room < 40 * rest.length || restSum <= 0) return setFit(setWidths(this.table, next), false);
+    if (!rest.length || room < 40 * rest.length || restSum <= 0) return setFit(this.visWidths(next), false);
     for (const i of rest) next[i] = (ws[i] / restSum) * room;
-    return setFit(setWidths(this.table, next), true);
+    return setFit(this.visWidths(next), true);
   }
 
   /**
@@ -6133,7 +6438,9 @@ export class TableEditor {
     ];
   }
 
-  private colMenu(p: Pos): MenuItem[] {
+  private colMenu(q: Pos): MenuItem[] {
+    // 左上角藏着的合并格（表头）：按它看得见的那一列开菜单
+    const p = this.hiddenSet().has(q.c) ? { r: q.r, c: this.visColAt(q.c) } : q;
     const tb = this.table;
     return [
       ...this.insertColItems(p),
@@ -6155,9 +6462,15 @@ export class TableEditor {
       { separator: true },
       // 菜单写的「左 / 右」是屏幕上的方向：从右到左的表格里左边是下一列（#23）
       ...((): MenuItem[] => {
-        const step = (dir: -1 | 1): MenuItem["run"] => () => this.apply(moveCol(tb, p.c, p.c + dir), { r: p.r, c: p.c + dir });
+        // 隔着隐藏的列：挪到旁边那个看得见的列的位置（隐藏的列留在原来的地方）
+        const vis = visibleCols(tb);
+        const to = (dir: -1 | 1) => (dir < 0 ? vis.filter((c) => c < p.c).pop() : vis.find((c) => c > p.c));
+        const step = (dir: -1 | 1): MenuItem["run"] => () => {
+          const at = to(dir) ?? p.c + dir;
+          this.apply(moveCol(tb, p.c, at), { r: p.r, c: at });
+        };
         const [l, r] = this.rtl ? ([1, -1] as const) : ([-1, 1] as const);
-        const off = (dir: -1 | 1) => (dir < 0 ? p.c === 0 : p.c >= colCount(tb) - 1);
+        const off = (dir: -1 | 1) => to(dir) === undefined;
         return [
           { title: t("moveColLeft"), icon: "arrow-left", disabled: off(l), run: step(l) },
           { title: t("moveColRight"), icon: "arrow-right", disabled: off(r), run: step(r) },
@@ -6168,11 +6481,31 @@ export class TableEditor {
       { title: t("setColWidth"), icon: "ruler", ...this.lockedWhy(), run: () => this.openWidthBox(p) },
       ...(widthOf(tb, p.c) != null ? [{ title: t("autoWidth"), icon: "move-horizontal", ...this.lockedWhy(), run: () => this.apply(setWidth(tb, p.c, null), p) }] : []),
       ...this.freezeTruncItems(p),
+      this.hideColsItem(this.isMulti() ? this.rangeVisCols(this.rangeRect() ?? { r1: p.r, r2: p.r, c1: p.c, c2: p.c }) : [p.c]),
       { separator: true },
       ...this.colorItems(Array.from({ length: rowCount(tb) }, (_, r) => ({ r, c: p.c }))),
       { separator: true },
-      this.isMulti() ? this.deleteItems(p)[1] : { title: t("deleteCol"), icon: "trash-2", danger: true, disabled: colCount(tb) <= 1, run: () => this.apply(deleteCol(tb, p.c), { r: p.r, c: Math.min(p.c, colCount(tb) - 2) }) },
+      this.isMulti() ? this.deleteItems(p)[1] : { title: t("deleteCol"), icon: "trash-2", danger: true, disabled: visibleCols(tb).length <= 1, run: () => this.apply(deleteCol(tb, p.c), { r: p.r, c: Math.min(p.c, colCount(tb) - 2) }) },
     ];
+  }
+
+  /** 「隐藏这一列 / 这几列」：一列都不剩时灰掉 */
+  private hideColsItem(cols: number[]): MenuItem {
+    const tb = this.table;
+    const left = visibleCols(tb).filter((c) => !cols.includes(c)).length;
+    return {
+      title: t(cols.length > 1 ? "hideCols" : "hideCol"),
+      icon: "eye-off",
+      disabled: !left,
+      why: t("whyLastCol"),
+      run: () => {
+        const next = setHidden(this.table, cols, true);
+        // 选中的格子跟着挪到旁边看得见的列（render 里做），选区收成一格
+        this.anchor = null;
+        this.lineSel = false;
+        this.apply(next);
+      },
+    };
   }
 
   /**
@@ -6184,7 +6517,7 @@ export class TableEditor {
     const fz = frozenCols(tb);
     const here = p.c + 1;
     const rect = this.isMulti() ? this.rangeRect() : null;
-    const cols = rect ? Array.from({ length: rect.c2 - rect.c1 + 1 }, (_, i) => rect.c1 + i) : [p.c];
+    const cols = rect ? this.rangeVisCols(rect) : [p.c];
     const trunc = cols.every((c) => truncOf(tb, c));
     return [
       {
@@ -6211,7 +6544,8 @@ export class TableEditor {
     // 触屏上没法拖选、按 Shift：拖右下角的圆点选出一片（iPad 上没法合并格子，小红书 Momo 反馈）。只选着一格时提示一句
     if (this.touched && !multi && !this.host.readonly) mergeItems.push({ title: t("dragToSelect") });
     const cells = multi ? this.rangeCells() : [p];
-    const cols = multi && rect ? Array.from({ length: rect.c2 - rect.c1 + 1 }, (_, i) => rect.c1 + i) : [p.c];
+    // 隐藏的列不算（对齐、列宽只改看得见的）
+    const cols = multi && rect ? this.rangeVisCols(rect) : [p.c];
     // 手指选出一片：合并放最上面，拖完松手就能点到
     const mergeFirst = this.touched && multi;
     return [
@@ -6224,6 +6558,7 @@ export class TableEditor {
       // 点列头选中整列（选区上下到头）还是按整列对齐；选的是格子就只改这些格子（yan 2026-12-10）
       ...(multi && rect && rect.r1 === 0 && rect.r2 === rowCount(tb) - 1 ? this.alignItems(cols) : this.cellAlignItems(cells, cols)),
       ...(cols.length > 1 && !this.host.readonly ? [{ title: t("setColWidth"), icon: "ruler", ...this.lockedWhy(), run: () => this.openWidthBox(p, cols) }] : []),
+      ...(cols.length > 1 && !this.host.readonly ? [this.hideColsItem(cols)] : []),
       { separator: true },
       ...this.statusColorItems(p),
       ...this.colorItems(cells),
@@ -6306,7 +6641,8 @@ export class TableEditor {
     const tb = this.table;
     const r = (this.isMulti() && this.rangeRect()) || { r1: p.r, c1: p.c, r2: p.r, c2: p.c };
     const rows = r.r2 - r.r1 + 1;
-    const cols = r.c2 - r.c1 + 1;
+    // 跨过隐藏的列：只删看得见的
+    const cols = this.rangeVisCols(r).length;
     return [
       {
         title: rows > 1 ? t("deleteRows").replace("{n}", String(rows)) : r.r1 < firstMovable(tb) ? t("deleteHeadRow") : t("deleteRow"),
@@ -6319,7 +6655,7 @@ export class TableEditor {
         title: cols > 1 ? t("deleteCols").replace("{n}", String(cols)) : t("deleteCol"),
         icon: "trash-2",
         danger: true,
-        disabled: colCount(tb) - cols < 1,
+        disabled: visibleCols(tb).length - cols < 1,
         run: () => this.runCommand("delete-col"),
       },
     ];
@@ -6348,7 +6684,7 @@ export class TableEditor {
   private insertColItems(p: Pos, right = p.c): MenuItem[] {
     const tb = this.table;
     const r = this.rangeRect();
-    const k = this.isMulti() && r ? r.c2 - r.c1 + 1 : 1;
+    const k = this.isMulti() && r ? Math.max(1, this.rangeVisCols(r).length) : 1;
     const left = this.isMulti() && r ? r.c1 : p.c;
     const rr = this.isMulti() && r ? r.c2 : right;
     const item = (one: "insertColLeft" | "insertColRight", many: "insertColsLeft" | "insertColsRight", icon: string, at: number): MenuItem =>

@@ -4,9 +4,10 @@
  * - 表头、合计行一直显示
  * - 上下合并的几行当一组：其中一行对上了，整组都显示（不然合并格会被切开）
  * - 加密的格子不参与搜索（里面是密文）
+ * - 隐藏的列不参与搜索（对上了也看不到是哪里对上的）
  */
 
-import { colCount, hasTotal, headRows, merges, rowCount } from "./ops";
+import { colCount, hasTotal, headRows, hiddenCols, merges, rowCount } from "./ops";
 import type { Table } from "./table";
 
 /** 格子里的 Markdown 换成看得见的字（只为搜索用，粗略就行） */
@@ -45,12 +46,15 @@ export function filterRows(t: Table, query: string): Set<number> | null {
   const ms = merges(t);
   for (const m of ms) for (let r = m.r1 + 1; r <= m.r2; r++) parent[root(r)] = root(m.r1);
   const hit = new Set<number>();
+  const hidden = new Set(hiddenCols(t));
   for (let r = head; r < rows; r++) {
     if (r === total) continue;
     for (let c = 0; c < cols; c++) {
       // 合并格只看左上角那一格的字（别的格子是空的或者旧字）
       const m = ms.find((x) => r >= x.r1 && r <= x.r2 && c >= x.c1 && c <= x.c2);
       if (m && (m.r1 !== r || m.c1 !== c)) continue;
+      // 隐藏的列跳过；横跨到看得见的列的合并格照常算（它画在看得见的那几列上）
+      if (hidden.has(c) && !(m && Array.from({ length: m.c2 - m.c1 + 1 }, (_, i) => m.c1 + i).some((x) => !hidden.has(x)))) continue;
       if (searchText(t.cells[r][c] ?? "").toLocaleLowerCase().includes(q)) {
         hit.add(root(r));
         break;

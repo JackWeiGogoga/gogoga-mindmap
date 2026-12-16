@@ -3001,7 +3001,7 @@ body { --ggt-styles-loaded: 1; }
   color: var(--text-normal);
 }
 /* 第一列才有左边框（按列号，不按 :first-child：第一列被合并盖住的行，第一个元素是第二列） */
-.ggt .ggt-table .ggt-cell[data-c="0"] { border-left: 1px solid var(--ggt-line); }
+.ggt .ggt-table .ggt-cell[data-c="0"], .ggt .ggt-table .ggt-cell.is-first-vis { border-left: 1px solid var(--ggt-line); }
 /* 同理：有的主题、片段给 td:first-child 加粗、换字体（第一列当标题列）。第一列被合并盖住的那几行，排第一的是第二列，
    不能跟着变（群友 gogoga花满楼：合并区最后一行第二列变粗）。表身按普通格子来，表头、合计行有自己的字重 */
 .ggt .ggt-table tbody .ggt-cell:first-child:not([data-c="0"]) { font-family: inherit !important; font-style: inherit !important; font-variant: inherit !important; }
@@ -3263,6 +3263,52 @@ body.ggt-cell-editing .mobile-toolbar { display: none !important; }
   cursor: pointer;
 }
 .ggt .ggt-table td.ggt-fold-bar button.ggt-fold-btn:hover { background: rgba(var(--mono-rgb-100), 0.04); color: var(--text-normal); }
+
+/*
+ * 隐藏的列（注释 hide）：<col> 留着按列号找，但不显示、不占一列；格子不画。
+ * 表头那一行藏着列的边线上一个小标记（两道竖线），点一下显示出来；只读时只显示、不能点
+ */
+.ggt .ggt-table col.ggt-hidden-col { display: none !important; }
+/* 标记只占边线中间一小段：上下两头还能拖列宽 */
+.ggt .ggt-cell > button.ggt-hidden-mark {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: -1px;
+  z-index: 2;
+  width: 9px;
+  height: 20px;
+  min-height: 0;
+  transform: translateY(-50%);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+.ggt .ggt-cell > button.ggt-hidden-mark.is-end { inset-inline-start: auto; inset-inline-end: -1px; }
+.ggt .ggt-cell > button.ggt-hidden-mark::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border-left: 1.5px solid var(--text-faint);
+  border-right: 1.5px solid var(--text-faint);
+}
+.ggt .ggt-cell > button.ggt-hidden-mark:hover { background: color-mix(in srgb, var(--interactive-accent) 18%, transparent); }
+.ggt .ggt-cell > button.ggt-hidden-mark:hover::before { border-color: var(--interactive-accent); }
+.ggt.is-readonly .ggt-cell > button.ggt-hidden-mark { cursor: default; }
+.ggt.is-readonly .ggt-cell > button.ggt-hidden-mark:hover { background: transparent; }
+.ggt.is-readonly .ggt-cell > button.ggt-hidden-mark:hover::before { border-color: var(--text-faint); }
+/* 手指好点一些 */
+.is-mobile .ggt .ggt-cell > button.ggt-hidden-mark { width: 16px; height: 28px; inset-inline-start: -2px; }
+.is-mobile .ggt .ggt-cell > button.ggt-hidden-mark.is-end { inset-inline-start: auto; inset-inline-end: -2px; }
+@media print { .ggt-hidden-mark { display: none !important; } }
+.export-image-root .ggt-hidden-mark { display: none !important; }
 
 /* 表格里搜索（#24）：表格上面一条搜索栏；没对上的行藏起来。搜索着不能加行加列、拖填充（会改到藏起来的行） */
 .ggt .ggt-table tr.ggt-filtered-out { display: none; }
@@ -4003,7 +4049,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt.is-strict .ggt-table thead, .ggt.is-strict .ggt-table tbody, .ggt.is-strict .ggt-table tr { border: 0 !important; background: transparent !important; box-shadow: none !important; }
 .ggt.is-strict .ggt-table, .ggt.is-strict .ggt-table thead, .ggt.is-strict .ggt-table tbody, .ggt.is-strict .ggt-table .ggt-cell { border-radius: 0 !important; }
 .ggt.is-strict .ggt-table .ggt-cell { padding: 0 !important; border-top: 0 !important; border-left: 0 !important; border-right: 1px solid var(--ggt-line) !important; border-bottom: 1px solid var(--ggt-line) !important; text-shadow: none !important; }
-.ggt.is-strict .ggt-table .ggt-cell[data-c="0"] { border-left: 1px solid var(--ggt-line) !important; }
+.ggt.is-strict .ggt-table .ggt-cell[data-c="0"], .ggt.is-strict .ggt-table .ggt-cell.is-first-vis { border-left: 1px solid var(--ggt-line) !important; }
 .ggt.is-strict .ggt-table thead .ggt-cell { border-top: 1px solid var(--ggt-line) !important; font-weight: var(--font-semibold, 600) !important; }
 /* 设置「表头文字加粗」关掉：表头行、表头列用常规字重（底色照旧；格子里自己写的 **粗体** 是 strong，不受影响） */
 .ggt.is-head-plain .ggt-table thead .ggt-cell, .ggt.is-head-plain .ggt-cell.is-head-col { font-weight: inherit; }
