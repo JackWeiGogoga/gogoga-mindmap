@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.45.0] - 2026-12-16
+
 ### 新增
 - 一下选中整个分支（gogoga-mindmap#91）：右键 →「折叠与视图」→「选中整个分支」，这个节点和它下面所有节点一起选上，折叠起来的也算；多选几个节点再用，就把这几个分支都选上。选中后可以整个分支一起清除颜色、清除标记、固定显示或收起备注。也注册成了命令，可以在「设置 → 快捷键」里绑键。
 
@@ -1968,7 +1970,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.44.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.45.0...HEAD
+[1.45.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.44.0...1.45.0
 [1.44.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.43.0...1.44.0
 [1.43.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.42.0...1.43.0
 [1.42.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.41.0...1.42.0

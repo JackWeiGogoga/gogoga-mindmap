@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.45.0",
+  "date": "2026-12-16",
+  "zh": "### 新增\n- 一下选中整个分支（gogoga-mindmap#91）：右键 →「折叠与视图」→「选中整个分支」，这个节点和它下面所有节点一起选上，折叠起来的也算；多选几个节点再用，就把这几个分支都选上。选中后可以整个分支一起清除颜色、清除标记、固定显示或收起备注。也注册成了命令，可以在「设置 → 快捷键」里绑键。",
+  "en": "### Added\n- Select a whole branch at once (gogoga-mindmap#91): right-click → Fold & view → Select whole branch selects the node and every topic below it, folded ones included; with several nodes selected, it selects all their branches. Then clear colors or markers, or show or hide notes, for the whole branch in one go. It's also a command you can bind a key to in Settings → Hotkeys."
+ },
+ {
   "version": "1.44.0",
   "date": "2026-12-16",
   "zh": "### 新增\n- 在任意节点上汇总任务完成度（gogoga-mindmap#91）：右键 →「更多」→「显示任务汇总」，这个节点显示它下面所有任务完成了多少，比如几个分组的上一级、中心主题。记在节点的注释里（`%%progress%%`）；多台设备同步的话请都更新，旧版本不认识这个标记，会把这个节点的整段注释当普通文字。设置「任务完成度」开着时才有这一项。\n\n### 改进\n- 任务完成度连中间隔着普通节点（比如分组）的任务也一起算（gogoga-mindmap#91）：「清单」下面有任务 A、B，还有个分组「待办」里放着任务 C，「清单」现在显示 0/3，不再是 0/2；「待办」照样显示它自己的 0/1。哪些节点显示完成度不变。\n\n### 修复\n- 任务完成度放在文字下面时，节点的折叠按钮比连线低一截，没对齐。\n- 使用指南和 README 里说点方框会在「未完成 → 完成 → 去掉」之间切换，实际只在未完成和完成之间切换（gogoga-mindmap#91）。说明改正了：去掉方框用右键菜单「任务复选框」或 Ctrl/⌘ + L。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-14",
   "zh": "### 修复\n- 换主题、开关 CSS 片段后节点大小变了，打开着的脑图没有跟着重新排版，节点间距不对，要关掉笔记再打开才好（#87，Airpy 发现）。现在会自动重新排版，正在看的节点留在原处。",
   "en": "### Fixed\n- When switching themes or toggling a CSS snippet changed node sizes, open mind maps were not laid out again, so spacing was off until you reopened the note (#87, found by Airpy). They now update automatically, keeping the node you are looking at in place."
- },
- {
-  "version": "1.37.0",
-  "date": "2026-12-14",
-  "zh": "### 新增\n- 节点可以设成「无背景」（#88，Bin-T 建议）：选中节点，点浮动工具栏的第二个圆点「⊘」，或者在「···」色板里选，节点变透明，底下就是画布，连线不变。写进笔记是 `%%none%%`。导出 XMind 时也是无填充，导入 XMind 时没有填充的主题同样显示成无背景。多台设备同步的话请都更新到这一版，旧版本会把 `%%none%%` 当成普通文字显示。\n\n### 改进\n- 浮动工具栏的「清除颜色」改名「主题默认色」，圆点直接显示当前主题给这个节点的底色，点了恢复成它。位置和作用不变。",
-  "en": "### Added\n- Nodes can have no background (#88, suggested by Bin-T): select a node and click the second dot (⊘) on the floating toolbar, or pick it in the \"···\" palette. The node turns transparent and shows the canvas behind it; its lines stay. It is saved in the note as `%%none%%`. XMind export writes no fill, and XMind topics without a fill import as no background. If you sync several devices, update all of them: older versions show `%%none%%` as plain text.\n\n### Changed\n- \"Clear color\" on the floating toolbar is now \"Theme default color\". Its dot shows the color the theme gives the selected node, and clicking it goes back to that color. Its place and effect are the same."
  }
 ];
