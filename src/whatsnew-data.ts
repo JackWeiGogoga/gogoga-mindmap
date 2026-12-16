@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.44.0",
+  "date": "2026-12-16",
+  "zh": "### 新增\n- 在任意节点上汇总任务完成度（gogoga-mindmap#91）：右键 →「更多」→「显示任务汇总」，这个节点显示它下面所有任务完成了多少，比如几个分组的上一级、中心主题。记在节点的注释里（`%%progress%%`）；多台设备同步的话请都更新，旧版本不认识这个标记，会把这个节点的整段注释当普通文字。设置「任务完成度」开着时才有这一项。\n\n### 改进\n- 任务完成度连中间隔着普通节点（比如分组）的任务也一起算（gogoga-mindmap#91）：「清单」下面有任务 A、B，还有个分组「待办」里放着任务 C，「清单」现在显示 0/3，不再是 0/2；「待办」照样显示它自己的 0/1。哪些节点显示完成度不变。\n\n### 修复\n- 任务完成度放在文字下面时，节点的折叠按钮比连线低一截，没对齐。\n- 使用指南和 README 里说点方框会在「未完成 → 完成 → 去掉」之间切换，实际只在未完成和完成之间切换（gogoga-mindmap#91）。说明改正了：去掉方框用右键菜单「任务复选框」或 Ctrl/⌘ + L。",
+  "en": "### Added\n- Task progress totals on any node (gogoga-mindmap#91): right-click → More → Show task summary, and the node shows how many of all the tasks below it are done, for example on the node above several groups or on the central topic. It's saved in the node's comment (`%%progress%%`); if you sync across devices, update them all, since older versions don't know this marker and treat that node's whole comment as plain text. The item appears while the Task progress setting is on.\n\n### Improved\n- Task progress now also counts tasks under plain nodes in between, such as groups (gogoga-mindmap#91): if \"List\" has tasks A and B plus a group \"To do\" holding task C, \"List\" shows 0/3 instead of 0/2, and \"To do\" still shows its own 0/1. Which nodes show progress is unchanged.\n\n### Fixed\n- With task progress below the text, the node's fold button sat lower than the branch line.\n- The usage guide and README said clicking a checkbox cycles through incomplete, complete and removed; it only toggles between incomplete and complete (gogoga-mindmap#91). The docs now say so: remove the checkbox with Task checkbox in the right-click menu or Ctrl/⌘ + L."
+ },
+ {
   "version": "1.43.0",
   "date": "2026-12-16",
   "zh": "### 新增\n- 嵌入的脑图可以停在上次的位置（gogoga-mindmap#90）：设置「嵌入的脑图打开时停在哪」选「上次的位置」，`![[脑图]]` 和代码块里的脑图都停在上次拖到、缩放到的地方，重启 Obsidian 后也记得；点工具栏的「适应画布」回到整张图。默认还是「适应画布并居中」。\n\n### 改进\n- 节点里的表格：选中整张表按 Backspace 先清空，格子都空了再按一次删掉这张表（和表格插件一样），⌘Z 能撤回。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-14",
   "zh": "### 新增\n- 节点可以设成「无背景」（#88，Bin-T 建议）：选中节点，点浮动工具栏的第二个圆点「⊘」，或者在「···」色板里选，节点变透明，底下就是画布，连线不变。写进笔记是 `%%none%%`。导出 XMind 时也是无填充，导入 XMind 时没有填充的主题同样显示成无背景。多台设备同步的话请都更新到这一版，旧版本会把 `%%none%%` 当成普通文字显示。\n\n### 改进\n- 浮动工具栏的「清除颜色」改名「主题默认色」，圆点直接显示当前主题给这个节点的底色，点了恢复成它。位置和作用不变。",
   "en": "### Added\n- Nodes can have no background (#88, suggested by Bin-T): select a node and click the second dot (⊘) on the floating toolbar, or pick it in the \"···\" palette. The node turns transparent and shows the canvas behind it; its lines stay. It is saved in the note as `%%none%%`. XMind export writes no fill, and XMind topics without a fill import as no background. If you sync several devices, update all of them: older versions show `%%none%%` as plain text.\n\n### Changed\n- \"Clear color\" on the floating toolbar is now \"Theme default color\". Its dot shows the color the theme gives the selected node, and clicking it goes back to that color. Its place and effect are the same."
- },
- {
-  "version": "1.36.0",
-  "date": "2026-12-14",
-  "zh": "### 新增\n- 节点表格里的图片能拖动调整大小（B 站用户反馈）：鼠标移到图片上，按住右下角的小方块左右拖，宽度写进图片链接，双击小方块恢复默认大小。手机、平板上点一下图片就出现小方块，再点一下进入编辑。\n\n### 改进\n- 节点表格里，图片链接写了宽度的（比如 `![[图.png\\|500]]`）按写的宽度显示，列跟着变宽；以前自动列宽最宽只到 240 像素。",
-  "en": "### Added\n- Drag to resize images in node tables (Bilibili feedback): hover an image and drag the small square at its bottom-right corner. The width is saved in the image link, and double-clicking the square resets the size. On phones and tablets, tap the image to show the square, and tap again to edit the cell.\n\n### Changed\n- In node tables, images with a width in their link (such as `![[image.png\\|500]]`) now show at that width and the column grows with them. Auto-width columns used to stop at 240 px."
  }
 ];

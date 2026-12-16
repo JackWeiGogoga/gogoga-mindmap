@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.44.0] - 2026-12-16
+
 ### 新增
 - 在任意节点上汇总任务完成度（gogoga-mindmap#91）：右键 →「更多」→「显示任务汇总」，这个节点显示它下面所有任务完成了多少，比如几个分组的上一级、中心主题。记在节点的注释里（`%%progress%%`）；多台设备同步的话请都更新，旧版本不认识这个标记，会把这个节点的整段注释当普通文字。设置「任务完成度」开着时才有这一项。
 
@@ -1963,7 +1965,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.43.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.44.0...HEAD
+[1.44.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.43.0...1.44.0
 [1.43.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.42.0...1.43.0
 [1.42.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.41.0...1.42.0
 [1.41.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.40.0...1.41.0
