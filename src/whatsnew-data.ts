@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.47.0",
+  "date": "2026-12-16",
+  "zh": "### 新增\n- 节点里的表格可以隐藏列（跟上表格插件 0.59.0）：列菜单「隐藏这一列」，选着几列时右键「隐藏这几列」。隐藏后节点跟着变窄，表头边线上留一个小标记，点一下就显示回来。格子里的内容都还在笔记里，只是不显示。\n\n### 改进\n- 只读的脑图和背诵模式里，单击节点表格里的图片就打开看大图，能在这张表看得见的图片之间左右切换。\n- 画布上显示的备注里有表格时，单击表格里的图片也打开看大图，能在整张表的图片之间左右切换。",
+  "en": "### Added\n- Tables in nodes can hide columns (matching gogoga Table 0.59.0): **Hide this column** in the column menu, or right-click a selection that spans several columns and choose **Hide these columns**. The node gets narrower, and a small mark on that header border shows the columns again with one click. The cells stay in the note; they just aren't shown.\n\n### Improved\n- In a read-only map and in recite mode, a single click on an image in a node's table opens it large, and you can step through the table's visible images.\n- When a note shown on the canvas has a table, a single click on an image in it opens it large too, stepping through the images in that table."
+ },
+ {
   "version": "1.46.0",
   "date": "2026-12-16",
   "zh": "### 改进\n- 脑图里的表格跟上表格插件 0.58.0：节点表格左上角菜单的列宽选「撑满」时，表格注释里也会记上撑满（`\"fit\":1`），「撑满」按钮一直亮着。这篇笔记用装了表格插件 0.58.0 的编辑器打开时，这张表会跟着页面宽度放大缩小。节点里、备注面板里的表格和以前一样，按存的列宽显示。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-14",
   "zh": "### 新增\n- 多了一种结构「纵向时间轴（左右两侧）」（群友建议）：主主题都在主轴上，每个主主题的子主题左右两边都能有。中间插一个主主题，其他的分支不会换边；子主题拖到哪边就固定在哪边，加、删别的子主题它也不动。在工具栏的结构菜单里选，分支和自由主题也能单独用它。原来的「左右交错」不变。多台设备同步的话请都更新，旧版本不认识这种结构，会按默认结构显示。导出 XMind 时换成它的纵向时间轴（左右交错）。",
   "en": "### Added\n- New structure, Timeline (vertical, both sides), suggested in the user group: main topics sit on the axis, and each can have subtopics on the left and the right. Inserting a main topic never flips the others, and a subtopic stays on the side you drag it to even as you add or delete others. Pick it from the structure menu in the toolbar; single branches and floating topics can use it too. The alternating timeline is unchanged. If you sync several devices, update all of them: older versions don't know this structure and fall back to the default one. XMind export turns it into XMind's vertical timeline (alternating)."
- },
- {
-  "version": "1.37.2",
-  "date": "2026-12-14",
-  "zh": "### 改进\n- 设置里调「节点字号」，标注和关联线上的文字也按同样比例放大缩小（#89，caomei2015 建议）。以前只有节点、概要和备注变，这两样一直是固定大小。已经调过这个设置的话，更新后它们会跟着变；没调过的外观不变。",
-  "en": "### Changed\n- \"Node text size\" in settings now scales callouts and relationship labels too (#89, suggested by caomei2015). Before, only nodes, summaries and notes changed while these two stayed at a fixed size. If you have already changed this setting they will follow it after updating; at 100% nothing looks different."
  }
 ];

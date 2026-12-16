@@ -4,6 +4,15 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.47.0] - 2026-12-16
+
+### 新增
+- 节点里的表格可以隐藏列（跟上表格插件 0.59.0）：列菜单「隐藏这一列」，选着几列时右键「隐藏这几列」。隐藏后节点跟着变窄，表头边线上留一个小标记，点一下就显示回来。格子里的内容都还在笔记里，只是不显示。
+
+### 改进
+- 只读的脑图和背诵模式里，单击节点表格里的图片就打开看大图，能在这张表看得见的图片之间左右切换。
+- 画布上显示的备注里有表格时，单击表格里的图片也打开看大图，能在整张表的图片之间左右切换。
+
 ## [1.46.0] - 2026-12-16
 
 ### 改进
@@ -1975,7 +1984,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.46.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.47.0...HEAD
+[1.47.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.46.0...1.47.0
 [1.46.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.45.0...1.46.0
 [1.45.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.44.0...1.45.0
 [1.44.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.43.0...1.44.0
