@@ -99,6 +99,7 @@ interface Marker {
   calloutColor?: string;
   hidden?: boolean;
   table?: boolean;
+  progress?: boolean;
   num?: boolean;
   /** %%num=A%%：子节点编号的样式（见 model NumStyle） */
   numStyle?: NumStyle;
@@ -260,6 +261,7 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
     } else if (lower === "fold") marker.folded = true;
     else if (lower === "hide") marker.hidden = true;
     else if (lower === "table") marker.table = true;
+    else if (lower === "progress") marker.progress = true;
     else if (lower === "num") marker.num = true;
     // 编号样式区分大小写（A / a、I / i）
     else if (/^num=/.test(lower) && isNumStyle(t.slice(4))) {
@@ -294,7 +296,7 @@ const spanOf = (g: { span: number; raw?: HiddenSpan }) => (g.raw && g.raw.visibl
 
 /** noTopic：概要主题单独复制出去时不带 summary-topic（粘到别处就是普通节点） */
 export function formatMarker(
-  node: Pick<MindNode, "color" | "folded" | "box" | "summary" | "width" | "textScale" | "imgSide" | "side" | "layout" | "review" | "reviewId" | "float" | "frame" | "callout" | "calloutColor" | "hidden" | "table" | "numbered" | "numStyle" | "anchor" | "rels" | "xsummary" | "topicOf" | "topicSpan"> & { children?: MindNode[] },
+  node: Pick<MindNode, "color" | "folded" | "box" | "summary" | "width" | "textScale" | "imgSide" | "side" | "layout" | "review" | "reviewId" | "float" | "frame" | "callout" | "calloutColor" | "hidden" | "table" | "progress" | "numbered" | "numStyle" | "anchor" | "rels" | "xsummary" | "topicOf" | "topicSpan"> & { children?: MindNode[] },
   noTopic = false,
   frameTitle = true,
 ): string {
@@ -303,6 +305,7 @@ export function formatMarker(
   if (node.folded) parts.push("fold");
   if (node.hidden) parts.push("hide");
   if (node.table) parts.push("table");
+  if (node.progress) parts.push("progress");
   // 子节点编号：全是列表子节点时靠有序列表表示，不用写；有标题子节点（或没有列表子节点）才记在标记里
   const kids = node.children ?? [];
   // 编号样式不是默认的才写 num=样式（列表照旧写 1. 2. 3.，别的软件里还是有序列表）。
@@ -829,6 +832,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
         root.frame = marker.frame;
         root.hidden = marker.hidden;
         root.table = marker.table;
+        root.progress = marker.progress;
         root.numbered = marker.num;
         root.numStyle = marker.numStyle;
         root.callout = marker.callout;
@@ -848,7 +852,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
       } else {
         while (headingStack.length > 1 && headingStack[headingStack.length - 1].level >= tok.level) headingStack.pop();
         const parent = headingStack[headingStack.length - 1];
-        const node = createNode({ parent, kind: "heading", level: tok.level, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, imgSide: marker.imgSide, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, frame: marker.frame, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, numbered: marker.num, numStyle: marker.numStyle, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, foldId: fid.foldId });
+        const node = createNode({ parent, kind: "heading", level: tok.level, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, imgSide: marker.imgSide, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, frame: marker.frame, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, progress: marker.progress, numbered: marker.num, numStyle: marker.numStyle, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, foldId: fid.foldId });
         if (markerGap) node.markerGap = markerGap;
         parent.children.push(node);
         headingStack.push(node);
@@ -879,7 +883,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
         blockId = undefined;
         marker.folded = true;
       }
-      const node = createNode({ parent, kind: "list", level: 0, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, imgSide: marker.imgSide, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, frame: marker.frame, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, numbered: marker.num, numStyle: marker.numStyle, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, bullet: tok.bullet, blockId, foldId });
+      const node = createNode({ parent, kind: "list", level: 0, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, imgSide: marker.imgSide, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, frame: marker.frame, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, progress: marker.progress, numbered: marker.num, numStyle: marker.numStyle, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, bullet: tok.bullet, blockId, foldId });
       if (/\S {2,}$/.test(tok.text)) node.hardBreak = true;
       // 父节点的子节点后面先来了一段文字、接着又来列表项：那段文字夹在两个列表项之间，是这一项的前置段落
       const pending = tailBuf.get(parent);

@@ -5,19 +5,23 @@ import type { MindNode } from "./model";
 export type TaskProgressMode = "off" | "percent" | "count" | "both";
 
 /**
- * 节点下面任务的完成情况。只算在「清单的上一级非清单节点」上：节点自己不是任务、直接子节点里有任务。
- * 从这些子任务往下一路连着的任务都算（子任务也各算一项）；中间隔了普通节点的，那个普通节点算它自己的，
- * 不往上累加。不是这种节点返回 null
+ * 节点下面任务的完成情况。只显示在「清单的上一级非清单节点」上：节点自己不是任务、直接子节点里有任务。
+ * 数的时候整棵子树里的任务都算（子任务各算一项），中间隔着普通节点（比如分组）的也算进来（#91）；
+ * 那个普通节点下面直接有任务的话，它自己也显示它那一组的。
+ * 节点带 %%progress%% 的（右键「显示任务汇总」）不管直接下级有没有任务，都汇总整棵子树（#91）。
+ * 不是这种节点、或者下面一个任务都没有，返回 null
  */
 export function taskProgress(node: MindNode): { done: number; total: number } | null {
   if (taskState(node.text)) return null;
+  if (!node.progress && !node.children.some((c) => taskState(c.text))) return null;
   let done = 0;
   let total = 0;
   const walk = (n: MindNode): void => {
     const s = taskState(n.text);
-    if (!s) return;
-    total += 1;
-    if (s === "done") done += 1;
+    if (s) {
+      total += 1;
+      if (s === "done") done += 1;
+    }
     for (const c of n.children) walk(c);
   };
   for (const c of node.children) walk(c);

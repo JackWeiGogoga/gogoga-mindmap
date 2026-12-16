@@ -12886,6 +12886,23 @@ export class MindMapCanvas {
     this.notify();
   }
 
+  /** 「显示任务汇总」有没有意义：任务完成度开着（不在背诵里）、节点自己不是任务、子树里有任务 */
+  private canSumProgress(node: MindNode): boolean {
+    if (this.recite || (this.opts.taskProgress?.() ?? "off") === "off" || taskState(node.text)) return false;
+    const has = (n: MindNode): boolean => n.children.some((c) => !!taskState(c.text) || has(c));
+    return has(node);
+  }
+
+  /** 右键「显示任务汇总」：写 / 去掉 %%progress%%（#91）。多选时跟着点的那个节点一起开或关 */
+  private toggleSumProgress(node: MindNode): void {
+    if (!this.opts.editable || this.isFileRoot(node)) return;
+    const on = !node.progress;
+    const group = this.selected.size > 1 && this.selected.has(node) ? [...this.selected] : [node];
+    for (const n of group) if (!this.isFileRoot(n) && (!on || this.canSumProgress(n))) n.progress = on || undefined;
+    this.render();
+    this.notify();
+  }
+
   private fileRootNotice(): void {
     this.opts.host?.notice?.(t("why.fileRoot"));
   }
@@ -13379,6 +13396,11 @@ export class MindMapCanvas {
             ? { id: "hide", title: t("menu.unhideNode"), icon: "eye", run: () => this.unhideSelected() }
             : { id: "hide", title: t("menu.hideNode"), icon: "eye-off", run: () => this.hideSelected() },
         );
+      }
+      // 在这个节点上汇总下面所有任务的完成度（#91）：设置开着、自己不是任务、下面有任务才出现
+      if (this.canSumProgress(node)) {
+        const fileRoot = this.isFileRoot(node);
+        more.push({ id: "progress", title: t("menu.progressSum"), icon: "list-checks", checked: !!node.progress, disabled: fileRoot, why: t("why.fileRoot"), run: () => this.toggleSumProgress(node) });
       }
       more.push({ id: "branchLayout", title: t("menu.branchLayout"), icon: "network", submenu: this.branchLayoutMenu(node) });
       if (this.isFloating(node)) more.push({ id: "float", title: t("menu.attachFloat"), icon: "link", run: () => this.attachFloat(node) });

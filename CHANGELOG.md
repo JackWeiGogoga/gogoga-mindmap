@@ -4,6 +4,15 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Task progress totals on any node (gogoga-mindmap#91): right-click → More → Show task summary, and the node shows how many of all the tasks below it are done, for example on the node above several groups or on the central topic. It's saved in the node's comment (`%%progress%%`); if you sync across devices, update them all, since older versions don't know this marker and treat that node's whole comment as plain text. The item appears while the Task progress setting is on.
+
+### Improved
+- Task progress now also counts tasks under plain nodes in between, such as groups (gogoga-mindmap#91): if "List" has tasks A and B plus a group "To do" holding task C, "List" shows 0/3 instead of 0/2, and "To do" still shows its own 0/1. Which nodes show progress is unchanged.
+
+### Fixed
+- The usage guide and README said clicking a checkbox cycles through incomplete, complete and removed; it only toggles between incomplete and complete (gogoga-mindmap#91). The docs now say so: remove the checkbox with Task checkbox in the right-click menu or Ctrl/⌘ + L.
+
 ## [1.43.0] - 2026-12-16
 
 ### Added

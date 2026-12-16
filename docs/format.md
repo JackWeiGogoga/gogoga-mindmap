@@ -138,6 +138,7 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 | `num=A` | Number the children in a style: `1` (1. 2. 3.), `A` (A. B. C.), `a` (a. b. c.), `I` (I. II. III.), `i` (i. ii. iii.), `1.1` (hierarchical: 1, 1.1, 1.1.1 through every level below). Case matters. List children are still written as an ordered list `1.` `2.` `3.`, so other apps show them numbered; the style lives only in this marker on the parent |
 | `hide` | Kept in the note, not shown in the map |
 | `table` | The node shows a table (see [Tables in nodes](#tables-in-nodes)) |
+| `progress` | The node shows the task progress of everything below it (only when the Task progress setting is on) |
 
 ### Structure and position
 
