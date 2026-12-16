@@ -410,6 +410,17 @@ export function setWide(t: Table, wide: boolean): Table {
   return n;
 }
 
+/** 撑满（TableMeta.fit）：列宽只当比例、跟着正文宽度铺满。打开时去掉 wide（两者相反） */
+export function setFit(t: Table, fit: boolean): Table {
+  if (!!t.meta.fit === fit && !(fit && t.meta.wide)) return t;
+  const n = cloneTable(t);
+  if (fit) {
+    n.meta.fit = 1;
+    delete n.meta.wide;
+  } else delete n.meta.fit;
+  return n;
+}
+
 /** 一次设好所有列宽（平均分布、撑满页面） */
 export function setWidths(t: Table, ws: readonly number[]): Table {
   const n = cloneTable(t);
@@ -613,8 +624,11 @@ export function setFolded(t: Table, on: boolean): Table {
 export function setColLock(t: Table, on: boolean): Table {
   if (on === (t.meta.lock === 1)) return t;
   const n = cloneTable(t);
-  if (on) n.meta.lock = 1;
-  else delete n.meta.lock;
+  // 锁定是「电脑和手机一直按这个宽度」，和撑满（跟着正文宽度变）相反：锁上就不再撑满
+  if (on) {
+    n.meta.lock = 1;
+    delete n.meta.fit;
+  } else delete n.meta.lock;
   return n;
 }
 
@@ -695,10 +709,11 @@ export function clearAllBg(t: Table): Table {
 
 /** 所有列恢复自动宽度 */
 export function autoWidthAll(t: Table): Table {
-  if (!t.meta.w?.some((x) => x != null)) return t;
+  if (!t.meta.w?.some((x) => x != null) && !t.meta.fit && !t.meta.wide) return t;
   const n = cloneTable(t);
   delete n.meta.w;
   delete n.meta.wide;
+  delete n.meta.fit;
   return n;
 }
 

@@ -2973,6 +2973,8 @@ body { --ggt-styles-loaded: 1; }
 .ggt.is-full .ggt-table { width: 100% !important; min-width: 0 !important; max-width: none !important; }
 /* 设置「列宽按比例缩放」：设过列宽、比正文宽的表，各列按比例缩到正好放下（列宽由编辑器按比例算好写在 col 上） */
 .ggt.is-fit .ggt-table { table-layout: fixed; }
+/* 双击列边自适应时量一列按内容要多宽（量完马上去掉） */
+.ggt .ggt-table.ggt-measure:not(#ggt-no-such-id) { width: max-content !important; table-layout: auto !important; }
 /* 手机、平板：外框右边那 26px（放加号）不再伸出正文。手机上页面左右边距窄，伸出去会把整页撑出横向滚动，手指一划整页左右晃。
    宽表格的滚动区因此比正文窄 26px，加号收在正文里面；左边照旧往外挪 14px 放行手柄（左边溢出不会产生滚动） */
 .is-mobile .ggt { max-width: calc(100% + 14px); }

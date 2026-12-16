@@ -16,7 +16,7 @@
 import { type ColorMemory } from "../core/color-palette";
 import { createFormatBar } from "../core/format-bar";
 import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, colName, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, ROW_MIN_H, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
-import { firstMovable, headRows, setFolded, setColLock, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, cellAlignOf, setCellAlign, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, frozenCols, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
+import { firstMovable, headRows, setFolded, setColLock, setFit, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, cellAlignOf, setCellAlign, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, frozenCols, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { filterRows, safeWhileFiltered } from "../core/rowfilter";
 import { CARD_MAX_W, CARD_MIN_W, CARD_WIDTHS, autoCover, cardLayout, cardWidth, hasImage, isCardView, setCardCover, setCardField, setCardView, setCardWidth } from "../core/cards";
 import { COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
@@ -193,6 +193,11 @@ export interface EditorHost {
   docTitle?(): string;
   /** 认注释里的卡片视图（#33）；不给就一直画成表格（脑图节点里的表格） */
   cards?: boolean;
+  /**
+   * 认注释里的撑满（fit:1）：按外层宽度放大缩小铺满。外层宽度不随表格变的地方才能给（正文、备注面板）；
+   * 外层跟着表格宽窄走的（脑图节点里的表格）别给，不然越缩越窄。不给就按存的像素显示
+   */
+  fill?: boolean;
   readonly?: boolean;
 }
 
@@ -556,7 +561,8 @@ export class TableEditor {
   private menuAt = { x: 0, y: 0 };
   /** 关掉浮层前要做的事（编辑选项面板：提交没提交的改名）；换浮层时清掉 */
   private popoverFlush: (() => void) | null = null;
-  private resize: { c: number; startX: number; startW: number; col: HTMLElement; fitW: number; scale: number } | null = null;
+  /** 正在拖的列宽。pair：撑满时和右边相邻的这一列互相让宽度（-1 是不成对），frozen 是按下时各列的宽度 */
+  private resize: { c: number; startX: number; startW: number; col: HTMLElement; fitW: number; scale: number; pair: number; frozen: number[]; fill: boolean } | null = null;
   private destroyed = false;
   /** 横向滚动条占的高度（覆盖式滚动条是 0） */
   private scrollbarH = 0;
@@ -3066,7 +3072,10 @@ export class TableEditor {
     this.on(this.resizeBar, "dblclick", (ev) => {
       ev.preventDefault();
       const c = Number(this.resizeBar.dataset.c);
-      if (!Number.isNaN(c) && !this.colLocked()) this.apply(setWidth(this.table, c, null));
+      if (Number.isNaN(c) || this.colLocked()) return;
+      // 撑满的表：这一列按内容的宽度，别的列分剩下的，总宽不变（写成 null 的话，自动宽度的列放大缩小时没有比例可按）
+      if (this.fillMode()) this.apply(this.fillSetWidths([c], this.contentWidth(c)));
+      else this.apply(setWidth(this.table, c, null));
     });
     this.on(this.root, "pointermove", (ev) => {
       if (this.imgDragging) return;
@@ -4956,7 +4965,19 @@ export class TableEditor {
     const col = this.tableEl.querySelectorAll("col")[c];
     if (!col || Number.isNaN(c)) return;
     const k = this.scale();
-    this.resize = { c, startX: ev.clientX, startW: this.colBox(c).width / k, col, fitW: this.root.classList.contains("is-fit") ? parseFloat(this.tableEl.style.width) || 0 : 0, scale: this.fitScale };
+    // 撑满的表（还有设置「默认撑满」下没设过列宽、正铺满着的）：总宽不变，只在这条线两边的两列之间挪宽度。
+    // 按下时把各列眼前的宽度写死（固定布局），拖的时候别的列不跟着动。最右边那条线是表格的外边，拖它就是不要撑满了
+    const fill = this.fillLike();
+    const pair = fill && c + 1 < colCount(this.table) ? c + 1 : -1;
+    let frozen: number[] = [];
+    if (pair >= 0) {
+      frozen = this.colWidths();
+      const cols = Array.from(this.tableEl.querySelectorAll<HTMLElement>("colgroup > col"));
+      cols.forEach((x, i) => (x.style.width = `${frozen[i]}px`));
+      this.tableEl.style.width = `${frozen.reduce((a, b) => a + b, 0)}px`;
+      this.root.classList.add("is-fit");
+    }
+    this.resize = { c, startX: ev.clientX, startW: this.colBox(c).width / k, col, fitW: pair < 0 && this.root.classList.contains("is-fit") ? parseFloat(this.tableEl.style.width) || 0 : 0, scale: this.fitScale, pair, frozen, fill };
     const startLeft = parseFloat(handle.style.left) || 0;
     // 触屏把手的圆点高度（重写 style 时别丢了）
     const grip = handle.style.getPropertyValue("--ggt-grip-y");
@@ -4971,7 +4992,14 @@ export class TableEditor {
       const r = this.resize;
       if (!r) return;
       // 从右到左：往左拖是变宽
-      const w = Math.max(40, Math.round(r.startW + ((e.clientX - r.startX) / k) * (this.rtl ? -1 : 1)));
+      let w = Math.max(40, Math.round(r.startW + ((e.clientX - r.startX) / k) * (this.rtl ? -1 : 1)));
+      if (r.pair >= 0) {
+        // 撑满：两列加起来不变，右边那列至少留 40
+        const both = r.frozen[r.c] + r.frozen[r.pair];
+        w = Math.min(w, Math.floor(both - 40));
+        const next = this.tableEl.querySelectorAll<HTMLElement>("colgroup > col")[r.pair];
+        if (next) next.style.width = `${both - w}px`;
+      }
       r.col.style.width = `${w}px`;
       this.placeFrozen();
       // 按比例缩着的表（table-layout: fixed、总宽写死）：总宽跟着这一列变，别的列不动
@@ -4995,6 +5023,21 @@ export class TableEditor {
       const w = parseFloat(r.col.style.width);
       if (Math.abs(w - r.startW) < 1) {
         this.fitCols();
+        return;
+      }
+      if (r.pair >= 0) {
+        // 撑满：存眼前（现在正文宽度下）的像素、记上撑满，旧版本和没装插件时照这个像素显示
+        const ws = r.frozen.slice();
+        ws[r.c] = w;
+        ws[r.pair] = r.frozen[r.c] + r.frozen[r.pair] - w;
+        this.apply(setFit(setWidths(this.table, ws), true));
+        return;
+      }
+      if (r.fill && this.fillMode()) {
+        // 撑满的表拖最右边那条线：改的是整张表的宽度，按眼前的宽度存、去掉撑满；拖得比正文宽就和平常一样记 wide
+        const avail = this.availWidth();
+        const wide = this.root.dataset.defFit === "1" && avail > 0 && this.tableEl.offsetWidth > avail + 1;
+        this.apply(setWide(setFit(setWidths(this.table, this.colWidths()), false), wide));
         return;
       }
       // 开着「列宽按比例缩放」时，拖得表格比正文宽了：用户就是想让这张表左右滑动，记下来，以后不缩它（群里反馈）；
@@ -5657,15 +5700,16 @@ export class TableEditor {
       const w = tb.meta.w ?? [];
       const all = colCount(tb) > 0 && Array.from({ length: colCount(tb) }, (_, c) => w[c]).every((x) => x != null);
       const ws = all ? (w as number[]).slice(0, colCount(tb)) : [];
-      const sum = ws.reduce((a, b) => a + b, 0);
-      const avail = (this.root.parentElement?.clientWidth ?? 0) - 4 - this.mobileRoom();
-      const fit = all && Math.abs(sum - avail) <= Math.max(3, colCount(tb));
+      // 撑满看注释里的标记（fit:1）：点过撑满的表换了屏幕宽度也一直铺满、一直亮着
+      const fit = tb.meta.fit === 1;
       const even = all && !fit && Math.max(...ws) - Math.min(...ws) <= 1;
-      const auto = !w.some((x) => x != null);
+      const auto = !w.some((x) => x != null) && !fit;
       return [
         { chipText: t("widthChipAuto"), chipGap: false, rowLabel: t("colWidthRow"), title: t("autoWidthAll"), checked: auto, ...lockedWhy, run: () => keep(autoWidthAll(this.table)) },
-        { chipText: t("widthChipEven"), chipGap: false, title: t("distributeCols"), checked: even, ...lockedWhy, run: () => keep(setWidths(this.table, this.colWidths().map((_, _i, all) => all.reduce((a, b) => a + b, 0) / all.length))) },
-        { chipText: t("widthChipFit"), chipGap: false, title: t("fitWidth"), checked: fit, ...lockedWhy, run: () => keep(setWide(setWidths(this.table, this.fitWidths()), false)) },
+        // 平均：按眼前的总宽平分、写成像素，不再撑满
+        { chipText: t("widthChipEven"), chipGap: false, title: t("distributeCols"), checked: even, ...lockedWhy, run: () => keep(setFit(setWidths(this.table, this.colWidths().map((_, _i, all) => all.reduce((a, b) => a + b, 0) / all.length)), false)) },
+        // 撑满：按现在的正文宽度算成像素写进 w（旧版本照常显示），再记上 fit，以后按正文宽度放大缩小
+        { chipText: t("widthChipFit"), chipGap: false, title: t("fitWidth"), checked: fit, ...lockedWhy, run: () => keep(setFit(setWidths(this.table, this.fitWidths()), true)) },
       ];
     };
     const align = (a: Align, title: string, icon: string): MenuItem => ({
@@ -5740,7 +5784,8 @@ export class TableEditor {
       // 冻结是标题列的选项：标题列开着才出现
       // 从列菜单冻结了好几列时也算勾着：再点一下是取消冻结
       ...(tb.meta.headerCol ? [{ title: t("freezeHeaderCol"), icon: "pin", checked: frozenCols(tb) > 0, run: () => keep(frozenCols(this.table) > 0 ? setFreeze(this.table, null) : setTableLook(this.table, { freeze: true })) }] : []),
-      { title: t("lockColWidth"), icon: "lock", checked: tb.meta.lock === 1, run: () => keep(setColLock(this.table, this.table.meta.lock !== 1)) },
+      // 撑满的表锁上：锁成眼前看到的宽度（setColLock 去掉撑满），以后电脑、手机都按这个宽度
+      { title: t("lockColWidth"), icon: "lock", checked: tb.meta.lock === 1, run: () => keep(setColLock(this.table.meta.lock !== 1 && this.fillMode() ? setWidths(this.table, this.colWidths()) : this.table, this.table.meta.lock !== 1)) },
       { separator: true },
       { title: t("copyTable"), icon: "copy", run: () => this.copyWhole(false) },
       // 移动表格用：复制整张表（带样式）再删掉。不能删表的地方（没有删除入口）不出现
@@ -5877,8 +5922,21 @@ export class TableEditor {
     return this.colBoxes().map((b) => b.width / k);
   }
 
+  /** 撑满模式（TableMeta.fit）：列宽只当比例，按正文宽度铺满。宿主不给 fill、卡片视图时不算 */
+  private fillMode(): boolean {
+    return !!this.host.fill && this.table.meta.fit === 1 && this.table.meta.lock !== 1 && !this.cardMode();
+  }
+
+  /**
+   * 拖列宽、设置列宽时按「总宽不变」处理的表：撑满模式的，和设置「表格默认撑满」下还没设过列宽、正铺满着的（改完带上撑满标记）
+   */
+  private fillLike(): boolean {
+    return this.fillMode() || (!!this.host.fill && this.root.classList.contains("is-full") && !this.table.meta.w?.some((x) => x != null) && !this.cardMode());
+  }
+
   /**
    * 设置「列宽按比例缩放」（#10）：设过列宽的表格比正文宽时，各列按现在的比例缩到正好放下，不出横向滚动条。
+   * 撑满模式（fit:1）的表不管这个设置，比正文窄时也按比例放大，一直正好铺满（换大屏、开关侧栏）。
    * 只改显示（col 的 style），文件里还是原来的像素列宽。每列最窄 MIN_FIT_COL，列太多缩不下的照样横向滚动
    */
   private fitCols(): void {
@@ -5894,10 +5952,13 @@ export class TableEditor {
       this.root.classList.remove("is-fit");
       this.fitScale = 1;
     }
-    if (this.root.dataset.defFit !== "1" || tb.meta.wide || !tb.meta.w?.some((x) => x != null) || this.resize) return;
-    const avail = this.availWidth();
+    if (this.resize) return;
+    const fill = this.fillMode();
+    if (!fill && (this.root.dataset.defFit !== "1" || tb.meta.wide || !tb.meta.w?.some((x) => x != null))) return;
+    // 撑满的宽度和点「撑满」时算的一样（外层左右各留一点放手柄、加号）
+    const avail = fill ? this.fullAvail() : this.availWidth();
     const natural = t.offsetWidth;
-    if (avail <= 0 || !natural || natural <= avail + 1) return;
+    if (avail <= 0 || !natural || (!fill && natural <= avail + 1)) return;
     const k = this.scale();
     const all = this.colBoxes();
     const ws = cols.map((_c, i) => (all[i]?.width ?? 0) / k);
@@ -5907,17 +5968,25 @@ export class TableEditor {
     // 剩下的宽度再按比例分给其余的列；分完还放不下的照样横向滚动
     const floor = this.nowrapWidths(cols.length);
     const fixed = new Set<number>();
-    let f = avail / sum;
+    let f = 1;
+    const share = () => {
+      const rest = ws.reduce((a, w, i) => (fixed.has(i) ? a : a + w), 0);
+      const room = avail - [...fixed].reduce((a, i) => a + floor[i], 0);
+      f = rest > 0 && room > 0 ? room / rest : 0;
+    };
+    share();
     for (let pass = 0; pass < cols.length; pass++) {
       const grow = ws.findIndex((w, i) => !fixed.has(i) && floor[i] > w * f);
       if (grow < 0) break;
       fixed.add(grow);
-      const rest = ws.reduce((a, w, i) => (fixed.has(i) ? a : a + w), 0);
-      const room = avail - [...fixed].reduce((a, i) => a + floor[i], 0);
-      f = rest > 0 && room > 0 ? room / rest : 0;
+      share();
     }
-    if (f >= 1) return;
+    if (!fill && f >= 1) return;
     const px = ws.map((w, i) => (fixed.has(i) ? Math.ceil(floor[i]) : Math.max(MIN_FIT_COL, Math.floor(w * f))));
+    // 撑满：取整剩下的几像素补给最后一列能伸缩的，正好铺满
+    const left = avail - px.reduce((a, b) => a + b, 0);
+    const last = px.map((_w, i) => i).filter((i) => !fixed.has(i)).pop();
+    if (fill && left > 0 && last !== undefined) px[last] += Math.floor(left);
     cols.forEach((col, c) => (col.style.width = `${px[c]}px`));
     t.style.width = `${px.reduce((a, b) => a + b, 0)}px`;
     this.root.classList.add("is-fit");
@@ -5957,14 +6026,58 @@ export class TableEditor {
     return this.root.ownerDocument.body.classList.contains("is-mobile") ? 26 : 0;
   }
 
+  /** 撑满时表格的宽度：正文的可用宽度（表格外层左右各有一点留白，放手柄、加号） */
+  private fullAvail(): number {
+    const host = this.root.parentElement;
+    return host ? host.clientWidth - 4 - this.mobileRoom() : 0;
+  }
+
   /** 撑满页面：按现在各列的比例放大 / 缩小到正文的可用宽度 */
   private fitWidths(): number[] {
     const ws = this.colWidths();
     const sum = ws.reduce((a, b) => a + b, 0) || 1;
-    const host = this.root.parentElement;
-    // 表格外层左右各有一点留白（放手柄、加号）
-    const avail = (host?.clientWidth ?? sum) - 4 - this.mobileRoom();
+    const avail = this.fullAvail() || sum;
     return ws.map((w) => (w / sum) * avail);
+  }
+
+  /**
+   * 这一列按内容排要多宽（双击列边自适应用）：临时让这一列自动宽、表格按内容展开量一下再放回去。
+   */
+  private contentWidth(c: number): number {
+    const t = this.tableEl;
+    const cols = Array.from(t.querySelectorAll<HTMLElement>("colgroup > col"));
+    const keep = cols.map((x) => x.style.width);
+    const keepW = t.style.width;
+    const fit = this.root.classList.contains("is-fit");
+    const others = this.colWidths();
+    this.root.classList.remove("is-fit");
+    cols.forEach((x, i) => (x.style.width = i === c ? "" : `${others[i]}px`));
+    t.classList.add("ggt-measure");
+    const w = this.colBox(c).width / (this.scale() || 1);
+    t.classList.remove("ggt-measure");
+    cols.forEach((x, i) => (x.style.width = keep[i]));
+    t.style.width = keepW;
+    if (fit) this.root.classList.add("is-fit");
+    // 很长的一段字按内容排会把别的列挤没：最多占总宽的三分之二，别的列每列至少留 MIN_FIT_COL
+    const total = others.reduce((a, b) => a + b, 0);
+    return Math.max(40, Math.min(Math.ceil(w), Math.floor((total * 2) / 3), total - MIN_FIT_COL * (cols.length - 1)));
+  }
+
+  /**
+   * 撑满的表改几列的宽度、总宽不变：cols 这几列设成 w（眼前看到的像素），别的列按现在的比例分剩下的。
+   * 别的列分不到每列 40 像素（或者全选了）就没法撑满：按填的宽度存、去掉撑满。存的都是现在正文宽度下的像素
+   */
+  private fillSetWidths(cols: readonly number[], w: number): Table {
+    const ws = this.colWidths();
+    const total = ws.reduce((a, b) => a + b, 0);
+    const rest = ws.map((_x, i) => i).filter((i) => !cols.includes(i));
+    const restSum = rest.reduce((a, i) => a + ws[i], 0);
+    const room = total - w * cols.length;
+    const next = ws.slice();
+    for (const c of cols) next[c] = w;
+    if (!rest.length || room < 40 * rest.length || restSum <= 0) return setFit(setWidths(this.table, next), false);
+    for (const i of rest) next[i] = (ws[i] / restSum) * room;
+    return setFit(setWidths(this.table, next), true);
   }
 
   /**
@@ -7066,7 +7179,9 @@ export class TableEditor {
     input.max = "2000";
     input.step = "1";
     input.inputMode = "numeric";
-    input.value = String(Math.round(widthOf(tb, p.c) ?? this.colWidths()[p.c] ?? 120));
+    // 撑满的表填的是眼前看到的宽度（存的像素是别的正文宽度下的）
+    const fill = this.fillLike();
+    input.value = String(Math.round((fill ? null : widthOf(tb, p.c)) ?? this.colWidths()[p.c] ?? 120));
     el(pop, "div", "ggt-fx-hint", t("colWidthHint"));
     const actions = el(pop, "div", "ggt-fx-actions");
     const cancel = el(actions, "button", "ggt-fx-cancel", t("fxCancel"));
@@ -7089,7 +7204,9 @@ export class TableEditor {
       if (w === null) return;
       this.closePopover();
       let n = this.table;
-      for (const c of cols) n = setWidth(n, c, w);
+      // 撑满的表（默认撑满下没设过列宽、正铺满着的也算）：这几列显示成填的宽度，别的列分剩下的，总宽不变
+      if (fill) n = this.fillSetWidths(cols, w);
+      else for (const c of cols) n = setWidth(n, c, w);
       this.apply(n, this.sel ?? p);
       this.input.focus();
     };

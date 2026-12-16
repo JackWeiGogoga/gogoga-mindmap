@@ -108,6 +108,11 @@ export interface TableMeta {
   al?: Record<string, "left" | "center" | "right">;
   /** 拖列宽时把表格拉得比正文宽了：这张表想左右滑动，「列宽按比例缩放」不缩它 */
   wide?: 1;
+  /**
+   * 撑满（#10）：点过「撑满」的表。w 只当各列的比例，显示时按正文宽度放大或缩小铺满（换大屏、开关侧栏、手机都铺满）；
+   * w 里存的是写入时正文宽度下的像素，旧版本和没装插件时照常按像素显示
+   */
+  fit?: 1;
   /** 折叠：只显示表头和一条「展开 N 行」（小欧欧的建议）。展开就去掉这个键 */
   fold?: 1;
   /** 锁定列宽：拖动、双击、菜单都改不了列宽（做模板用，电脑和手机一直按这个宽度）。解锁就去掉这个键 */
@@ -274,6 +279,7 @@ function sanitizeMeta(raw: Record<string, unknown>): TableMeta {
     else delete meta.trunc;
   }
   if (raw.wide !== undefined && raw.wide !== 1) delete meta.wide;
+  if (raw.fit !== undefined && raw.fit !== 1) delete meta.fit;
   if (raw.head !== undefined && !(raw.head === 0 || raw.head === 2 || raw.head === 3)) delete meta.head;
   if (raw.calc !== undefined) {
     const calc = Array.isArray(raw.calc) ? raw.calc.map((x) => ((CALCS as readonly unknown[]).includes(x) ? (x as Calc) : null)) : [];
