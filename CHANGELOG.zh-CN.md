@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.43.0] - 2026-12-16
+
 ### 新增
 - 嵌入的脑图可以停在上次的位置（gogoga-mindmap#90）：设置「嵌入的脑图打开时停在哪」选「上次的位置」，`![[脑图]]` 和代码块里的脑图都停在上次拖到、缩放到的地方，重启 Obsidian 后也记得；点工具栏的「适应画布」回到整张图。默认还是「适应画布并居中」。
 
@@ -1951,7 +1953,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.42.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.43.0...HEAD
+[1.43.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.42.0...1.43.0
 [1.42.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.41.0...1.42.0
 [1.41.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.40.0...1.41.0
 [1.40.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.39.0...1.40.0

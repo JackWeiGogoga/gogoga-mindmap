@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.43.0] - 2026-12-16
+
 ### Added
 - Embedded mind maps can open where you left them (gogoga-mindmap#90): set "Where embedded maps open" to "Where I left it", and `![[map]]` embeds and mindmap code blocks open at the position and zoom you last dragged to, also after restarting Obsidian; click Fit on the toolbar to go back to the whole map. "Fit and center" stays the default.
 
@@ -1951,7 +1953,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.42.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.43.0...HEAD
+[1.43.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.42.0...1.43.0
 [1.42.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.41.0...1.42.0
 [1.41.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.40.0...1.41.0
 [1.40.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.39.0...1.40.0

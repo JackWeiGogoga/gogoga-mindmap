@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.43.0",
+  "date": "2026-12-16",
+  "zh": "### 新增\n- 嵌入的脑图可以停在上次的位置（gogoga-mindmap#90）：设置「嵌入的脑图打开时停在哪」选「上次的位置」，`![[脑图]]` 和代码块里的脑图都停在上次拖到、缩放到的地方，重启 Obsidian 后也记得；点工具栏的「适应画布」回到整张图。默认还是「适应画布并居中」。\n\n### 改进\n- 节点里的表格：选中整张表按 Backspace 先清空，格子都空了再按一次删掉这张表（和表格插件一样），⌘Z 能撤回。",
+  "en": "### Added\n- Embedded mind maps can open where you left them (gogoga-mindmap#90): set \"Where embedded maps open\" to \"Where I left it\", and `![[map]]` embeds and mindmap code blocks open at the position and zoom you last dragged to, also after restarting Obsidian; click Fit on the toolbar to go back to the whole map. \"Fit and center\" stays the default.\n\n### Improved\n- Tables in topics: with the whole table selected, Backspace clears it first; pressing it again on the now empty table deletes it (same as the Table plugin), and ⌘Z undoes."
+ },
+ {
   "version": "1.42.0",
   "date": "2026-12-15",
   "zh": "### 新增\n- 脑图里的表格加了「无边框」样式（和表格插件 0.56.0 一样）：一条线都没有，适合多栏排版；编辑时鼠标移上去显示淡淡的虚线，阅读视图、导出 PDF 里没有线。\n\n### 改进\n- 脑图里表格左上角的菜单整理了一遍（和表格插件 0.56.0 一样）：样式、行距、文字大小、对齐、列宽、表头行数都排成一排按钮，名字在左边对成一列；开关放在一起。样式改名为网格、极简、三线表、无边框、主题；去掉「跟随设置」，设置里选的那个带小圆点；列宽变成自动、平均、撑满三选一。\n\n### 修复\n- 脑图里表格菜单的按钮鼠标停上去冒出两个一样的提示。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-14",
   "zh": "### 新增\n- 节点表格里的图片能拖动调整大小（B 站用户反馈）：鼠标移到图片上，按住右下角的小方块左右拖，宽度写进图片链接，双击小方块恢复默认大小。手机、平板上点一下图片就出现小方块，再点一下进入编辑。\n\n### 改进\n- 节点表格里，图片链接写了宽度的（比如 `![[图.png\\|500]]`）按写的宽度显示，列跟着变宽；以前自动列宽最宽只到 240 像素。",
   "en": "### Added\n- Drag to resize images in node tables (Bilibili feedback): hover an image and drag the small square at its bottom-right corner. The width is saved in the image link, and double-clicking the square resets the size. On phones and tablets, tap the image to show the square, and tap again to edit the cell.\n\n### Changed\n- In node tables, images with a width in their link (such as `![[image.png\\|500]]`) now show at that width and the column grows with them. Auto-width columns used to stop at 240 px."
- },
- {
-  "version": "1.35.1",
-  "date": "2026-12-14",
-  "zh": "### 修复\n- 设置「查看备注窗口的默认大小」对新建备注不起作用，添加备注时打开的编辑框总是一样大（#86，caomei2015 反馈）。现在也按设置的大小打开，留空时和以前一样。",
-  "en": "### Fixed\n- \"Default size of the note window\" was ignored when adding a note, so the editor always opened at the same size (#86, reported by caomei2015). It now opens at the size you set; if you leave the setting empty, nothing changes."
  }
 ];
