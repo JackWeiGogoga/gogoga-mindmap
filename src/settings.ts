@@ -138,6 +138,8 @@ export interface MindMapSettings {
   notePopoverSize?: { w: number; h: number };
   /** 嵌入的脑图上次的缩放（#36）：键是「所在笔记|脑图文件#子路径」，最多记 300 个。1.22.1 起换了键名：以前的 embedZoom 混进了图自己适应画布时的缩放（#77），升级时丢掉 */
   embedZooms?: Record<string, number>;
+  /** 嵌入的脑图上次停的位置（#90，embedView 选 last 时才记、才用）：键是「所在笔记|脑图文件#子路径」或「所在笔记:代码块开头行号」，最多记 300 个 */
+  embedViews?: Record<string, { tx: number; ty: number; k: number; cw?: number; ch?: number }>;
   /** 脑图视图是否显示大纲面板 */
   outlineOpen: boolean;
   /** 大纲面板里的标题换行显示全文（默认一行，放不下就省略） */
@@ -296,6 +298,8 @@ export interface MindMapSettings {
   embedBarAutoHide: boolean;
   /** 笔记里嵌入的脑图上滚动鼠标滚轮：click 先点一下脑图才拿来平移（默认，没点过时滚页面），always 直接平移脑图（原来的） */
   embedWheel: "click" | "always";
+  /** 嵌入的脑图打开时：fit 适应画布、居中（默认，原来的做法）；last 停在上次拖到、缩放到的位置（#90） */
+  embedView: "fit" | "last";
   /** 嵌入的脑图选「自定义」时显示哪些按钮、什么顺序（空数组 = 默认：只留「打开 / 编辑」） */
   embedToolbarLayout: string[];
 }
@@ -403,6 +407,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   embedToolbar: "full",
   embedBarAutoHide: false,
   embedWheel: "click",
+  embedView: "fit",
   embedToolbarLayout: [],
   fileNameAsRoot: false,
   renameWithRoot: true,
@@ -725,6 +730,7 @@ export class MindMapSettingTab extends PluginSettingTab {
         text("newNoteFolderPath", t("settings.newNoteFolderPath.name"), t("settings.newNoteFolderPath.desc"), t("settings.newNoteFolderPath.placeholder"), ["folder", "文件夹", "路径"]),
         dropdown("wheelAction", t("settings.wheel.name"), t("settings.wheel.desc"), { pan: t("settings.wheel.pan"), zoom: t("settings.wheel.zoom") }, ["scroll", "滚动", "缩放"]),
         dropdown("embedWheel", t("settings.embedWheel.name"), t("settings.embedWheel.desc"), { click: t("settings.embedWheel.click"), always: t("settings.embedWheel.always") }, ["embed", "嵌入", "滚轮", "scroll", "锁定"]),
+        dropdown("embedView", t("settings.embedView.name"), t("settings.embedView.desc"), { fit: t("settings.embedView.fit"), last: t("settings.embedView.last") }, ["embed", "嵌入", "居中", "位置", "center", "position", "记住"]),
         dropdown("leftDrag", t("settings.leftDrag.name"), t("settings.leftDrag.desc"), { pan: t("settings.leftDrag.pan"), select: t("settings.leftDrag.select") }, ["marquee", "框选", "平移"]),
         toggle("dragToFloat", t("settings.dragToFloat.name"), t("settings.dragToFloat.desc")),
         toggle("centerOnSelect", t("settings.centerOnSelect.name"), t("settings.centerOnSelect.desc"), ["center", "居中", "跟随"]),

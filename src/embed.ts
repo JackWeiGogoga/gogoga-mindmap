@@ -220,8 +220,15 @@ export class MindMapEmbed extends Component {
           if (this.zoomFromLink() !== null) return;
           this.rememberZoom(k);
         },
-        // 点「适应画布」：忘掉记住的缩放，回到自动适应
-        onUserFit: () => this.forgetZoom(),
+        // 点「适应画布」：忘掉记住的缩放、位置，回到自动适应
+        onUserFit: () => {
+          this.forgetZoom();
+          this.plugin.forgetEmbedView(this.zoomKey());
+        },
+        // 设置选了「上次的位置」（#90）：拖过、缩放过就记下位置
+        onViewChange: (v) => {
+          if (this.canvas?.hasUserView()) this.plugin.rememberEmbedView(this.zoomKey(), v);
+        },
         host: this.plugin.canvasHost(() => this.ctx.sourcePath, this, undefined, { mapPreview: !this.inNode }),
         onOpenFile: () => void this.plugin.app.workspace.openLinkText(this.file.path, this.ctx.sourcePath),
         onLayout: (bounds) => {
@@ -282,6 +289,12 @@ export class MindMapEmbed extends Component {
   private fitAndZoom(): void {
     const canvas = this.canvas;
     if (!canvas) return;
+    // 设置选了「上次的位置」并且记过（#90）：停在那里；画布大小变了按画面中心对齐
+    const saved = this.inNode ? null : this.plugin.embedView(this.zoomKey());
+    if (saved) {
+      canvas.setViewState(saved);
+      return;
+    }
     canvas.fit();
     const k = this.zoomFromLink() ?? this.plugin.settings.embedZooms?.[this.zoomKey()];
     if (k) canvas.zoomBy(k / canvas.getViewState().k);

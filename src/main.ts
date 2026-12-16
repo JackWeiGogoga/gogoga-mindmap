@@ -54,6 +54,7 @@ import {
   editorLivePreviewField,
 } from "obsidian";
 import { headingCandidates } from "./link-rank";
+import type { ViewState as MapViewState } from "./canvas";
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"]);
 import { mergeLayout, nodebarDefault, TOOLBAR_DEFAULT } from "./bar-layout";
@@ -1153,6 +1154,47 @@ export default class MindMapPlugin extends Plugin {
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
+  }
+
+  /** 嵌入的脑图记住的位置（#90）：设置选了「上次的位置」才有 */
+  embedView(key: string): MapViewState | null {
+    if (this.settings.embedView !== "last" || !key) return null;
+    return this.settings.embedViews?.[key] ?? null;
+  }
+
+  private embedViewTimers = new Map<string, number>();
+  /** 用户拖过、缩放过的嵌入脑图：记下这次的位置（攒一下再存；平移时每一帧都会报） */
+  rememberEmbedView(key: string, v: MapViewState): void {
+    if (this.settings.embedView !== "last" || !key) return;
+    if (![v.tx, v.ty, v.k].every((x) => Number.isFinite(x)) || v.k <= 0) return;
+    const old = this.embedViewTimers.get(key);
+    if (old !== undefined) window.clearTimeout(old);
+    this.embedViewTimers.set(
+      key,
+      window.setTimeout(() => {
+        this.embedViewTimers.delete(key);
+        const r = (x: number) => Math.round(x * 1000) / 1000;
+        const map = { ...(this.settings.embedViews ?? {}) };
+        delete map[key];
+        map[key] = { tx: r(v.tx), ty: r(v.ty), k: r(v.k), ...(v.cw && v.ch ? { cw: Math.round(v.cw), ch: Math.round(v.ch) } : {}) };
+        const keys = Object.keys(map);
+        for (const k of keys.slice(0, Math.max(0, keys.length - 300))) delete map[k];
+        this.settings.embedViews = map;
+        this.saveSettingsSoon();
+      }, 400),
+    );
+  }
+
+  /** 点了「适应画布」：忘掉记住的位置 */
+  forgetEmbedView(key: string): void {
+    const old = this.embedViewTimers.get(key);
+    if (old !== undefined) window.clearTimeout(old);
+    this.embedViewTimers.delete(key);
+    if (this.settings.embedViews?.[key] === undefined) return;
+    const map = { ...this.settings.embedViews };
+    delete map[key];
+    this.settings.embedViews = map;
+    this.saveSettingsSoon();
   }
 
   private saveTimer: number | null = null;
@@ -2853,6 +2895,8 @@ export default class MindMapPlugin extends Plugin {
       const child = new MarkdownRenderChild(wrap);
       const info = ctx.getSectionInfo(el);
       const key = `${ctx.sourcePath}:${info?.lineStart ?? "?"}`;
+      // 记住位置用的键（#90）：拿不到行号时不记
+      const viewKey = info ? key : "";
       const state: BlockState = this.blockStates.get(key) ?? { view: null, viewAuto: true, keepView: false, selected: null, editable: false, focused: false, history: new History() };
       this.blockStates.set(key, state);
 
@@ -3009,7 +3053,9 @@ export default class MindMapPlugin extends Plugin {
         onViewChange: (v) => {
           state.view = v;
           state.viewAuto = !canvas.hasUserView();
+          if (!state.viewAuto) this.rememberEmbedView(viewKey, v);
         },
+        onUserFit: () => this.forgetEmbedView(viewKey),
         onEditableChange: (e) => {
           state.editable = e;
           wrap.classList.toggle("is-editable", e);
@@ -3019,6 +3065,11 @@ export default class MindMapPlugin extends Plugin {
       // 自动适应出来的视口只在编辑写回后的重画里接着用；切阅读 / 实时预览、重新打开时框的大小不一样，重新适应（蝈蝈反馈）。
       // 手动拖过、缩放过的照旧恢复
       if (state.view && (!state.viewAuto || state.keepView)) canvas.setViewState(state.view, state.viewAuto);
+      else {
+        // 设置选了「上次的位置」（#90）：重启后、这次启动第一次画这个代码块，也停在上次的位置
+        const saved = this.embedView(viewKey);
+        if (saved) canvas.setViewState(saved);
+      }
       state.keepView = false;
       if (state.noteCards) canvas.setNoteCards(state.noteCards);
       canvas.setDoc(doc);

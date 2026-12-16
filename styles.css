@@ -3419,6 +3419,8 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 /* 框里铺一层同色系的浅色（铺在框这一层，整片均匀；格子原来的底色透得出来） */
 .ggt-range-box { position: absolute; display: none; z-index: 2; border: 2px solid var(--ggt-sel); border-radius: 2px; background: color-mix(in srgb, var(--ggt-sel) 8%, transparent); pointer-events: none; box-sizing: border-box; }
 .ggt-range-box.is-shown { display: block; }
+/* 当成一块选中、再按 Backspace 就删：框标红 */
+.ggt.is-delete-armed .ggt-range-box { border-color: var(--text-error); background: color-mix(in srgb, var(--text-error) 8%, transparent); }
 /* 选区不含冻结列时，选框放到冻结列下面：滚到冻结列底下的那部分被挡住，不再半透明地盖在冻结列上 */
 .ggt-range-box.is-under-frozen { z-index: 1; }
 /* 选区含表头：提到表头格子（3）上面；吸顶时表头挪下来了，框还在原位，不提 */

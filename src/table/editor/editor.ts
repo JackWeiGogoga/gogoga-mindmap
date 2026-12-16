@@ -519,6 +519,8 @@ export class TableEditor {
   private anchor: Pos | null = null;
   /** 选区是点行 / 列手柄选的整行 / 整列：不因为碰到合并格往外扩 */
   private lineSel = false;
+  /** 整张表被当成一块选中（从表格下一行行首按 Backspace）：再按 Backspace / Delete 删掉整张表 */
+  private deleteArmed = false;
   /** 折着的表在这张编辑器里临时展开了（阅读视图点「展开」、搜索跳到藏着的行），不改文件 */
   private localUnfold = false;
   private editing = false;
@@ -801,6 +803,34 @@ export class TableEditor {
   select(r: number, c: number): void {
     this.revealRow(r);
     this.setSel({ r, c }, true);
+  }
+
+  /**
+   * 选中整张表。armed：当成一块选中（标红），再按 Backspace / Delete 就删表，和 Notion 删块一样。
+   * 不能删表、只读、卡片视图时不选，返回 false
+   */
+  selectWhole(armed: boolean): boolean {
+    if (this.host.readonly || this.cardMode() || this.shown) return false;
+    const tb = this.table;
+    const rows = this.shownRows();
+    const cols = colCount(tb);
+    if (!rows || !cols) return false;
+    this.setSel({ r: 0, c: 0 }, true);
+    this.anchor = { r: 0, c: 0 };
+    this.sel = { r: rows - 1, c: cols - 1 };
+    this.lineSel = true;
+    this.deleteArmed = armed && !!this.host.onDeleteTable;
+    this.root.classList.toggle("is-delete-armed", this.deleteArmed);
+    // markSel 把输入框挪进了最后一格，挪动会丢焦点：再聚焦一次，不然下一次按键到不了表格
+    this.markSel();
+    this.input.focus();
+    return true;
+  }
+
+  /** 选区是不是整张表（折着时是画出来的那几行） */
+  private wholeSelected(): boolean {
+    const r = this.rangeRect();
+    return !!r && r.r1 === 0 && r.c1 === 0 && r.r2 >= this.shownRows() - 1 && r.c2 >= colCount(this.table) - 1;
   }
 
   /** 折着的表：在这一张编辑器里先展开（不改文件），要去的那一行藏着的时候用（搜索跳过来、宿主要选某一格） */
@@ -2381,6 +2411,10 @@ export class TableEditor {
     if (this.shown) extend = false;
     if (this.shown && p && !this.shown.has(p.r)) return;
     this.lineSel = false;
+    if (this.deleteArmed) {
+      this.deleteArmed = false;
+      this.root.classList.remove("is-delete-armed");
+    }
     if (extend && this.sel && p) this.anchor = this.anchor ?? this.sel;
     else this.anchor = null;
     this.sel = p && this.canon(p);
@@ -3251,6 +3285,11 @@ export class TableEditor {
       case "Backspace":
       case "Delete":
         stop();
+        // 整张表当成一块选中了，或者全选了而格子都已经是空的：删掉整张表（⌘Z 能撤回）
+        if (this.sel && this.host.onDeleteTable && !this.host.readonly && (this.deleteArmed || (this.wholeSelected() && this.table.cells.every((row) => row.every((v) => v.trim() === ""))))) {
+          this.host.onDeleteTable();
+          return;
+        }
         if (this.sel) {
           // 清空后选区留着（可以接着设底色、再清）
           const keep = this.anchor;

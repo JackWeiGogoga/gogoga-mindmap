@@ -4,6 +4,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Embedded mind maps can open where you left them (gogoga-mindmap#90): set "Where embedded maps open" to "Where I left it", and `![[map]]` embeds and mindmap code blocks open at the position and zoom you last dragged to, also after restarting Obsidian; click Fit on the toolbar to go back to the whole map. "Fit and center" stays the default.
+
+### Improved
+- Tables in topics: with the whole table selected, Backspace clears it first; pressing it again on the now empty table deletes it (same as the Table plugin), and ⌘Z undoes.
+
 ## [1.42.0] - 2026-12-15
 
 ### Added
