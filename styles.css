@@ -4241,6 +4241,8 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt .ggt-card-cover .ggt-card-val > img { display: block; width: 100%; max-width: none; }
 .ggt .ggt-card-val p { margin: 0; }
 .ggt .ggt-card-val img { max-width: 100%; }
+/* 卡片里单击图片看大图（#38） */
+.ggt .ggt-cards .ggt-card-val img { cursor: zoom-in; }
 .ggt .ggt-card-val .ggt-pills { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .ggt .ggt-card-none { grid-column: 1 / -1; padding: 16px; color: var(--text-faint); text-align: center; font-size: var(--font-ui-small, 13px); }
 .ggt .ggt-cards button.ggt-card-unfold { display: block; width: 100%; height: auto; padding: 6px 10px; border: 1px dashed var(--ggt-line); border-radius: 6px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small, 13px); text-align: left; cursor: pointer; }

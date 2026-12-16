@@ -2731,6 +2731,15 @@ export class TableEditor {
         ev.preventDefault();
         ev.stopPropagation();
         void this.secretButton(btn.dataset.act ?? "", { r: Number(val.dataset.r), c: Number(val.dataset.c) });
+        return;
+      }
+      // 卡片里单击图片（封面、字段里的都算）：看大图，卡片里所有图按卡片顺序排成一组（#38 Bin-T）。
+      // 卡片只读，单击没有别的用途；拦住冒泡，阅读视图里 Obsidian 自带的看图不再叠一层
+      const img = target.closest<HTMLImageElement>(".ggt-card-val img");
+      if (img) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.openLightbox(img, [...el.querySelectorAll<HTMLImageElement>(".ggt-card-val img")]);
       }
     });
     this.on(el, "auxclick", (ev) => {
@@ -4681,11 +4690,12 @@ export class TableEditor {
     }, 200);
   }
 
-  /** 双击格子里的图片：看大图，能缩放、拖动，点空白处或按 Esc 关掉（见 core/image-viewer.ts） */
-  private openLightbox(img: HTMLImageElement): void {
+  /**
+   * 看大图：能缩放、拖动，点空白处或按 Esc 关掉（见 core/image-viewer.ts）。
+   * all 是同一组的图（默认这张表格子里的所有图，按格子顺序）：←/→、两边的箭头、左右滑切换
+   */
+  private openLightbox(img: HTMLImageElement, all = [...this.root.querySelectorAll<HTMLImageElement>(".ggt-cell img")]): void {
     if (this.root.ownerDocument.querySelector(".ggt-lightbox")) return;
-    // 这张表里的所有图按格子顺序排成一组：←/→、两边的箭头、左右滑切换
-    const all = [...this.root.querySelectorAll<HTMLImageElement>(".ggt-cell img")];
     const gallery = { items: all.map((x) => ({ src: x.dataset.full || x.currentSrc || x.src, alt: x.alt })), index: Math.max(0, all.indexOf(img)) };
     openImageViewer(img, "ggt-lightbox", t("closeImage"), undefined, gallery);
   }
