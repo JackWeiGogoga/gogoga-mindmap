@@ -250,6 +250,12 @@ export class MindMapEmbed extends Component {
       });
       ro.observe(wrap);
       this.register(() => ro.disconnect());
+      // 宿主笔记改名、移动后嵌入不重画：已经画出来的相对路径图片按新位置重新取
+      this.registerEvent(
+        this.plugin.app.vault.on("rename", (f, oldPath) => {
+          if (f.path === hostPath() && oldPath !== f.path) this.canvas?.reloadImages();
+        }),
+      );
     }
     this.canvas.setBackground(fm(BACKGROUND_KEY));
     const cards = this.plugin.getNoteCards(this.file.path);

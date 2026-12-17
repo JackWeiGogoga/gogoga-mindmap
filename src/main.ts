@@ -3117,6 +3117,12 @@ export default class MindMapPlugin extends Plugin {
         if (wrap.contains(wrap.ownerDocument.activeElement)) state.focused = true;
         canvas.destroy();
       });
+      // 笔记改名、移动后代码块不重画：已经画出来的相对路径图片按新位置重新取
+      child.registerEvent(
+        this.app.vault.on("rename", (f, oldPath) => {
+          if (f.path === src() && oldPath !== f.path) canvas.reloadImages();
+        }),
+      );
       ctx.addChild(child);
     };
     // gogoga-mindmap 是专属名字，总能用；mindmap 和 Markmind 撞名，设置里可以让给它（改了重新加载插件生效）
