@@ -1361,8 +1361,16 @@ export class MindMapCanvas {
         // 刚点了节点里的链接、在旁边分屏打开了笔记：脑图变窄，点的那个节点别被挤到看不见的地方（B站 13579abc_）
         const kept = this.linkNode && performance.now() < this.linkNode.until ? this.nodeById.get(this.linkNode.id) : null;
         if (kept) this.el.win.requestAnimationFrame(() => this.revealLinkNode(kept));
+        // 备注弹窗开着（手机、平板上双击备注编辑，弹出键盘画布变矮）：先不挪视口。
+        // 挪视口要 applyTransform，它会关掉弹窗，编辑框一闪就没了；弹窗关了以后下一次变尺寸再照常放回中间 / 自动适应
+        const holdView = !!this.popover?.isConnected;
+        if (holdView) {
+          this.liftPopover();
+          // 键盘是一点点升起来的，编辑器的光标也可能晚一点才放好：稍后再看一次
+          window.setTimeout(() => this.liftPopover(), 300);
+        }
         // 恢复的视口：按现在的大小把原来的中心放回中间（下面的重画会直接返回，所以放在前面）
-        if (this.viewAnchor) {
+        if (this.viewAnchor && !holdView) {
           this.applyViewAnchor();
           this.applyTransform();
         }
@@ -1373,7 +1381,7 @@ export class MindMapCanvas {
         if (!this.hasView && this.initialFit()) {
           this.hasView = true;
           this.refitSize = `${this.el.clientWidth}x${this.el.clientHeight}`;
-        } else this.autoRefitIfNeeded();
+        } else if (!holdView) this.autoRefitIfNeeded();
         // 从看不见变成看得见（后台标签页切过来、侧栏展开）：藏着的时候量的尺寸可能不准
         const visible = this.el.clientWidth > 0 && this.el.clientHeight > 0;
         if (visible && this.styleSizes) this.scheduleRestyle();
@@ -6725,15 +6733,40 @@ export class MindMapCanvas {
     this.applyTransform();
   }
 
-  private applyTransform(): void {
+  /** keepPopover：弹窗跟着画布一起挪了（见 liftPopover），这次不关它 */
+  private applyTransform(keepPopover = false): void {
     this.viewport.style.transform = `translate(${this.tx}px, ${this.ty}px) scale(${this.k})`;
     this.scheduleWindowCheck();
     this.placeMinimapFrame();
     this.updateZoomLabel();
     this.positionNodebar();
     this.positionMapReview();
-    this.closePopover();
+    if (!keepPopover) this.closePopover();
     this.opts.onViewChange?.(this.getViewState());
+  }
+
+  /**
+   * 画布变矮（手机、平板弹出键盘）时开着的备注弹窗：正在打字的那一行落到了下边外面（被键盘盖住），
+   * 把画布连同弹窗一起往上挪，挪到那一行露出来。没有编辑器的弹窗按顶上一小段算
+   */
+  private liftPopover(): void {
+    const pop = this.popover;
+    if (!pop?.isConnected) return;
+    const view = this.el.getBoundingClientRect();
+    if (!view.height) return;
+    const box = pop.getBoundingClientRect();
+    // 光标在哪：编辑器里的选区（光标）> 当前行 > 弹窗顶上一小段
+    const sel = this.el.win.getSelection();
+    const caret = sel?.rangeCount && pop.contains(sel.focusNode) ? sel.getRangeAt(0).getBoundingClientRect() : null;
+    const line = caret && caret.height ? caret : pop.querySelector(".cm-active-line")?.getBoundingClientRect();
+    const bottom = line && line.height ? line.bottom : Math.min(box.bottom, box.top + 48);
+    const need = bottom - (view.bottom - 8);
+    if (need <= 0) return;
+    this.stopPanAnim();
+    this.ty -= need;
+    pop.style.top = `${pop.offsetTop - need}px`;
+    this.applyTransform(true);
+    this.drawPopoverLink();
   }
 
   private updateZoomLabel(): void {
