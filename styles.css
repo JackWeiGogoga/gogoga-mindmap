@@ -2047,18 +2047,26 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
   max-width: none !important;
   max-height: none !important;
   margin: 0 !important;
-  transform: translate(var(--iv-x), var(--iv-y));
+  transform: translate(var(--iv-x), var(--iv-y)) rotate(var(--iv-r, 0deg));
   cursor: zoom-in;
 }
+/* 没读到尺寸时旋转：绕中心转，转了 90°、270° 的最大宽高对调 */
+.mm-lightbox:not(.is-ready) img { flex: none; transform: rotate(var(--iv-r, 0deg)); }
+.mm-lightbox.is-turned:not(.is-ready) img { max-width: 92vh !important; max-height: 92vw !important; }
 .mm-lightbox.is-pannable img { cursor: grab; }
 .mm-lightbox.is-dragging, .mm-lightbox.is-dragging img { cursor: grabbing; }
-/* 一组图里切换：两边的箭头、右下角「3 / 7」（image-viewer.ts 的 gallery） */
+/* 一组图里切换：电脑上箭头在左右两边、右下角「3 / 7」（image-viewer.ts 的 gallery） */
 .mm-lightbox > button.mm-lightbox-nav.mm-lightbox-nav { position: absolute; top: 50%; z-index: 1; width: 40px; height: 56px; margin-top: -28px; padding: 0; border: 0; border-radius: 8px; box-shadow: none; background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 32px; line-height: 52px; text-align: center; cursor: pointer; }
 .mm-lightbox > button.mm-lightbox-prev { left: calc(12px + max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px))); }
 .mm-lightbox > button.mm-lightbox-next { right: calc(12px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); }
 .mm-lightbox > button.mm-lightbox-nav.mm-lightbox-nav:hover { background: rgba(0, 0, 0, 0.75); }
 .mm-lightbox > button.mm-lightbox-nav.mm-lightbox-nav:disabled { opacity: 0.25; cursor: default; }
 .mm-lightbox > .mm-lightbox-count { position: absolute; right: 16px; bottom: calc(14px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); z-index: 1; padding: 2px 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; }
+/* 手机上屏幕窄，箭头放两边会压住图：移到底部「3 / 7」的两边，图片让开这一条（image-viewer.ts 的 foot）。平板、手机都算 */
+.is-mobile .mm-lightbox > button.mm-lightbox-nav.mm-lightbox-nav { top: auto; bottom: calc(12px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); width: 44px; height: 44px; margin-top: 0; line-height: 40px; }
+.is-mobile .mm-lightbox > button.mm-lightbox-prev { left: auto; right: calc(50% + 60px); }
+.is-mobile .mm-lightbox > button.mm-lightbox-next { left: calc(50% + 60px); right: auto; }
+.is-mobile .mm-lightbox > .mm-lightbox-count { right: auto; left: 50%; bottom: calc(34px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); transform: translate(-50%, 50%); white-space: nowrap; }
 /* Obsidian（尤其手机上）、主题给所有按钮设了底色、字号，多写一遍类名压过去 */
 .mm-lightbox > button.mm-lightbox-close.mm-lightbox-close {
   position: absolute;
@@ -2080,6 +2088,10 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 }
 .mm-lightbox > button.mm-lightbox-close.mm-lightbox-close:hover { background: rgba(0, 0, 0, 0.8); }
 .is-mobile .mm-lightbox > button.mm-lightbox-close.mm-lightbox-close { width: 44px; height: 44px; line-height: 44px; }
+/* 旋转按钮：关闭按钮左边 */
+.mm-lightbox > button.mm-lightbox-rotate.mm-lightbox-rotate { position: absolute; top: calc(12px + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px))); right: calc(56px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); z-index: 1; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; box-shadow: none; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
+.mm-lightbox > button.mm-lightbox-rotate.mm-lightbox-rotate:hover { background: rgba(0, 0, 0, 0.8); }
+.is-mobile .mm-lightbox > button.mm-lightbox-rotate.mm-lightbox-rotate { right: calc(64px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); width: 44px; height: 44px; }
 
 .mm-img-handle {
   position: absolute;
@@ -3922,18 +3934,26 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
   max-width: none !important;
   max-height: none !important;
   margin: 0 !important;
-  transform: translate(var(--iv-x), var(--iv-y));
+  transform: translate(var(--iv-x), var(--iv-y)) rotate(var(--iv-r, 0deg));
   cursor: zoom-in;
 }
+/* 没读到尺寸时旋转：绕中心转，转了 90°、270° 的最大宽高对调 */
+.ggt-lightbox:not(.is-ready) img { flex: none; transform: rotate(var(--iv-r, 0deg)); }
+.ggt-lightbox.is-turned:not(.is-ready) img { max-width: 92vh !important; max-height: 92vw !important; }
 .ggt-lightbox.is-pannable img { cursor: grab; }
 .ggt-lightbox.is-dragging, .ggt-lightbox.is-dragging img { cursor: grabbing; }
-/* 一组图里切换：两边的箭头、右下角「3 / 7」（image-viewer.ts 的 gallery） */
+/* 一组图里切换：电脑上箭头在左右两边、右下角「3 / 7」（image-viewer.ts 的 gallery） */
 .ggt-lightbox > button.ggt-lightbox-nav.ggt-lightbox-nav { position: absolute; top: 50%; z-index: 1; width: 40px; height: 56px; margin-top: -28px; padding: 0; border: 0; border-radius: 8px; box-shadow: none; background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 32px; line-height: 52px; text-align: center; cursor: pointer; }
 .ggt-lightbox > button.ggt-lightbox-prev { left: calc(12px + max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px))); }
 .ggt-lightbox > button.ggt-lightbox-next { right: calc(12px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); }
 .ggt-lightbox > button.ggt-lightbox-nav.ggt-lightbox-nav:hover { background: rgba(0, 0, 0, 0.75); }
 .ggt-lightbox > button.ggt-lightbox-nav.ggt-lightbox-nav:disabled { opacity: 0.25; cursor: default; }
 .ggt-lightbox > .ggt-lightbox-count { position: absolute; right: 16px; bottom: calc(14px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); z-index: 1; padding: 2px 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; }
+/* 手机上屏幕窄，箭头放两边会压住图：移到底部「3 / 7」的两边，图片让开这一条（image-viewer.ts 的 foot）。平板、手机都算 */
+.is-mobile .ggt-lightbox > button.ggt-lightbox-nav.ggt-lightbox-nav { top: auto; bottom: calc(12px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); width: 44px; height: 44px; margin-top: 0; line-height: 40px; }
+.is-mobile .ggt-lightbox > button.ggt-lightbox-prev { left: auto; right: calc(50% + 60px); }
+.is-mobile .ggt-lightbox > button.ggt-lightbox-next { left: calc(50% + 60px); right: auto; }
+.is-mobile .ggt-lightbox > .ggt-lightbox-count { right: auto; left: 50%; bottom: calc(34px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); transform: translate(-50%, 50%); white-space: nowrap; }
 /* Obsidian（尤其手机上）、主题给所有按钮设了底色、字号，多写一遍类名压过去 */
 .ggt-lightbox > button.ggt-lightbox-close.ggt-lightbox-close {
   position: absolute;
@@ -3955,6 +3975,10 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 }
 .ggt-lightbox > button.ggt-lightbox-close.ggt-lightbox-close:hover { background: rgba(0, 0, 0, 0.8); }
 .is-mobile .ggt-lightbox > button.ggt-lightbox-close.ggt-lightbox-close { width: 44px; height: 44px; line-height: 44px; }
+/* 旋转按钮：关闭按钮左边 */
+.ggt-lightbox > button.ggt-lightbox-rotate.ggt-lightbox-rotate { position: absolute; top: calc(12px + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px))); right: calc(56px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); z-index: 1; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; box-shadow: none; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
+.ggt-lightbox > button.ggt-lightbox-rotate.ggt-lightbox-rotate:hover { background: rgba(0, 0, 0, 0.8); }
+.is-mobile .ggt-lightbox > button.ggt-lightbox-rotate.ggt-lightbox-rotate { right: calc(64px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); width: 44px; height: 44px; }
 .ggt-content img { cursor: zoom-in; }
 /* 图片右下角改大小的手柄：鼠标移到图片上、手指点一下图片才出现 */
 .ggt-img-handle { position: absolute; z-index: 4; display: none; box-sizing: border-box; width: 12px; height: 12px; margin: -14px 0 0 -14px; border: 2px solid var(--ggt-sel); border-radius: 3px; background: var(--background-primary); cursor: nwse-resize; touch-action: none; }
