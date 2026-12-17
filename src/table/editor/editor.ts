@@ -560,6 +560,10 @@ export class TableEditor {
   private fxNoticeAt = 0;
   /** 编辑时的补全列表（[[ 链接、# 标签） */
   private suggest: { kind: SuggestKind; start: number; items: string[]; index: number; el: HTMLElement; multi?: { before: string[]; after: string[] } } | null = null;
+  /** 刚从补全列表里选中、填进编辑框的整段文字：文字没再变之前不重新弹列表（见 updateSuggest） */
+  private suggestDone: string | null = null;
+  /** 鼠标、手指正按在状态选项上（松开才选中）：这期间不重画列表，不然按着的那一项没了，这次点击就丢了 */
+  private suggestPress = false;
   /** 日期列编辑时的日历：view 是正在看的月份，picked 是格子里现在的日期 */
   private cal: { el: HTMLElement; y: number; m: number; key: string } | null = null;
   /** 这次编辑里打过字（日期列「自动识别日期写法」只换打过字的格子） */
@@ -2670,6 +2674,7 @@ export class TableEditor {
     }
     this.editing = true;
     this.typed = false;
+    this.suggestDone = null;
     cell.classList.add("is-editing");
     this.fillHandle.classList.remove("is-shown");
     this.showMobileBar();
@@ -4090,7 +4095,13 @@ export class TableEditor {
   private updateSuggest(): void {
     if (!this.editing) return this.closeSuggest();
     const el = this.input;
-    if (el.composing) return;
+    if (el.composing || this.suggestPress) return;
+    // 刚选中一项：CodeMirror 编辑框里填字也算一次输入，会马上再走到这里。状态列的字正好是一个完整的选项，
+    // 就又列出全部、停在第一项，再按 Enter 便换成了第一项。文字没变就不弹，再打字才弹
+    if (this.suggestDone !== null) {
+      if (el.value === this.suggestDone) return this.closeSuggest();
+      this.suggestDone = null;
+    }
     // 中文输入法打出来的「【【」换成 [[、紧挨光标的「】】」换成 ]]（和 gogoga Mind Map 一样，省得切输入法）。长度不变，光标不用挪
     {
       const v = el.value;
@@ -4181,16 +4192,41 @@ export class TableEditor {
    */
   private openSuggestList(kind: SuggestKind, start: number, items: string[], multi?: { before: string[]; after: string[] }, heads?: HeadingCandidate[]): void {
     const doc = this.root.ownerDocument;
-    const box = this.suggest?.el ?? doc.body.appendChild(doc.createElement("div"));
+    let box = this.suggest?.el;
+    if (!box) {
+      box = doc.body.appendChild(doc.createElement("div"));
+      // 点列表不让编辑框失焦（失焦就提交了）
+      box.addEventListener("mousedown", (e) => e.preventDefault());
+      box.addEventListener("pointerleave", () => this.markSuggest());
+    }
     box.className = "ggt-suggest";
     box.replaceChildren();
-    const first = multi ? -1 : 0;
+    // 状态列：编辑框里的字正好是一个选项（刚进编辑、或打完整了）时列的是全部选项，高亮它自己，Enter 保持原值；高亮第一项的话 Enter 会换掉它
+    const first = multi ? -1 : kind === "option" ? Math.max(0, items.indexOf(this.input.value.trim())) : 0;
     items.forEach((it, i) => {
       const row = box.appendChild(doc.createElement("div"));
       row.className = "ggt-suggest-item" + (i === first ? " is-active" : "");
       row.textContent = heads ? heads[i].name : kind === "tag" ? `#${it}` : it;
       // 级别由样式显示在后面
       if (heads) row.dataset.level = `H${heads[i].level}`;
+      row.addEventListener("pointermove", (e) => {
+        // 列表刚弹出来、按方向键滚动时正好在鼠标底下，不算挪到这一项
+        if (e.pointerType === "touch" || (!e.movementX && !e.movementY)) return;
+        this.hoverSuggest(i);
+      });
+      if (kind === "option" && !multi) {
+        // 状态列点了就保存、退出编辑：等松开（click）再选，列表才不会在按下时就没了、让这次点击剩下的部分落到下面的格子或正文上
+        row.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          this.pressSuggest();
+        });
+        row.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.pickOption(it);
+        });
+        return;
+      }
       row.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         if (this.suggest) this.suggest.index = i;
@@ -4201,6 +4237,64 @@ export class TableEditor {
     const r = (cell ?? this.input.el).getBoundingClientRect();
     box.setAttribute("style", `left:${Math.round(r.left)}px;top:${Math.round(r.bottom + 4)}px`);
     this.suggest = { kind, start, items, index: first, el: box, multi };
+    this.scrollSuggest();
+  }
+
+  /** 列表长了能滚动：选到哪儿滚到哪儿。只滚列表自己，scrollIntoView 会连页面一起滚 */
+  private scrollSuggest(): void {
+    const sg = this.suggest;
+    const active = sg?.el.children[sg.index] as HTMLElement | undefined;
+    if (!sg || !active) return;
+    if (active.offsetTop < sg.el.scrollTop) sg.el.scrollTop = active.offsetTop;
+    else if (active.offsetTop + active.offsetHeight > sg.el.scrollTop + sg.el.clientHeight) sg.el.scrollTop = active.offsetTop + active.offsetHeight - sg.el.clientHeight;
+  }
+
+  /** 高亮选中的那一项；hover 是鼠标指着、但 Enter 不会选它的那一项（多选列还没用方向键挑时），样式不一样 */
+  private markSuggest(hover = -1): void {
+    const sg = this.suggest;
+    if (!sg) return;
+    Array.from(sg.el.children).forEach((c, i) => {
+      c.classList.toggle("is-active", i === sg.index);
+      c.classList.toggle("is-hover", i === hover && i !== sg.index);
+    });
+  }
+
+  /**
+   * 鼠标挪到一项上：和方向键共用一个高亮，Enter 选的总是高亮的那一项。
+   * 多选列还没用方向键挑时只标出来，不算选中：Enter 照常完成编辑
+   */
+  private hoverSuggest(i: number): void {
+    const sg = this.suggest;
+    if (!sg) return;
+    if (sg.index >= 0) sg.index = i;
+    this.markSuggest(i);
+  }
+
+  /** 按在状态选项上，到松开（click 之后）或手指滚动列表为止 */
+  private pressSuggest(): void {
+    const win = this.root.ownerDocument.defaultView ?? window;
+    this.suggestPress = true;
+    const end = () => {
+      win.removeEventListener("pointerup", end, true);
+      win.removeEventListener("pointercancel", end, true);
+      win.setTimeout(() => (this.suggestPress = false), 0);
+    };
+    win.addEventListener("pointerup", end, true);
+    win.addEventListener("pointercancel", end, true);
+    // 输入法还在组字：先让它结束（失焦再拿回来），不然选完以后编辑框还以为在组字，列表再也不出来
+    if (this.input.composing) {
+      (this.root.ownerDocument.activeElement as HTMLElement | null)?.blur();
+      this.input.focus();
+    }
+  }
+
+  /** 状态列用鼠标、手指点了一个选项：填进去、保存并退出编辑，还选着这一格（和日期列点日历一样） */
+  private pickOption(value: string): void {
+    if (!this.editing || !this.sel) return;
+    // 用 reset 换文字，原因见 pickDate
+    this.input.reset(value);
+    this.commit();
+    this.input.focus();
   }
 
   /** 补全列表开着时的按键：上下选、Enter / Tab 确认、Esc 关掉。处理了返回 true */
@@ -4209,13 +4303,8 @@ export class TableEditor {
     if (!sg) return false;
     if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
       sg.index = sg.index < 0 && ev.key === "ArrowUp" ? sg.items.length - 1 : (sg.index + (ev.key === "ArrowDown" ? 1 : -1) + sg.items.length) % sg.items.length;
-      Array.from(sg.el.children).forEach((c, i) => c.classList.toggle("is-active", i === sg.index));
-      // 列表长了能滚动：选到哪儿滚到哪儿。只滚列表自己，scrollIntoView 会连页面一起滚
-      const active = sg.el.children[sg.index] as HTMLElement | undefined;
-      if (active) {
-        if (active.offsetTop < sg.el.scrollTop) sg.el.scrollTop = active.offsetTop;
-        else if (active.offsetTop + active.offsetHeight > sg.el.scrollTop + sg.el.clientHeight) sg.el.scrollTop = active.offsetTop + active.offsetHeight - sg.el.clientHeight;
-      }
+      this.markSuggest();
+      this.scrollSuggest();
       return true;
     }
     if (ev.key === "Enter" || ev.key === "Tab") {
@@ -4255,6 +4344,7 @@ export class TableEditor {
     if (sg.kind === "option") {
       el.value = pick;
       el.setSelectionRange(pick.length, pick.length);
+      this.suggestDone = el.value;
       this.closeSuggest();
       this.autosize();
       return;
@@ -4267,6 +4357,7 @@ export class TableEditor {
     el.value = v.slice(0, sg.start) + insert + rest;
     const pos = sg.start + insert.length;
     el.setSelectionRange(pos, pos);
+    this.suggestDone = el.value;
     this.closeSuggest();
     this.autosize();
   }
