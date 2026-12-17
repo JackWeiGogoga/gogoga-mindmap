@@ -2895,7 +2895,8 @@ export default class MindMapPlugin extends Plugin {
       const wrap = el.createDiv({ cls: "mm-codeblock" });
       const child = new MarkdownRenderChild(wrap);
       const info = ctx.getSectionInfo(el);
-      const key = `${ctx.sourcePath}:${info?.lineStart ?? "?"}`;
+      const src = this.livePath(ctx.sourcePath);
+      let key = `${ctx.sourcePath}:${info?.lineStart ?? "?"}`;
       // 记住位置用的键（#90）：拿不到行号时不记
       const viewKey = info ? key : "";
       const state: BlockState = this.blockStates.get(key) ?? { view: null, viewAuto: true, keepView: false, selected: null, editable: false, focused: false, history: new History() };
@@ -2961,9 +2962,16 @@ export default class MindMapPlugin extends Plugin {
         // 写回后代码块会重画：接着用现在的视口，画面别跳
         state.keepView = true;
         state.focused = wrap.contains(wrap.ownerDocument.activeElement);
+        // 笔记改过名：写回后重画时按新路径找状态，挪过去，撤销记录和视口才接得上
+        const liveKey = `${src()}:${info?.lineStart ?? "?"}`;
+        if (liveKey !== key) {
+          this.blockStates.delete(key);
+          key = liveKey;
+          this.blockStates.set(key, state);
+        }
         writing = writing.then(async () => {
           try {
-            await this.replaceCodeBlock(ctx, el, prev, next);
+            await this.replaceCodeBlock(ctx, el, src, prev, next);
           } catch (e) {
             new Notice(t("notice.writeBackFailed", { error: (e as Error).message }));
           }
@@ -2991,10 +2999,10 @@ export default class MindMapPlugin extends Plugin {
           this.syncNotesSoon();
         },
         toolbarLayout: () => embedToolbarLayout(this.settings),
-        host: this.canvasHost(() => ctx.sourcePath, child),
+        host: this.canvasHost(src, child),
         onBigEdit: () => {
           state.focused = false;
-          this.openBlockEditor(ctx, el, state, current);
+          this.openBlockEditor(ctx, el, src, state, current);
         },
         onChange: (d) => {
           // 代码块没有文件名可用：补出来的中心主题被起了名字，就升格成一级标题写进去，不然重画后名字丢了（#26）
@@ -3109,6 +3117,12 @@ export default class MindMapPlugin extends Plugin {
         if (wrap.contains(wrap.ownerDocument.activeElement)) state.focused = true;
         canvas.destroy();
       });
+      // 笔记改名、移动后代码块不重画：已经画出来的相对路径图片按新位置重新取
+      child.registerEvent(
+        this.app.vault.on("rename", (f, oldPath) => {
+          if (f.path === src() && oldPath !== f.path) canvas.reloadImages();
+        }),
+      );
       ctx.addChild(child);
     };
     // gogoga-mindmap 是专属名字，总能用；mindmap 和 Markmind 撞名，设置里可以让给它（改了重新加载插件生效）
@@ -3193,12 +3207,12 @@ export default class MindMapPlugin extends Plugin {
    * 代码块的「大窗口编辑」（#41）：铺满窗口的编辑框里放一张完整的脑图，改动照样实时写回代码块，
    * 撤销记录和嵌入的图共用；关掉框就回到笔记，嵌入的图已经是改好的样子
    */
-  private openBlockEditor(ctx: MarkdownPostProcessorContext, el: HTMLElement, state: BlockState, source: string): void {
-    const target = this.blockTarget(ctx, el);
+  private openBlockEditor(ctx: MarkdownPostProcessorContext, el: HTMLElement, src: () => string, state: BlockState, source: string): void {
+    const target = this.blockTarget(ctx, el, src);
     const style = { maxHeadingLevel: this.settings.maxHeadingLevel, listRoot: this.settings.newMapFormat === "list", indent: indentString(this.settings.indent) };
     let current = source.replace(/\n$/, "");
     let writing = Promise.resolve();
-    const name = this.app.vault.getAbstractFileByPath(ctx.sourcePath)?.name.replace(/\.md$/, "") ?? "";
+    const name = target.file?.basename ?? "";
     const modal = new BlockEditorModal(
       this.app,
       t("blockEditor.title", { name }),
@@ -3233,7 +3247,7 @@ export default class MindMapPlugin extends Plugin {
           background: frontmatterValue(doc.frontmatter, BACKGROUND_KEY),
           editable: true,
           toolbarLayout: () => mergeLayout(this.settings.toolbarLayout, TOOLBAR_DEFAULT),
-          host: this.canvasHost(() => ctx.sourcePath, component),
+          host: this.canvasHost(target.sourcePath, component),
           onChange: (d) => {
             if (promoteRoot(d) === "full") {
               new Notice(t("notice.rootNoRoom"));
@@ -3298,19 +3312,22 @@ export default class MindMapPlugin extends Plugin {
     modal.open();
   }
 
-  private async replaceCodeBlock(ctx: MarkdownPostProcessorContext, el: HTMLElement, expectedInner: string, nextInner: string): Promise<void> {
-    await this.replaceBlockAt(this.blockTarget(ctx, el), expectedInner, nextInner);
+  private async replaceCodeBlock(ctx: MarkdownPostProcessorContext, el: HTMLElement, src: () => string, expectedInner: string, nextInner: string): Promise<void> {
+    await this.replaceBlockAt(this.blockTarget(ctx, el, src), expectedInner, nextInner);
   }
 
   /** 代码块在哪：宿主笔记、渲染时的行号、所在的编辑器视图或白板卡片。大窗口编辑时块的元素会被重画掉，要先记下来 */
-  private blockTarget(ctx: MarkdownPostProcessorContext, el: HTMLElement): BlockTarget {
+  private blockTarget(ctx: MarkdownPostProcessorContext, el: HTMLElement, sourcePath: () => string): BlockTarget {
     const info = ctx.getSectionInfo(el);
+    const found = this.app.vault.getAbstractFileByPath(sourcePath());
+    const file = found instanceof TFile ? found : null;
     const views = this.app.workspace
       .getLeavesOfType("markdown")
       .map((l) => l.view as MarkdownView)
-      .filter((v) => v.file?.path === ctx.sourcePath);
+      .filter((v) => v.file?.path === sourcePath());
     return {
-      sourcePath: ctx.sourcePath,
+      sourcePath,
+      file,
       hint: info ? { lineStart: info.lineStart, lineEnd: info.lineEnd } : null,
       // 白板的文本卡片没有宿主笔记（sourcePath 是空的），块在卡片自己的文字里
       card: this.canvasTextCard(el),
@@ -3327,8 +3344,10 @@ export default class MindMapPlugin extends Plugin {
       card.canvas.requestSave();
       return;
     }
-    const file = this.app.vault.getAbstractFileByPath(target.sourcePath);
-    if (!(file instanceof TFile)) throw new Error(t("error.fileNotFound", { path: target.sourcePath }));
+    // 记下的文件对象跟着改名走；被删了（不在库里了）就按路径再找一次
+    const found = target.file && this.app.vault.getAbstractFileByPath(target.file.path) === target.file ? target.file : this.app.vault.getAbstractFileByPath(target.sourcePath());
+    if (!(found instanceof TFile)) throw new Error(t("error.fileNotFound", { path: target.sourcePath() }));
+    const file = found;
 
     // 记下的视图可能已经关掉或换了笔记，换一个还开着这篇的
     const views = this.app.workspace
@@ -3509,6 +3528,16 @@ export default class MindMapPlugin extends Plugin {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * 笔记现在的路径。笔记改名、移到别的文件夹时 Obsidian 不重画里面的代码块和嵌入，ctx.sourcePath 一直是渲染时的旧路径：
+   * 相对路径的图片、链接、补全按旧位置算，代码块写回找不到文件、改动丢掉。Obsidian 改名时原地改 TFile 的 path，
+   * 记住文件对象就能跟着走；找不到文件（白板卡片的 sourcePath 是空的等）照旧用传进来的路径
+   */
+  livePath(sourcePath: string): () => string {
+    const file = this.app.vault.getAbstractFileByPath(sourcePath);
+    return file instanceof TFile ? () => file.path : () => sourcePath;
   }
 
   canvasHost(sourcePath: () => string, component: Component, hoverParent?: HoverParent, opts: { mapPreview?: boolean } = {}): CanvasHost {
@@ -3997,7 +4026,10 @@ export default class MindMapPlugin extends Plugin {
 }
 
 interface BlockTarget {
-  sourcePath: string;
+  /** 宿主笔记现在的路径（笔记改名、移动后跟着变） */
+  sourcePath: () => string;
+  /** 宿主笔记；白板卡片里的块没有 */
+  file: TFile | null;
   hint: { lineStart: number; lineEnd: number } | null;
   card: { canvas: { requestSave(): void }; node: { text: string; setText(text: string): void } } | null;
   view: MarkdownView | null;

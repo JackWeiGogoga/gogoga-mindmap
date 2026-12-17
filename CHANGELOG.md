@@ -7,6 +7,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 ### Improved
 - Big tables in notes open faster in reading view (from gogoga Table): the page no longer re-lays itself out several extra times right after the table is drawn.
 
+### Fixed
+- After renaming a note or moving it to another folder, mind maps in it (code blocks and embedded `![[map]]`) used the note's old path until the note was reopened: edits in a code-block map failed to save ("file not found") and were lost on reopen, and relative image paths, links and link suggestions were resolved from the old location. They now follow the note's current path.
+
 ## [1.47.0] - 2026-12-16
 
 ### Added

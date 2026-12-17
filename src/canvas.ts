@@ -14321,8 +14321,11 @@ export class MindMapCanvas {
     return { id: "editImage", title, icon: "crop", submenu: items.map((it) => ({ title: it.title, icon: it.icon, run: it.run })) };
   }
 
-  /** 图片文件改过：画布上的图重新取地址（资源地址带修改时间，变了浏览器才重新加载） */
-  private reloadImages(): void {
+  /**
+   * 图片文件改过：画布上的图重新取地址（资源地址带修改时间，变了浏览器才重新加载）。
+   * 所在笔记改名、移动后也调：相对路径的图要从新位置重新找
+   */
+  reloadImages(): void {
     const resolve = this.opts.host?.resolveImage;
     if (!resolve) return;
     for (const img of this.el.querySelectorAll<HTMLImageElement>("img.mm-img[data-mm-link]")) {
