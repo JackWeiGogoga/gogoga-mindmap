@@ -2670,6 +2670,10 @@ body.gg-mm-embed-toolbar-autohide :is(.markdown-preview-view, .markdown-source-v
 .mm-note-card:hover .mm-note-card-resize,
 .mm-note-card.is-resizing .mm-note-card-resize { opacity: 1; }
 .mm-note-card.is-resizing { user-select: none; -webkit-user-select: none; }
+/* 触屏在卡片上滑动交给画布处理（滚卡片或平移画布，见 canvas.ts 的 pan.card）：卡片正文是滚动容器，
+   画布根上的 touch-action: none 管不到它里面，浏览器会自己滚、再发 pointercancel，画布就不动了。长按选字不受影响 */
+.gg-mm-root .mm-note-card,
+.gg-mm-root .mm-note-card * { touch-action: none; }
 .mm-note-card-fold {
   all: unset;
   position: absolute;
