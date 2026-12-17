@@ -16,7 +16,7 @@ import { FREE_GAP, freeOffset, splitLayout } from "./free-space";
 import { centerAt, minimapScale, minimapShown, toMini, viewRect, type MinimapMode } from "./minimap-core";
 import { clickNode, frameView, presentKey, presentLook, presentProgress, presentRoute, presentSwipe, reanchor, startState, step as presentStep, type PresentAction, type PresentState } from "./present-core";
 import { noteCardParts, type NoteCardFilter } from "./note-filter";
-import { estimateSize, FLIGHT_MAX_NODES, flightView, hashKey, needsRefresh, pickAnchor, selectWindow, SizeStore, VIRTUAL_THRESHOLD, type Placed as VPlaced, type Rect as VRect, type TierMetrics, type View as VView } from "./virtual-core";
+import { BUILD_BATCH, buildOrder, DENSE_NODES, estimateSize, FLIGHT_MAX_NODES, flightView, hashKey, KEEP_EXTRA, MAX_DOM_NODES, needsRefresh, pickAnchor, selectWindow, SizeStore, TRIM_BATCH, VIRTUAL_THRESHOLD, type Placed as VPlaced, type Rect as VRect, type TierMetrics, type View as VView } from "./virtual-core";
 import {
   addChild,
   addSibling,
@@ -1022,7 +1022,12 @@ export class MindMapCanvas {
   private panelRole = new Map<MindNode, PanelRole>();
   /** 框图的大框：rect 放在外框那层上面、连线下面，外层的先画 */
   private panelLayer!: SVGGElement;
-  private panelRects: SVGRectElement[] = [];
+  /** 框图的大框，按节点记 */
+  private panelRects = new Map<string, SVGRectElement>();
+  private panelSigs = new WeakMap<SVGRectElement, { f: VRect; color: string; plain: boolean }>();
+  /** 上次画大框时的排版结果 */
+  private panelsDrawn: LayoutResult | null = null;
+  private panelFrames: { layout: LayoutResult; list: [Placed, VRect][] } | null = null;
   /** 框图卡片的备注撑到和卡片一样宽（is-panel-note）；量大小要用撑开之前的，记在这里 */
   private noteNatural = new Map<HTMLElement, Size>();
   /** 有节点框、但这次没排进去的节点（表格、框图里的概要主题），藏着 */
@@ -1040,7 +1045,7 @@ export class MindMapCanvas {
   /** 挡板已经放开的那个节点；跨域 iframe 里点了哪儿看不见，默认全挡住免得误跳转 */
   private liveFrame: string | null = null;
   /** 上次写进去的位置，避免重复写同样的值 */
-  private lastPos = new WeakMap<HTMLElement, { x: number; y: number }>();
+  private lastPos = new WeakMap<HTMLElement, { x: number; y: number; placed: Placed }>();
   /** 连线 path 的复用池 */
   private edgePaths: SVGPathElement[] = [];
   /** 外框：rect 放在连线下面的一个 g 里，按「外层先画」复用；标题是 nodes 层里的 HTML，按起始节点 id 复用 */
@@ -2229,6 +2234,7 @@ export class MindMapCanvas {
     if (this.present) this.endPresent();
     if (this.minimapFrame) this.el.win.cancelAnimationFrame(this.minimapFrame);
     if (this.windowFrame !== null) this.el.win.cancelAnimationFrame(this.windowFrame);
+    if (this.trimTimer !== null) window.clearTimeout(this.trimTimer);
     this.cancelIdleMeasure();
     if (this.mapReview) this.endMapReview();
     if (this.zen) this.setZen(false);
@@ -3060,6 +3066,7 @@ export class MindMapCanvas {
       for (const el of this.noteNatural.keys()) el.classList.remove("is-panel-note");
       this.noteNatural.clear();
       this.naturalSizes.clear();
+      this.unchecked.clear();
       for (const [id, el] of this.els) this.naturalSizes.set(id, { w: el.offsetWidth, h: el.offsetHeight });
     }
     if (this.virtual) {
@@ -3123,11 +3130,13 @@ export class MindMapCanvas {
       if (!el) continue;
       // 只写真正变了的位置，避免无谓的样式失效
       const last = this.lastPos.get(el);
+      // 没重新排版、上次已经按这份结果摆过（大图平移时补建）：一个属性都不用比
+      if (last?.placed === p) continue;
       if (!last || last.x !== p.x || last.y !== p.y) {
         el.style.left = `${p.x}px`;
         el.style.top = `${p.y}px`;
-        this.lastPos.set(el, { x: p.x, y: p.y });
       }
+      this.lastPos.set(el, { x: p.x, y: p.y, placed: p });
       if (el.dataset.side !== p.side) el.dataset.side = p.side;
       const toggle = p.toggle ?? (p.side === "left" || p.side === "down" || p.side === "up" ? p.side : "right");
       if (el.dataset.toggle !== toggle) el.dataset.toggle = toggle;
@@ -3181,12 +3190,12 @@ export class MindMapCanvas {
       if (this.layout.floating?.has(child.node) || isSummaryTopic(child.node)) continue;
       const parent = this.layout.placed.get(parentNode.id);
       if (!parent) continue;
+      // 同一张框图里靠框套框看出上下级，不画
+      if (child.panel && child.panel.root === parent.panel?.root) continue;
       // 大图：只画建了 DOM 的那片范围里的连线
       if (cover && !edgeInRect(parent, outerBox(child), cover)) continue;
       // 同一张表格里的格子拼在一起，不画连线（表格的根格子和表格外面的父节点照常连）
       if (child.cell && child.cell === parent.cell) continue;
-      // 同一张框图里靠框套框看出上下级，也不画
-      if (child.panel && child.panel.root === parent.panel?.root) continue;
       // 时间轴的主主题：不和中心主题连线，改画主轴上从前一个连过来的那一段
       let seg: Segment | undefined;
       for (const sp of spines) if ((seg = sp.segs.get(child.node.id))) break;
@@ -3313,6 +3322,11 @@ export class MindMapCanvas {
   private buildOne: ((node: MindNode) => HTMLElement | null) | null = null;
   /** 现在建了 DOM 的世界矩形 */
   private covered: VRect | null = null;
+  /** 视口离 covered 的边还剩多少屏时重算；上次范围里有多少个节点（见 selectWindow） */
+  private coverRefresh: number | undefined;
+  private windowCount = 0;
+  /** 范围里还有屏幕外的节点没建完，下一帧接着建 */
+  private windowPartial = false;
   private sizeStore = new SizeStore();
   /** 排版用的尺寸里对齐之前的那份（判断新量到的尺寸有没有变） */
   private baseSizes = new Map<string, Size>();
@@ -3409,6 +3423,7 @@ export class MindMapCanvas {
     this.cellEls.delete(el);
     this.unplacedEls.delete(el);
     this.naturalSizes.delete(id);
+    this.unchecked.delete(id);
     this.els.delete(id);
     el.remove();
   }
@@ -3530,18 +3545,26 @@ export class MindMapCanvas {
   /**
    * 按现在的视口补建 / 拆掉节点 DOM。新建的量出真实尺寸，和排版用的不一样就以屏幕上一个节点为锚重新排。
    * 返回布局有没有变（调用方据此重画连线）。view：按这个视口建（镜头飞之前按整段路程建），默认现在的；
-   * keep：范围外已经建了的先不拆（镜头飞之前，起点的还要看到）
+   * keep：范围外已经建了的先不拆（镜头飞之前，起点的还要看到）；
+   * trust：以前量过大小的先照用、记进 unchecked，停下来再核对（平移中每补一批就强制布局一次，帧就掉了）；
+   * 这时屏幕上的当场全建，屏幕外提前备着的一次只建一批，剩下的下一帧接着建（windowPartial）
    */
-  private syncWindow(view?: VView, keep = false): boolean {
+  private syncWindow(view?: VView, keep = false, trust = false): boolean {
     if (!this.virtual || !this.layout || !this.doc) return false;
     let relaid = false;
     for (let pass = 0; pass < 3; pass++) {
-      const { ids, covered } = selectWindow(this.placedRects(), view ?? this.viewNow(), this.pinnedIds());
+      const { ids, covered, refresh } = selectWindow(this.placedRects(), view ?? this.viewNow(), this.pinnedIds());
       this.covered = covered;
+      this.coverRefresh = refresh;
+      this.windowCount = ids.size;
       if (!keep) for (const [id, el] of [...this.els]) if (!ids.has(id)) this.dropNodeEl(id, el);
       const made: [string, HTMLElement][] = [];
-      for (const id of ids) {
-        if (this.els.has(id)) continue;
+      let missing = [...ids].filter((id) => !this.els.has(id));
+      this.windowPartial = trust && missing.length > BUILD_BATCH;
+      if (this.windowPartial) {
+        missing = buildOrder(missing, this.layout.placed, view ?? this.viewNow(), BUILD_BATCH);
+      }
+      for (const id of missing) {
         const node = this.nodeById.get(id);
         const el = node ? this.buildOne?.(node) : null;
         if (el) made.push([id, el]);
@@ -3552,9 +3575,11 @@ export class MindMapCanvas {
       // 先统一写（上面建元素），再统一读，只强制一次布局
       let changed = false;
       for (const [id, el] of made) {
-        const s = { w: el.offsetWidth, h: el.offsetHeight };
+        const known = trust ? this.knownSize(id, el) : null;
+        const s = known ?? { w: el.offsetWidth, h: el.offsetHeight };
         this.naturalSizes.set(id, s);
-        this.recordSize(id, el, s);
+        if (known) this.unchecked.add(id);
+        else this.recordSize(id, el, s);
         const used = this.baseSizes.get(id);
         if (!used || Math.abs(used.w - s.w) > 0.5 || Math.abs(used.h - s.h) > 0.5) changed = true;
       }
@@ -3580,6 +3605,50 @@ export class MindMapCanvas {
       relaid = true;
     }
     return relaid;
+  }
+
+  /** 先照用以前量的大小、还没在页面上核对过的节点 */
+  private unchecked = new Set<string>();
+
+  /** 以前量过的大小；没量过，或者里面有图片、视频、表格（大小会自己变）就返回 null */
+  private knownSize(id: string, el: HTMLElement): Size | null {
+    const key = this.sizeKeys.get(id);
+    const got = key ? this.sizeStore.get(key) : undefined;
+    if (!got?.real || el.querySelector("img, video, iframe, table, .mm-node-table")) return null;
+    return { w: got.w, h: got.h };
+  }
+
+  /** 核对一批先照用了大小的节点；有对不上的就整个重新量、重新排 */
+  private checkTrusted(): void {
+    const ids = [...this.unchecked].slice(0, TRIM_BATCH);
+    const list: [string, HTMLElement, string | null][] = [];
+    for (const id of ids) {
+      this.unchecked.delete(id);
+      const el = this.els.get(id);
+      if (el) list.push([id, el, this.alignedEls.has(el) ? el.style.width : null]);
+    }
+    // 量的是自然大小：对齐写上的宽度、格子撑满的样式先撤掉，量完放回去（先统一写、再统一读）
+    for (const [, el, width] of list) {
+      if (width !== null) el.setCssStyles({ width: "" });
+      if (this.cellEls.has(el)) el.classList.remove("is-cell");
+    }
+    let wrong = false;
+    for (const [id, el] of list) {
+      const used = this.naturalSizes.get(id);
+      if (used && el.offsetWidth && (Math.abs(used.w - el.offsetWidth) > 1 || Math.abs(used.h - el.offsetHeight) > 1)) wrong = true;
+    }
+    for (const [, el, width] of list) {
+      if (width !== null) el.setCssStyles({ width });
+      if (this.cellEls.has(el)) el.classList.add("is-cell");
+    }
+    if (!wrong) return;
+    this.unchecked.clear();
+    this.sizeStore.dropStored();
+    const anchor = pickAnchor(this.layout!.placed, this.els.keys(), this.primary?.id ?? null, this.viewNow());
+    const a0 = anchor ? this.layout!.placed.get(anchor) : undefined;
+    this.reflow();
+    const a1 = anchor ? this.layout!.placed.get(anchor) : undefined;
+    if (a0 && a1 && (a0.x !== a1.x || a0.y !== a1.y)) this.shiftView((a0.x - a1.x) * this.k, (a0.y - a1.y) * this.k);
   }
 
   /** 尺寸变了重新排版：屏幕上的一个节点（选中的，或者离中心最近的）位置不动 */
@@ -3617,13 +3686,53 @@ export class MindMapCanvas {
 
   private refreshWindow(force: boolean): void {
     if (!this.virtual || !this.layout || !this.doc) return;
-    if (!force && !needsRefresh(this.covered, this.viewNow())) return;
+    if (!force && !this.windowPartial && !needsRefresh(this.covered, this.viewNow(), this.coverRefresh)) return;
     // 正在拖着自由主题（整块跟着鼠标平移）：这时重画会把它弹回原位，等放下以后的重画再补
     if (this.drag?.live) return;
     // 镜头正在飞（演示、平滑居中）：起飞前已经按整段路程建好，路上不建不拆，落地后的那次检查再补
     if (!force && (this.present?.anim || this.panAnim !== null)) return;
-    this.syncWindow();
+    // 节点很密时平移中只补建，出了范围的先留着，停下来再拆；攒得太多就边走边拆一批，不一次拆光（拆一千多个要顿 0.1 秒）
+    const keep = !force && (this.windowCount >= DENSE_NODES || this.els.size - this.windowCount >= DENSE_NODES);
+    const had = this.els.size;
+    this.syncWindow(undefined, keep, keep);
+    if (keep && this.els.size > Math.max(this.windowCount, MAX_DOM_NODES) + KEEP_EXTRA) this.dropExtra(Math.max(TRIM_BATCH, this.els.size - had));
     this.drawLayout();
+    if (this.els.size === had) this.windowPartial = false;
+    if (this.windowPartial) this.scheduleWindowCheck();
+    if (keep) this.scheduleTrim();
+  }
+
+  /** 拆掉最多 max 个范围外的节点，返回还剩多少 */
+  private dropExtra(max: number): number {
+    const want = this.wantedIds();
+    const extra = [...this.els].filter(([id]) => !want.has(id));
+    for (const [id, el] of extra.slice(0, max)) this.dropNodeEl(id, el);
+    return Math.max(0, extra.length - max);
+  }
+
+  private trimTimer: number | null = null;
+
+  /** 平移停下来以后，把先留着没拆的节点一小批一小批拆掉（一次拆上千个会顿一下） */
+  private scheduleTrim(delay = 300): void {
+    if (this.trimTimer !== null) window.clearTimeout(this.trimTimer);
+    this.trimTimer = window.setTimeout(() => {
+      this.trimTimer = null;
+      if (!this.virtual || !this.layout || !this.doc) return;
+      if (this.pan || this.drag || this.marquee || this.present?.anim || this.panAnim !== null) {
+        this.scheduleTrim();
+        return;
+      }
+      // 先按现在的视口定好范围（缺的补上），再拆范围外的：拆到一半又平移时，不会把拆掉的当成还在
+      const had = this.els.size;
+      if (this.syncWindow(undefined, true) || this.els.size !== had) this.drawLayout();
+      const left = this.dropExtra(TRIM_BATCH);
+      if (!left) this.drawLayout();
+      // 拆完了再核对平移中先照用的大小（正在打字就先不动）
+      else return this.scheduleTrim(30);
+      if (!this.unchecked.size) return;
+      if (!this.editing) this.checkTrusted();
+      if (this.unchecked.size) this.scheduleTrim(this.editing ? 400 : 30);
+    }, delay);
   }
 
   /** 镜头要从现在飞到 to：先按能框住起点和终点的视口把节点一次建好。返回布局有没有变（变了终点要重算） */
@@ -4505,32 +4614,56 @@ export class MindMapCanvas {
   /** 框图的大框。排版结果里父节点在前，照着画就是外层在下。大图只画碰到已建范围的：标题不在屏幕里、框还看得见时也有 */
   private drawPanels(): void {
     const cover = this.virtual ? this.covered : null;
-    let i = 0;
-    for (const p of this.layout!.placed.values()) {
-      const f = panelFrame(p);
-      if (!f || (cover && !edgeInRect(f, f, cover))) continue;
-      let rect = this.panelRects[i];
+    const show: [Placed, VRect][] = [];
+    // 有大框的节点一次排版只挑一遍
+    if (this.panelFrames?.layout !== this.layout) {
+      const list: [Placed, VRect][] = [];
+      for (const p of this.layout!.placed.values()) {
+        const f = panelFrame(p);
+        if (f) list.push([p, f]);
+      }
+      this.panelFrames = { layout: this.layout!, list };
+    }
+    for (const it of this.panelFrames.list) if (!cover || edgeInRect(it[1], it[1], cover)) show.push(it);
+    const ids = new Set(show.map(([p]) => p.node.id));
+    for (const [id, rect] of this.panelRects) {
+      if (ids.has(id)) continue;
+      rect.remove();
+      this.panelRects.delete(id);
+    }
+    // 按节点复用，没变的一个属性都不写、DOM 也不读（上千个框，平移时每一帧都要过一遍）。
+    // 从后往前走，新的插到它后面那个的前面，外层就还是画在下面；重新排过版时顺序可能变，逐个对一遍
+    const reorder = this.panelsDrawn !== this.layout;
+    this.panelsDrawn = this.layout;
+    const plain = !this.presentOn && !this.drag?.ghost;
+    let after: SVGRectElement | null = null;
+    for (let i = show.length - 1; i >= 0; i--) {
+      const [p, f] = show[i];
+      let rect = this.panelRects.get(p.node.id);
+      const fresh = !rect;
       if (!rect) {
         rect = createSvg("rect");
         rect.setAttribute("class", "mm-panel");
         rect.setAttribute("rx", "10");
-        this.panelLayer.append(rect);
-        this.panelRects.push(rect);
+        rect.dataset.node = p.node.id;
+        this.partOwner.set(rect, p.node.id);
+        this.panelRects.set(p.node.id, rect);
       }
-      i++;
-      const attrs: Record<string, string> = { x: String(round2(f.x)), y: String(round2(f.y)), width: String(round2(f.w)), height: String(round2(f.h)) };
-      for (const [k, v] of Object.entries(attrs)) if (rect.getAttribute(k) !== v) rect.setAttribute(k, v);
+      if (fresh || (reorder && rect.nextElementSibling !== after)) this.panelLayer.insertBefore(rect, after);
+      after = rect;
       const color = this.panelColor(p.node);
-      if (rect.style.getPropertyValue("--mm-panel-color") !== color) rect.style.setProperty("--mm-panel-color", color);
-      rect.classList.toggle("has-tint", !!color);
-      if (rect.style.display) rect.setCssStyles({ display: "" });
-      rect.dataset.node = p.node.id;
-      this.partOwner.set(rect, p.node.id);
+      const was = this.panelSigs.get(rect);
+      const same = was?.f === f && was.color === color;
+      if (same && plain && was.plain) continue;
+      this.panelSigs.set(rect, { f, color, plain });
+      if (!same) {
+        const attrs: Record<string, string> = { x: String(round2(f.x)), y: String(round2(f.y)), width: String(round2(f.w)), height: String(round2(f.h)) };
+        for (const [k, v] of Object.entries(attrs)) if (rect.getAttribute(k) !== v) rect.setAttribute(k, v);
+        if (rect.style.getPropertyValue("--mm-panel-color") !== color) rect.style.setProperty("--mm-panel-color", color);
+        rect.classList.toggle("has-tint", !!color);
+      }
       rect.classList.toggle("is-present-on", !this.presentOn || this.presentOn(p.node.id));
       rect.classList.toggle("is-dragging", !!this.drag?.ghost && this.drag.subtree.has(p.node));
-    }
-    for (; i < this.panelRects.length; i++) {
-      if (!this.panelRects[i].style.display) this.panelRects[i].setCssStyles({ display: "none" });
     }
   }
 
@@ -7361,7 +7494,7 @@ export class MindMapCanvas {
       ev.stopPropagation();
     });
     const own = panel.createDiv();
-    const common = panel.createDiv();
+    const common = panel.createDiv({ cls: "mm-tool-settings-common" });
     const place = () => this.placeAtAnchor(panel, anchor.isConnected ? anchor : this.toolbar);
     const fill = () => {
       own.replaceChildren();
@@ -8502,7 +8635,8 @@ export class MindMapCanvas {
       el.classList.toggle("is-present-ring", look.rings.includes(id));
     }
     for (const path of this.edgePaths) path.classList.toggle("is-present-on", on(path.dataset.child));
-    for (const rect of this.panelRects) rect.classList.toggle("is-present-on", on(rect.dataset.node));
+    for (const rect of this.panelRects.values()) rect.classList.toggle("is-present-on", on(rect.dataset.node));
+    this.panelSigs = new WeakMap();
     for (const [id, el] of this.calloutEls) el.classList.toggle("is-present-on", on(id));
     for (const [id, el] of this.noteEls) el.classList.toggle("is-present-on", on(id));
     this.paintPresentBar(cur ?? null);
@@ -10463,11 +10597,8 @@ export class MindMapCanvas {
   }
 
   private syncSelectionClasses(): void {
-    for (const [id, el] of this.els) {
-      let node: MindNode | null = null;
-      for (const s of this.selected) if (s.id === id) node = s;
-      el.classList.toggle("is-selected", node !== null);
-    }
+    const on = new Set([...this.selected].map((n) => n.id));
+    for (const [id, el] of this.els) el.classList.toggle("is-selected", on.has(id));
     if (this.selected.size) {
       this.activeGroup = null;
       this.activeX = null;
@@ -10784,10 +10915,14 @@ export class MindMapCanvas {
         if (node && node.depth > 0) this.selected.add(node);
       }
     }
+    const hit = new Set([...this.selected].map((n) => n.id));
+    // 画面上节点很多时不要选中的淡入：一下框中几百个，浏览器每一帧都在算几百个过渡，越框越卡
+    const dense = this.els.size >= DENSE_NODES;
     for (const [id, el] of this.els) {
-      let hit = false;
-      for (const s of this.selected) if (s.id === id) hit = true;
-      el.classList.toggle("is-selected", hit);
+      const on = hit.has(id);
+      if (el.classList.contains("is-selected") === on) continue;
+      if (dense) el.classList.add("is-batch-sel");
+      el.classList.toggle("is-selected", on);
     }
   }
 
@@ -10797,6 +10932,8 @@ export class MindMapCanvas {
     this.marquee = null;
     this.primary = [...this.selected].pop() ?? null;
     this.syncSelectionClasses();
+    const still = [...this.els.values()].filter((el) => el.classList.contains("is-batch-sel"));
+    if (still.length) window.setTimeout(() => still.forEach((el) => el.classList.remove("is-batch-sel")), 200);
   }
 
   // ---------- 拖拽 ----------
@@ -10869,7 +11006,7 @@ export class MindMapCanvas {
     this.el.classList.toggle("is-over-target", !!target);
     for (const el of this.els.values()) el.classList.remove("is-drop-target");
     for (const el of this.summaryLabels.values()) el.classList.remove("is-drop-target");
-    for (const el of this.panelRects) el.classList.remove("is-drop-target");
+    for (const el of this.panelRects.values()) el.classList.remove("is-drop-target");
     const ind = this.drag.indicator;
     ind.setCssStyles({ display: "none", width: "" });
     this.drag.slot?.setCssStyles({ display: "none" });
@@ -10887,7 +11024,7 @@ export class MindMapCanvas {
       if (target.bar) {
         ind.classList.remove("is-vertical");
         ind.setCssStyles({ display: "block", left: `${target.bar.x}px`, top: `${target.bar.y - 2}px`, width: `${target.bar.w}px` });
-      } else if (panel.frame) for (const el of this.panelRects) if (el.dataset.node === target.parent.id && el.style.display !== "none") el.classList.add("is-drop-target");
+      } else if (panel.frame) this.panelRects.get(target.parent.id)?.classList.add("is-drop-target");
       if (target.bar || panel.frame) return;
     }
     if (target.at) {
@@ -11053,7 +11190,7 @@ export class MindMapCanvas {
         if (el) live.parts.push(el);
       }
     }
-    for (const list of [this.edgePaths, this.panelRects, this.boxRects, this.summaryPaths, this.calloutTails, this.noteLinks]) {
+    for (const list of [this.edgePaths, [...this.panelRects.values()], this.boxRects, this.summaryPaths, this.calloutTails, this.noteLinks]) {
       for (const el of list) if (ids.has(this.partOwner.get(el) ?? "")) live.parts.push(el);
     }
     for (const el of this.rangeHandles) if (ids.has(this.rangeHandleInfo.get(el)?.start.id ?? "")) live.parts.push(el);
@@ -11337,7 +11474,7 @@ export class MindMapCanvas {
     ghost?.remove();
     indicator.remove();
     for (const p of this.edgePaths) p.classList.remove("is-drag-faded");
-    for (const el of this.panelRects) el.classList.remove("is-dragging", "is-drop-target");
+    for (const el of this.panelRects.values()) el.classList.remove("is-dragging", "is-drop-target");
     for (const el of this.els.values()) el.classList.remove("is-dragging", "is-drop-target");
     for (const el of this.summaryLabels.values()) el.classList.remove("is-drop-target");
     // 落在概要文字上：普通概要先变成概要主题，再当作落在概要主题上（成为它的末尾子节点）

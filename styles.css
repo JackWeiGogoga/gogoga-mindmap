@@ -651,7 +651,9 @@ body { --gg-mm-styles-loaded: 1; }
 /* 画布背景：只列适合当底色的颜色，其他颜色用「自定义…」 */
 .mm-bg-palette .mm-palette-grid { display: none; }
 .mm-bg-palette .mm-palette-swatch.is-current { outline: 2px solid var(--interactive-accent, #7b6cd9); outline-offset: 1px; }
-.mm-tool-settings > div + div:not(:empty) { margin-top: 10px; }
+/* 别写成「div + div」：最右一段是裸标签的相邻兄弟规则会配到画布里每个节点，之后每拆一个节点浏览器都把整张图的样式重算一遍
+   （5000 个节点的框图平移每帧 80 多毫秒都花在这上面）。画布里用到的规则，+、~ 右边都要带类名 */
+.mm-tool-settings-common { margin-top: 10px; }
 .mm-quick-select { flex: none; max-width: 180px; height: 26px; font-size: 12px; }
 .mm-quick-range { display: flex; align-items: center; gap: 6px; flex: none; }
 .mm-quick-range input[type="range"] { width: 96px; margin: 0; }
@@ -820,6 +822,9 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-toggle.is-folded {
   opacity: 1;
 }
+/* 大图上框选时（节点很多才加这个类）：描边、折叠按钮直接出来，不淡入 */
+.gg-mm-node.is-batch-sel,
+.gg-mm-node.is-batch-sel .mm-toggle { transition: none; }
 .gg-mm-node[data-toggle="left"] .mm-toggle {
   left: auto;
   right: 100%;

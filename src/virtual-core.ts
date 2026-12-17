@@ -19,6 +19,22 @@ export const MAX_DOM_NODES = 1500;
 /** 镜头飞之前一次建好整段路程：超过这么多个节点就只补建终点附近的（起点的留着，落地后再收） */
 export const FLIGHT_MAX_NODES = 600;
 const TIGHT_MARGIN = 0.1;
+/**
+ * 收掉余量以后，视口离已建范围的边不到这么多屏就重算。要比 TIGHT_MARGIN 小，不然原地不动也算出界、每一帧都重算；
+ * 又不能小太多：攒到快露白才补，一次要建两百多个，平移会一顿一顿的
+ */
+const TIGHT_REFRESH = 0.08;
+/**
+ * 范围里至少这么多个节点（很密：框图缩得很小时）时，平移中只补建、不拆：拆一个节点会让浏览器连带重算一大片样式，
+ * 停下来再一起拆（见 canvas 的 refreshWindow）。普通结构缩到最小也就四五百个，走不到
+ */
+export const DENSE_NODES = 800;
+/** 先留着没拆的最多攒这么多个，再多就边平移边拆 */
+export const KEEP_EXTRA = 2500;
+/** 很密时平移中一帧最多补建这么多个屏幕外的（屏幕上的不受限，当场全建） */
+export const BUILD_BATCH = 120;
+/** 停下来以后每批拆这么多个 */
+export const TRIM_BATCH = 120;
 
 export interface Rect {
   x: number;
@@ -65,20 +81,38 @@ export interface Placed {
 
 /**
  * 要建 DOM 的节点和这次覆盖到的世界矩形。
- * 先按正常余量取；超过上限就收成几乎只有屏幕那么大（屏幕上的节点一个不少）
+ * 先按正常余量取；超过上限就收成几乎只有屏幕那么大（屏幕上的节点一个不少）。
+ * refresh：这样建的话，视口离边还剩多少屏时重算，传给 needsRefresh
  */
-export function selectWindow(placed: Iterable<Placed>, v: View, pinned: Iterable<string>, max = MAX_DOM_NODES): { ids: Set<string>; covered: Rect } {
+export function selectWindow(placed: Iterable<Placed>, v: View, pinned: Iterable<string>, max = MAX_DOM_NODES): { ids: Set<string>; covered: Rect; refresh: number } {
   const list = [...placed];
   let covered = worldRect(v, WINDOW_MARGIN);
   let ids = new Set<string>();
   for (const p of list) if (intersects(p, covered)) ids.add(p.id);
+  let refresh = REFRESH_MARGIN;
   if (ids.size > max) {
+    refresh = TIGHT_REFRESH;
     covered = worldRect(v, TIGHT_MARGIN);
     ids = new Set<string>();
     for (const p of list) if (intersects(p, covered)) ids.add(p.id);
   }
   for (const id of pinned) ids.add(id);
-  return { ids, covered };
+  return { ids, covered, refresh };
+}
+
+/**
+ * 这一帧先建哪些：碰到屏幕的全要，再按离屏幕由近到远补到 limit 个
+ */
+export function buildOrder(ids: string[], placed: ReadonlyMap<string, Rect>, v: View, limit: number): string[] {
+  const s = worldRect(v, 0);
+  const far = (id: string): number => {
+    const p = placed.get(id);
+    if (!p || intersects(p, s)) return -1;
+    return Math.max(s.x - p.x - p.w, p.x - s.x - s.w, s.y - p.y - p.h, p.y - s.y - s.h, 0);
+  };
+  const list = ids.map((id) => ({ id, d: far(id) })).sort((a, b) => a.d - b.d);
+  const seen = list.findIndex((it) => it.d >= 0);
+  return list.slice(0, Math.max(limit, seen < 0 ? list.length : seen)).map((it) => it.id);
 }
 
 /**
@@ -96,10 +130,10 @@ export function flightView(from: View, to: View): View {
   return { k, tx: -x * k + (from.w - w * k) / 2, ty: -y * k + (from.h - h * k) / 2, w: from.w, h: from.h };
 }
 
-/** 视口（放大 REFRESH_MARGIN 屏）还在已建范围里就不用动 */
-export function needsRefresh(covered: Rect | null, v: View): boolean {
+/** 视口（每边再加 margin 屏）还在已建范围里就不用动 */
+export function needsRefresh(covered: Rect | null, v: View, margin = REFRESH_MARGIN): boolean {
   if (!covered) return true;
-  return !contains(covered, worldRect(v, REFRESH_MARGIN));
+  return !contains(covered, worldRect(v, margin));
 }
 
 /**

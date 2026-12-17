@@ -1,7 +1,7 @@
 /** 大图虚拟化的纯逻辑：建 DOM 的范围、什么时候重算、锚点、尺寸缓存、估算 */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { displayText, estimateSize, flightView, hashKey, needsRefresh, pickAnchor, selectWindow, SizeStore, worldRect, type Placed, type TierMetrics } from "../../src/virtual-core";
+import { buildOrder, displayText, estimateSize, flightView, hashKey, needsRefresh, pickAnchor, selectWindow, SizeStore, worldRect, type Placed, type TierMetrics } from "../../src/virtual-core";
 
 const view = { tx: 0, ty: 0, k: 1, w: 1000, h: 800 };
 /** 一列节点：每个 100×30，竖着排，间隔 40 */
@@ -35,6 +35,19 @@ test("视口还在已建范围里不重算，出了边才重算", () => {
   assert.equal(needsRefresh(covered, { ...view, ty: -400 }), false);
   assert.equal(needsRefresh(covered, { ...view, ty: -700 }), true);
   assert.equal(needsRefresh(null, view), true);
+});
+
+test("节点太多收掉余量以后：刚建好、挪一点点都不重算，边上快露出没建的地方之前才重算", () => {
+  const { ids, covered, refresh } = selectWindow(column(5000), { ...view, k: 0.05 }, [], 100);
+  assert.ok(ids.size < 5000);
+  const at = (ty: number) => needsRefresh(covered, { ...view, k: 0.05, ty }, refresh);
+  // 以前按 0.15 屏判断、只建了 0.1 屏：原地不动也算出界，平移每一帧都重算一遍
+  assert.equal(at(0), false);
+  assert.equal(at(-10), false);
+  assert.equal(at(10), false);
+  // 建了 0.1 屏（80 像素）：露白之前就要重算
+  assert.equal(at(-70), true);
+  assert.equal(at(70), true);
 });
 
 test("镜头飞行：一个视口框住起点和终点两个画面，路上不用再补建", () => {
@@ -99,4 +112,15 @@ test("估算：按最大宽度折行", () => {
   // 50 个字 500px，可用 200 → 3 行，宽度顶到最大
   assert.deepEqual(estimateSize("字".repeat(50), m, measure), { w: 220, h: 70 });
   assert.deepEqual(estimateSize("一\n二", m, measure), { w: 30, h: 50 });
+});
+
+test("平移中分批补建：屏幕上的这一批全要，屏幕外的由近到远、最多补到上限", () => {
+  const list = column(40); // 屏幕高 800：n0..n19 在屏幕上
+  const placed = new Map(list.map((p) => [p.id, p]));
+  const ids = list.map((p) => p.id).reverse();
+  const few = buildOrder(ids, placed, view, 5);
+  assert.equal(few.length, 20);
+  for (let i = 0; i < 20; i++) assert.ok(few.includes(`n${i}`), `n${i}`);
+  assert.deepEqual(buildOrder(ids, placed, view, 23).slice(20), ["n20", "n21", "n22"]);
+  assert.equal(buildOrder(ids, placed, view, 100).length, 40);
 });
