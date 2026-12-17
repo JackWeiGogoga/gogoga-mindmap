@@ -4,10 +4,15 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.48.0] - 2026-12-17
+
 ### Improved
+- Phones (gogoga-mindmap#92): while you type in a node with the on-screen keyboard up, the bottom toolbar steps aside so it no longer covers the node, and the node is moved back above the keyboard. The toolbar comes back when the keyboard closes or you finish editing; whether you had it collapsed is kept.
+- iPad and other touch screens: swiping a finger or pen across a node or an open note card now just moves the map; it no longer selects the node or pops up the floating toolbar. Tap a node to select it, or hold it to drag as before; a pen works like a finger. Long-pressing text in a note card selects text without opening a menu. The mouse works as before.
 - Big tables in notes open faster in reading view (from gogoga Table): the page no longer re-lays itself out several extra times right after the table is drawn.
 
 ### Fixed
+- Android: double-tapping a note card to edit it no longer closes the editor as soon as the keyboard comes up. If the keyboard would cover the line you're typing, the map and the editor move up together.
 - After renaming a note or moving it to another folder, mind maps in it (code blocks and embedded `![[map]]`) used the note's old path until the note was reopened: edits in a code-block map failed to save ("file not found") and were lost on reopen, and relative image paths, links and link suggestions were resolved from the old location. They now follow the note's current path.
 
 ## [1.47.0] - 2026-12-16
@@ -1990,7 +1995,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.47.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.48.0...HEAD
+[1.48.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.47.0...1.48.0
 [1.47.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.46.0...1.47.0
 [1.46.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.45.0...1.46.0
 [1.45.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.44.0...1.45.0

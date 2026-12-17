@@ -4,10 +4,15 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.48.0] - 2026-12-17
+
 ### 改进
+- 手机上（gogoga-mindmap#92）：弹出输入法给节点打字时，底部工具栏自动让开，不再挡住正在编辑的节点，节点也会挪回输入法上面。收起输入法或编辑完，工具栏回来；你原来有没有收起工具栏不受影响。
+- iPad 等触屏：手指或笔在节点、展开的备注卡片上滑动，现在只是拖动画布，不会选中节点、也不弹浮动工具栏。点一下节点是选中，按住照旧拖动节点；笔和手指一样。长按备注卡片里的文字就是选文字，不弹菜单。鼠标操作不变。
 - 笔记里的大表格切到阅读视图更快（跟上表格插件）：表格画出来以后不再让页面多排好几遍版。
 
 ### 修复
+- 安卓：双击备注卡片编辑时，输入法一弹出编辑框就关掉的问题修好了。输入法会挡住正在打的那一行时，脑图和编辑框一起往上挪。
 - 笔记改名或移到别的文件夹以后，里面的脑图（代码块、`![[脑图]]` 嵌入）在重开笔记前一直用旧路径：代码块脑图里改节点写不回去（提示找不到文件），重开后改动就没了；相对路径的图片、链接和链接补全也按旧位置算。现在跟着笔记现在的路径走。
 
 ## [1.47.0] - 2026-12-16
@@ -1990,7 +1995,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.47.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.48.0...HEAD
+[1.48.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.47.0...1.48.0
 [1.47.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.46.0...1.47.0
 [1.46.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.45.0...1.46.0
 [1.45.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.44.0...1.45.0
