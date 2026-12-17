@@ -2173,6 +2173,21 @@ export class MindMapCanvas {
     if (!doc.activeElement || doc.activeElement === doc.body) this.focus();
   }
 
+  /**
+   * 点了以后自己会被换掉、藏起来的按钮（折叠按钮、备注卡片的收起按钮、收起 / 展开工具栏）。浏览器在按下时把焦点给按钮，它从页面上消失后，
+   * 焦点就掉到 body 上：撤销、方向键都没反应，要再点一下画布。
+   * 所以按下时不给按钮焦点，点下去先把焦点给画布（正在编辑的文字随失焦提交），再做事。
+   * 编辑中点一下也就能折叠：以前按下时就失焦提交、重画，松手时按钮已经换了一个，click 落空
+   */
+  private onVanishingButton(b: HTMLElement, run: () => void): void {
+    b.addEventListener("mousedown", (ev) => ev.preventDefault());
+    b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.focus();
+      run();
+    });
+  }
+
   /** 编辑完把焦点收回画布；用户已经去了外面就不收，不然会抢走别处的输入 */
   private refocus(): void {
     if (!this.leaving && !this.away) this.focus();
@@ -2715,10 +2730,7 @@ export class MindMapCanvas {
         else toggle.append(icon("minus"));
         this.tip(toggle, node.folded ? t("canvas.expandChildren", { count: node.children.length }) : t("canvas.collapseBranch"));
         toggle.addEventListener("pointerdown", (ev) => ev.stopPropagation());
-        toggle.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          this.toggleFold(live());
-        });
+        this.onVanishingButton(toggle, () => this.toggleFold(live()));
         el.append(toggle);
       }
 
@@ -7121,12 +7133,14 @@ export class MindMapCanvas {
       sep.className = "mm-tool-sep";
       bar.append(sep);
       const hide = btn("down", t("canvas.hideToolbar"), () => {
+        this.focus(); // 按钮跟着工具栏藏起来，见 onVanishingButton
         // 自动收起时它是「一直显示」：关掉自动收起
         if (!this.isToolbarAuto()) return this.setToolbarHidden(true, true);
         this.opts.onToolbarAutoHideChange?.(false);
         this.setToolbarHidden(false, true);
       });
       hide.dataset.tool = "hideToolbar";
+      hide.addEventListener("mousedown", (ev) => ev.preventDefault());
       bar.append(hide);
       const handle = createDiv();
       handle.className = "gg-mm-toolbar gg-mm-toolbar-handle";
@@ -7137,10 +7151,7 @@ export class MindMapCanvas {
       show.dataset.tool = "showToolbar";
       this.tip(show, t("canvas.showToolbar"), "toolbar");
       show.addEventListener("pointerdown", (ev) => ev.stopPropagation());
-      show.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        this.setToolbarHidden(false, true);
-      });
+      this.onVanishingButton(show, () => this.setToolbarHidden(false, true));
       handle.append(show);
       this.toolbarHandle = handle;
     }
@@ -15392,8 +15403,7 @@ export class MindMapCanvas {
     fold.append(icon("up"));
     this.tip(fold, t("canvas.collapseNote"));
     this.wireCardResize(el);
-    fold.addEventListener("click", (ev) => {
-      ev.stopPropagation();
+    this.onVanishingButton(fold, () => {
       const n = this.noteNode.get(el);
       if (n) this.toggleNoteCard(n);
     });
