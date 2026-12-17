@@ -484,6 +484,13 @@ export function popupParent(doc: Document): HTMLElement {
   return doc.body;
 }
 
+/** 表头吸顶量出来的结果（measureStick 量，applyStick 改） */
+type Stick =
+  | { kind: "none" }
+  | { kind: "native"; stuck: boolean; pad: number }
+  | { kind: "sd"; stuck: boolean; len: number; a: number; dpr: number }
+  | { kind: "js"; stuck: boolean; shift: number };
+
 export class TableEditor {
   readonly root: HTMLElement;
   private table: Table;
@@ -1299,26 +1306,44 @@ export class TableEditor {
       if (this.destroyed) return;
       if (!this.outer) this.findOuter?.();
       const sc = this.scroller;
+      // 先把要量的都量完，再统一改 class、样式：大表格里每次「改了再读」都要整张表重新排一遍（2 万格一次约 0.1 秒）。
+      // 以前这里改 can-left 后读 offsetHeight、改吸顶后读 scrollWidth，切到阅读视图时多排三遍
       this.syncDir();
       const offset = this.leftOffset(sc);
-      this.root.classList.toggle("can-left", offset > 1);
-      this.root.classList.toggle("can-right", offset + sc.clientWidth < sc.scrollWidth - 1);
+      const canLeft = offset > 1;
+      const canRight = offset + sc.clientWidth < sc.scrollWidth - 1;
       // 横向滚动条占地方时（Windows、或者 macOS 设成「始终显示滚动条」），底下的「加一行」按钮挪到滚动条下面，
       // 不然按钮正好盖在滚动条上，滚动条拖不动也点不到
       const bar = Math.max(0, sc.offsetHeight - sc.clientHeight);
+      const stick = this.measureStick();
+      // 浮动滚动条挂在 body 上（position: fixed），改它不用重排表格
+      this.placeHBar();
+      // 被缩放的脑图画布里表头用 JS 挪：挪了的话手柄要按挪过的位置摆，先改
+      const early = stick.kind === "js" && stick.shift !== this.headShift;
+      if (early) this.applyStick(stick);
+      // 浮层（选区框、手柄、左上角按钮）都是绝对定位的，摆它们不会让表格重排；放在改表格的 class 之前，读位置时不用重排
+      // 第一帧：建表时没摆的选区框、填充柄、手柄在这里摆（里面也会摆左上角按钮）
+      if (!this.laidOut) {
+        this.laidOut = true;
+        this.placeSelOverlays();
+      } else {
+        // 左上角按钮跟着滚动换位置（贴在看得见的边上，滚出去的藏起来）
+        this.placeHandles();
+        if (this.resizeBar.classList.contains("is-touch")) this.placeTouchResize();
+        if (this.rowResizeBar.classList.contains("is-touch")) this.placeTouchRowResize();
+      }
+      this.placeImgHandle();
+      // 冻结标题列时，十字高亮竖的色带不能伸进冻结列底下：横向滚动后重新摆
+      if (this.root.classList.contains("is-freeze") && this.crossBands.some((b) => b.classList.contains("is-shown"))) this.markCross();
+      // ---- 最后才改表格上的 class
+      this.root.classList.toggle("can-left", canLeft);
+      this.root.classList.toggle("can-right", canRight);
+      if (!early) this.applyStick(stick);
+      // 只改表格底下的留白和加列按钮的长度（CSS 算），不影响上面摆的浮层
       if (bar !== this.scrollbarH) {
         this.scrollbarH = bar;
         this.root.style.setProperty("--ggt-sb", `${bar}px`);
       }
-      this.stickHeader();
-      this.placeHBar();
-      // 左上角按钮跟着滚动换位置（贴在看得见的边上，滚出去的藏起来）
-      this.placeHandles();
-      if (this.resizeBar.classList.contains("is-touch")) this.placeTouchResize();
-      if (this.rowResizeBar.classList.contains("is-touch")) this.placeTouchRowResize();
-      this.placeImgHandle();
-      // 冻结标题列时，十字高亮竖的色带不能伸进冻结列底下：横向滚动后重新摆
-      if (this.root.classList.contains("is-freeze") && this.crossBands.some((b) => b.classList.contains("is-shown"))) this.markCross();
     };
     const onScroll = () => win.requestAnimationFrame(update);
     // 滚动时手柄先藏起来：鼠标没动、底下的格子在动，悬停的那格已经不对了；列手柄也跟不上吸顶的表头（#2）
@@ -1365,9 +1390,8 @@ export class TableEditor {
     });
     // 正文变宽变窄（开关侧栏、拖窗口）：按比例缩放的列宽跟着重算。表格缩到正文宽以后自己不会跟着变宽，所以看外面那层
     let parentW = -1;
-    const onParent = () => {
-      const p = this.root.parentElement;
-      const w = p ? p.clientWidth : 0;
+    // 宽度用 ResizeObserver 给的（不读 clientWidth：它和 update 排在同一帧，update 刚改过 class，读一下大表格就要整张重排）
+    const onParent = (w: number) => {
       if (w === parentW) return;
       parentW = w;
       if (!this.resize) this.fitCols();
@@ -1379,7 +1403,10 @@ export class TableEditor {
     const tro = new win.ResizeObserver(() => this.placeFrozen());
     tro.observe(this.tableEl);
     this.cleanups.push(() => tro.disconnect());
-    const pro = new win.ResizeObserver(() => win.requestAnimationFrame(onParent));
+    const pro = new win.ResizeObserver((entries) => {
+      const w = entries[entries.length - 1]?.contentRect.width ?? 0;
+      win.requestAnimationFrame(() => onParent(w));
+    });
     if (this.root.parentElement) pro.observe(this.root.parentElement);
     this.cleanups.push(() => pro.disconnect());
     this.cleanups.push(() => ro.disconnect());
@@ -1467,42 +1494,70 @@ export class TableEditor {
   }
 
   private stickHeader(): void {
+    this.applyStick(this.measureStick());
+  }
+
+  /**
+   * 表头吸顶要的位置，只读不改（update 里先量完再统一改，免得大表格反复重排）。
+   * 还没找到外面的滚动区（刚建好）时什么都不用量：表头不挪
+   */
+  private measureStick(): Stick {
     const head = this.tableEl.tHead;
-    if (!head) {
+    if (!head) return { kind: "none" };
+    const outer = this.outer;
+    if (!outer) return { kind: "js", shift: 0, stuck: false };
+    const top = outer.getBoundingClientRect().top;
+    const t = this.tableEl.getBoundingClientRect();
+    const h = head.getBoundingClientRect().height;
+    let offset = 0;
+    // 表格顶端滚出去了、底部还在：表头往下挪，贴着容器顶端；表格快滚完时跟着走
+    if (t.top < top && t.bottom - h > top) offset = Math.min(top - t.top, t.height - h * 2);
+    const stuck = offset > 0;
+    const k = this.scale();
+    const unscaled = Math.abs(k - 1) < 0.01;
+    // 不用横向滚动的表格：表头直接用浏览器原生的吸顶（position: sticky），由浏览器在滚动线程上处理，
+    // 编辑器在滚动中增删内容也不会让它慢一帧（滚动驱动动画在快速滑动、编辑器边滚边重画时会落后一帧，#2）
+    if (unscaled && this.canStickNatively(outer)) {
+      const pad = parseFloat((outer.ownerDocument.defaultView ?? window).getComputedStyle(outer).paddingTop) || 0;
+      return { kind: "native", stuck, pad };
+    }
+    if (this.scrollDriven && unscaled) {
+      // 滚动驱动：外面容器滚到「表格顶端碰到容器顶端」(a) 时表头开始跟着往下挪，挪到「表格只剩两行表头高」为止
+      const len = Math.round(t.height - head.offsetHeight * 2);
+      const a = Math.round(outer.scrollTop + t.top - top - outer.clientTop);
+      const dpr = (this.root.ownerDocument.defaultView ?? window).devicePixelRatio || 1;
+      return { kind: "sd", stuck, len, a, dpr };
+    }
+    return { kind: "js", stuck, shift: stuck ? Math.round(offset / k) : 0 };
+  }
+
+  private applyStick(s: Stick): void {
+    const head = this.tableEl.tHead;
+    if (s.kind === "none" || !head) {
       this.root.classList.remove("is-stuck", "is-native-stick", "is-sd");
       return;
     }
-    const outer = this.outer;
-    let offset = 0;
-    if (outer) {
-      const top = outer.getBoundingClientRect().top;
-      const t = this.tableEl.getBoundingClientRect();
-      const h = head.getBoundingClientRect().height;
-      // 表格顶端滚出去了、底部还在：表头往下挪，贴着容器顶端；表格快滚完时跟着走
-      if (t.top < top && t.bottom - h > top) offset = Math.min(top - t.top, t.height - h * 2);
-    }
-    const stuck = offset > 0;
-    this.root.classList.toggle("is-stuck", stuck);
-    // 不用横向滚动的表格：表头直接用浏览器原生的吸顶（position: sticky），由浏览器在滚动线程上处理，
-    // 编辑器在滚动中增删内容也不会让它慢一帧（滚动驱动动画在快速滑动、编辑器边滚边重画时会落后一帧，#2）
-    const native = !!outer && Math.abs(this.scale() - 1) < 0.01 && this.canStickNatively(outer);
-    this.root.classList.toggle("is-native-stick", native);
-    if (native && outer) {
+    this.root.classList.toggle("is-stuck", s.stuck);
+    this.root.classList.toggle("is-native-stick", s.kind === "native");
+    if (s.kind === "native") {
       this.root.classList.remove("is-sd");
-      const pad = parseFloat((outer.ownerDocument.defaultView ?? window).getComputedStyle(outer).paddingTop) || 0;
       // 原生吸顶贴的是滚动区内边距的下沿：往上挪回去，贴着滚动区顶端
-      this.root.style.setProperty("--ggt-sticky-top", `${-pad}px`);
+      if (s.pad !== this.stickyPad) {
+        this.stickyPad = s.pad;
+        this.root.style.setProperty("--ggt-sticky-top", `${-s.pad}px`);
+      }
       this.moveHead(head, 0);
       return;
     }
-    if (outer && this.scrollDriven && Math.abs(this.scale() - 1) < 0.01) {
-      this.stickRange(outer, head);
+    if (s.kind === "sd") {
+      this.stickRange(s.a, s.len, s.dpr);
       this.moveHead(head, 0);
       return;
     }
     this.root.classList.remove("is-sd");
-    this.moveHead(head, stuck ? Math.round(offset / this.scale()) : 0);
+    this.moveHead(head, s.shift);
   }
+  private stickyPad: number | null = null;
 
   /**
    * 表头往下挪 y 像素（0 是不挪）。挪每个格子，不挪整个 thead：iOS（WebKit）给 thead 加 transform 时
@@ -1539,15 +1594,11 @@ export class TableEditor {
    * 滚动驱动的吸顶：外面容器滚到「表格顶端碰到容器顶端」(a) 时表头开始跟着往下挪，挪到「表格只剩两行表头高」为止。
    * a 和长度不随滚动变，只在布局变了时更新；滚动过程中表头位置全由浏览器算
    */
-  private stickRange(outer: HTMLElement, head: HTMLTableSectionElement): void {
-    const t = this.tableEl.getBoundingClientRect();
-    const len = Math.round(t.height - head.offsetHeight * 2);
+  private stickRange(a: number, len: number, dpr: number): void {
     if (len <= 0) {
       this.root.classList.remove("is-sd");
       return;
     }
-    const a = Math.round(outer.scrollTop + t.top - outer.getBoundingClientRect().top - outer.clientTop);
-    const dpr = (this.root.ownerDocument.defaultView ?? window).devicePixelRatio || 1;
     const key = `${a}|${len}|${dpr}`;
     if (key !== this.stickKey) {
       this.stickKey = key;
@@ -2508,7 +2559,20 @@ export class TableEditor {
       // 看不见的输入框放进选中的格子里：打字、组字从这里开始
       if (this.input.el.parentElement !== cell) cell.appendChild(this.input.el);
     } else this.input.detach();
-    // ---- 下面只读位置、摆浮层
+    this.rangeAny = any;
+    // 还没画出第一帧（刚建好）：先不读位置，交给第一帧的 update 摆。大表格这时读一次位置就要整张表排一遍（2 万格约 0.15 秒），
+    // 接着 update 改完吸顶的 class 又得再排一遍
+    if (!this.laidOut) return;
+    this.placeSelOverlays();
+  }
+
+  /** 第一帧的 update 跑过以后才读位置摆浮层（见 markSel） */
+  private laidOut = false;
+  private rangeAny = false;
+
+  /** markSel 的后半段：只读位置、摆选区框、填充柄、手柄这些浮层 */
+  private placeSelOverlays(): void {
+    const any = this.rangeAny;
     const sb = any ? this.selBox() : null;
     this.rangeBox.classList.toggle("is-shown", !!sb);
     if (sb) this.rangeBox.setAttribute("style", `left:${sb.x}px;top:${sb.y}px;width:${sb.w}px;height:${sb.h}px`);
