@@ -29,6 +29,7 @@ export const TARGETS = {
   "gogoga-invoice-sync": { src: WHATSNEW, scripts: [...RELEASE, ...GEN], css: WHATSNEW_CSS },
   "gogoga-ui-shelf": { src: WHATSNEW, scripts: [...RELEASE, ...GEN], css: WHATSNEW_CSS },
   "gogoga-table": { src: [], scripts: [...RELEASE, ...GEN] },
+  "gogoga-codeblock": { src: WHATSNEW, scripts: [...RELEASE, ...GEN], css: WHATSNEW_CSS },
   "gogoga-icons": { src: [], scripts: RELEASE },
   "gogoga-outline": { src: [], scripts: RELEASE },
   "gogoga-youtube": { src: [], scripts: RELEASE },
