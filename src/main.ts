@@ -1108,6 +1108,10 @@ export default class MindMapPlugin extends Plugin {
             ["ordered", t("settings.noteCardShow.ordered")],
             ["unordered", t("settings.noteCardShow.unordered")],
           ]),
+          pick("noteCardStyle", "settings.noteCardStyle.name", [
+            ["box", t("settings.noteCardStyle.box")],
+            ["card", t("settings.noteCardStyle.card")],
+          ]),
           pick("noteEditSize", "settings.noteEditSize.name", [
             ["readable", t("settings.noteEditSize.readable")],
             ["same", t("settings.noteEditSize.same")],
@@ -3194,6 +3198,7 @@ export default class MindMapPlugin extends Plugin {
       dragToFloat: () => this.settings.dragToFloat,
       notesExpanded: () => this.settings.notesExpanded,
       noteCardFilter: () => this.settings.noteCardShow,
+      noteCardJoined: () => this.settings.noteCardStyle === "card",
       taskProgress: () => this.settings.taskProgress,
       taskProgressPos: () => this.settings.taskProgressPos,
       relShape: () => this.settings.relShape,

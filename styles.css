@@ -886,8 +886,8 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-root .gg-mm-node.is-cell.is-selected,
 .gg-mm-root .gg-mm-node.is-cell.is-editing { z-index: 1; }
 /* 折叠按钮压在格子朝子节点那条边线的正中，没有短线 */
-.gg-mm-node.is-cell .mm-toggle { --mm-toggle-off: -8px; top: 50%; }
-.gg-mm-node.is-cell .mm-toggle::before { display: none; }
+.gg-mm-node.is-cell:where(:not(.is-note-card)) .mm-toggle { --mm-toggle-off: -8px; top: 50%; }
+.gg-mm-node.is-cell:where(:not(.is-note-card)) .mm-toggle::before { display: none; }
 /* ---------- 框图结构（layout-panels.ts） ----------
    大框是连线下面的 rect，只有一条浅细线；标题还是节点框，没有自己的底色；
    卡片借用 is-cell 撑到一列里最宽的那么宽，颜色是 canvas 写的 --mm-card-bg（cardColor）。
@@ -956,6 +956,17 @@ body { --gg-mm-styles-loaded: 1; }
 /* 不填充的卡片：边线用中性的浅灰，和备注之间留一条线 */
 .gg-mm-root .gg-mm-node.is-cell[data-panel].is-card-nofill:not(.has-pdf-border):not(.is-hidden-node) { outline-color: color-mix(in srgb, var(--mm-line) 40%, transparent); }
 .gg-mm-root .mm-note-card.is-panel-note.is-card-nofill { border-color: color-mix(in srgb, var(--mm-line) 40%, transparent); }
+/* 别的结构里标题和展开的备注连成的卡片（设置「展开的备注」）：样式就是上面框图的卡片，这里只补不同的地方。
+   自定义主题按层级写的圆角、最大宽度优先级更高，会把标题条变窄、和备注之间露出缺口，所以带 !important；
+   只在撑开以后（is-cell）生效，量自然大小时长标题照样按最大宽度换行 */
+.gg-mm-root .gg-mm-node.is-cell.is-note-card {
+  max-width: none !important;
+  border-radius: 6px 6px 0 0 !important;
+}
+/* 彩虹主题深色下主主题固定用浅色文字：自己设了颜色的标题条照底色选文字，不然浅底上看不清 */
+.gg-mm-root .gg-mm-node[data-depth][data-panel].is-note-card.has-color:not([data-color="none"]) { color: var(--mm-node-fg); }
+/* 折叠按钮朝下时挂在整张卡片的底边 */
+.gg-mm-root .gg-mm-node.is-note-card[data-toggle="down"] .mm-toggle { top: calc(100% + var(--mm-card-note-h, 0px)); }
 /* 表格、框图里不画概要，概要主题有节点框也藏起来 */
 .gg-mm-node.is-unplaced { display: none; }
 

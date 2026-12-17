@@ -532,6 +532,8 @@ export interface CanvasOptions {
   notesExpanded?: () => boolean;
   /** 展开的备注卡片里显示什么：全部，或者只显示列表项 / 有序列表 / 无序列表（#31）；不给就是全部 */
   noteCardFilter?: () => NoteCardFilter;
+  /** 展开的备注和标题连成一张卡片（设置「展开的备注」），不接就是单独一个框。框图一直是卡片，表格不展开备注，都不看它 */
+  noteCardJoined?: () => boolean;
   /** 用户切换了备注的展开 / 收起 */
   onNotesExpandedChange?: (expanded: boolean) => void;
   /** 清单上一级的节点显示任务完成度：关、百分比、完成数/总数、两者都显示；不给就是关 */
@@ -1028,6 +1030,8 @@ export class MindMapCanvas {
   private cellEls = new Set<HTMLElement>();
   /** 框图里的节点是大框的标题还是卡片（重建时算好：两种样式不同，量出来的大小也不同） */
   private panelRole = new Map<MindNode, PanelRole>();
+  /** 展开的备注和标题连成一张卡片的节点（重建时算好，标题的样式和框图的卡片一样；见 joinedNotes） */
+  private noteCards = new Set<MindNode>();
   /** 框图的大框：rect 放在外框那层上面、连线下面，外层的先画 */
   private panelLayer!: SVGGElement;
   /** 框图的大框，按节点记 */
@@ -1422,7 +1426,9 @@ export class MindMapCanvas {
         this.updateKeyboardEditing();
       });
       this.ro.observe(this.el);
-      this.noteRo = new ResizeObserver(() => this.scheduleReflow());
+      this.noteRo = new ResizeObserver((list) => {
+        if (list.some((e) => !this.noteFits(e))) this.scheduleReflow();
+      });
     }
     // 字体加载完：节点文字的宽度会变
     const fonts = this.el.ownerDocument.fonts;
@@ -2486,6 +2492,7 @@ export class MindMapCanvas {
     }
     const base = this.focusRoot ?? doc.root;
     this.panelRole = panelRoles(base, this.baseStructure());
+    this.noteCards = this.joinedNotes(base);
     const prev = this.els;
     const next = new Map<string, HTMLElement>();
     // 这次重建时从旧表里找能复用的；重建完以后（视口挪动补建节点）就是从当前表里找
@@ -2505,7 +2512,7 @@ export class MindMapCanvas {
       const rel = node.depth - base.depth;
       const branch = theme.branchColors ? branchOf.get(node.id) : undefined;
       // 框图里一律是框的标题或卡片，不用下划线式
-      const role = this.panelRole.get(node);
+      const role = this.roleOf(node);
       const underline = !role && isUnderlineAt(theme, rel);
       // 内容签名管子节点，整体签名再叠上纯表现的部分（选中、配色、层级）；
       // 只有前者变了才重建 DOM，选一下节点不该把里面的 iframe 打回重载
@@ -3091,7 +3098,7 @@ export class MindMapCanvas {
     this.applySizes(base);
     const raw: LayoutOptions = { ...DEFAULT_LAYOUT, ...theme.layout, structure: this.baseStructure() };
     const sp = (v: number) => Math.round(v * spacingScale);
-    const layoutOpts: LayoutOptions = { ...raw, gapRoot: sp(raw.gapRoot), gapLevel: sp(raw.gapLevel), gapSibling: sp(raw.gapSibling), gapMain: sp(raw.gapMain), floatAt: (n) => this.liveFloatAt(n) };
+    const layoutOpts: LayoutOptions = { ...raw, gapRoot: sp(raw.gapRoot), gapLevel: sp(raw.gapLevel), gapSibling: sp(raw.gapSibling), gapMain: sp(raw.gapMain), floatAt: (n) => this.liveFloatAt(n), ...(this.noteCards.size ? { noteCard: (n: MindNode) => this.noteCards.has(n) } : {}) };
     // 拖节点时的占位块按这次排版实际用的间距算（主题自带的间距、设置里的节点间距缩放）
     this.layoutGaps = layoutOpts;
     this.syncSummaryLabels(base);
@@ -3114,8 +3121,8 @@ export class MindMapCanvas {
         const el = this.noteEls.get(n.id);
         if (!el) return null;
         const size = this.noteNatural.get(el) ?? { w: el.offsetWidth, h: el.offsetHeight };
-        // offsetWidth 会把零点几像素抹掉：框图的卡片按这个数定宽，少一点备注最后一个字就折到下一行、盖住下面的卡片
-        return this.panelRole.has(n) ? { w: size.w + 1, h: size.h } : size;
+        // offsetWidth 会把零点几像素抹掉：卡片按这个数定宽，少一点备注最后一个字就折到下一行、盖住下面的卡片
+        return this.roleOf(n) ? { w: size.w + 1, h: size.h } : size;
       },
     ];
     this.layout = layoutMap(base, ...this.layoutArgs);
@@ -3151,21 +3158,27 @@ export class MindMapCanvas {
       if (el.dataset.side !== p.side) el.dataset.side = p.side;
       const toggle = p.toggle ?? (p.side === "left" || p.side === "down" || p.side === "up" ? p.side : "right");
       if (el.dataset.toggle !== toggle) el.dataset.toggle = toggle;
-      // 表格的格子、框图的卡片：节点框撑满排版给的大小（量尺寸前会先撤掉，见 reflow）；折叠按钮压在右边线上，不用算空当
-      if (p.cell || (p.panel && !p.panel.frame)) {
+      // 表格的格子、卡片（框图的，或者标题和备注连成的）：节点框撑满排版给的大小（量尺寸前会先撤掉，见 reflow）；格子、框图的折叠按钮压在右边线上，不用算空当
+      if (p.cell || p.card !== undefined || (p.panel && !p.panel.frame)) {
         const cw = `${round2(p.w)}px`;
         const ch = `${round2(p.h)}px`;
         if (el.style.getPropertyValue("--mm-cell-w") !== cw) el.style.setProperty("--mm-cell-w", cw);
         if (el.style.getPropertyValue("--mm-cell-h") !== ch) el.style.setProperty("--mm-cell-h", ch);
         // 备注接在卡片标题下面：两块拼成一张，中间不留圆角
-        if (p.panel) el.classList.toggle("has-panel-note", !!noted?.has(p.node.id));
+        if (!p.cell) el.classList.toggle("has-panel-note", p.card !== undefined || !!noted?.has(p.node.id));
+        el.classList.toggle("is-note-card", p.card !== undefined);
         if (!this.cellEls.has(el)) {
           el.classList.add("is-cell");
           this.cellEls.add(el);
         }
-        continue;
+        if (p.card === undefined) continue;
+        // 折叠按钮朝下（组织结构图）时挂在整张卡片的底边，不压在备注上
+        const nh = `${round2(p.card)}px`;
+        if (el.style.getPropertyValue("--mm-card-note-h") !== nh) el.style.setProperty("--mm-card-note-h", nh);
+      } else {
+        if (this.cellEls.delete(el)) el.classList.remove("is-cell");
+        el.classList.remove("is-note-card");
       }
-      if (this.cellEls.delete(el)) el.classList.remove("is-cell");
       // 折叠按钮默认离节点 10px；「间距」调小后子节点离得近，按钮会压到子节点上、被挡住一块（zhiqiang 反馈）。
       // 这里给出空当有多宽，放不下默认距离时样式把按钮放到空当正中（按钮大小桌面、触屏不同，在样式里算）
       // 折叠后没有子节点可量：按展开时子节点会离多远算，按钮不至于一折叠就往外跳（群友反馈）
@@ -3193,7 +3206,7 @@ export class MindMapCanvas {
     let edgeIndex = 0;
     const cover = this.virtual ? this.covered : null;
     // 表格的格子四边都有框，连线照常接在左右边的正中
-    const anchorBottom = (p: Placed) => !p.cell && !p.panel && isUnderlineAt(theme, p.node.depth - base.depth) && (!p.node.color || p.node.color === NO_FILL);
+    const anchorBottom = (p: Placed) => !p.cell && !p.panel && p.card === undefined && isUnderlineAt(theme, p.node.depth - base.depth) && (!p.node.color || p.node.color === NO_FILL);
     for (const child of this.layout.placed.values()) {
       const parentNode = child.node.parent;
       if (!parentNode) continue;
@@ -3491,6 +3504,11 @@ export class MindMapCanvas {
     this.alignWidths(base);
   }
 
+  /** tierMetrics 里，和备注连成卡片的节点另记一份（内边距、字重和同一层的普通节点不同）：键加 4 */
+  private tierKind(node: MindNode): number {
+    return this.noteCards.has(node) ? 4 : 0;
+  }
+
   /** 从页面上每一层找一个普通的节点，读出字体、行高、内边距、最大宽度（估尺寸用） */
   private calibrateTiers(base: MindNode): void {
     const sig = `${this.opts.theme}|${document.body.className}|${spacingScale}`;
@@ -3498,11 +3516,11 @@ export class MindMapCanvas {
       this.tierMetrics.clear();
       this.tierSig = sig;
     }
-    if (this.tierMetrics.size >= 4) return;
+    if (this.tierMetrics.size >= (this.noteCards.size ? 8 : 4)) return;
     for (const [id, el] of this.els) {
       const node = this.nodeById.get(id);
       if (!node) continue;
-      const tier = Math.min(node.depth - base.depth, 3);
+      const tier = Math.min(node.depth - base.depth, 3) + this.tierKind(node);
       if (this.tierMetrics.has(tier)) continue;
       if (node.textScale || el.matches(".has-width, .has-image, .has-table, .has-num, .has-frame, .has-progress-below") || el.querySelector(".mm-progress, .mm-math, .mm-toggle.is-folded")) continue;
       const label = el.querySelector<HTMLElement>(".mm-label");
@@ -3528,7 +3546,7 @@ export class MindMapCanvas {
   /** 估一个没建 DOM、也没量过的节点的尺寸（建出来以后会量真实的） */
   private estimateNode(node: MindNode, base: MindNode): Size {
     const tier = Math.min(node.depth - base.depth, 3);
-    const m = this.tierMetrics.get(tier) ?? this.tierMetrics.get(Math.min(tier + 1, 3)) ?? this.tierMetrics.get(Math.max(tier - 1, 0)) ?? [...this.tierMetrics.values()][0];
+    const m = this.tierMetrics.get(tier + this.tierKind(node)) ?? this.tierMetrics.get(tier) ?? this.tierMetrics.get(Math.min(tier + 1, 3)) ?? this.tierMetrics.get(Math.max(tier - 1, 0)) ?? [...this.tierMetrics.values()][0];
     if (!m) return { w: 160, h: 36 };
     const scale = node.textScale ?? 1;
     const metrics: TierMetrics = { ...m, lineH: m.lineH * scale, px: m.px * scale, maxW: node.width ?? m.maxW };
@@ -4160,7 +4178,8 @@ export class MindMapCanvas {
       if (list.length) return list.map((b) => ({ r: this.liveBox(layout, b), box: true }));
     }
     const p = this.livePlaced(layout, e.node);
-    return p ? [{ r: p, box: false }] : [];
+    // 标题和备注连成一张卡片：线落在整张卡片的边上，不从备注上划过去
+    return p ? [{ r: p.card === undefined ? p : { x: p.x, y: p.y, w: p.w, h: p.h + p.card }, box: false }] : [];
   }
 
   /** 关联线两头的矩形；外框拆成两块时取离得最近的一对。有一头看不见返回 null */
@@ -9103,7 +9122,7 @@ export class MindMapCanvas {
           ctx.strokeRect(c.x, c.y, f.w * s, f.h * s);
           ctx.globalAlpha = 0.5;
           ctx.fillStyle = muted;
-        } else if (p.panel) {
+        } else if (p.panel || p.card !== undefined) {
           // 卡片：和画布上的标题条同一个颜色；不填充的只画边
           if (p.node.color === NO_FILL) {
             ctx.globalAlpha = 0.5;
@@ -9499,8 +9518,8 @@ export class MindMapCanvas {
     const probe = this.nodesEl.createDiv({ cls: "gg-mm-node" });
     probe.setCssStyles({ visibility: "hidden" });
     for (const k of ["depth", "branch", "panel"]) if (el.dataset[k] !== undefined) probe.dataset[k] = el.dataset[k];
-    if (this.primary && !this.panelRole.has(this.primary) && isUnderlineAt(resolveTheme(this.opts.theme), Number(el.dataset.depth))) probe.classList.add("is-underline");
-    if (this.primary && this.panelRole.get(this.primary) === "card") probe.style.setProperty("--mm-card-bg", this.cardColor(this.primary, false));
+    if (this.primary && !this.roleOf(this.primary) && isUnderlineAt(resolveTheme(this.opts.theme), Number(el.dataset.depth))) probe.classList.add("is-underline");
+    if (this.primary && this.roleOf(this.primary) === "card") probe.style.setProperty("--mm-card-bg", this.cardColor(this.primary, false));
     const c = getComputedStyle(probe).backgroundColor;
     probe.remove();
     return c;
@@ -15729,6 +15748,43 @@ export class MindMapCanvas {
 
   // ---------- 展开的备注 ----------
 
+  /** 节点按框图的大框标题还是卡片画；都不是（普通节点）返回 undefined。标题和备注连成一张卡片的节点和框图的卡片同一套样式 */
+  private roleOf(node: MindNode): PanelRole | undefined {
+    return this.panelRole.get(node) ?? (this.noteCards.has(node) ? "card" : undefined);
+  }
+
+  /** 这个节点的备注现在要展开在图上的内容；收着的、没有可显示的返回空串。表格的格子挨在一起，备注不展开，点图标弹窗看 */
+  private shownCardText(n: MindNode): string {
+    const card = this.cardState.get(n.id);
+    return (this.notesExpanded || card?.pinned) && this.cardOpen(card) && !this.inTable(n) ? this.cardText(n) : "";
+  }
+
+  /** 设置成「和标题连成一张卡片」时，哪些节点是卡片：备注展开着的都是；框图里的本来就按框图画 */
+  private joinedNotes(base: MindNode): Set<MindNode> {
+    const out = new Set<MindNode>();
+    if (!this.opts.noteCardJoined?.()) return out;
+    const visit = (n: MindNode) => {
+      if (n.note && !this.panelRole.has(n) && this.noteShown(n) && this.shownCardText(n)) out.add(n);
+      for (const c of visibleChildren(n)) visit(c);
+      for (const t of visibleTopics(n)) visit(t);
+    };
+    visit(base);
+    return out;
+  }
+
+  /**
+   * 和标题连成一张卡片的备注，现在的大小正好是排版给它的：是排版把它撑开的，不是内容变了，不用再排一次
+   * （大图平移时新建的节点量出真实宽度，卡片跟着改宽，每次都整张重排就卡了）
+   */
+  private noteFits(e: ResizeObserverEntry): boolean {
+    const el = e.target as HTMLElement;
+    const node = this.noteNode.get(el);
+    const box = e.borderBoxSize?.[0];
+    if (!node || !box || !this.noteCards.has(node) || !el.classList.contains("is-panel-note")) return false;
+    const near = (v: number, name: string) => Math.abs(v - parseFloat(el.style.getPropertyValue(name))) < 1;
+    return near(box.inlineSize, "--mm-cell-w") && near(box.blockSize, "--mm-cell-h");
+  }
+
   /** 布局前把要展开的备注卡片建好（布局要量它的尺寸）；顺手更新节点上备注图标的状态 */
   private syncNotes(base: MindNode): void {
     const need = new Set<string>();
@@ -15863,6 +15919,8 @@ export class MindMapCanvas {
         this.cardDrag = { id: node.id, size };
         this.applyCardSize(el, size);
         this.updateNoteFade(el);
+        // 和标题连在一起时宽度由排版给：只拖宽、高度没变，尺寸监听不会叫，这里自己排一次
+        if (el.classList.contains("is-panel-note")) this.scheduleReflow();
       };
       const up = () => {
         grip.removeEventListener("pointermove", move);
@@ -16032,6 +16090,13 @@ export class MindMapCanvas {
 
   private drawNotes(): void {
     const layout = this.layout!;
+    const joined = (p: Placed) => p.card !== undefined || (!!p.panel && !p.panel.frame);
+    // 要撑开的先一起量好自然大小，再一起写：读写交替的话每一条都要强制布局一次。量过的不再量（大图平移时每帧都会走到这里）
+    for (const c of layout.notes) {
+      const el = this.noteEls.get(c.node.id);
+      const p = layout.placed.get(c.node.id);
+      if (el && p && joined(p) && !this.noteNatural.has(el)) this.noteNatural.set(el, { w: el.offsetWidth, h: el.offsetHeight });
+    }
     let i = 0;
     for (const c of layout.notes) {
       const el = this.noteEls.get(c.node.id);
@@ -16044,15 +16109,13 @@ export class MindMapCanvas {
         else el.style.removeProperty("--mm-note-color");
       }
       el.setCssStyles({ left: `${round2(c.x)}px`, top: `${round2(c.y)}px` });
-      // 框图的卡片：备注接在标题下面，和卡片一样宽
-      if (p.panel && !p.panel.frame) {
-        el.style.setProperty("--mm-cell-w", `${round2(c.w)}px`);
-        el.style.setProperty("--mm-cell-h", `${round2(c.h)}px`);
+      // 卡片：备注接在标题下面，和标题一样宽
+      if (joined(p)) {
+        const [cw, ch] = [`${round2(c.w)}px`, `${round2(c.h)}px`];
+        if (el.style.getPropertyValue("--mm-cell-w") !== cw) el.style.setProperty("--mm-cell-w", cw);
+        if (el.style.getPropertyValue("--mm-cell-h") !== ch) el.style.setProperty("--mm-cell-h", ch);
         this.setCardColor(el, c.node);
-        if (!this.noteNatural.has(el)) {
-          this.noteNatural.set(el, { w: el.offsetWidth, h: el.offsetHeight });
-          el.classList.add("is-panel-note");
-        }
+        if (!el.classList.contains("is-panel-note")) el.classList.add("is-panel-note");
       } else if (this.noteNatural.delete(el)) el.classList.remove("is-panel-note");
       el.classList.toggle("is-frame-note", !!p.panel?.frame);
       this.updateNoteFade(el);
@@ -16110,7 +16173,10 @@ export class MindMapCanvas {
       if (open && this.popover?.dataset.id === n.id && !this.popover.querySelector("textarea")) this.closePopover();
       changed = true;
     }
-    if (changed) this.reflow();
+    if (!changed) return;
+    // 连成卡片时标题的样子也要换
+    if (this.opts.noteCardJoined?.()) this.render();
+    else this.reflow();
   }
 
   /** 改一条备注的单独状态；全部回到默认就删掉，然后交出去存 */
@@ -17137,7 +17203,7 @@ export function toggleSpace(p: Placed, toggle: string, layout: LayoutResult, fol
     const q = layout.placed.get(c.id);
     if (!q || layout.floating?.has(c)) continue;
     const d =
-      toggle === "left" ? p.x - (q.x + q.w) : toggle === "down" ? q.y - (p.y + p.h) : toggle === "up" ? p.y - (q.y + q.h) : q.x - (p.x + p.w);
+      toggle === "left" ? p.x - (q.x + q.w) : toggle === "down" ? q.y - (p.y + p.h + (p.card ?? 0)) : toggle === "up" ? p.y - (q.y + q.h) : q.x - (p.x + p.w);
     if (d >= 0) gap = Math.min(gap, d);
   }
   return Number.isFinite(gap) && gap < 48 ? Math.round(gap) : null;

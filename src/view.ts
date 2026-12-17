@@ -674,6 +674,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       },
       notesExpanded: () => this.plugin.isNotesExpanded(this.file?.path ?? ""),
       noteCardFilter: () => this.plugin.settings.noteCardShow,
+      noteCardJoined: () => this.plugin.settings.noteCardStyle === "card",
       taskProgress: () => this.plugin.settings.taskProgress,
       taskProgressPos: () => this.plugin.settings.taskProgressPos,
       relShape: () => this.plugin.settings.relShape,

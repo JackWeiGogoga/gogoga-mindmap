@@ -209,6 +209,7 @@ export class MindMapEmbed extends Component {
         onNotesExpandedChange: (e) => this.plugin.setNotesExpanded(this.file.path, e),
         onNoteCardsChange: (cards) => this.plugin.setNoteCards(this.file.path, cards),
         noteCardFilter: () => settings.noteCardShow,
+        noteCardJoined: () => settings.noteCardStyle === "card",
         taskProgress: () => settings.taskProgress,
         taskProgressPos: () => settings.taskProgressPos,
         relShape: () => settings.relShape,

@@ -106,6 +106,11 @@ export interface LayoutOptions {
   floatAt?: (node: MindNode) => { x: number; y: number } | undefined;
   /** 跨级概要的文字伸出了共同上级的分支：这些节点（共同上级）在堆叠方向上前后各让出这么多。layoutMap 第二遍排版时填 */
   xpad?: Map<string, number>;
+  /**
+   * 展开的备注和标题连成一张卡片的节点（设置「展开的备注」）：标题和备注一样宽、中间没有缝，整张卡片当一个节点排，
+   * 备注永远紧贴标题，不会放到整个分支下面。不给就和以前完全一样。框图的卡片不看它（见 layout-panels.ts）
+   */
+  noteCard?: (node: MindNode) => boolean;
 }
 
 export const DEFAULT_LAYOUT: LayoutOptions = {
@@ -146,6 +151,8 @@ export interface Placed {
    * 不从备注里穿过；其余结构连线从节点侧面出，用不上
    */
   stem?: number;
+  /** 标题和展开的备注连成一张卡片时，接在标题下面的备注有多高；整张卡片的高度是 h + card */
+  card?: number;
   /** 鱼骨图的主主题：它那根斜骨（从主骨上的点到主题）；子主题的小骨横着接到这根线上 */
   bone?: Segment;
   /**
@@ -433,7 +440,12 @@ export function layoutTree(
     calloutRects.set(n.id, b);
   };
   const noteSizes = new Map<string, Size | null>();
+  /** 展开的备注占多大；连成卡片时和标题一样宽 */
   const noteOf = (n: MindNode): Size | null => {
+    const no = rawNote(n);
+    return no && isCard(n) ? { w: sizeOf(n).w, h: no.h } : no;
+  };
+  const rawNote = (n: MindNode): Size | null => {
     if (!n.note || !measureNote) return null;
     let c = noteSizes.get(n.id);
     if (c === undefined) {
@@ -442,6 +454,11 @@ export function layoutTree(
     }
     return c;
   };
+  /** 标题和展开的备注连成一张卡片 */
+  const isCard = (n: MindNode): boolean => !!opts.noteCard?.(n) && !!rawNote(n);
+  /** 备注和标题之间的距离：连成卡片时没有缝 */
+  const noteGap = (n: MindNode): number => (isCard(n) ? 0 : NOTE_GAP);
+  const cardOf = (n: MindNode): { card?: number } => (isCard(n) ? { card: rawNote(n)!.h } : {});
   const notes: PlacedNote[] = [];
   const noteRects = new Map<string, Bounds>();
   const addNote = (n: MindNode, b: Bounds, far = false) => {
@@ -462,13 +479,15 @@ export function layoutTree(
   /** 组织结构图、树形图：备注挂在节点下面，子节点那一排跟着往下让 */
   const stemOf = (n: MindNode): number | undefined => {
     const no = noteOf(n);
-    return no ? noteLift(n) + NOTE_GAP + no.h : undefined;
+    return no ? noteLift(n) + noteGap(n) + no.h : undefined;
   };
 
   const sizeOf = (n: MindNode): Size => {
     let s = sizes.get(n.id);
     if (!s) {
       s = measure(n);
+      // 连成卡片：标题和备注一样宽。量到的宽度取整过，正好设成它时最后一个字会折到下一行，多留 1px（和框图一样）
+      if (isCard(n)) s = { w: Math.max(s.w + 1, rawNote(n)!.w), h: s.h };
       sizes.set(n.id, s);
     }
     return s;
@@ -656,7 +675,7 @@ export function layoutTree(
 
   const rs = sizeOf(root);
   const vertical = opts.structure === "org-down" || opts.structure === "tree-right" || (isTimeline(opts.structure) && !isTimelineH(opts.structure));
-  placed.set(root.id, { node: root, x: -rs.w / 2, y: -rs.h / 2, w: rs.w, h: rs.h, side: "right", stem: vertical ? stemOf(root) : undefined });
+  placed.set(root.id, { node: root, x: -rs.w / 2, y: -rs.h / 2, w: rs.w, h: rs.h, side: "right", stem: vertical ? stemOf(root) : undefined, ...cardOf(root) });
   const kids = root.folded ? [] : childrenOf(root);
 
   /** 时间轴里各分支自己排出来的外框、概要（分支里面的），最后并进结果 */
@@ -697,7 +716,7 @@ export function layoutTree(
     /** 已经放好的部分；新分支沿主轴往后推，直到和它们都隔开 */
     const olds: Bounds[] = [{ x: rp.x, y: rp.y, w: rp.w, h: rp.h + rootStem }];
     const rootNote = !horiz ? noteOf(parent) : null;
-    if (rootNote) olds.push({ x: -rootNote.w / 2, y: rp.y + rp.h + NOTE_GAP, w: rootNote.w, h: rootNote.h });
+    if (rootNote) olds.push({ x: -rootNote.w / 2, y: rp.y + rp.h + noteGap(parent), w: rootNote.w, h: rootNote.h });
     recordRuns(parent, list, horiz ? "down" : "right");
     // 纵向：从中心主题底边就开始画（备注居中挂在下面，主轴从它背后穿过，和主主题一样）
     let prevEnd = horiz ? rp.x + rp.w : rp.y + rp.h;
@@ -845,7 +864,7 @@ export function layoutTree(
     /** 已经放好的部分（含鱼头）；新的大骨沿主骨往鱼尾推，直到和它们都隔开 */
     const olds: Bounds[] = [{ x: rp.x, y: rp.y, w: rp.w, h: rp.h }];
     const rootNote = noteOf(parent);
-    if (rootNote) olds.push({ x: rp.x, y: rp.y + rp.h + NOTE_GAP, w: rootNote.w, h: rootNote.h });
+    if (rootNote) olds.push({ x: rp.x, y: rp.y + rp.h + noteGap(parent), w: rootNote.w, h: rootNote.h });
     /** 主骨接到鱼头的那一端 */
     const headX = d < 0 ? rp.x : rp.x + rp.w;
     let prevS: number | null = null;
@@ -988,7 +1007,7 @@ export function layoutTree(
     const no = noteOf(n);
     if (no) {
       noteFar = no.w > s.w && kids > s.h / 2 + NOTE_GAP;
-      down = noteFar ? half + NOTE_GAP + no.h : Math.max(half, s.h / 2 + NOTE_GAP + no.h);
+      down = noteFar ? half + NOTE_GAP + no.h : Math.max(half, s.h / 2 + noteGap(n) + no.h);
     }
     const v = { up, down, kids, wide, noteFar };
     halfCache.set(n.id, v);
@@ -1018,7 +1037,7 @@ export function layoutTree(
         // 自己的结构：整块朝父节点的那条边贴着这一列（右边左对齐、左边右对齐）
         placeOwn(c, ob, side === "left" ? p.x - gapH - (ob.rb.x + ob.rb.w) : p.x + p.w + gapH - ob.rb.x, ccy, side);
       } else {
-        placed.set(c.id, { node: c, x, y: ccy - s.h / 2, w: s.w, h: s.h, side });
+        placed.set(c.id, { node: c, x, y: ccy - s.h / 2, w: s.w, h: s.h, side, ...cardOf(c) });
         const co = calloutOf(c);
         if (co) {
           // 右侧左对齐、左侧右对齐：气泡不伸到连向父节点的那一侧
@@ -1030,7 +1049,7 @@ export function layoutTree(
         if (no) {
           const nx = side === "left" ? x + s.w - no.w : x;
           const bottom = v.noteFar ? ccy + Math.max(s.h / 2, v.kids) : ccy + s.h / 2;
-          addNote(c, { x: nx, y: bottom + NOTE_GAP, w: no.w, h: no.h }, v.noteFar);
+          addNote(c, { x: nx, y: bottom + noteGap(c), w: no.w, h: no.h }, v.noteFar);
         }
         placeColumn(c, visibleChildren(c), side, ccy);
       }
@@ -1109,11 +1128,11 @@ export function layoutTree(
       // 自己的结构：整块的顶边对齐这一排
       if (ob) placeOwn(c, ob, ccx, y - ob.rb.y, "down");
       else {
-        placed.set(c.id, { node: c, x: ccx - s.w / 2, y, w: s.w, h: s.h, side: "down", stem: stemOf(c) });
+        placed.set(c.id, { node: c, x: ccx - s.w / 2, y, w: s.w, h: s.h, side: "down", stem: stemOf(c), ...cardOf(c) });
         const co = calloutOf(c);
         if (co) addCallout(c, { x: ccx + s.w / 2 + CALLOUT_GAP, y, w: co.w, h: co.h }, "right");
         const no = noteOf(c);
-        if (no) addNote(c, { x: ccx - no.w / 2, y: y + s.h + noteLift(c) + NOTE_GAP, w: no.w, h: no.h });
+        if (no) addNote(c, { x: ccx - no.w / 2, y: y + s.h + noteLift(c) + noteGap(c), w: no.w, h: no.h });
         layoutDown(c, visibleChildren(c));
       }
       x += e + xp + (gs[i] && gs[i] !== gs[i + 1] ? BOX_PAD : 0);
@@ -1162,9 +1181,9 @@ export function layoutTree(
         const co = calloutOf(c);
         const top = co ? y + co.h + CALLOUT_GAP : y;
         if (co) addCallout(c, { x, y, w: co.w, h: co.h }, "up");
-        placed.set(c.id, { node: c, x, y: top, w: s.w, h: s.h, side: "tree", stem: stemOf(c) });
+        placed.set(c.id, { node: c, x, y: top, w: s.w, h: s.h, side: "tree", stem: stemOf(c), ...cardOf(c) });
         const no = noteOf(c);
-        if (no) addNote(c, { x, y: top + s.h + NOTE_GAP, w: no.w, h: no.h });
+        if (no) addNote(c, { x, y: top + s.h + noteGap(c), w: no.w, h: no.h });
         layoutTreeRight(c, visibleChildren(c));
       }
       y += treeExtent(c) + after[i];
@@ -1309,7 +1328,7 @@ export function layoutTree(
   const rootNo = noteOf(root);
   if (rootNo && vertical) {
     const nx = opts.structure === "org-down" || isTimeline(opts.structure) ? -rootNo.w / 2 : -rs.w / 2;
-    addNote(root, { x: nx, y: rs.h / 2 + noteLift(root) + NOTE_GAP, w: rootNo.w, h: rootNo.h });
+    addNote(root, { x: nx, y: rs.h / 2 + noteLift(root) + noteGap(root), w: rootNo.w, h: rootNo.h });
   }
   let all = boundsOf(root) ?? { x: 0, y: 0, w: 0, h: 0 };
   // 时间轴各分支里的外框、概要：里层的排在前面（boxes 由内向外）
@@ -1329,7 +1348,7 @@ export function layoutTree(
   if (rootNo && !vertical) {
     const nx = opts.structure === "mindmap" ? -rootNo.w / 2 : -rs.w / 2;
     const far = rootNo.w > rs.w && all.y + all.h > rs.h / 2 + NOTE_GAP;
-    const top = (far ? all.y + all.h : rs.h / 2) + NOTE_GAP;
+    const top = (far ? all.y + all.h : rs.h / 2) + noteGap(root);
     const rect = { x: nx, y: top, w: rootNo.w, h: rootNo.h };
     addNote(root, rect, far);
     all = union(all, rect)!;

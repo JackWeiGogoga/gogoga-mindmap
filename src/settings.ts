@@ -50,6 +50,8 @@ export interface MindMapSettings {
   notesExpanded: boolean;
   /** 展开的备注卡片里显示什么（#31）：全部 / 只显示列表项 / 有序列表 / 无序列表；只管显示，不改文件 */
   noteCardShow: "all" | "list" | "ordered" | "unordered";
+  /** 展开的备注：单独一个框，还是和标题连成一张卡片 */
+  noteCardStyle: "box" | "card";
   /** 在展开的备注卡片上编辑时编辑框多大：readable = 画布缩小时按原大打开、至少 260×140（默认）；same = 和卡片在屏幕上一样大（#58） */
   noteEditSize: "readable" | "same";
   /** 清单上一级的节点显示任务完成度（默认关） */
@@ -418,6 +420,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   spacingScale: 100,
   fontScale: 100,
   notesExpanded: false,
+  noteCardStyle: "box",
   noteCardShow: "all",
   noteEditSize: "readable",
   taskProgress: "off",
@@ -543,6 +546,7 @@ export class MindMapSettingTab extends PluginSettingTab {
       case "embedAs":
         return p.refreshEmbeds();
       case "noteCardShow":
+      case "noteCardStyle":
       case "taskProgress":
       case "taskProgressPos":
       case "relShape":
@@ -778,6 +782,13 @@ export class MindMapSettingTab extends PluginSettingTab {
       ),
       page(t("settings.group.notes"), t("settings.page.notes"), [
         toggle("notesExpanded", t("settings.notesExpanded.name"), t("settings.notesExpanded.desc")),
+        dropdown(
+          "noteCardStyle",
+          t("settings.noteCardStyle.name"),
+          t("settings.noteCardStyle.desc"),
+          { box: t("settings.noteCardStyle.box"), card: t("settings.noteCardStyle.card") },
+          ["card", "卡片", "备注卡片", "框图", "标题条", "连在一起"],
+        ),
         dropdown(
           "noteCardShow",
           t("settings.noteCardShow.name"),
