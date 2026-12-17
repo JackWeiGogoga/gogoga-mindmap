@@ -170,14 +170,29 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 |---|---|
 | `id=r1` | Names this node so relationships can point to it. Letters, digits, `-`, `_`, up to 32 characters; one per node |
 | `rel=r1` / `rel=r1 "depends on"` | Line from this node to the node with `id=r1` (by default a dashed line with an arrow at the end), optionally labeled. `<br>` for a line break in the label; the label can use inline formatting such as bold and colors (colors as `<span style='color: …'>` with single quotes, as in summaries). A node can have several |
+| `id=_box1` | Names the `box` on this node, so a relationship can end at the boundary: `rel=_box1` on another node points to it. Written after the node's own `id=` and `rel=`; every `rel=` **after** it starts from the boundary instead of the node |
+| `id=_frame1` | The same for the `frame=` around floating topics; written on the first topic in it |
 | `c=40,-60` | After a `rel=`: a curve dragged by hand (one control point) |
-| `c1=…,… c2=…,…` | After a `rel=`: two control-point handles dragged by hand (relative to the centers of the start and end nodes) |
+| `c1=…,… c2=…,…` | After a `rel=`: two control-point handles dragged by hand (relative to the centers of the start and end nodes; for a boundary, to the middle of the side facing the other end, slightly inside it) |
 | `line=curve` / `straight` / `elbow` | After a `rel=`: shape of that line |
 | `arrow=end` / `both` / `none` | After a `rel=`: arrowhead at the end, at both ends, or none |
 | `stroke=dashed` / `solid` | After a `rel=`: dashed or solid line |
 | `rc=red` / `rc=3b82f6` | After a `rel=`: line color, a color name (as for nodes) or a hex value; without it the line uses the default line color |
 
 The plugin writes `c=`, `c1=` and `c2=` after you drag a line; you don't write them by hand. Without `line=`, `arrow=` or `stroke=` a line follows the defaults in the plugin settings; the plugin writes them only for a line set differently from the default.
+
+Either end of a relationship can be a boundary. Number them `_box1`, `_box2`… and `_frame1`, `_frame2`… in the order you need them. A boundary that a line starts from needs its own `id=` too, since that's what separates its lines from the node's:
+
+```markdown
+- Design %%box=2 "Phase 1" id=r1 rel=r2 id=_box1 rel=_box2 "then"%%
+- Build
+- Test %%box "Phase 2" id=_box2%%
+- Ship %%id=r2 rel=r1%%
+```
+
+Here the node Design and the node Ship point to each other, and a line labeled "then" runs from the boundary Phase 1 to the boundary Phase 2. On a node without a `box` (or `frame=`), `_box1` is an ordinary node id. Removing a boundary removes its lines.
+
+Plugin versions before this feature read `_box1` as the node's own id: colors, folding and boundaries are unaffected, and the line is drawn to the boundary's first node. If that node also has its own `id=`, lines pointing to that id aren't drawn there, and editing the map in the old version can drop them.
 
 ### Spaced review
 

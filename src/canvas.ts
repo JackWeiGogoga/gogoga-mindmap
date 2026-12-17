@@ -43,7 +43,13 @@ import {
   summaryGroups,
   visibleChildren,
   Relation,
-  walkAll,
+  BOX_ANCHOR_RE,
+  FRAME_ANCHOR_RE,
+  eachRelEnd,
+  endHolder,
+  handBoxOver,
+  type RelEnd,
+  type RelHolder,
   walkMap,
   isSummaryTopic,
   BRANCH_LAYOUTS,
@@ -101,10 +107,12 @@ import {
   Placed,
   relGeometry,
   relOffset,
+  relOrigins,
   Segment,
   PlacedCallout,
   PlacedNote,
   PlacedSummary,
+  type PlacedBox,
   Size,
   Structure,
   STRUCTURES,
@@ -1450,12 +1458,15 @@ export class MindMapCanvas {
     const paths = [...this.selected].map(pathOf);
     const primaryPath = this.primary ? pathOf(this.primary) : null;
     const focusPath = this.focusRoot ? pathOf(this.focusRoot) : null;
-    const relPath = this.relFrom ? pathOf(this.relFrom) : null;
+    const relFrom = this.relFrom;
+    const relPath = relFrom ? pathOf(relFrom.node) : null;
     this.doc = doc;
+    this.boxAnchors = this.boxAnchorIds();
     // 连线连到一半：起点换成新文档里的同一个节点，没有了就取消（不然连好的线存不进去）
     if (relPath !== null) {
-      const from = findByPath(doc.root, relPath);
-      if (from) this.relFrom = from;
+      const node = findByPath(doc.root, relPath);
+      const from = node && { kind: relFrom!.kind, node };
+      if (from && endHolder(from)) this.relFrom = from;
       else this.cancelRel();
     }
     this.resolveNoteCards();
@@ -3872,29 +3883,30 @@ export class MindMapCanvas {
    * 线在连线层里（压在节点下面），文字在节点层里，导出时跟着一起走
    */
   private relEls = new Map<string, { g: SVGGElement; line: SVGPathElement; hit: SVGPathElement; arrow: SVGPathElement; label: HTMLElement; guides: SVGPathElement; handles: [HTMLElement, HTMLElement] }>();
-  private relOf = new WeakMap<Element, { src: MindNode; rel: Relation }>();
+  private relOf = new WeakMap<Element, { src: RelHolder; rel: Relation }>();
   /** 单击选中的那条线：高亮、出现拖弯曲的手柄，Delete 删掉 */
   private activeRel: Relation | null = null;
   private editingRel: Relation | null = null;
-  /** 正在连线：从这个节点出发；空的是还没选起点 */
-  private relFrom: MindNode | null = null;
+  /** 正在连线：从这个节点或外框出发；空的是还没选起点 */
+  private relFrom: RelEnd | null = null;
   private relDraft: { path: SVGPathElement; dot: SVGCircleElement; hint: HTMLElement; off: () => void } | null = null;
 
   private drawRels(): void {
     const layout = this.layout!;
-    const anchors = new Map<string, MindNode>();
-    walkMap(this.doc!.root, (n) => {
-      if (n.anchor && !anchors.has(n.anchor)) anchors.set(n.anchor, n);
-    });
+    const anchors = new Map<string, RelEnd>();
+    const sources: [RelHolder, RelEnd][] = [];
+    eachRelEnd(this.doc!.root, (h, end) => {
+      if (h.anchor && !anchors.has(h.anchor)) anchors.set(h.anchor, end);
+      if (h.rels) sources.push([h, end]);
+    }, false);
     const seen = new Set<string>();
-    walkMap(this.doc!.root, (src) => {
-      src.rels?.forEach((rel, i) => {
+    for (const [src, from] of sources) {
+      src.rels!.forEach((rel, i) => {
         const dst = anchors.get(rel.to);
-        const a = this.livePlaced(layout, src);
-        const b = dst && this.livePlaced(layout, dst);
         // 一头折叠、隐藏、不在聚焦的分支里，线就不画
-        if (!a || !b || dst === src) return;
-        const key = `${src.id}:${i}`;
+        const geo = dst && endHolder(dst) !== src ? this.relGeo(layout, from, dst, rel) : null;
+        if (!geo) return;
+        const key = `${from.kind === "node" ? "" : `${from.kind}:`}${from.kind === "frame" ? from.node.frame!.id : from.node.id}:${i}`;
         seen.add(key);
         let r = this.relEls.get(key);
         if (!r) {
@@ -3904,7 +3916,6 @@ export class MindMapCanvas {
         this.relOf.set(r.hit, { src, rel });
         this.relOf.set(r.label, { src, rel });
         const shape = this.relShapeOf(rel);
-        const geo = relGeometry(a, b, rel.c, relCubic(rel), shape, this.relArrowOf(rel));
         if (r.line.getAttribute("d") !== geo.d) {
           r.line.setAttribute("d", geo.d);
           r.hit.setAttribute("d", geo.d);
@@ -3939,7 +3950,7 @@ export class MindMapCanvas {
           el.style.top = `${round2(h.y)}px`;
         });
       });
-    });
+    }
     for (const [key, r] of this.relEls) {
       if (seen.has(key)) continue;
       r.g.remove();
@@ -4066,7 +4077,7 @@ export class MindMapCanvas {
   }
 
   /** 拖线上的文字 / 手柄改弯曲：弧顶跟着鼠标走。没怎么动就当单击（选中） */
-  private dragRelCurve(src: MindNode, rel: Relation, label: HTMLElement, down: PointerEvent): void {
+  private dragRelCurve(src: RelHolder, rel: Relation, label: HTMLElement, down: PointerEvent): void {
     // 直线、直角折线没有弯曲可拖：按一下就是选中
     if (this.relShapeOf(rel) !== "curve") {
       this.activateRel(rel);
@@ -4111,11 +4122,60 @@ export class MindMapCanvas {
     label.addEventListener("pointercancel", up);
   }
 
-  private relGeoOf(src: MindNode, rel: Relation): ReturnType<typeof relGeometry> | null {
+  private relGeoOf(src: RelHolder, rel: Relation): ReturnType<typeof relGeometry> | null {
+    const a = this.relEndOf(src);
     const dst = this.relTarget(rel);
-    const a = this.layout?.placed.get(src.id);
-    const b = dst && this.layout?.placed.get(dst.id);
-    return a && b ? relGeometry(a, b, rel.c, relCubic(rel), this.relShapeOf(rel), this.relArrowOf(rel)) : null;
+    const b = dst && this.relEndOf(dst);
+    return a && b && this.layout ? this.relGeo(this.layout, a, b, rel) : null;
+  }
+
+  private relGeo(layout: LayoutResult, a: RelEnd, b: RelEnd, rel: Relation): ReturnType<typeof relGeometry> | null {
+    const r = this.relRects(layout, a, b);
+    return r && relGeometry(r.a, r.b, rel.c, relCubic(rel), this.relShapeOf(rel), this.relArrowOf(rel), r.ends);
+  }
+
+  /** 挂线的对象（节点、外框、自由主题外框）在图里是哪一个；已经不在图里返回 null */
+  private relEndOf(h: RelHolder): RelEnd | null {
+    if ("children" in h) return { kind: "node", node: h as MindNode };
+    let found: RelEnd | null = null;
+    if (this.doc) eachRelEnd(this.doc.root, (x, end) => {
+      if (!found && x === h) found = end;
+    });
+    return found;
+  }
+
+  /** 外框菜单、标题这些地方拿到的是起始节点：对应的是哪种外框 */
+  private boxEnd(start: MindNode): RelEnd {
+    return { kind: this.frameIdOf(start) ? "frame" : "box", node: start };
+  }
+
+  /**
+   * 关联线一头现在画在哪（拖着的要加上平移）。思维导图里一个外框可能被左右拆成两块；
+   * 外框没画出来、起始节点看得见时（中心主题自己的外框、自由主题身上的 box、表格和框图里），线落在起始节点上
+   */
+  private relEndRects(layout: LayoutResult, e: RelEnd): { r: Bounds; box: boolean }[] {
+    if (e.kind !== "node") {
+      const id = e.node.frame?.id;
+      const list = layout.boxes.filter((b) => (e.kind === "frame" ? b.frame === id : !b.frame && b.start === e.node));
+      if (list.length) return list.map((b) => ({ r: this.liveBox(layout, b), box: true }));
+    }
+    const p = this.livePlaced(layout, e.node);
+    return p ? [{ r: p, box: false }] : [];
+  }
+
+  /** 关联线两头的矩形；外框拆成两块时取离得最近的一对。有一头看不见返回 null */
+  private relRects(layout: LayoutResult, a: RelEnd, b: RelEnd): { a: Bounds; b: Bounds; ends: { a: boolean; b: boolean } } | null {
+    const as = this.relEndRects(layout, a);
+    const bs = this.relEndRects(layout, b);
+    let best: { a: Bounds; b: Bounds; ends: { a: boolean; b: boolean } } | null = null;
+    let bestD = Infinity;
+    for (const x of as) for (const y of bs) {
+      const d = Math.hypot(Math.max(0, x.r.x - (y.r.x + y.r.w), y.r.x - (x.r.x + x.r.w)), Math.max(0, x.r.y - (y.r.y + y.r.h), y.r.y - (x.r.y + x.r.h)));
+      if (d >= bestD) continue;
+      bestD = d;
+      best = { a: x.r, b: y.r, ends: { a: x.box, b: y.box } };
+    }
+    return best;
   }
 
   /** 这条关联线画成什么形状：单独设过的用它，否则按设置里的默认线形 */
@@ -4155,17 +4215,16 @@ export class MindMapCanvas {
 
   /**
    * 拖控制点手柄（#28）：手柄跟着鼠标走。还是一个控制点（或默认弯法）的线，先换成画出同一条线的两个控制点再拖；
-   * 控制点记成相对各自节点中心的偏移。没怎么动就当单击
+   * 控制点记成相对各自节点中心（外框是朝着对方那条边，见 relOrigins）的偏移。没怎么动就当单击
    */
-  private dragRelHandle(src: MindNode, rel: Relation, which: 0 | 1, el: HTMLElement, down: PointerEvent): void {
+  private dragRelHandle(src: RelHolder, rel: Relation, which: 0 | 1, el: HTMLElement, down: PointerEvent): void {
     const dst = this.relTarget(rel);
-    const a = this.layout?.placed.get(src.id);
-    const b = dst && this.layout?.placed.get(dst.id);
+    const a = this.relEndOf(src);
+    const b = dst && this.relEndOf(dst);
+    const rects = a && b && this.layout ? this.relRects(this.layout, a, b) : null;
     const geo = this.relGeoOf(src, rel);
-    if (!a || !b || !geo || !this.opts.editable) return;
-    const center = (n: { x: number; y: number; w: number; h: number }) => ({ x: n.x + n.w / 2, y: n.y + n.h / 2 });
-    const ca = center(a);
-    const cb = center(b);
+    if (!rects || !geo || !this.opts.editable) return;
+    const [ca, cb] = relOrigins(rects.a, rects.b, rects.ends);
     const start = { x: down.clientX, y: down.clientY };
     const h = which === 0 ? geo.h1 : geo.h2;
     const before = JSON.stringify([rel.c, rel.c1, rel.c2]);
@@ -4199,19 +4258,19 @@ export class MindMapCanvas {
     el.addEventListener("pointercancel", up);
   }
 
-  private relSource(rel: Relation): MindNode | null {
-    let found: MindNode | null = null;
-    if (this.doc) walkMap(this.doc.root, (n) => {
-      if (!found && n.rels?.includes(rel)) found = n;
-    });
+  private relSource(rel: Relation): RelHolder | null {
+    let found: RelHolder | null = null;
+    if (this.doc) eachRelEnd(this.doc.root, (h) => {
+      if (!found && h.rels?.includes(rel)) found = h;
+    }, false);
     return found;
   }
 
-  private relTarget(rel: Relation): MindNode | null {
-    let found: MindNode | null = null;
-    if (this.doc) walkMap(this.doc.root, (n) => {
-      if (!found && n.anchor === rel.to) found = n;
-    });
+  private relTarget(rel: Relation): RelHolder | null {
+    let found: RelHolder | null = null;
+    if (this.doc) eachRelEnd(this.doc.root, (h) => {
+      if (!found && h.anchor === rel.to) found = h;
+    }, false);
     return found;
   }
 
@@ -4238,7 +4297,7 @@ export class MindMapCanvas {
       const bar = createDiv({ cls: "mm-nodebar mm-relbar" });
       bar.addEventListener("pointerdown", (ev) => ev.stopPropagation());
       bar.addEventListener("contextmenu", (ev) => { ev.preventDefault(); ev.stopPropagation(); });
-      const tool = (id: string, iconName: string, title: string, run: (src: MindNode, rel: Relation) => void) => {
+      const tool = (id: string, iconName: string, title: string, run: (src: RelHolder, rel: Relation) => void) => {
         const b = createEl("button");
         b.type = "button";
         b.className = "mm-tool";
@@ -4273,11 +4332,11 @@ export class MindMapCanvas {
     bar.classList.toggle("is-hidden", cx < 0 || cx > this.el.clientWidth || top > this.el.clientHeight);
   }
 
-  private relMenuEntries(src: MindNode, rel: Relation): MenuEntry[] {
+  private relMenuEntries(src: RelHolder, rel: Relation): MenuEntry[] {
     const dst = this.relTarget(rel);
     return [
-      { title: t("menu.relGoSource"), icon: "locate", run: () => this.jumpToNode(src) },
-      { title: t("menu.relGoTarget"), icon: "locate-fixed", disabled: !dst, why: t("why.relTargetGone"), run: () => dst && this.jumpToNode(dst) },
+      { title: t("menu.relGoSource"), icon: "locate", run: () => this.jumpToEnd(src) },
+      { title: t("menu.relGoTarget"), icon: "locate-fixed", disabled: !dst, why: t("why.relTargetGone"), run: () => dst && this.jumpToEnd(dst) },
       { separator: true },
       { title: t("menu.editRelLabel"), icon: "pencil", run: () => this.editRelLabel(rel) },
       { title: t("menu.reverseRel"), icon: "arrow-left-right", run: () => this.reverseRel(src, rel) },
@@ -4320,6 +4379,16 @@ export class MindMapCanvas {
     this.activateRel(null);
     this.select(node);
     this.centerOn(node, true);
+  }
+
+  /** 跳到关联线的一头：节点是选中它；外框是选中外框、把框移到画布中间 */
+  private jumpToEnd(h: RelHolder): void {
+    const e = this.relEndOf(h);
+    if (!e) return;
+    const b = e.kind === "node" ? undefined : this.layout?.boxes.find((x) => (e.kind === "frame" ? x.frame === e.node.frame?.id : !x.frame && x.start === e.node));
+    if (!b) return this.jumpToNode(e.node);
+    this.activateGroup(b.start, "box");
+    this.centerOn(b.start, true, false, h);
   }
 
   /** 原地改线上的文字；Enter、Esc 完成，清空就是没有文字（线还在） */
@@ -4366,14 +4435,14 @@ export class MindMapCanvas {
   }
 
   /** 反过来：线挪到原来的终点上，指回原来的起点 */
-  reverseRel(src: MindNode, rel: Relation): void {
+  reverseRel(src: RelHolder, rel: Relation): void {
     const dst = this.relTarget(rel);
     if (!this.opts.editable || !dst || !src.rels) return;
-    src.anchor ??= this.newRelId();
+    this.relAnchor(src);
     src.rels = src.rels.filter((r) => r !== rel);
     if (!src.rels.length) src.rels = undefined;
     // 反过来时两个控制点对调（各自还跟着原来的节点）
-    const back: Relation = { to: src.anchor, label: rel.label, c: rel.c, c1: rel.c2, c2: rel.c1, shape: rel.shape, arrow: rel.arrow, stroke: rel.stroke, color: rel.color };
+    const back: Relation = { to: src.anchor!, label: rel.label, c: rel.c, c1: rel.c2, c2: rel.c1, shape: rel.shape, arrow: rel.arrow, stroke: rel.stroke, color: rel.color };
     (dst.rels ??= []).push(back);
     this.pruneRels();
     this.activeRel = back;
@@ -4397,7 +4466,7 @@ export class MindMapCanvas {
     this.notify();
   }
 
-  deleteRel(src: MindNode, rel: Relation): void {
+  deleteRel(src: RelHolder, rel: Relation): void {
     if (!this.opts.editable || !src.rels) return;
     src.rels = src.rels.filter((r) => r !== rel);
     if (!src.rels.length) src.rels = undefined;
@@ -4407,86 +4476,132 @@ export class MindMapCanvas {
     this.notify();
   }
 
-  /** 一个还没用过的标识（r1、r2……），id= 和 rel= 里出现过的都避开，包括隐藏的节点 */
-  private newRelId(): string {
+  /** 图里用过的标识：id= 和 rel=、summary-to= 里出现过的，包括隐藏的节点和外框上的 */
+  private usedRelIds(): Set<string> {
     const used = new Set<string>();
-    if (this.doc) walkAll(this.doc.root, (n) => {
-      if (n.anchor) used.add(n.anchor);
-      for (const r of n.rels ?? []) used.add(r.to);
-      if (n.xsummary) used.add(n.xsummary.to);
+    if (this.doc) eachRelEnd(this.doc.root, (h, end) => {
+      if (h.anchor) used.add(h.anchor);
+      for (const r of h.rels ?? []) used.add(r.to);
+      if (end.kind === "node" && end.node.xsummary) used.add(end.node.xsummary.to);
     });
+    return used;
+  }
+
+  /** 一个还没用过的标识（r1、r2……；外框是 _box1，自由主题外框是 _frame1） */
+  private newRelId(prefix = "r", used = this.usedRelIds()): string {
     let i = 1;
-    while (used.has(`r${i}`)) i++;
-    return `r${i}`;
+    while (used.has(`${prefix}${i}`)) i++;
+    return `${prefix}${i}`;
+  }
+
+  /** 关联线这一头的标识，没有就起一个 */
+  private relAnchor(h: RelHolder): string {
+    if (h.anchor) return h.anchor;
+    const kind = this.relEndOf(h)?.kind;
+    return (h.anchor = this.newRelId(kind === "box" ? "_box" : kind === "frame" ? "_frame" : "r"));
   }
 
   /**
-   * 删掉节点或线以后收拾：指向已经不存在的节点的线去掉，没有线指过来的 id= 也去掉。
-   * 隐藏的节点也算（它们的 id 和线还在笔记里）
+   * 删掉节点或线以后收拾：指向已经不存在的节点、外框的线去掉，没有线指过来的 id= 也去掉。
+   * 隐藏的节点也算（它们的 id 和线还在笔记里）。有线出发的外框标识留着，写回时靠它分清线是谁的
    */
   private pruneRels(): void {
     if (!this.doc) return;
     const anchors = new Set<string>();
+    const nodes = new Set<string>();
     const targets = new Set<string>();
-    walkAll(this.doc.root, (n) => {
-      if (n.anchor) anchors.add(n.anchor);
+    eachRelEnd(this.doc.root, (h, end) => {
+      if (!h.anchor) return;
+      anchors.add(h.anchor);
+      if (end.kind === "node") nodes.add(h.anchor);
     });
-    walkAll(this.doc.root, (n) => {
-      // 跨级概要的另一头不在了：概要也去掉（删节点前已经尽量挪到括号里剩下的节点上，见 retargetCrosses）
-      if (n.xsummary && !anchors.has(n.xsummary.to)) n.xsummary = undefined;
-      if (n.xsummary) targets.add(n.xsummary.to);
-      if (!n.rels) return;
-      n.rels = n.rels.filter((r) => anchors.has(r.to));
-      if (!n.rels.length) n.rels = undefined;
-      for (const r of n.rels ?? []) targets.add(r.to);
+    eachRelEnd(this.doc.root, (h, end) => {
+      if (end.kind === "node") {
+        const n = end.node;
+        // 跨级概要的另一头不在了：概要也去掉（删节点前已经尽量挪到括号里剩下的节点上，见 retargetCrosses）
+        if (n.xsummary && !nodes.has(n.xsummary.to)) n.xsummary = undefined;
+        if (n.xsummary) targets.add(n.xsummary.to);
+      }
+      if (!h.rels) return;
+      h.rels = h.rels.filter((r) => anchors.has(r.to));
+      if (!h.rels.length) h.rels = undefined;
+      for (const r of h.rels ?? []) targets.add(r.to);
     });
-    walkAll(this.doc.root, (n) => {
-      if (n.anchor && !targets.has(n.anchor)) n.anchor = undefined;
+    eachRelEnd(this.doc.root, (h, end) => {
+      if (h.anchor && !targets.has(h.anchor) && (end.kind === "node" || !h.rels)) h.anchor = undefined;
     });
+  }
+
+  /** 上次存的时候连着关联线的外框（它们的标识） */
+  private boxAnchors = new Set<string>();
+
+  private boxAnchorIds(): Set<string> {
+    const out = new Set<string>();
+    if (this.doc) eachRelEnd(this.doc.root, (h, end) => {
+      if (end.kind !== "node" && h.anchor) out.add(h.anchor);
+    });
+    return out;
+  }
+
+  /** 连着线的外框没了（去掉外框、成员都删了、自由主题都挂回树里……）：线和另一头没用的标识一起收拾掉 */
+  private pruneLostBoxes(): void {
+    const now = this.boxAnchorIds();
+    const lost = [...this.boxAnchors].some((id) => !now.has(id));
+    if (lost) this.pruneRels();
+    this.boxAnchors = lost ? this.boxAnchorIds() : now;
   }
 
   /** 粘贴进来的节点：id= 和图里已有的撞了就换一个，粘贴的这批内部的线跟着换 */
   private remapPastedAnchors(nodes: MindNode[]): void {
     if (!this.doc) return;
-    const used = new Set<string>();
-    walkAll(this.doc.root, (n) => {
-      if (n.anchor) used.add(n.anchor);
-      for (const r of n.rels ?? []) used.add(r.to);
-      if (n.xsummary) used.add(n.xsummary.to);
-    });
+    // 粘进来都挂在树上，自由主题的外框带不过来（attachSubtree 会去掉）：先去掉，免得线指着它
+    for (const n of nodes) n.frame = undefined;
+    const used = this.usedRelIds();
+    const each = (fn: (h: RelHolder, end: RelEnd) => void) => {
+      for (const root of nodes) eachRelEnd(root, fn);
+    };
     const map = new Map<string, string>();
     // 跨级概要只在粘贴的这批里面成对时才留：另一头没一起复制过来，括到原图里的节点没有意义
     const inBatch = new Set<string>();
-    for (const root of nodes) walkAll(root, (n) => {
-      if (n.anchor) inBatch.add(n.anchor);
+    const targets = new Set<string>();
+    each((h) => {
+      if (h.anchor) inBatch.add(h.anchor);
+      for (const r of h.rels ?? []) targets.add(r.to);
     });
-    for (const root of nodes) walkAll(root, (n) => {
-      if (n.xsummary && !inBatch.has(n.xsummary.to)) n.xsummary = undefined;
+    each((h, end) => {
+      if (end.kind === "node" && end.node.xsummary && !inBatch.has(end.node.xsummary.to)) end.node.xsummary = undefined;
+      // 复制过来的外框没有线连着：不留没用的标识
+      if (end.kind !== "node" && h.anchor && !h.rels && !targets.has(h.anchor)) h.anchor = undefined;
     });
-    for (const root of nodes) walkAll(root, (n) => {
-      if (!n.anchor || !used.has(n.anchor)) return;
-      let i = 1;
-      while (used.has(`r${i}`)) i++;
-      const id = `r${i}`;
+    each((h, end) => {
+      if (!h.anchor || !used.has(h.anchor)) return;
+      const id = this.newRelId(end.kind === "box" ? "_box" : end.kind === "frame" ? "_frame" : "r", used);
       used.add(id);
-      map.set(n.anchor, id);
-      n.anchor = id;
+      map.set(h.anchor, id);
+      h.anchor = id;
     });
-    for (const root of nodes) walkAll(root, (n) => {
-      for (const r of n.rels ?? []) r.to = map.get(r.to) ?? r.to;
-      if (n.xsummary) n.xsummary.to = map.get(n.xsummary.to) ?? n.xsummary.to;
+    each((h, end) => {
+      if (h.rels) {
+        for (const r of h.rels) r.to = map.get(r.to) ?? r.to;
+        // 指着外框、而那个外框这张图里没有（从别的笔记复制来的）：线去掉
+        h.rels = h.rels.filter((r) => !(BOX_ANCHOR_RE.test(r.to) || FRAME_ANCHOR_RE.test(r.to)) || inBatch.has(r.to) || used.has(r.to));
+        if (!h.rels.length) h.rels = undefined;
+      }
+      const x = end.kind === "node" ? end.node.xsummary : undefined;
+      if (x) x.to = map.get(x.to) ?? x.to;
     });
   }
 
   /**
-   * 开始连线：先点起点（给了 node 就直接从它开始），再点终点；中间点一下空白处，线就从那儿弯过去（爱发电反馈），
+   * 开始连线：先点起点（给了就直接从它开始），再点终点；两头可以是节点，也可以是外框（点它的边或标题）；中间点一下空白处，线就从那儿弯过去（爱发电反馈），
    * 再点一次空白处换个地方弯。按 Esc、点提示条上的 ×、按右键取消
    */
-  startRel(node: MindNode | null = null): void {
-    if (!this.opts.editable || !this.layout || (node && !this.layout.placed.get(node.id))) return;
-    if (this.isFileRoot(node)) return this.fileRootNotice();
+  startRel(start: MindNode | RelEnd | null = null): void {
+    const first: RelEnd | null = start && ("kind" in start && "node" in start ? start : { kind: "node", node: start });
+    if (!this.opts.editable || !this.layout || (first && !this.relEndRects(this.layout, first).length)) return;
+    if (first?.kind === "node" && this.isFileRoot(first.node)) return this.fileRootNotice();
     this.cancelRel();
-    this.relFrom = node;
+    this.relFrom = first;
     let mid: { x: number; y: number } | null = null;
     const path = createSvg("path");
     path.setAttribute("class", "mm-rel-draft");
@@ -4511,19 +4626,39 @@ export class MindMapCanvas {
       const r = this.el.getBoundingClientRect();
       return { x: (ev.clientX - r.left - this.tx) / this.k, y: (ev.clientY - r.top - this.ty) / this.k };
     };
-    const nodeAt = (ev: PointerEvent) => {
-      const nodeEl = (ev.target as HTMLElement).closest?.<HTMLElement>(".gg-mm-node");
-      return nodeEl && this.el.contains(nodeEl) ? this.nodeFromEl(nodeEl) : null;
+    /** 指着的节点或外框。外框只认标题和边上（手指放宽些）：框里的空白照常用来定弧度 */
+    const endAt = (ev: PointerEvent): RelEnd | null => {
+      const target = ev.target as HTMLElement;
+      const nodeEl = target.closest?.<HTMLElement>(".gg-mm-node");
+      if (nodeEl && this.el.contains(nodeEl)) {
+        const node = this.nodeFromEl(nodeEl);
+        return node && { kind: "node", node };
+      }
+      const titleEl = target.closest?.<HTMLElement>(".mm-box-title");
+      const titled = titleEl && this.boxTitleStart.get(titleEl);
+      return titled ? this.boxEnd(titled) : this.boxEdgeAt(toCanvas(ev), (ev.pointerType === "touch" ? 18 : 8) / this.k);
     };
-    /** 预览：到鼠标的位置；移到节点上就按连到它来画，和连好以后一样 */
-    const draw = (p: { x: number; y: number }, over: MindNode | null) => {
-      const a = this.relFrom && this.layout?.placed.get(this.relFrom.id);
-      if (!a) return;
-      const b = (over && over !== this.relFrom && this.layout?.placed.get(over.id)) || { x: p.x, y: p.y, w: 0, h: 0 };
-      const geo = relGeometry(a, b, mid ? relOffset(a, b, mid) : undefined, undefined, mid ? "curve" : (this.opts.relShape?.() ?? "curve"));
+    const same = (a: RelEnd | null, b: RelEnd | null) => !!a && !!b && endHolder(a) === endHolder(b);
+    /** 预览：到鼠标的位置；移到节点、外框上就按连到它来画，和连好以后一样 */
+    const draw = (p: { x: number; y: number }, over: RelEnd | null) => {
+      const layout = this.layout;
+      const from = this.relFrom;
+      if (!layout || !from) return;
+      const at = { x: p.x, y: p.y, w: 0, h: 0 };
+      const snap = over && !same(over, from) && !this.relInside(from, over) ? this.relRects(layout, from, over) : null;
+      // 外框拆成左右两块时，从离鼠标近的那块出来
+      const near = (q: Bounds) => Math.hypot(Math.max(0, q.x - p.x, p.x - q.x - q.w), Math.max(0, q.y - p.y, p.y - q.y - q.h));
+      const own = this.relEndRects(layout, from).sort((m, n) => near(m.r) - near(n.r))[0];
+      const r = snap ?? (own && { a: own.r, b: at, ends: { a: own.box, b: false } });
+      if (!r) return;
+      const geo = relGeometry(r.a, r.b, mid ? relOffset(r.a, r.b, mid, r.ends) : undefined, undefined, mid ? "curve" : (this.opts.relShape?.() ?? "curve"), "end", r.ends);
       path.setAttribute("d", geo.d);
     };
-    const onMove = (ev: PointerEvent) => draw(toCanvas(ev), nodeAt(ev));
+    const onMove = (ev: PointerEvent) => {
+      const over = endAt(ev);
+      this.markRelTarget(over && !same(over, this.relFrom) && !(this.relFrom && this.relInside(this.relFrom, over)) ? over : null);
+      draw(toCanvas(ev), over);
+    };
     const onDown = (ev: PointerEvent) => {
       const target = ev.target as HTMLElement;
       // 工具栏、缩略图、提示条照常能点（缩放、适应画布）；中键照常平移
@@ -4537,18 +4672,22 @@ export class MindMapCanvas {
         this.cancelRel();
         return;
       }
-      const hit = nodeAt(ev);
+      const hit = endAt(ev);
       const from = this.relFrom;
-      if (this.isFileRoot(hit)) return this.fileRootNotice();
+      if (hit?.kind === "node" && this.isFileRoot(hit.node)) return this.fileRootNotice();
+      // 点在外框标题上：随后的 click 不再当成「选中框里的节点」
+      if (hit && hit.kind !== "node") this.relPicked = performance.now();
       if (!from) {
-        if (!hit || !this.layout?.placed.get(hit.id)) return;
+        if (!hit || !this.layout || !this.relEndRects(this.layout, hit).length) return;
         this.relFrom = hit;
+        this.markRelTarget(null);
         sync();
       } else if (hit) {
-        if (hit === from) return;
+        if (same(hit, from)) return;
+        if (this.relInside(from, hit)) return this.opts.host?.notice?.(t("why.relInside"));
         const at = mid;
         this.cancelRel();
-        this.addRel(from, hit, at ?? undefined);
+        this.addRel(endHolder(from)!, endHolder(hit)!, at ?? undefined);
       } else {
         mid = toCanvas(ev);
         dot.setAttribute("cx", String(round2(mid.x)));
@@ -4580,8 +4719,49 @@ export class MindMapCanvas {
     this.el.focus({ preventScroll: true });
   }
 
+  /** 连线时点中外框标题的时刻 */
+  private relPicked = 0;
+
+  /** 离 p（画布坐标）不超过 tol 的外框边，几个都够得着取最近的 */
+  private boxEdgeAt(p: { x: number; y: number }, tol: number): RelEnd | null {
+    let best: RelEnd | null = null;
+    let bestD = tol;
+    for (const b of this.layout?.boxes ?? []) {
+      const dx = Math.max(b.x - p.x, p.x - b.x - b.w);
+      const dy = Math.max(b.y - p.y, p.y - b.y - b.h);
+      const d = dx > 0 || dy > 0 ? Math.hypot(Math.max(0, dx), Math.max(0, dy)) : -Math.max(dx, dy);
+      if (d > bestD || (best && d === bestD)) continue;
+      bestD = d;
+      best = { kind: b.frame ? "frame" : "box", node: b.start };
+    }
+    return best;
+  }
+
+  /** 一头是外框、另一头在这个外框里面：不给连（线只能画在框里，没有意义） */
+  private relInside(a: RelEnd, b: RelEnd): boolean {
+    const holds = (box: RelEnd, e: RelEnd) => {
+      if (box.kind === "node") return false;
+      const sibs = box.node.parent?.children ?? [box.node];
+      const i = sibs.indexOf(box.node);
+      const members = box.kind === "frame" ? this.frameShown(box.node.frame?.id ?? "") : sibs.slice(i, i + Math.max(1, box.node.box?.span ?? 1));
+      return members.some((m) => (m === e.node && endHolder(box) !== endHolder(e)) || isAncestor(m, e.node));
+    };
+    // 同一个起始节点上的两种外框不会同时画出来，节点和它自己的外框算在里面
+    return holds(a, b) || holds(b, a);
+  }
+
+  /** 连线时鼠标指着的外框：边亮起来，和节点的悬停一样 */
+  private markRelTarget(e: RelEnd | null): void {
+    const box = e && e.kind !== "node" ? e : null;
+    const start = box && this.layout?.boxes.find((b) => (box.kind === "frame" ? b.frame === box.node.frame?.id : !b.frame && b.start === box.node))?.start.id;
+    for (const rect of this.boxRects)
+      rect.classList.toggle("is-rel-target", !!start && rect.style.display !== "none" && rect.dataset.start === start && rect.classList.contains("is-frame") === (box.kind === "frame"));
+    this.el.classList.toggle("is-rel-over", !!start);
+  }
+
   private cancelRel(): void {
     this.relFrom = null;
+    this.markRelTarget(null);
     if (!this.relDraft) return;
     this.relDraft.off();
     this.relDraft.path.remove();
@@ -4592,15 +4772,18 @@ export class MindMapCanvas {
   }
 
   /** mid：连线时点过的位置（画布坐标），线的弧顶正好经过它；默认画直线、折线时，点过位置的这条画成曲线 */
-  addRel(from: MindNode, to: MindNode, mid?: { x: number; y: number }): void {
+  addRel(from: RelHolder, to: RelHolder, mid?: { x: number; y: number }): void {
     if (!this.opts.editable || from === to) return;
-    if (this.isFileRoot(from) || this.isFileRoot(to)) return this.fileRootNotice();
-    to.anchor ??= this.newRelId();
-    const rel: Relation = { to: to.anchor, label: "" };
-    const a = this.layout?.placed.get(from.id);
-    const b = this.layout?.placed.get(to.id);
-    if (mid && a && b) {
-      const c = relOffset(a, b, mid);
+    const a = this.relEndOf(from);
+    const b = this.relEndOf(to);
+    if (!a || !b) return;
+    if ((a.kind === "node" && this.isFileRoot(a.node)) || (b.kind === "node" && this.isFileRoot(b.node))) return this.fileRootNotice();
+    const rel: Relation = { to: this.relAnchor(to), label: "" };
+    // 外框做起点也要有标识：写回时靠它和起始节点自己的线分开
+    if (a.kind !== "node") this.relAnchor(from);
+    const r = this.layout && this.relRects(this.layout, a, b);
+    if (mid && r) {
+      const c = relOffset(r.a, r.b, mid, r.ends);
       rel.c = { x: Math.round(c.x), y: Math.round(c.y) };
       if (this.relShapeOf(rel) !== "curve") rel.shape = "curve";
     }
@@ -4751,6 +4934,7 @@ export class MindMapCanvas {
     el.addEventListener("pointerdown", (ev) => ev.stopPropagation());
     el.addEventListener("click", (ev) => {
       ev.stopPropagation();
+      if (performance.now() - this.relPicked < 500) return;
       const start = this.boxTitleStart.get(el);
       if (start && this.editingBox !== start) this.selectBoxMembers(start);
     });
@@ -4832,22 +5016,30 @@ export class MindMapCanvas {
     else start.box = undefined;
   }
 
+  /** 外框现在画在哪：拖着的分支里的跟着平移，自由主题外框按成员的新位置伸缩 */
+  private liveBox(layout: LayoutResult, b: PlacedBox): Bounds {
+    const live = this.drag?.live;
+    if (!live) return b;
+    const dx = live.d.x - live.drawn.x;
+    const dy = live.d.y - live.drawn.y;
+    if (!b.frame) return this.drag!.subtree.has(b.start) ? { ...b, x: b.x + dx, y: b.y + dy } : b;
+    const list = b.members.map((m) => {
+      const r = layout.floatBounds!.get(m.id)!;
+      return live.start.has(m) ? { ...r, x: r.x + dx, y: r.y + dy } : r;
+    });
+    return frameBounds(list, !!b.start.frame?.title);
+  }
+
   /** 拖着自由主题时：外框按成员现在的位置重画（成员的平移 = 拖动的位移减去已经画进排版的那部分） */
   private moveFrames(): void {
     const layout = this.layout;
     const live = this.drag?.live;
     if (!layout?.floatBounds || !live) return;
-    const dx = live.d.x - live.drawn.x;
-    const dy = live.d.y - live.drawn.y;
     for (const b of layout.boxes) {
       if (!b.frame) continue;
       const rect = this.frameRects.get(b.frame);
       if (!rect) continue;
-      const list = b.members.map((m) => {
-        const r = layout.floatBounds!.get(m.id)!;
-        return live.start.has(m) ? { ...r, x: r.x + dx, y: r.y + dy } : r;
-      });
-      const f = frameBounds(list, !!b.start.frame?.title);
+      const f = this.liveBox(layout, b);
       rect.setAttribute("x", String(round2(f.x)));
       rect.setAttribute("y", String(round2(f.y)));
       rect.setAttribute("width", String(round2(f.w)));
@@ -4898,6 +5090,7 @@ export class MindMapCanvas {
     return [
       { title: this.boxTitleOf(start) ? t("menu.editBoxTitle") : t("menu.addBoxTitle"), icon: "type", run: () => this.editBoxTitle(start) },
       ...frameEntries,
+      { title: t("menu.addRel"), icon: "spline", run: () => this.startRel(this.boxEnd(start)) },
       { title: t("menu.removeBox"), icon: "square-dashed", run: () => this.removeBox(start) },
     ];
   }
@@ -4911,7 +5104,7 @@ export class MindMapCanvas {
   /** 这几个自由主题加进 start 所在的外框（原来在别的外框里的挪过来） */
   private joinFrame(floats: MindNode[], start: MindNode): void {
     if (!this.opts.editable || !start.frame) return;
-    for (const f of floats) f.frame = { ...start.frame };
+    for (const f of floats) f.frame = start.frame;
     this.render();
     this.notify();
   }
@@ -5253,7 +5446,7 @@ export class MindMapCanvas {
     if (framing && this.doc) {
       const root = this.doc.root;
       const existing = floats.find((c) => c.frame)?.frame;
-      if (existing) for (const f of floats) f.frame = { ...existing };
+      if (existing) for (const f of floats) f.frame = existing;
       else addFrame(root, floats);
     }
     for (const n of this.selected) {
@@ -11547,6 +11740,7 @@ export class MindMapCanvas {
           return;
         }
         if (parent.folded) parent.folded = false;
+        if (node.parent !== parent) handBoxOver([node]);
         if (moveNode(node, parent, target.index, this.doc.style, this.promoted)) {
           this.select(node);
           this.render();
@@ -11578,6 +11772,7 @@ export class MindMapCanvas {
       }
     }
     if (parent.folded) parent.folded = false;
+    handBoxOver(movers.filter((m) => m.parent !== parent));
     for (const m of movers) {
       const at = anchor ? parent.children.indexOf(anchor) : parent.children.length;
       // 自由主题被拖进树里就挂上了
@@ -11657,6 +11852,7 @@ export class MindMapCanvas {
       const c = this.centerOf(n) ?? c0;
       return [n, { x: c.x - c0.x, y: c.y - c0.y }] as const;
     }));
+    handBoxOver(nodes);
     for (const n of nodes) {
       if (!n.parent || n === root) continue;
       shrinkGroupsAround(n);
@@ -11759,12 +11955,14 @@ export class MindMapCanvas {
         const prev = kids.slice(0, first).reverse().find((c) => !group.includes(c));
         if (!prev) continue;
         if (prev.folded) prev.folded = false;
+        handBoxOver(group);
         for (const m of group) moveNode(m, prev, prev.children.length, style, this.promoted);
         changed = true;
       } else {
         const grand = parent.parent;
         if (!grand) continue;
         let at = grand.children.indexOf(parent) + 1;
+        handBoxOver(group);
         for (const m of group) {
           moveNode(m, grand, at, style, this.promoted);
           at = grand.children.indexOf(m) + 1;
@@ -11805,6 +12003,7 @@ export class MindMapCanvas {
         this.opts.host?.notice?.(t("notice.tooDeepForHeadings"));
       }
     }
+    this.pruneLostBoxes();
     if (this.doc) this.opts.onChange?.(this.doc);
   }
 
@@ -11851,6 +12050,7 @@ export class MindMapCanvas {
     if (!this.opts.editable || !node.parent) return;
     const parent = node.parent;
     const idx = parent.children.indexOf(node);
+    handBoxOver([node]);
     removeNode(node);
     this.select(parent.children[Math.min(idx, parent.children.length - 1)] ?? parent);
     this.render();
@@ -11860,6 +12060,7 @@ export class MindMapCanvas {
   moveNodeTo(node: MindNode, parent: MindNode, index: number): boolean {
     if (!this.opts.editable || !this.doc) return false;
     if (parent.folded) parent.folded = false;
+    if (node.parent !== parent && !isAncestor(node, parent) && node !== parent) handBoxOver([node]);
     if (!moveNode(node, parent, index, this.doc.style, this.promoted)) return false;
     this.select(node);
     this.render();
@@ -11956,6 +12157,7 @@ export class MindMapCanvas {
     const fallback = isSummaryTopic(primary) ? primary.topicOf! : null;
     const idx = parent.children.indexOf(primary);
     this.retargetCrosses(victims, false);
+    handBoxOver(victims);
     for (const v of victims) removeNode(v);
     // 删掉的节点上连出去、连进来的关联线一起去掉
     this.pruneRels();
@@ -13064,12 +13266,14 @@ export class MindMapCanvas {
     this.centerOn(node, false, edge);
   }
 
-  centerOn(node: MindNode, smooth = false, toEdge = false): void {
+  /** box：居中的是这个外框，不是节点（node 是它的起始节点） */
+  centerOn(node: MindNode, smooth = false, toEdge = false, box?: RelHolder): void {
     if (!this.layout?.placed.get(node.id)) return;
     const edge = toEdge ? this.edgeFor(node) : null;
     const MARGIN = 40;
     const aim = () => {
-      const p = this.layout!.placed.get(node.id)!;
+      const framed = box && this.layout!.boxes.find((b) => b.start === node && (b.frame ? node.frame : node.box) === box);
+      const p: Bounds = framed || this.layout!.placed.get(node.id)!;
       const W = this.el.clientWidth;
       const H = this.el.clientHeight;
       const k = this.k;

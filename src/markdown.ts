@@ -15,7 +15,7 @@
 import { fontSizeOk } from "./table/core/table";
 import { normalizeBreaks } from "./paste-link";
 import { headingRe, maxHeading } from "./heading-limit";
-import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayout, inheritsHierarchy, isNumStyle, type NumStyle, numberLabel, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, Boundary, createNode, findByPath, FloatPos, type FloatFrame, HiddenSpan, unifyFrames, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes, toHeading } from "./model";
+import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayout, inheritsHierarchy, isNumStyle, type NumStyle, numberLabel, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, BOX_ANCHOR_RE, FRAME_ANCHOR_RE, type RelHolder, Boundary, createNode, findByPath, FloatPos, type FloatFrame, HiddenSpan, unifyFrames, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes, toHeading } from "./model";
 
 export const COLOR_NAMES = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"] as const;
 export type ColorName = (typeof COLOR_NAMES)[number];
@@ -183,11 +183,15 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
   let isFloat = false;
   let fx: number | undefined;
   let fy: number | undefined;
+  /** id= 出现过的标识，和每条线前面最近的那个 id=（没有是空串）：分清线是节点的还是外框的 */
+  const ids: string[] = [];
+  const under: string[] = [];
   for (const tok of tokens) {
     const t = tok[0];
     const lower = t.toLowerCase();
     if (tok[4] !== undefined) {
       (marker.rels ??= []).push({ to: tok[4], label: tok[5]?.trim() ?? "" });
+      under.push(ids[ids.length - 1] ?? "");
     } else if (tok[6] !== undefined) {
       // 一个节点只认一个跨级概要；写了两个说明不是我们写的，整段当普通文字
       if (marker.xsummary) return { text: text.trimEnd(), marker: { folded: false } };
@@ -217,6 +221,7 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
       marker.rels[marker.rels.length - 1].color = (COLOR_NAMES as readonly string[]).includes(c) || c.startsWith("#") ? c : `#${c}`;
     } else if (/^id=/.test(lower) && REL_ID_RE.test(t.slice(3))) {
       marker.anchor = t.slice(3);
+      ids.push(marker.anchor);
     } else if (tok[1] === "box") {
       marker.box = { span: Math.max(1, Number(tok[2] ?? 1)), title: tok[3]?.trim() ?? "" };
     } else if (tok[1] === "summary") {
@@ -280,7 +285,31 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
   // x= / y= 只跟着 float 出现；单独出现说明不是我们的标记，整段当普通文字
   if (!isFloat && (fx !== undefined || fy !== undefined)) return { text: text.trimEnd(), marker: { folded: false } };
   if (isFloat) marker.float = { x: fx ?? 0, y: fy ?? 0 };
+  splitBoxLinks(marker, ids, under);
   return { text: text.slice(0, m.index).trimEnd(), marker };
+}
+
+/**
+ * 连在外框上的关联线（GitHub #93）：和节点的写在同一个标记里，`id=_box1` 是这个节点上 box 的标识（frame 的是 `id=_frame1`），
+ * 它后面的 rel= 都从外框出发。旧版本把它当节点的 id，线画到框里第一个节点上，颜色、折叠这些不受影响，写回也不丢。
+ * 节点上没有对应的外框时就是普通的 id
+ */
+function splitBoxLinks(marker: Marker, ids: string[], under: string[]): void {
+  const take = (holder: RelHolder | undefined, re: RegExp) => {
+    const id = holder && ids.find((x) => re.test(x));
+    if (!id) return;
+    holder.anchor = id;
+    const mine = (marker.rels ?? []).filter((_, i) => re.test(under[i]));
+    if (mine.length) holder.rels = mine;
+    marker.rels = marker.rels?.filter((r) => !mine.includes(r));
+    under = under.filter((x) => !re.test(x));
+    ids = ids.filter((x) => !re.test(x));
+    marker.anchor = ids[ids.length - 1];
+  };
+  take(marker.box, BOX_ANCHOR_RE);
+  if (marker.float) take(marker.frame, FRAME_ANCHOR_RE);
+  if (!marker.rels?.length) delete marker.rels;
+  if (!marker.anchor) delete marker.anchor;
 }
 
 /** 两处标记合在一起：b 里写了的以 b 为准，折叠任一处有就算 */
@@ -348,8 +377,17 @@ export function formatMarker(
   const callout = node.callout ? calloutToMarker(node.callout) : "";
   if (callout) parts.push(`callout "${callout}"`);
   if (callout && node.calloutColor) parts.push(`cc=${node.calloutColor.startsWith("#") ? node.calloutColor.slice(1) : node.calloutColor}`);
-  if (node.anchor) parts.push(`id=${node.anchor}`);
-  for (const r of node.rels ?? []) {
+  pushLinks(parts, node);
+  if (node.box) pushLinks(parts, node.box);
+  // 自由主题外框上的线和标题一样，只写在第一个成员上
+  if (node.frame && frameTitle) pushLinks(parts, node.frame);
+  return parts.length ? ` %%${parts.join(" ")}%%` : "";
+}
+
+/** 关联线的标识和从这里出发的线；外框的写在节点自己的后面（见 splitBoxLinks） */
+function pushLinks(parts: string[], holder: RelHolder): void {
+  if (holder.anchor) parts.push(`id=${holder.anchor}`);
+  for (const r of holder.rels ?? []) {
     const label = markerText(r.label);
     parts.push(`rel=${r.to}${label ? ` "${label}"` : ""}`);
     if (r.c1 && r.c2) parts.push(`c1=${Math.round(r.c1.x)},${Math.round(r.c1.y)}`, `c2=${Math.round(r.c2.x)},${Math.round(r.c2.y)}`);
@@ -359,7 +397,6 @@ export function formatMarker(
     if (r.stroke) parts.push(`stroke=${r.stroke}`);
     if (r.color) parts.push(`rc=${r.color.startsWith("#") ? r.color.slice(1) : r.color}`);
   }
-  return parts.length ? ` %%${parts.join(" ")}%%` : "";
 }
 
 function indentWidth(ws: string): number {

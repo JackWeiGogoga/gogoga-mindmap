@@ -4,7 +4,7 @@
  */
 
 import { t } from "./i18n";
-import { type BranchLayout, createNode, DocStyle, MindDoc, MindNode } from "./model";
+import { type Boundary, type RelHolder, type BranchLayout, createNode, DocStyle, MindDoc, MindNode } from "./model";
 import { isFishbone, isTimeline, isTimelineH, type Structure } from "./layout";
 import { DEFAULT_STYLE, NO_FILL, serializeMarkdown } from "./markdown";
 import { maxHeading as headingMax } from "./heading-limit";
@@ -16,7 +16,7 @@ export interface XmindTopic {
   color?: string;
   folded?: boolean;
   /** 外框：XMind 的 boundary 挂在父主题上、按子主题下标框一段；这里换算成挂在起始子主题上 */
-  box?: { span: number; title: string };
+  box?: { span: number; title: string; /** XMind 里这个外框的 id，关联线连到它时用 */ id?: string };
   /**
    * 概要：同外框，按子主题下标括一段，文字取自 XMind 的概要主题。
    * 概要主题下面还挂着子主题时整个带过来（topic），转成概要主题（%%summary-topic%%）
@@ -94,7 +94,7 @@ export interface XmindLost {
   links: number;
 }
 
-/** XMind 的关联线：两端是主题 id */
+/** XMind 的关联线：两端是主题或外框的 id */
 export interface XmindRelationship {
   from: string;
   to: string;
@@ -105,7 +105,7 @@ export interface XmindSheet {
   title: string;
   root: XmindTopic;
   lost: XmindLost;
-  /** 转换时两端都找得到主题的才画出来，找不到的算进 lost.relationships */
+  /** 转换时两端都找得到（主题或外框）的才画出来，找不到的算进 lost.relationships */
   relationships?: XmindRelationship[];
   /** 这张图用到、包里也找得到的图片：包内路径 → 文件内容 */
   images?: Map<string, Uint8Array>;
@@ -130,9 +130,9 @@ function imageOf(src: string | undefined, width: number | undefined, align: stri
 }
 
 /** 把 XMind 的 boundary range 落到子主题上："(0,2)" 框住第 0–2 个子主题，"master" 框住主题自己 */
-function applyBoundary(topic: XmindTopic, range: string | undefined, title: string): void {
+function applyBoundary(topic: XmindTopic, range: string | undefined, title: string, id?: string): void {
   const m = /^\(\s*(\d+)\s*,\s*(\d+)\s*\)$/.exec(range ?? "");
-  const box = (span: number) => ({ span: Math.max(1, span), title: cleanTitle(title).replace(/["%]/g, "") });
+  const box = (span: number) => ({ span: Math.max(1, span), title: cleanTitle(title).replace(/["%]/g, ""), ...(id ? { id } : {}) });
   if (!m) {
     if (range === "master" && !topic.box) topic.box = box(1);
     return;
@@ -160,6 +160,7 @@ function applySummary(topic: XmindTopic, range: string | undefined, text: string
 
 function collectIds(t: XmindTopic, out: Set<string>): void {
   if (t.id) out.add(t.id);
+  if (t.box?.id) out.add(t.box.id);
   for (const c of t.children) {
     collectIds(c, out);
     if (c.summary?.topic) collectIds(c.summary.topic, out);
@@ -212,7 +213,7 @@ export async function readZip(buf: ArrayBuffer): Promise<Map<string, Uint8Array>
 interface JsonTopic {
   id?: string;
   title?: string;
-  boundaries?: { range?: string; title?: string }[];
+  boundaries?: { id?: string; range?: string; title?: string }[];
   summaries?: { range?: string; topicId?: string }[];
   comments?: unknown[];
   notes?: { plain?: { content?: string } };
@@ -278,7 +279,7 @@ function fromJsonTopic(t: JsonTopic, lost: XmindLost = noLoss(), isRoot = false)
       ...(isRoot ? detached.map((d, i) => ({ ...fromJsonTopic(d, lost), float: floatPos(d.position?.x, d.position?.y, i) })) : []),
     ],
   };
-  for (const b of t.boundaries ?? []) applyBoundary(topic, b.range, b.title ?? "");
+  for (const b of t.boundaries ?? []) applyBoundary(topic, b.range, b.title ?? "", b.id);
   for (const s of t.summaries ?? []) {
     const st = t.children?.summary?.find((x) => x.id === s.topicId);
     applySummary(topic, s.range, st?.title ?? "", st?.children?.attached?.length ? fromJsonTopic(st, lost) : undefined);
@@ -286,7 +287,7 @@ function fromJsonTopic(t: JsonTopic, lost: XmindLost = noLoss(), isRoot = false)
   return topic;
 }
 
-/** 两端都是这张图里的主题的关联线留下；连到概要、外框这些上的画不了，算丢掉 */
+/** 两端都是这张图里的主题或外框的关联线留下；连到概要这些上的画不了，算丢掉 */
 function withRelationships(sheet: XmindSheet, rels: XmindRelationship[]): XmindSheet {
   const ids = new Set<string>();
   collectIds(sheet.root, ids);
@@ -438,7 +439,7 @@ function fromXmlTopic(el: XEl, lost: XmindLost = noLoss(), isRoot = false): Xmin
     children,
   };
   for (const bs of childrenByName(el, "boundaries")) {
-    for (const b of childrenByName(bs, "boundary")) applyBoundary(topic, b.attrs["range"], childrenByName(b, "title")[0]?.text ?? "");
+    for (const b of childrenByName(bs, "boundary")) applyBoundary(topic, b.attrs["range"], childrenByName(b, "title")[0]?.text ?? "", b.attrs["id"]);
   }
   // 概要主题在 <children><topics type="summary"> 里，<summaries> 用 topic-ref 指过去
   const summaryTopics = childrenByName(el, "children")
@@ -668,6 +669,8 @@ export function xmindSheetToDoc(
   const st: DocStyle = { ...DEFAULT_STYLE, ...style };
   const maxHeading = Math.min(headingMax(), Math.max(1, st.maxHeadingLevel));
   const byId = new Map<string, MindNode>();
+  /** 连着关联线的外框：XMind 的外框 id → 转出来的外框 */
+  const boxById = new Map<string, Boundary>();
   /** 跳到别的主题的链接：建完整棵树、知道目标节点是标题还是列表项后再写 */
   const topicLinks: { node: MindNode; id: string; title: string }[] = [];
   const rootStructure = xmindRootStructure(sheet.root.structure);
@@ -703,7 +706,7 @@ export function xmindSheetToDoc(
       imgSide: t.image?.side && t.title && imageLink ? true : undefined,
       color: t.color,
       folded: !!t.folded,
-      box: t.box && { ...t.box },
+      box: t.box && { span: t.box.span, title: t.box.title },
       // 概要主题和括住的兄弟同一层：父节点、层级都跟起始节点一样
       summary: t.summary && (t.summary.topic ? { span: t.summary.span, text: "", topic: build(t.summary.topic, parent, depth) } : { span: t.summary.span, text: t.summary.text }),
       float: parent && !parent.parent && t.float ? { ...t.float } : undefined,
@@ -713,6 +716,7 @@ export function xmindSheetToDoc(
       level: asHeading ? depth + 1 : 0,
     });
     if (t.id) byId.set(t.id, node);
+    if (t.box?.id && node.box) boxById.set(t.box.id, node.box);
     const target = t.href ? topicLinkId(t.href) : undefined;
     if (target) topicLinks.push({ node, id: target, title: t.title });
     // 子节点：中心主题下按整张图的结构；设了自己结构的按它的；其余往下一层（时间轴、鱼骨图的分支里面换成树形图 / 逻辑图）
@@ -739,11 +743,14 @@ export function xmindSheetToDoc(
     else l.node.text = l.node.text ? `${l.node.text} ${link}` : link;
   }
   let n = 0;
+  let nb = 0;
   for (const r of sheet.relationships ?? []) {
-    const from = byId.get(r.from);
-    const to = byId.get(r.to);
+    const from: RelHolder | undefined = byId.get(r.from) ?? boxById.get(r.from);
+    const to: RelHolder | undefined = byId.get(r.to) ?? boxById.get(r.to);
     if (!from || !to) continue;
-    to.anchor ??= `r${++n}`;
+    // 外框不管是哪一头都要有自己的标识，写回时靠它和节点的线分开
+    if (!byId.has(r.from)) from.anchor ??= `_box${++nb}`;
+    to.anchor ??= byId.has(r.to) ? `r${++n}` : `_box${++nb}`;
     (from.rels ??= []).push({ to: to.anchor, label: r.title.replace(/["%]/g, "").trim() });
   }
   // XMind 里设了整张图的结构：记进 frontmatter（和在结构菜单里选的一样）

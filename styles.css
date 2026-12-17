@@ -288,6 +288,9 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-rel-hint-close .mm-icon { font-size: 13px; }
 .mm-rel-draft-mid { fill: var(--mm-selection); stroke: var(--mm-bg); stroke-width: 1.5; pointer-events: none; }
 .is-connecting .gg-mm-node { cursor: crosshair; }
+/* 连线时指着外框的边、标题（#93）：框亮起来，和节点的悬停一样 */
+.is-connecting .mm-box-title, .gg-mm-root.is-connecting.is-rel-over { cursor: crosshair; }
+.mm-box.is-rel-target { stroke: var(--mm-selection); stroke-opacity: 1; stroke-width: 2; }
 /* 工具栏在顶部时，提示让到它下面 */
 .gg-mm-root.is-connecting[data-toolbar="top"] .mm-rel-hint { top: 64px; }
 @media (pointer: coarse) {

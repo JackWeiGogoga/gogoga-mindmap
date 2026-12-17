@@ -9,7 +9,7 @@ import { IMAGE_MIN_WIDTH, isPdfCrop, mayBeMap, mediaKind, plainText, splitMarker
 import { floatDefault, type Structure } from "./layout";
 import { panelRoles } from "./layout-panels";
 import { NO_FILL, unescapeNote } from "./markdown";
-import { boxGroups, type BranchLayout, isFloatTopic, MindDoc, MindNode, numberLabel, ownLayout, summaryGroups } from "./model";
+import { type Boundary, boxGroups, type BranchLayout, type RelHolder, isFloatTopic, MindDoc, MindNode, numberLabel, ownLayout, summaryGroups } from "./model";
 import { TOKEN_RE } from "./tokens";
 
 /** 读好的图片：XMind 认得的格式（png / jpg / gif），宽高是原图的像素 */
@@ -47,11 +47,13 @@ export interface XmindExportLost {
   /** 跨分支概要、框住几个自由主题的外框：XMind 没有 */
   summaries: number;
   frames: number;
+  /** 连着那种外框的关联线：外框没有了，线也没处连 */
+  frameRels: number;
   /** 框图：没有核对过 XMind 里的对应结构，换成了逻辑图（整张图、分支、自由主题各算一处） */
   panels: number;
 }
 
-const LOST_KEYS = ["moreImages", "images", "noteImages", "tables", "math", "media", "links", "summaries", "frames", "panels"] as const;
+const LOST_KEYS = ["moreImages", "images", "noteImages", "tables", "math", "media", "links", "summaries", "frames", "frameRels", "panels"] as const;
 
 /** 导出后提示里列的内容；都带过去了返回空串 */
 export function describeExportLost(lost: XmindExportLost): string {
@@ -276,11 +278,13 @@ export interface XmindExport {
 
 /** 整张图换成 XMind 的数据。隐藏的节点（%%hide%%）不带，和图上看到的一样 */
 export async function docToXmind(doc: MindDoc, opts: XmindExportOptions): Promise<XmindExport> {
-  const lost: XmindExportLost = { moreImages: 0, images: 0, noteImages: 0, tables: 0, math: 0, media: 0, links: 0, summaries: 0, frames: 0, panels: 0 };
+  const lost: XmindExportLost = { moreImages: 0, images: 0, noteImages: 0, tables: 0, math: 0, media: 0, links: 0, summaries: 0, frames: 0, frameRels: 0, panels: 0 };
   const resources = new Map<string, Uint8Array>();
   const thumb = opts.thumbWidth ?? 240;
   const maxWidth = opts.maxWidth ?? 800;
   const ids = new Map<MindNode, string>();
+  /** 外框 → 写出去的 boundary id：关联线连到它上面 */
+  const boxIds = new Map<RelHolder, string>();
   const jumps: { topic: Json; target: string }[] = [];
   const frames = new Map<string, MindNode[]>();
   const loaded = new Map<string, Promise<{ src: string; width: number; height: number } | null>>();
@@ -406,11 +410,16 @@ export async function docToXmind(doc: MindDoc, opts: XmindExportOptions): Promis
       return [...r].map(([start, [a, b]]) => [start, `(${a},${b})`]);
     };
     const boundaries: Json[] = [];
+    const addBoundary = (box: Boundary, range: string) => {
+      const boxId = newXmindId();
+      boxIds.set(box, boxId);
+      boundaries.push({ id: boxId, class: "boundary", range, title: plainText(box.title) });
+    };
     // 中心主题、自由主题自己的外框：框住自己这一支
     const self = isRoot || float ? node.box : undefined;
-    if (self) boundaries.push({ id: newXmindId(), class: "boundary", range: "master", title: plainText(self.title) });
+    if (self) addBoundary(self, "master");
     for (const [start, range] of ranges(boxGroups(attached))) {
-      boundaries.push({ id: newXmindId(), class: "boundary", range, title: plainText(start.box!.title) });
+      addBoundary(start.box!, range);
     }
     const summaries: Json[] = [];
     const summaryTopics: Json[] = [];
@@ -455,11 +464,17 @@ export async function docToXmind(doc: MindDoc, opts: XmindExportOptions): Promis
   }
 
   const byAnchor = new Map<string, string>();
-  for (const [n, id] of ids) if (n.anchor && !byAnchor.has(n.anchor)) byAnchor.set(n.anchor, id);
+  const holders: [RelHolder, string][] = [...ids, ...boxIds];
+  for (const [n, id] of holders) if (n.anchor && !byAnchor.has(n.anchor)) byAnchor.set(n.anchor, id);
+  // 自由主题的外框没写出去：连着它的线跟着丢，提示里说一声
+  const frameLinks = [...frames.values()].map(([m]) => m.frame!);
+  const frameAnchors = new Set(frameLinks.map((f) => f.anchor).filter(Boolean));
+  for (const f of frameLinks) lost.frameRels += f.rels?.length ?? 0;
   const relationships: Json[] = [];
-  for (const [n, id] of ids) {
+  for (const [n, id] of holders) {
     for (const r of n.rels ?? []) {
       const to = byAnchor.get(r.to);
+      if (!to && frameAnchors.has(r.to)) lost.frameRels++;
       if (!to || to === id) continue;
       const line = hexOf(r.color);
       relationships.push({

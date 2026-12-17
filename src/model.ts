@@ -220,13 +220,27 @@ export interface FloatPos {
   y: number;
 }
 
-/** 自由主题外框：id 在整篇笔记里唯一（字母、数字、- 和 _） */
-export interface FloatFrame {
+/**
+ * 关联线的一头：节点、外框（box）、自由主题外框（frame）都能挂线（GitHub #93）。
+ * anchor 是被指到的标识（%%id=…%%），rels 是从这里出发的线
+ */
+export interface RelHolder {
+  anchor?: string;
+  rels?: Relation[];
+}
+
+/** 外框的标识用 _box1、自由主题外框的用 _frame1：旧版本读得懂，当成写着它的那个节点的 id，线画到框里第一个节点上 */
+export const BOX_ANCHOR_RE = /^_box\d+$/;
+export const FRAME_ANCHOR_RE = /^_frame\d+$/;
+
+/** 自由主题外框：id 在整篇笔记里唯一（字母、数字、- 和 _）。同一个外框的成员共用同一个对象（见 unifyFrames） */
+export interface FloatFrame extends RelHolder {
   id: string;
   title: string;
 }
 
-export interface Boundary {
+/** anchor、rels：连在外框上的关联线。有线出发的外框一定有 anchor，写回时靠它分清线是节点的还是外框的 */
+export interface Boundary extends RelHolder {
   /** 框住的兄弟数，含本节点，至少 1 */
   span: number;
   title: string;
@@ -618,7 +632,7 @@ export function insertParents(nodes: MindNode[], style: DocStyle): MindNode[] {
       const start = sibs[lo];
       const prev = start[g.kind];
       const span = Math.max(hi - lo + 1, prev?.span ?? 0);
-      if (g.kind === "box") start.box = { ...(data.get(g) as Boundary), ...(prev as Boundary | undefined), span };
+      if (g.kind === "box") start.box = { ...(data.get(g) as Boundary), ...(prev as Boundary | undefined), span, ...mergeLinks(parent, prev as Boundary | undefined, data.get(g) as Boundary) };
       else start.summary = { ...(data.get(g) as Summary), ...(prev as Summary | undefined), span };
     }
     created.push(wrap);
@@ -906,6 +920,12 @@ export function removeNodeKeepChildren(node: MindNode, style: DocStyle): MindNod
     kids[0].summary = { ...own, span: own.span + extra, raw: undefined };
     own.topic.topicOf = kids[0];
   }
+  // 连着关联线的外框也一样交给接上来的第一个；没有子节点就交给框里的下一个
+  const box = node.box;
+  if (box?.anchor && kids.length && !kids[0].box) {
+    node.box = undefined;
+    kids[0].box = { ...box, span: box.span + extra, raw: undefined };
+  } else if (!kids.length) handBoxOver([node]);
   parent.children.forEach((s, i) => {
     if (i >= idx) return;
     if (s.box && i + s.box.span > idx) s.box.span = Math.max(1, s.box.span + extra);
@@ -1017,6 +1037,11 @@ export function attachSubtree(node: MindNode, parent: MindNode, style: DocStyle,
   fix(node);
 }
 
+/** 关联线那两项的拷贝；没有的不带上 */
+function cloneLinks(h: RelHolder): RelHolder {
+  return { ...(h.anchor ? { anchor: h.anchor } : {}), ...(h.rels ? { rels: h.rels.map((r) => ({ ...r, c: r.c && { ...r.c } })) } : {}) };
+}
+
 /** 深拷贝一棵子树（不含 parent 指针的循环），用于历史或测试 */
 export function cloneTree(node: MindNode, parent: MindNode | null = null): MindNode {
   const copy = createNode({
@@ -1028,7 +1053,7 @@ export function cloneTree(node: MindNode, parent: MindNode | null = null): MindN
     hardBreak: node.hardBreak,
     color: node.color,
     folded: node.folded,
-    box: node.box && { ...node.box },
+    box: node.box && { ...node.box, ...cloneLinks(node.box) },
     summary: node.summary && { ...node.summary },
     width: node.width,
     textScale: node.textScale,
@@ -1038,7 +1063,7 @@ export function cloneTree(node: MindNode, parent: MindNode | null = null): MindN
     review: node.review,
     reviewId: node.reviewId,
     float: node.float && { ...node.float },
-    frame: node.frame && { ...node.frame },
+    frame: node.frame && { ...node.frame, ...cloneLinks(node.frame) },
     callout: node.callout,
     calloutColor: node.calloutColor,
     kind: node.kind,
@@ -1051,8 +1076,7 @@ export function cloneTree(node: MindNode, parent: MindNode | null = null): MindN
     progress: node.progress,
     numbered: node.numbered,
     numStyle: node.numStyle,
-    anchor: node.anchor,
-    rels: node.rels?.map((r) => ({ ...r, c: r.c && { ...r.c } })),
+    ...cloneLinks(node),
     xsummary: node.xsummary && { ...node.xsummary },
     topicSpan: node.topicSpan,
   });
@@ -1238,10 +1262,70 @@ export function newFrameId(root: MindNode): string {
   return `f${i}`;
 }
 
+// ---------- 连在外框上的关联线（GitHub #93） ----------
+
+export type RelEndKind = "node" | "box" | "frame";
+/** 关联线的一头在哪：节点自己，或者以它为起始节点的外框、它所在的自由主题外框 */
+export interface RelEnd {
+  kind: RelEndKind;
+  node: MindNode;
+}
+
+/** 这一头挂线的对象；外框已经没了返回 undefined */
+export function endHolder(e: RelEnd): RelHolder | undefined {
+  return e.kind === "node" ? e.node : e.kind === "box" ? e.node.box : e.node.frame;
+}
+
+/** 走一遍图里所有能挂关联线的：节点、它的外框、自由主题外框（每个只走一次）。hidden：连隐藏的节点 */
+export function eachRelEnd(root: MindNode, fn: (holder: RelHolder, end: RelEnd) => void, hidden = true): void {
+  const frames = new Set<FloatFrame>();
+  (hidden ? walkAll : walkMap)(root, (node) => {
+    fn(node, { kind: "node", node });
+    if (node.box) fn(node.box, { kind: "box", node });
+    if (node.frame && !frames.has(node.frame)) {
+      frames.add(node.frame);
+      fn(node.frame, { kind: "frame", node });
+    }
+  });
+}
+
+/** 两个外框并成一个（给起始节点插入父节点时）：线都留下，指到被并掉那个的改指留下的 */
+function mergeLinks(at: MindNode, keep: Boundary | undefined, gone: Boundary): RelHolder {
+  if (!keep || (!keep.anchor && !gone.anchor)) return {};
+  const anchor = keep.anchor ?? gone.anchor!;
+  const rels = [...(keep.rels ?? []), ...(gone.rels ?? [])];
+  let root = at;
+  while (root.parent) root = root.parent;
+  const redirect = (r: Relation) => {
+    if (r.to === gone.anchor) r.to = anchor;
+  };
+  eachRelEnd(root, (h) => h.rels?.forEach(redirect));
+  rels.forEach(redirect);
+  const left = rels.filter((r) => r.to !== anchor);
+  return { anchor, rels: left.length ? left : undefined };
+}
+
+/**
+ * 这几个节点要离开它们那一排（删掉、挂到别处）之前：连着关联线的外框，起始节点要走、框里还有别的留下，
+ * 就把外框交给留下的第一个，线跟着框。框里的都走（整组拖走）就不动，外框跟着起始节点一起走
+ */
+export function handBoxOver(leaving: readonly MindNode[]): void {
+  for (const n of leaving) {
+    const g = n.box;
+    if (!g?.anchor || !n.parent || isSummaryTopic(n)) continue;
+    const [from, to] = groupRange(n, "box");
+    const stay = n.parent.children.slice(from, to + 1).filter((c) => !leaving.includes(c));
+    if (!stay.length || stay[0].box) continue;
+    stay[0].box = { ...g, span: stay.length, raw: undefined };
+    n.box = undefined;
+  }
+}
+
 /** 给这几个自由主题加一个共同的外框（已经在别的外框里的先离开那个外框）；返回外框 id */
 export function addFrame(root: MindNode, members: MindNode[], title = ""): string {
   const id = newFrameId(root);
-  for (const m of members) m.frame = { id, title };
+  const frame: FloatFrame = { id, title };
+  for (const m of members) m.frame = frame;
   return id;
 }
 
@@ -1251,15 +1335,31 @@ export function removeFrame(root: MindNode, id: string): void {
 }
 
 export function setFrameTitle(root: MindNode, id: string, title: string): void {
-  for (const m of frameMembers(root, id)) m.frame = { id, title };
+  const members = frameMembers(root, id);
+  if (!members.length) return;
+  const frame = { ...members[0].frame!, title };
+  for (const m of members) m.frame = frame;
 }
 
 /**
  * 解析完：同一外框的成员标题统一成笔记里第一个写了标题的那个（标题只写在第一个成员上，
- * 第一个成员删掉后由下一个接着写）。只看中心主题的直接子节点
+ * 第一个成员删掉后由下一个接着写）。只看中心主题的直接子节点。
+ * 成员共用同一个对象：连在外框上的关联线也只写在第一个成员上，哪个成员删掉、移走都不会把线带走
  */
 export function unifyFrames(root: MindNode): void {
-  const titles = new Map<string, string>();
-  for (const c of allChildren(root)) if (c.frame && c.frame.title && !titles.has(c.frame.id)) titles.set(c.frame.id, c.frame.title);
-  for (const c of allChildren(root)) if (c.frame) c.frame = { id: c.frame.id, title: titles.get(c.frame.id) ?? "" };
+  const frames = new Map<string, FloatFrame>();
+  for (const c of allChildren(root)) {
+    if (!c.frame) continue;
+    const f = frames.get(c.frame.id);
+    if (!f) {
+      frames.set(c.frame.id, c.frame);
+      continue;
+    }
+    if (c.frame !== f) {
+      f.title ||= c.frame.title;
+      if (!f.anchor && c.frame.anchor) f.anchor = c.frame.anchor;
+      if (c.frame.rels) f.rels = [...(f.rels ?? []), ...c.frame.rels];
+    }
+    c.frame = f;
+  }
 }

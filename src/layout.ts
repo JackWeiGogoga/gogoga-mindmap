@@ -1804,10 +1804,18 @@ export function defaultRelOffset(a: Pt, b: Pt): Pt {
   return { x: nx * amount, y: ny * amount };
 }
 
-/** 从矩形中心朝 toward 方向的射线和矩形边（外扩 REL_GAP）的交点 */
-function rectExit(r: { x: number; y: number; w: number; h: number }, toward: Pt): Pt {
+/** 从矩形中心（或矩形里的 from）朝 toward 方向的射线和矩形边（外扩 REL_GAP）的交点 */
+function rectExit(r: { x: number; y: number; w: number; h: number }, toward: Pt, from?: Pt): Pt {
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2;
+  if (from && (from.x !== cx || from.y !== cy)) {
+    const ux = toward.x - from.x;
+    const uy = toward.y - from.y;
+    const kx = Math.abs(ux) < 1e-6 ? Infinity : ((ux > 0 ? r.x + r.w + REL_GAP : r.x - REL_GAP) - from.x) / ux;
+    const ky = Math.abs(uy) < 1e-6 ? Infinity : ((uy > 0 ? r.y + r.h + REL_GAP : r.y - REL_GAP) - from.y) / uy;
+    const k = Math.min(kx, ky);
+    return Number.isFinite(k) ? { x: from.x + ux * k, y: from.y + uy * k } : { x: from.x, y: r.y - REL_GAP };
+  }
   const dx = toward.x - cx;
   const dy = toward.y - cy;
   if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) return { x: cx, y: cy - r.h / 2 - REL_GAP };
@@ -1818,6 +1826,57 @@ function rectExit(r: { x: number; y: number; w: number; h: number }, toward: Pt)
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** 关联线的一头是外框（GitHub #93）：框往往又大又贴得近，不能像节点那样从中心出发 */
+export interface RelBoxEnds {
+  a?: boolean;
+  b?: boolean;
+}
+
+type RelRect = { x: number; y: number; w: number; h: number };
+
+const BOX_INSET = 24;
+/** 两头离得比这近（外框上下排着只隔十几像素）：直接连看不清，从旁边绕 */
+const REL_TIGHT = 40;
+
+/** 从 a 的哪一边朝向 b：隔得更开的那个方向；两个矩形叠着返回 null */
+function facing(a: RelRect, b: RelRect): { axis: "x" | "y"; sign: 1 | -1; gap: number } | null {
+  const gx = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
+  const gy = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h));
+  if (gx <= 0 && gy <= 0) return null;
+  return gx >= gy ? { axis: "x", sign: b.x > a.x ? 1 : -1, gap: gx } : { axis: "y", sign: b.y > a.y ? 1 : -1, gap: gy };
+}
+
+const centerOf = (r: RelRect): Pt => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+
+/**
+ * 关联线两头各从哪个点算起（c=、c1=、c2= 的偏移也相对它）：节点是中心；外框是朝着对方那条边的中点、往里收一点，
+ * 这样框多大线都从那条边出来，框跟着内容长大时拖过的弯度也不会落进框里
+ */
+export function relOrigins(a: RelRect, b: RelRect, ends?: RelBoxEnds): [Pt, Pt] {
+  const of = (r: RelRect, o: RelRect, box?: boolean): Pt => {
+    const c = centerOf(r);
+    const f = box ? facing(r, o) : null;
+    if (!f) return c;
+    if (f.axis === "x") return { x: c.x + f.sign * (r.w / 2 - Math.min(BOX_INSET, r.w / 2)), y: c.y };
+    return { x: c.x, y: c.y + f.sign * (r.h / 2 - Math.min(BOX_INSET, r.h / 2)) };
+  };
+  return [of(a, b, ends?.a), of(b, a, ends?.b)];
+}
+
+/**
+ * 连着外框的默认弯法：弧顶总在两头中间那条缝里，只往旁边鼓，线不会擦进框里。
+ * 缝太窄（外框上下挨着只隔十几像素）时直接连看不清：上下挨着从右边绕，左右挨着从下面绕。两头叠着返回 null，照节点的弯法
+ */
+function boxRelOffset(a: RelRect, b: RelRect, ca: Pt, cb: Pt): Pt | null {
+  const f = facing(a, b);
+  if (!f) return null;
+  const bow = f.gap < REL_TIGHT ? null : Math.min(80, Math.hypot(cb.x - ca.x, cb.y - ca.y) * 0.25);
+  const mx = (ca.x + cb.x) / 2;
+  const my = (ca.y + cb.y) / 2;
+  if (f.axis === "y") return { x: bow !== null ? -bow : Math.max(a.x + a.w, b.x + b.w) + REL_TIGHT - mx, y: (f.sign > 0 ? a.y + a.h + b.y : b.y + b.h + a.y) / 2 - my };
+  return { x: (f.sign > 0 ? a.x + a.w + b.x : b.x + b.w + a.x) / 2 - mx, y: bow !== null ? -bow : Math.max(a.y + a.h, b.y + b.h) + REL_TIGHT - my };
+}
 
 /**
  * 两个节点之间的关联线。c 是弧顶相对两中心连线中点的偏移，没有就用默认弯法。
@@ -1831,16 +1890,17 @@ export function relGeometry(
   shape: RelShape = "curve",
   /** 箭头（#70）：终点、两端、无 */
   arrows: RelArrow = "end",
+  /** 哪一头是外框：从朝着对方的那条边出来，见 relOrigins */
+  ends?: RelBoxEnds,
 ): RelGeometry {
-  const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
-  const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  const [ca, cb] = relOrigins(a, b, ends);
   if (shape === "straight") return straightRel(a, b, ca, cb, arrows);
   if (shape === "elbow") return elbowRel(a, b, ca, cb, arrows);
   if (cubic) return cubicRel(a, b, ca, cb, cubic.c1, cubic.c2, arrows);
-  const off = c ?? defaultRelOffset(ca, cb);
+  const off = c ?? (ends?.a || ends?.b ? boxRelOffset(a, b, ca, cb) : null) ?? defaultRelOffset(ca, cb);
   const top = { x: (ca.x + cb.x) / 2 + off.x, y: (ca.y + cb.y) / 2 + off.y };
-  const s = rectExit(a, top);
-  const e = rectExit(b, top);
+  const s = rectExit(a, top, ca);
+  const e = rectExit(b, top, cb);
   const q = { x: 2 * top.x - (s.x + e.x) / 2, y: 2 * top.y - (s.y + e.y) / 2 };
   // 箭头方向：曲线在终点的切线（终点 - 控制点）
   let ux = e.x - q.x;
@@ -1863,14 +1923,15 @@ export function relGeometry(
 }
 
 /** 让曲线的弧顶正好经过 p：换算成 relGeometry 的 c（相对两个节点中心连线中点的偏移） */
-export function relOffset(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, p: Pt): Pt {
-  return { x: p.x - (a.x + a.w / 2 + b.x + b.w / 2) / 2, y: p.y - (a.y + a.h / 2 + b.y + b.h / 2) / 2 };
+export function relOffset(a: RelRect, b: RelRect, p: Pt, ends?: RelBoxEnds): Pt {
+  const [ca, cb] = relOrigins(a, b, ends);
+  return { x: p.x - (ca.x + cb.x) / 2, y: p.y - (ca.y + cb.y) / 2 };
 }
 
 /** 直线（#53）：两头从节点中心朝对方出发，文字在中点；没有弯曲，手柄不用 */
 function straightRel(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, ca: Pt, cb: Pt, arrows: RelArrow): RelGeometry {
-  const s = rectExit(a, cb);
-  const e = rectExit(b, ca);
+  const s = rectExit(a, cb, ca);
+  const e = rectExit(b, ca, cb);
   const l = Math.hypot(e.x - s.x, e.y - s.y) || 1;
   const ux = (e.x - s.x) / l;
   const uy = (e.y - s.y) / l;
@@ -1900,16 +1961,16 @@ function elbowRel(a: { x: number; y: number; w: number; h: number }, b: { x: num
   let ux = 0;
   let uy = 0;
   if (horiz) {
-    s = { x: sx > 0 ? a.x + a.w + REL_GAP : a.x - REL_GAP, y: ca.y };
-    e = { x: sx > 0 ? b.x - REL_GAP : b.x + b.w + REL_GAP, y: cb.y };
+    s = { x: sx > 0 ? a.x + a.w + REL_GAP : a.x - REL_GAP, y: a.y + a.h / 2 };
+    e = { x: sx > 0 ? b.x - REL_GAP : b.x + b.w + REL_GAP, y: b.y + b.h / 2 };
     ux = sx;
     const mx = (s.x + e.x) / 2;
     const { from, to } = tips(s, { x: -sx, y: 0 }, e, { x: ux, y: 0 }, arrows);
     d = `M${r2(from.x)},${r2(from.y)} H${r2(mx)} V${r2(e.y)} H${r2(to.x)}`;
     top = { x: mx, y: (s.y + e.y) / 2 };
   } else {
-    s = { x: ca.x, y: sy > 0 ? a.y + a.h + REL_GAP : a.y - REL_GAP };
-    e = { x: cb.x, y: sy > 0 ? b.y - REL_GAP : b.y + b.h + REL_GAP };
+    s = { x: a.x + a.w / 2, y: sy > 0 ? a.y + a.h + REL_GAP : a.y - REL_GAP };
+    e = { x: b.x + b.w / 2, y: sy > 0 ? b.y - REL_GAP : b.y + b.h + REL_GAP };
     uy = sy;
     const my = (s.y + e.y) / 2;
     const { from, to } = tips(s, { x: 0, y: -sy }, e, { x: 0, y: uy }, arrows);
@@ -1968,8 +2029,8 @@ function arrowAt(e: Pt, ux: number, uy: number): { arrow: string; end: Pt } {
 function cubicRel(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, ca: Pt, cb: Pt, c1: Pt, c2: Pt, arrows: RelArrow): RelGeometry {
   const h1 = { x: ca.x + c1.x, y: ca.y + c1.y };
   const h2 = { x: cb.x + c2.x, y: cb.y + c2.y };
-  const s = rectExit(a, h1);
-  const e = rectExit(b, h2);
+  const s = rectExit(a, h1, ca);
+  const e = rectExit(b, h2, cb);
   // 箭头方向：曲线在终点的切线（终点 - 第二个控制点）；控制点和终点重合时退到第一个控制点、起点
   let ux = e.x - h2.x;
   let uy = e.y - h2.y;
