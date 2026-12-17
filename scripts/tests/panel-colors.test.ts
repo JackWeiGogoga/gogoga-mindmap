@@ -1,0 +1,39 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { cardAccent, contrast, readableOn } from "../../src/panel-colors";
+import { customThemeCss, type CustomTheme, type TierStyle } from "../../src/custom-theme";
+
+type Rgb = [number, number, number];
+const rgb = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
+const mix = (c: Rgb, b: Rgb, k: number): Rgb => c.map((v, i) => v * k + b[i] * (1 - k)) as Rgb;
+
+test("自己设颜色的卡片：什么颜色上的文字对比度都不低于 4.5", () => {
+  for (let r = 0; r < 256; r += 15) for (let g = 0; g < 256; g += 15) for (let b = 0; b < 256; b += 15) {
+    const hex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+    assert.ok(contrast(rgb(hex), rgb(readableOn(hex))) >= 4.5, `${hex} ${readableOn(hex)}`);
+  }
+  assert.equal(readableOn("#fff"), "#1f1f1f");
+  assert.equal(readableOn("#3c3489"), "#ffffff");
+});
+
+test("自定义主题的卡片主色：跳过太浅的，深色下压暗到看得清", () => {
+  assert.equal(cardAccent([null, null]), null);
+  assert.equal(cardAccent(["#f4f4f5", "#3c3489", "#7f77dd"])?.light, "#3c3489");
+  assert.equal(cardAccent(["#ffffff", "#fafafa"])?.light, "#fafafa");
+  for (const c of ["#ffffff", "#ffd43b", "#ff0000", "#00ffff", "#101010"]) {
+    const a = cardAccent([c])!;
+    assert.ok(contrast(mix(rgb(a.light), [255, 255, 255], 0.3), [31, 31, 31]) >= 4.5, c);
+    assert.ok(contrast(mix(rgb(a.dark), [30, 30, 34], 0.5), [242, 242, 242]) >= 4.5, c);
+  }
+});
+
+test("自定义主题样式表带上卡片主色；算法里的底色、比例和 styles.css 一致", () => {
+  const tier: TierStyle = { fontSize: 14, bold: false, italic: false, color: "#26215c", fill: "#3c3489", underline: false, radius: 6, borderStyle: "none", borderWidth: 1, borderColor: "#534ab7", maxWidth: null, align: false, lineColor: "#7f77dd", lineWidth: 2 };
+  const theme: CustomTheme = { id: "custom-a", name: "t", base: "snow", edge: "elbow", sharp: false, dashed: false, branchColors: false, spacing: "normal", tiers: [tier, tier, tier, tier] };
+  const css = customThemeCss([theme]);
+  assert.match(css, /^\.gg-mm-root\[data-custom="custom-a"\] \{ --mm-card-accent: #3c3489; \}$/m);
+  assert.match(css, /^\.theme-dark \.gg-mm-root\[data-custom="custom-a"\] \{ --mm-card-accent: #[0-9a-f]{6}; \}$/m);
+  const sheet = readFileSync("styles.css", "utf8");
+  assert.deepEqual([...sheet.matchAll(/--mm-card-(?:base|mix): ([^;]+);/g)].map((m) => m[1]), ["#ffffff", "30%", "#1e1e22", "50%"]);
+});

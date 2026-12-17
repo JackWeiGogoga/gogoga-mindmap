@@ -66,6 +66,16 @@ body { --gg-mm-styles-loaded: 1; }
   --mm-c-pink: #f8b8da;
   --mm-c-gray: #dcdce2;
 
+  /* 框图的卡片：标题条是主色调淡，正文是白底 / 深底。比例和 src/panel-colors.ts 一致 */
+  --mm-card-base: #ffffff;
+  --mm-card-body: #ffffff;
+  --mm-card-mix: 30%;
+  --mm-card-accent: var(--mm-root-bg);
+  --mm-card-tint: color-mix(in srgb, var(--mm-card-accent) var(--mm-card-mix), var(--mm-card-base));
+  --mm-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  --mm-card-text-l: 0.4;
+  --mm-card-text-c: 0.2;
+
   /* 彩虹分支 */
   --mm-branch-0: #f76c6c;
   --mm-branch-1: #ffa36b;
@@ -104,6 +114,12 @@ body { --gg-mm-styles-loaded: 1; }
   --mm-c-purple: #5a3e82;
   --mm-c-pink: #7a3860;
   --mm-c-gray: #45454e;
+  --mm-card-base: #1e1e22;
+  --mm-card-body: #26262b;
+  --mm-card-mix: 50%;
+  --mm-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --mm-card-text-l: 0.9;
+  --mm-card-text-c: 0.1;
   --mm-branch-0: #e26262;
   --mm-branch-1: #e8955f;
   --mm-branch-2: #6fb88c;
@@ -865,45 +881,73 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-node.is-cell .mm-toggle { --mm-toggle-off: -8px; top: 50%; }
 .gg-mm-node.is-cell .mm-toggle::before { display: none; }
 /* ---------- 框图结构（layout-panels.ts） ----------
-   大框是连线下面的 rect；标题还是节点框，没有自己的底色；卡片借用 is-cell 撑到一列里最宽的那么宽 */
+   大框是连线下面的 rect，只有一条浅细线；标题还是节点框，没有自己的底色；
+   卡片借用 is-cell 撑到一列里最宽的那么宽，颜色是 canvas 写的 --mm-card-bg（cardColor）。
+   底色、文字带 !important：要盖过自定义主题和分支着色按层级写的规则，那些颜色是给实心底的节点配的 */
 .mm-panel {
-  fill: var(--mm-panel-color, var(--mm-line));
-  fill-opacity: 0.06;
-  stroke: var(--mm-panel-color, var(--mm-line));
-  stroke-opacity: 0.5;
+  fill: none;
+  stroke: var(--mm-panel-color, var(--mm-c-fg));
+  stroke-opacity: 0.18;
   stroke-width: 1;
 }
+.mm-panel.has-tint { stroke-opacity: 0.6; }
 .mm-panel.is-dragging { opacity: 0.35; }
-.mm-panel.is-drop-target { stroke: var(--mm-selection); stroke-opacity: 1; stroke-width: 2.5; }
+.mm-panel.is-drop-target { fill: var(--mm-selection); fill-opacity: 0.06; stroke: var(--mm-selection); stroke-opacity: 1; stroke-width: 2.5; }
+/* 标题文字的左边和框里卡片的左边对齐 */
 .gg-mm-root .gg-mm-node[data-panel="head"] {
-  padding: 4px 8px;
-  border: none;
+  padding: 4px 8px 4px 2px;
+  border: none !important;
+  font-weight: 600;
   border-radius: 6px;
 }
+.gg-mm-root .gg-mm-node[data-panel="head"].has-color:not([data-color="none"]) { padding-left: 8px; }
 .gg-mm-root .gg-mm-node[data-panel="head"]:not(.has-color) {
-  background: none;
-  color: var(--text-normal, #1f1f1f);
+  background: none !important;
+  color: var(--text-normal, #1f1f1f) !important;
 }
-.gg-mm-root .gg-mm-node[data-panel="head"].has-level-text:not(.has-color) { color: var(--mm-level); }
-.gg-mm-root .gg-mm-node[data-panel="card"] { padding: 6px 12px; border-radius: 6px; }
+.gg-mm-root .gg-mm-node[data-panel="head"].has-level-text:not(.has-color) { color: var(--mm-level) !important; }
+.gg-mm-root .gg-mm-node[data-panel="card"] {
+  padding: 6px 12px;
+  border-color: transparent !important;
+  border-radius: 6px;
+  background: var(--mm-card-bg) !important;
+  font-weight: 600;
+}
+.gg-mm-root .gg-mm-node[data-panel="card"]:not(.has-color) { color: var(--mm-c-fg) !important; }
+/* 层级色用在文字上：往主题的文字色靠，淡底上也看得清。能单独改亮度的浏览器保留原来的色相 */
+.gg-mm-root .gg-mm-node[data-panel="card"].has-level-text:not(.has-color) { color: color-mix(in srgb, var(--mm-level) 30%, var(--mm-c-fg)) !important; }
+@supports (color: oklch(from red l c h)) {
+  .gg-mm-root .gg-mm-node[data-panel="card"].has-level-text:not(.has-color) { color: oklch(from var(--mm-level) var(--mm-card-text-l) min(c, var(--mm-card-text-c)) h) !important; }
+}
 .gg-mm-root .gg-mm-node[data-panel].has-table { padding-left: 6px; padding-right: 6px; }
 .gg-mm-root .gg-mm-node.is-cell[data-panel]:not(.has-pdf-border):not(.is-hidden-node) {
-  outline: 1px solid color-mix(in srgb, var(--mm-line) 40%, transparent);
+  outline: 1px solid var(--mm-card-bg);
   outline-offset: -1px;
 }
 .gg-mm-root .gg-mm-node.is-cell[data-panel] { border-radius: 6px; }
 .gg-mm-root .gg-mm-node.is-cell[data-panel].has-panel-note { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* 阴影优先级压低：悬停、选中、搜索那一圈照旧盖过它。条件和 export.ts 的 CARD_SHADOW 一致 */
+.gg-mm-node:where([data-panel="card"]:not(.has-panel-note, .is-card-nofill)) { box-shadow: var(--mm-card-shadow); }
 .gg-mm-node[data-panel="head"] .mm-toggle::before { display: none; }
 .gg-mm-root .mm-note-card.is-panel-note {
   width: var(--mm-cell-w) !important;
   max-width: none !important;
   min-height: var(--mm-cell-h);
-  border-color: color-mix(in srgb, var(--mm-line) 40%, transparent);
+  border-color: var(--mm-card-bg);
   border-top: none;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-  background: var(--mm-bg, var(--background-primary, #fff));
+  border-radius: 0 0 6px 6px;
+  background: var(--mm-card-body);
+  box-shadow: var(--mm-card-shadow);
 }
+/* 大框自己的备注：和卡片正文一样的底，边线和大框一样淡 */
+.gg-mm-root .mm-note-card.is-frame-note {
+  border-color: color-mix(in srgb, var(--mm-note-color, color-mix(in srgb, var(--mm-c-fg) 45%, transparent)) 45%, transparent);
+  background: var(--mm-card-body);
+}
+.gg-mm-root .mm-note-card:is(.is-panel-note, .is-frame-note) .mm-note-card-fold { background: var(--mm-card-body); }
+/* 不填充的卡片：边线用中性的浅灰，和备注之间留一条线 */
+.gg-mm-root .gg-mm-node.is-cell[data-panel].is-card-nofill:not(.has-pdf-border):not(.is-hidden-node) { outline-color: color-mix(in srgb, var(--mm-line) 40%, transparent); }
+.gg-mm-root .mm-note-card.is-panel-note.is-card-nofill { border-color: color-mix(in srgb, var(--mm-line) 40%, transparent); }
 /* 表格、框图里不画概要，概要主题有节点框也藏起来 */
 .gg-mm-node.is-unplaced { display: none; }
 
@@ -2245,6 +2289,7 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 
 /* ---------- 彩虹：中心主题无底色，主主题用分支色 ---------- */
 .gg-mm-root[data-theme="rainbow"] {
+  --mm-card-accent: var(--mm-branch-4);
   --mm-root-bg: transparent;
   --mm-root-fg: var(--text-normal, #1f1f1f);
   --mm-root-size: 28px;
@@ -2258,6 +2303,7 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 
 /* ---------- 商务：深蓝中心，实心蓝主主题，直角折线 ---------- */
 .gg-mm-root[data-theme="business"] {
+  --mm-card-accent: var(--mm-main-bg);
   --mm-line: #64748b;
   --mm-root-bg: #1e3a5f;
   --mm-root-fg: #ffffff;
@@ -2314,6 +2360,7 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 
 /* ---------- 极简：黑白描边，发丝线 ---------- */
 .gg-mm-root[data-theme="mono"] {
+  --mm-card-accent: #71717a;
   --mm-line: #a1a1aa;
   --mm-root-bg: #18181b;
   --mm-root-fg: #fafafa;
@@ -2380,6 +2427,7 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 
 /* ---------- 线条：除中心主题外都是纯文字，统一细度的圆角折线 ---------- */
 .gg-mm-root[data-theme="line"] {
+  --mm-card-accent: #52525b;
   --mm-line: #52525b;
   --mm-root-bg: #e4e4e7;
   --mm-root-fg: #18181b;
@@ -2406,6 +2454,7 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
   --mm-toggle-border: #a1a1aa;
 }
 .theme-dark .gg-mm-root[data-theme="line"] {
+  --mm-card-accent: #73737d;
   --mm-line: #d4d4d8;
   --mm-root-bg: #52525b;
   --mm-root-fg: #fafafa;

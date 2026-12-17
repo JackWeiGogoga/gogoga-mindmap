@@ -28,6 +28,9 @@ export interface ExportOptions {
   embedFonts?: boolean;
 }
 
+/** 带阴影的框图卡片（styles.css 里同一个条件）：有备注时阴影归备注，不填充的没有 */
+const CARD_SHADOW = '[data-panel="card"]:not(.has-panel-note, .is-card-nofill)';
+
 const fontCssCache = new Map<string, Promise<string>>();
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -245,6 +248,9 @@ export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}):
   clone.querySelectorAll(".is-selected, .is-drop-target, .mm-rel-label.is-active").forEach((n) => {
     (n as HTMLElement).setCssStyles({ boxShadow: "none" });
   });
+  // 框图的卡片带一点阴影；只取卡片自己的，选中、搜索那圈不导出
+  const shadow = getComputedStyle(canvas.el).getPropertyValue("--mm-card-shadow").trim();
+  if (shadow) clone.querySelectorAll<HTMLElement>(`.gg-mm-node${CARD_SHADOW}, .mm-note-card.is-panel-note`).forEach((n) => n.setCssStyles({ boxShadow: shadow }));
   // 去掉类名让导出不依赖插件 CSS；但 MathJax 的字形靠 .mjx-cXXXX::before 的 content 规则，那一棵要保留
   clone.querySelectorAll("[class]").forEach((n) => {
     if (!n.closest("mjx-container")) n.removeAttribute("class");

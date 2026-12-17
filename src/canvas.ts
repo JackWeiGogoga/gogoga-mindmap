@@ -110,6 +110,7 @@ import {
   STRUCTURES,
   relayoutFloats,
 } from "./layout";
+import { readableOn } from "./panel-colors";
 import { outerBox, panelFrame, type PanelRole, panelRoles, solidBox } from "./layout-panels";
 import { panelDrop, panelStep } from "./panel-geometry";
 import { dropEmptyColors, type InlineFormat } from "./format";
@@ -2557,11 +2558,12 @@ export class MindMapCanvas {
           el.dataset.color = color;
         } else {
           el.style.setProperty("--mm-node-bg", color);
-          el.style.setProperty("--mm-node-fg", contrastText(color));
+          el.style.setProperty("--mm-node-fg", role === "card" ? readableOn(color) : contrastText(color));
           el.classList.add("has-custom-color");
         }
         el.classList.add("has-color");
       }
+      if (role === "card") this.setCardColor(el, node);
       // 按层级着色（设置里）：节点背景混一点这一层的颜色，自己设过颜色的节点不动
       const level = color ? null : (nodeDecor.levelColor?.(node.depth) ?? null);
       if (level) {
@@ -4520,6 +4522,7 @@ export class MindMapCanvas {
       for (const [k, v] of Object.entries(attrs)) if (rect.getAttribute(k) !== v) rect.setAttribute(k, v);
       const color = this.panelColor(p.node);
       if (rect.style.getPropertyValue("--mm-panel-color") !== color) rect.style.setProperty("--mm-panel-color", color);
+      rect.classList.toggle("has-tint", !!color);
       if (rect.style.display) rect.setCssStyles({ display: "" });
       rect.dataset.node = p.node.id;
       this.partOwner.set(rect, p.node.id);
@@ -4531,13 +4534,29 @@ export class MindMapCanvas {
     }
   }
 
-  /** 大框的颜色：自己设的 → 层级着色 → 分支色；都没有就是主题的线条色 */
+  /** 大框边线的颜色：自己设的 → 层级着色 → 分支色；都没有就是中性的浅灰（空串） */
   private panelColor(node: MindNode): string {
     if (node.color && node.color !== NO_FILL) return (COLOR_NAMES as readonly string[]).includes(node.color) ? `var(--mm-c-${node.color})` : node.color;
     const level = nodeDecor.levelTarget?.() === "text" ? null : (nodeDecor.levelColor?.(node.depth) ?? null);
     if (level) return level;
     const branch = this.branchById.get(node.id);
     return branch === undefined ? "" : `var(--mm-branch-${branch})`;
+  }
+
+  /** 框图卡片标题条的颜色：自己设的原样用，层级色、分支色调淡；都没有就是主题的主色调淡。own 传 false 时不看自己设的 */
+  private cardColor(node: MindNode, own = true): string {
+    if (own && node.color) return node.color === NO_FILL ? "transparent" : this.panelColor(node);
+    const level = nodeDecor.levelTarget?.() === "text" ? null : (nodeDecor.levelColor?.(node.depth) ?? null);
+    if (level) return `color-mix(in srgb, ${level} 30%, var(--mm-card-base))`;
+    const branch = this.branchById.get(node.id);
+    return branch === undefined ? "var(--mm-card-tint)" : `color-mix(in srgb, var(--mm-branch-${branch}) 45%, var(--mm-card-base))`;
+  }
+
+  /** 卡片和它下面的备注用同一个颜色（备注只用来画边线） */
+  private setCardColor(el: HTMLElement, node: MindNode): void {
+    const color = this.cardColor(node);
+    if (el.style.getPropertyValue("--mm-card-bg") !== color) el.style.setProperty("--mm-card-bg", color);
+    el.classList.toggle("is-card-nofill", node.color === NO_FILL);
   }
 
   /** 外框的 rect 和标题；layout.boxes 是由内向外，倒过来画让里层压在外层上面 */
@@ -8729,6 +8748,18 @@ export class MindMapCanvas {
         }
         return c;
       };
+      // 变量、color-mix 画布认不得，放到一个看不见的元素上换算成颜色值
+      const cssColor = (value: string) => {
+        let c = colors.get(value);
+        if (c === undefined) {
+          const probe = this.el.createDiv();
+          probe.setCssStyles({ display: "none", color: value });
+          c = getComputedStyle(probe).color || muted;
+          probe.remove();
+          colors.set(value, c);
+        }
+        return c;
+      };
       for (const p of layout.placed.values()) {
         const a = toMini(b, s, p.x, p.y, mm.o);
         const root = !p.node.parent;
@@ -8736,12 +8767,26 @@ export class MindMapCanvas {
         ctx.fillStyle = root ? muted : colorOf(this.branchById.get(p.node.id));
         const f = panelFrame(p);
         if (f) {
+          // 框图的大框：和画布上一样只有一条线，标题是框里的一小条
           const c = toMini(b, s, f.x, f.y, mm.o);
-          ctx.globalAlpha = 0.5;
-          ctx.strokeStyle = ctx.fillStyle;
+          const line = this.panelColor(p.node);
+          ctx.globalAlpha = line ? 0.7 : 0.35;
+          ctx.strokeStyle = line ? cssColor(line) : muted;
           ctx.lineWidth = 1;
           ctx.strokeRect(c.x, c.y, f.w * s, f.h * s);
-          ctx.globalAlpha = root ? 1 : 0.8;
+          ctx.globalAlpha = 0.5;
+          ctx.fillStyle = muted;
+        } else if (p.panel) {
+          // 卡片：和画布上的标题条同一个颜色；不填充的只画边
+          if (p.node.color === NO_FILL) {
+            ctx.globalAlpha = 0.5;
+            ctx.strokeStyle = muted;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(a.x, a.y, Math.max(1.5, p.w * s), Math.max(1.5, p.h * s));
+            continue;
+          }
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = cssColor(this.cardColor(p.node));
         }
         // 太小的节点至少画 1.5 像素，看得出有东西
         ctx.fillRect(a.x, a.y, Math.max(1.5, p.w * s), Math.max(1.5, p.h * s));
@@ -9128,6 +9173,7 @@ export class MindMapCanvas {
     probe.setCssStyles({ visibility: "hidden" });
     for (const k of ["depth", "branch", "panel"]) if (el.dataset[k] !== undefined) probe.dataset[k] = el.dataset[k];
     if (this.primary && !this.panelRole.has(this.primary) && isUnderlineAt(resolveTheme(this.opts.theme), Number(el.dataset.depth))) probe.classList.add("is-underline");
+    if (this.primary && this.panelRole.get(this.primary) === "card") probe.style.setProperty("--mm-card-bg", this.cardColor(this.primary, false));
     const c = getComputedStyle(probe).backgroundColor;
     probe.remove();
     return c;
@@ -9140,7 +9186,7 @@ export class MindMapCanvas {
     const b = this.nodebar?.querySelector<HTMLElement>(".mm-swatch.is-theme");
     const el = this.primary && this.els.get(this.primary.id);
     if (!b || !el) return;
-    const key = [el.dataset.depth, el.dataset.branch, el.dataset.panel, this.el.dataset.theme, this.el.dataset.custom, this.el.dataset.branchColors, this.el.doc.body.hasClass("theme-dark")].join("|");
+    const key = [el.dataset.depth, el.dataset.branch, el.dataset.panel, this.el.dataset.theme, this.el.dataset.custom, this.el.dataset.branchColors, this.el.doc.body.hasClass("theme-dark"), el.dataset.panel === "card" && this.primary ? this.cardColor(this.primary, false) : ""].join("|");
     if (key === this.themeSwatchKey && b.style.getPropertyValue("--swatch")) return;
     this.themeSwatchKey = key;
     b.style.setProperty("--swatch", this.themeFill());
@@ -15661,11 +15707,13 @@ export class MindMapCanvas {
       if (p.panel && !p.panel.frame) {
         el.style.setProperty("--mm-cell-w", `${round2(c.w)}px`);
         el.style.setProperty("--mm-cell-h", `${round2(c.h)}px`);
+        this.setCardColor(el, c.node);
         if (!this.noteNatural.has(el)) {
           this.noteNatural.set(el, { w: el.offsetWidth, h: el.offsetHeight });
           el.classList.add("is-panel-note");
         }
       } else if (this.noteNatural.delete(el)) el.classList.remove("is-panel-note");
+      el.classList.toggle("is-frame-note", !!p.panel?.frame);
       this.updateNoteFade(el);
       if (!c.far) continue;
       // 放到了整个分支下面：从节点底边竖一根细线下来，走节点靠里的一侧，不碰连向子节点的线

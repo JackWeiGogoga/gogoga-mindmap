@@ -8,6 +8,7 @@
  * 「同层对齐」靠量出来的宽度，CSS 做不到，由画布在布局时处理（alignedTiers）。
  */
 
+import { cardAccent } from "./panel-colors";
 import type { EdgeStyle, ThemeName } from "./theme";
 
 export type Spacing = "compact" | "normal" | "loose";
@@ -199,6 +200,12 @@ export function customThemeCss(themes: CustomTheme[]): string {
     if (th.canvasBg) {
       parts.push(`${sel} { --mm-bg: ${th.canvasBg}; }`);
       parts.push(`.theme-dark ${sel} { --mm-bg: ${darkVariant(th.canvasBg, "fill")}; }`);
+    }
+    // 框图的卡片按主题的主色调淡：中心主题的底色 → 主主题的底色 → 主主题的线条色
+    const accent = cardAccent([th.tiers[0]?.fill ?? null, th.tiers[1]?.fill ?? null, th.tiers[1]?.lineColor ?? null]);
+    if (accent) {
+      parts.push(`${sel} { --mm-card-accent: ${accent.light}; }`);
+      parts.push(`.theme-dark ${sel} { --mm-card-accent: ${accent.dark}; }`);
     }
     th.tiers.forEach((t, depth) => {
       parts.push(tierRules(sel, t, depth, th, false));
