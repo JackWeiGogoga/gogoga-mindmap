@@ -152,7 +152,7 @@ export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}):
   const oy = -bounds.y + pad;
   const { nodes, edges } = canvas.layers;
 
-  const boxes = [...edges.querySelectorAll<SVGRectElement>("rect.mm-box")]
+  const boxes = [...edges.querySelectorAll<SVGRectElement>("rect.mm-box, rect.mm-panel")]
     .filter((r) => r.style.display !== "none")
     .map((r) => {
       const cs = getComputedStyle(r);

@@ -2,7 +2,8 @@
  * 给一块内容找最近的空位（#64：右键转成自由主题后留在原地，会和补上来的节点、备注叠在一起）。
  * 纯计算：moving 是要摆的这一块，obstacles 是其他所有东西，都是画布坐标。
  */
-import type { Bounds, LayoutResult, Placed, Segment } from "./layout";
+import type { Bounds, LayoutResult, Segment } from "./layout";
+import { outerBox } from "./layout-panels";
 import type { MindNode } from "./model";
 
 /** 两块之间至少隔多远（和「在自由主题旁边再加一个」的间距一样） */
@@ -76,7 +77,7 @@ export function freeOffset(moving: readonly Bounds[], obstacles: readonly Bounds
 const segRect = (s: Segment): Bounds => ({ x: Math.min(s.x1, s.x2) - 2, y: Math.min(s.y1, s.y2) - 2, w: Math.abs(s.x1 - s.x2) + 4, h: Math.abs(s.y1 - s.y2) + 4 });
 
 /** 父节点到子节点的连线经过的那一块（两个框之间的空当） */
-function edgeRect(p: Placed, c: Placed): Bounds | null {
+function edgeRect(p: Bounds, c: Bounds): Bounds | null {
   const py = p.y + p.h / 2;
   const cy = c.y + c.h / 2;
   const px = p.x + p.w / 2;
@@ -108,10 +109,10 @@ export function splitLayout(layout: LayoutResult, nodes: ReadonlySet<MindNode>):
   const put = (n: MindNode, r: Bounds) => (mine(n) ? moving : obstacles).push({ x: r.x, y: r.y, w: r.w, h: r.h });
   const spines = [layout.spine, ...(layout.spines ?? [])].filter((s) => !!s);
   for (const p of layout.placed.values()) {
-    put(p.node, p);
+    put(p.node, outerBox(p));
     const parent = p.node.parent && layout.placed.get(p.node.parent.id);
-    if (!parent || layout.floating?.has(p.node) || spines.some((s) => s.segs.has(p.node.id))) continue;
-    const e = edgeRect(parent, p);
+    if (!parent || (p.panel && p.panel.root === parent.panel?.root) || layout.floating?.has(p.node) || spines.some((s) => s.segs.has(p.node.id))) continue;
+    const e = edgeRect(parent, outerBox(p));
     if (e && e.w > 0 && e.h > 0) put(p.node, e);
   }
   for (const list of [layout.notes, layout.callouts]) for (const c of list) put(c.node, c);

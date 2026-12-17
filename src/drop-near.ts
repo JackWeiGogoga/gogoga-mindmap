@@ -39,6 +39,7 @@ export function dropLink(a: Bounds, b: Bounds): { x1: number; y1: number; x2: nu
 export function dragEdgePath(parent: Placed, held: Placed, style: "curve" | "elbow" | "straight", radius: number): string {
   let side = held.side;
   if (side === "right" || side === "left") side = held.x + held.w / 2 >= parent.x + parent.w / 2 ? "right" : "left";
-  const child = { ...held, side };
+  // 占位块的大小是排版给的一张卡片，不带框图的大框
+  const child = { ...held, side, panel: undefined };
   return edgePath(edgeGeometry(parent, child), style, radius);
 }

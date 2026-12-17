@@ -7,6 +7,7 @@ import { t } from "./i18n";
 import { highlightColor } from "./format";
 import { IMAGE_MIN_WIDTH, isPdfCrop, mayBeMap, mediaKind, plainText, splitMarkers } from "./inline";
 import { floatDefault, type Structure } from "./layout";
+import { panelRoles } from "./layout-panels";
 import { NO_FILL, unescapeNote } from "./markdown";
 import { boxGroups, type BranchLayout, isFloatTopic, MindDoc, MindNode, numberLabel, ownLayout, summaryGroups } from "./model";
 import { TOKEN_RE } from "./tokens";
@@ -46,9 +47,11 @@ export interface XmindExportLost {
   /** 跨分支概要、框住几个自由主题的外框：XMind 没有 */
   summaries: number;
   frames: number;
+  /** 框图：没有核对过 XMind 里的对应结构，换成了逻辑图（整张图、分支、自由主题各算一处） */
+  panels: number;
 }
 
-const LOST_KEYS = ["moreImages", "images", "noteImages", "tables", "math", "media", "links", "summaries", "frames"] as const;
+const LOST_KEYS = ["moreImages", "images", "noteImages", "tables", "math", "media", "links", "summaries", "frames", "panels"] as const;
 
 /** 导出后提示里列的内容；都带过去了返回空串 */
 export function describeExportLost(lost: XmindExportLost): string {
@@ -74,6 +77,8 @@ const STRUCTURE_CLASS: Record<Structure, string> = {
   "fishbone-right": "org.xmind.ui.fishbone.rightHeaded",
   // 官方 xmind-model 的结构表里没有树状表格，这个标识没在 XMind 里核对过
   table: "org.xmind.ui.treetable",
+  // 没有核对过的对应结构，按逻辑图导出，导出后提示（XmindExportLost.panels）
+  panels: "org.xmind.ui.logic.right",
 };
 const classOf = (s: BranchLayout | Structure) => STRUCTURE_CLASS[s === "fishbone" ? "fishbone-left" : s];
 
@@ -271,7 +276,7 @@ export interface XmindExport {
 
 /** 整张图换成 XMind 的数据。隐藏的节点（%%hide%%）不带，和图上看到的一样 */
 export async function docToXmind(doc: MindDoc, opts: XmindExportOptions): Promise<XmindExport> {
-  const lost: XmindExportLost = { moreImages: 0, images: 0, noteImages: 0, tables: 0, math: 0, media: 0, links: 0, summaries: 0, frames: 0 };
+  const lost: XmindExportLost = { moreImages: 0, images: 0, noteImages: 0, tables: 0, math: 0, media: 0, links: 0, summaries: 0, frames: 0, panels: 0 };
   const resources = new Map<string, Uint8Array>();
   const thumb = opts.thumbWidth ?? 240;
   const maxWidth = opts.maxWidth ?? 800;
@@ -325,6 +330,7 @@ export async function docToXmind(doc: MindDoc, opts: XmindExportOptions): Promis
     return { id: newXmindId(), class: "topic", title, ...(f.href ? { href: f.href } : {}), ...(style ? { style } : {}) };
   };
 
+  const roles = panelRoles(doc.root, opts.structure);
   const build = async (node: MindNode): Promise<Json> => {
     const id = newXmindId();
     ids.set(node, id);
@@ -371,6 +377,8 @@ export async function docToXmind(doc: MindDoc, opts: XmindExportOptions): Promis
     if (isRoot) topic.structureClass = classOf(opts.structure);
     else if (own) topic.structureClass = classOf(own);
     else if (float) topic.structureClass = classOf(floatDefault(opts.structure));
+    // 一张框图只算一次：它的根在框图里，根的上级不在（自由主题各自是一张）
+    if (roles.has(node) && (float || !node.parent || !roles.has(node.parent))) lost.panels++;
     if (float) topic.position = { x: Math.round(node.float!.x), y: Math.round(node.float!.y) };
 
     const shown = node.children.filter((c) => !c.hidden);

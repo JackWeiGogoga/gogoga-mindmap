@@ -864,7 +864,47 @@ body { --gg-mm-styles-loaded: 1; }
 /* 折叠按钮压在格子朝子节点那条边线的正中，没有短线 */
 .gg-mm-node.is-cell .mm-toggle { --mm-toggle-off: -8px; top: 50%; }
 .gg-mm-node.is-cell .mm-toggle::before { display: none; }
-/* 表格里不画概要，概要主题有节点框也藏起来 */
+/* ---------- 框图结构（layout-panels.ts） ----------
+   大框是连线下面的 rect；标题还是节点框，没有自己的底色；卡片借用 is-cell 撑到一列里最宽的那么宽 */
+.mm-panel {
+  fill: var(--mm-panel-color, var(--mm-line));
+  fill-opacity: 0.06;
+  stroke: var(--mm-panel-color, var(--mm-line));
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+}
+.mm-panel.is-dragging { opacity: 0.35; }
+.mm-panel.is-drop-target { stroke: var(--mm-selection); stroke-opacity: 1; stroke-width: 2.5; }
+.gg-mm-root .gg-mm-node[data-panel="head"] {
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+}
+.gg-mm-root .gg-mm-node[data-panel="head"]:not(.has-color) {
+  background: none;
+  color: var(--text-normal, #1f1f1f);
+}
+.gg-mm-root .gg-mm-node[data-panel="head"].has-level-text:not(.has-color) { color: var(--mm-level); }
+.gg-mm-root .gg-mm-node[data-panel="card"] { padding: 6px 12px; border-radius: 6px; }
+.gg-mm-root .gg-mm-node[data-panel].has-table { padding-left: 6px; padding-right: 6px; }
+.gg-mm-root .gg-mm-node.is-cell[data-panel]:not(.has-pdf-border):not(.is-hidden-node) {
+  outline: 1px solid color-mix(in srgb, var(--mm-line) 40%, transparent);
+  outline-offset: -1px;
+}
+.gg-mm-root .gg-mm-node.is-cell[data-panel] { border-radius: 6px; }
+.gg-mm-root .gg-mm-node.is-cell[data-panel].has-panel-note { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.gg-mm-node[data-panel="head"] .mm-toggle::before { display: none; }
+.gg-mm-root .mm-note-card.is-panel-note {
+  width: var(--mm-cell-w) !important;
+  max-width: none !important;
+  min-height: var(--mm-cell-h);
+  border-color: color-mix(in srgb, var(--mm-line) 40%, transparent);
+  border-top: none;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  background: var(--mm-bg, var(--background-primary, #fff));
+}
+/* 表格、框图里不画概要，概要主题有节点框也藏起来 */
 .gg-mm-node.is-unplaced { display: none; }
 
 /* ---------- 工具栏 ---------- */
@@ -4573,9 +4613,11 @@ body.gg-mm-zen-app.is-hidden-frameless:not(.is-fullscreen) .workspace-tabs.mod-t
 /* 讲到的节点、上级、子节点正常显示，其余淡掉；全图时（is-present-all）全部正常 */
 .gg-mm-root.is-presenting .gg-mm-node,
 .gg-mm-root.is-presenting .mm-edge,
+.gg-mm-root.is-presenting .mm-panel,
 .gg-mm-root.is-presenting .mm-callout,
 .gg-mm-root.is-presenting .mm-note-card { transition: opacity 0.3s ease; }
 .gg-mm-root.is-presenting:not(.is-present-all) .gg-mm-node:not(.is-present-on),
+.gg-mm-root.is-presenting:not(.is-present-all) .mm-panel:not(.is-present-on),
 .gg-mm-root.is-presenting:not(.is-present-all) .mm-callout:not(.is-present-on),
 .gg-mm-root.is-presenting:not(.is-present-all) .mm-note-card:not(.is-present-on) { opacity: 0.14; }
 .gg-mm-root.is-presenting:not(.is-present-all) .mm-edge:not(.is-present-on) { opacity: 0.1; }

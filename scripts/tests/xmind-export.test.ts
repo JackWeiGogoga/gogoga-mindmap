@@ -115,12 +115,12 @@ test("备注里的格式、表格、代码", () => {
   assert.equal(noteToPlain('| 甲 | 乙 |\n| --- | --- |\n| 1 | **2** |\n<!-- gogoga-table: {"w":[1]} -->\n完'), "甲 | 乙\n1 | 2\n\n完");
 });
 
-test("每种结构导出再打开还是它（XMind 没有的纵向左、右、左右两侧换成交错）", async () => {
+test("每种结构导出再打开还是它（XMind 没有的纵向左、右、左右两侧换成交错，框图换成逻辑图）", async () => {
   for (const { id } of STRUCTURES) {
     const { out } = await run("# 根\n\n## 甲\n", { structure: id });
     const [sheet] = await parseXmind(packXmind(out));
     const back = /mindmap-structure: (\S+)/.exec(xmindSheetToMarkdown(sheet))?.[1];
-    const want: Partial<Record<Structure, Structure>> = { "timeline-v-left": "timeline-v-alt", "timeline-v-right": "timeline-v-alt", "timeline-v-both": "timeline-v-alt" };
+    const want: Partial<Record<Structure, Structure>> = { "timeline-v-left": "timeline-v-alt", "timeline-v-right": "timeline-v-alt", "timeline-v-both": "timeline-v-alt", panels: "logic-right" };
     assert.equal(back, want[id] ?? id);
   }
 });

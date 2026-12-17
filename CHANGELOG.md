@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- New structure: Nested boxes, for maps with many items such as a question bank. A topic with subtopics is a box with its title in the top-left corner; a topic without any, or a folded one, is a card; boxes sit inside boxes with no connecting lines. Items run down a column and then continue in the next one, and the number of columns is chosen for you, so the map no longer turns into one long strip. Expanded notes show right under the card's title. Pick it from the structure menu in the toolbar, More ▸ Branch structure, or the default structure setting; floating topics can use it too. Topics inside a box can't have their own structure yet, and callouts, boundaries and summaries aren't drawn there (they stay in the note); `.xmind` export uses a logic chart instead. In the note it's `mindmap-structure: panels` or `%%layout=panels%%`; if you sync across devices, update them all, since older versions don't know this marker and show it as plain text.
+
 ## [1.48.0] - 2026-12-17
 
 ### Improved

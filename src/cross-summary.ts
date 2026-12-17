@@ -7,6 +7,7 @@
  * 只支持逻辑图、思维导图、组织结构图、树形图这几种「一列（一排）堆叠」的排法；鱼骨图、时间轴先不做
  */
 import type { Bounds, LayoutResult, Size, Structure } from "./layout";
+import { outerBox } from "./layout-panels";
 import { isSummaryTopic, ownLayout, walkAll, walkMap, type MindNode } from "./model";
 
 export const XSUM_GAP = 10;
@@ -72,9 +73,20 @@ export function ownerStructure(n: MindNode, mapStructure: Structure): { owner: M
     if (own) return { owner: c, structure: own };
     if (!c.parent) return { owner: c, structure: mapStructure };
     // 自由主题跟着整张图：组织结构图、树形图照用，其余都按逻辑图排（见 layout.ts 的 addFloats）
-    if (c.float && !c.parent.parent) return { owner: c, structure: mapStructure === "org-down" || mapStructure === "tree-right" || mapStructure === "logic-left" ? mapStructure : "logic-right" };
+    if (c.float && !c.parent.parent) return { owner: c, structure: mapStructure === "org-down" || mapStructure === "tree-right" || mapStructure === "logic-left" || mapStructure === "panels" ? mapStructure : "logic-right" };
   }
   return { owner: n, structure: mapStructure };
+}
+
+/** n 在框图里面（框图的根不算）：里面设的别的结构不生效，所以只要有一个上级是框图就算 */
+function insidePanels(n: MindNode, mapStructure: Structure): boolean {
+  for (let c = n.parent; c; c = c.parent) {
+    const own = ownLayout(c);
+    if (own === "panels") return true;
+    if (!own && (!c.parent || (c.float && !c.parent.parent))) return mapStructure === "panels";
+    if (c.float && !c.parent?.parent) return false;
+  }
+  return false;
 }
 
 const STACKED = new Set(["logic-right", "logic-left", "mindmap", "org-down", "tree-right"]);
@@ -94,6 +106,8 @@ export function crossProblem(a: MindNode, b: MindNode, mapStructure: Structure):
     const sb = stepUnder(lca, b);
     if (sa?.float || sb?.float) return "float";
   }
+  // 框图里不画概要
+  if (insidePanels(a, mapStructure) || insidePanels(b, mapStructure)) return "structure";
   const { owner, structure } = ownerStructure(lca, mapStructure);
   if (owner === lca) return STACKED.has(structure) ? null : "structure";
   // 鱼骨图主骨上的那一层（鱼刺沿着骨头排）也不行；再往下就是普通的逻辑图排法
@@ -130,7 +144,7 @@ export function placeCrosses(
     if (arr) arr.push(b);
     else own.set(id, [b]);
   };
-  for (const p of r.placed.values()) put(p.node.id, p);
+  for (const p of r.placed.values()) put(p.node.id, outerBox(p));
   for (const c of r.callouts) put(c.node.id, c);
   for (const c of r.notes) put(c.node.id, c);
   // 自由主题外框不属于哪个分支

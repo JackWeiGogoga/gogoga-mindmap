@@ -65,9 +65,9 @@ function assignLayouts(root: MindNode, structure: Structure, seed: number): Mind
   const isAxis = (s: string) => s.startsWith("timeline-") || s.startsWith("fishbone");
   /** 子节点沿主轴排的节点（整图根是时间轴、鱼骨图，或分支设成了它们）：它的子节点是主主题，不能设 */
   const axisRoots = new Set<MindNode>(isAxis(structure) ? [root] : []);
-  /** 表格里面不再嵌别的结构（第一期）：设成表格的分支下面不抽 */
+  /** 表格、框图里面不再嵌别的结构（第一期）：设成它们的分支下面不抽 */
   const inTable = (n: MindNode) => {
-    for (let a = n.parent; a; a = a.parent) if (a.layout === "table" || (a === root && structure === "table")) return true;
+    for (let a = n.parent; a; a = a.parent) if (a.layout === "table" || a.layout === "panels" || (a === root && structure === "table")) return true;
     return false;
   };
   walk(root, (n) => {

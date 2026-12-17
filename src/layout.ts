@@ -15,11 +15,13 @@
  *   fishbone-*   鱼骨图：中心主题是鱼头（right 在右、left 在左），一条横向主骨通到鱼头；主主题挂在斜着的大骨末端，
  *                上下交替，第一个离鱼头最近；二级主题从大骨上横着伸出（小骨），三级以下挂在二级下面按树形图缩进
  *   table        表格（树状表格）：每个节点一个格子，第几级在第几列，不画连线（见 layout-table.ts）
+ *   panels       框图：有子主题的是带标题的大框，没有的是卡片，框里的子项分列排，不画连线（见 layout-panels.ts）
  */
 
 import { t } from "./i18n";
 import { boxGroups, type BranchLayout, isSummaryTopic, MindNode, ownLayout, type RelArrow, type RelShape, summaryGroups, visibleChildren, walkMap } from "./model";
 import { placeCrosses, type PlacedCross } from "./cross-summary";
+import { layoutPanels, outerBox, type PanelInfo, unmirrorPanels } from "./layout-panels";
 import { layoutTable } from "./layout-table";
 
 export type Structure =
@@ -37,7 +39,8 @@ export type Structure =
   | "timeline-v-both"
   | "fishbone-right"
   | "fishbone-left"
-  | "table";
+  | "table"
+  | "panels";
 /** label 是 getter：模块加载时界面语言还没定，用到时再取 */
 export const STRUCTURES: { id: Structure; readonly label: string }[] = [
   { id: "logic-right", get label() { return t("structure.logicRight"); } },
@@ -55,6 +58,7 @@ export const STRUCTURES: { id: Structure; readonly label: string }[] = [
   { id: "fishbone-right", get label() { return t("structure.fishboneRight"); } },
   { id: "fishbone-left", get label() { return t("structure.fishboneLeft"); } },
   { id: "table", get label() { return t("structure.table"); } },
+  { id: "panels", get label() { return t("structure.panels"); } },
 ];
 export function isFishbone(s: Structure): boolean {
   return s === "fishbone-right" || s === "fishbone-left";
@@ -160,6 +164,8 @@ export interface Placed {
    * 同一张表里的格子之间不画连线
    */
   cell?: string;
+  /** 框图结构里的标题或卡片：同一张框图里不画连线。大框的位置用 layout-panels.ts 的 panelFrame() 取 */
+  panel?: PanelInfo;
 }
 
 export interface Bounds {
@@ -270,6 +276,8 @@ export function branchStructure(layout: BranchLayout, leftward: boolean): { stru
   if (layout === "mindmap") return { structure: layout, leftward: false, toggle: "right" };
   // 表格：挂在父节点左边时整块镜像，根格子在最右边一列，往左长
   if (layout === "table") return { structure: layout, leftward, toggle: leftward ? "left" : "right" };
+  // 框图：整块贴着父节点那一侧放，里面不镜像；折叠按钮在标题右边
+  if (layout === "panels") return { structure: layout, leftward: false, toggle: "right" };
   return { structure: layout, leftward: false, toggle: layout === "org-down" || layout.startsWith("timeline-v") ? "down" : "right" };
 }
 
@@ -395,6 +403,7 @@ export function layoutTree(
   if (opts.structure === "logic-left") return layoutTree(root, measure, { ...opts, structure: "logic-right", leftward: true }, measureSummary, skip, measureCallout, measureNote);
   if (opts.structure === "org-up") return mirrorUp(layoutTree(root, measure, { ...opts, structure: "org-down", upward: true }, measureSummary, skip, measureCallout, measureNote), root);
   if (opts.structure === "table") return layoutTable(root, measure, !!opts.leftward, skip);
+  if (opts.structure === "panels") return layoutPanels(root, measure, opts, skip, measureNote);
   /** 根的子节点里去掉 skip 的；没有 skip 时原样返回，和以前完全一样 */
   const childrenOf = (p: MindNode): MindNode[] => (skip?.size && p === root ? p.children.filter((c) => !skip.has(c)) : p.children);
   const sizes = new Map<string, Size>();
@@ -631,7 +640,8 @@ export function layoutTree(
         moved.toggle = o.toggle;
         const edge = side === "right" ? o.rb.x + cx : side === "left" ? o.rb.x + o.rb.w + cx : side === "down" ? o.rb.y + cy : undefined;
         const at0 = side === "right" ? moved.x : side === "left" ? moved.x + moved.w : moved.y;
-        if (edge !== undefined && Math.abs(edge - at0) > 1) moved.entry = edge;
+        // 框图的连线直接接到大框边上（edgeGeometry），不用再接到里面的标题
+        if (edge !== undefined && Math.abs(edge - at0) > 1 && !moved.panel) moved.entry = edge;
       }
       placed.set(q.node.id, moved);
     }
@@ -720,7 +730,8 @@ export function layoutTree(
       const other = alt && i % 2 === 1;
       const up = horiz && other;
       const mirror = !horiz && (s === "timeline-v-left" || other);
-      const sub = layoutTree(c, measure, { ...opts, structure: horiz ? "tree-right" : both ? "mindmap" : "logic-right", bothSides: both, gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
+      const laid = layoutTree(c, measure, { ...opts, structure: horiz ? "tree-right" : both ? "mindmap" : "logic-right", bothSides: both, gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
+      const sub = mirror ? unmirrorPanels(laid) : laid;
       const own = (n: MindNode) => n === c;
       const mx = (x: number, w: number) => (mirror ? -(x + w) : x);
       const m = sub.placed.get(c.id)!;
@@ -734,12 +745,12 @@ export function layoutTree(
       // 只在 addRest 里改：写成 as，免得 TS 把它收窄成 null
       let rest = null as Bounds | null;
       let restLeft = null as Bounds | null;
-      const addRest = (b: Bounds) => {
-        const q = { x: mx(b.x, b.w), y: b.y, w: b.w, h: b.h };
+      const addRest = (b: Bounds) => addMirrored({ x: mx(b.x, b.w), y: b.y, w: b.w, h: b.h });
+      const addMirrored = (q: Bounds) => {
         if (both && q.x + q.w / 2 < 0) restLeft = union(restLeft, q);
         else rest = union(rest, q);
       };
-      for (const p of sub.placed.values()) if (!own(p.node)) addRest(p);
+      for (const p of sub.placed.values()) if (!own(p.node)) addMirrored(outerBox({ ...p, x: mx(p.x, p.w) }));
       for (const x of [...sub.callouts, ...subNotes]) if (!own(x.node)) addRest(x);
       for (const x of sub.boxes) addRest(x);
       for (const x of sub.summaries) {
@@ -872,7 +883,7 @@ export function layoutTree(
       let mainPart: Bounds = { x: m.x, y: m.y, w: m.w, h: m.h };
       for (const x of [...sub.callouts, ...sub.notes]) if (own(x.node)) mainPart = union(mainPart, x)!;
       let rest: Bounds | null = null;
-      for (const p of sub.placed.values()) if (!own(p.node)) rest = union(rest, p);
+      for (const p of sub.placed.values()) if (!own(p.node)) rest = union(rest, outerBox(p));
       for (const x of [...sub.callouts, ...sub.notes]) if (!own(x.node)) rest = union(rest, x);
       for (const x of sub.boxes) rest = union(rest, x);
       for (const x of sub.summaries) rest = union(union(rest, x.brace), x.label);
@@ -910,8 +921,8 @@ export function layoutTree(
       for (const p of sub.placed.values()) {
         const side: Side = own(p.node) ? (up ? "up" : "down") : p.node.parent === c ? "rib" : p.side;
         const inner = !own(p.node) && p.bone ? moveSeg(p.bone, (x) => x + restDx + sx, restDy) : undefined;
-        // 鱼头向右：二级主题的小骨从右边（靠斜骨那侧）接进来，折叠按钮放到左边
-        const toggle = side === "rib" && d < 0 ? ({ toggle: "left" } as const) : {};
+        // 鱼头向右：二级主题的小骨从右边（靠斜骨那侧）接进来，折叠按钮放到左边（框图的在框里标题右边，不用换）
+        const toggle = side === "rib" && d < 0 && !p.panel ? ({ toggle: "left" } as const) : {};
         const ent = own(p.node) ? moveEntry(p, (x) => x + mainDx + sx, mainDy) : moveEntry(p, (x) => x + restDx + sx, restDy);
         placed.set(p.node.id, { ...p, ...at(p, p.node), ...ent, side, ...toggle, ...(own(p.node) ? { bone } : inner ? { bone: inner } : {}) });
       }
@@ -1177,7 +1188,8 @@ export function layoutTree(
   function boundsOf(n: MindNode): Bounds | null {
     const p = placed.get(n.id);
     if (!p) return null;
-    let b: Bounds | null = union(union(union({ x: p.x, y: p.y, w: p.w, h: p.h }, calloutRects.get(n.id) ?? null), noteRects.get(n.id) ?? null), branchExtra.get(n.id) ?? null);
+    const o = outerBox(p);
+    let b: Bounds | null = union(union(union({ x: o.x, y: o.y, w: o.w, h: o.h }, calloutRects.get(n.id) ?? null), noteRects.get(n.id) ?? null), branchExtra.get(n.id) ?? null);
     for (const c of visibleChildren(n)) {
       const cb = boundsOf(c);
       subtree.set(c.id, cb);
@@ -1231,10 +1243,11 @@ export function layoutTree(
    * 把概要主题那棵小树挪到括号尖后面：右边（树形图同）左对齐、左边镜像、组织结构图放在括号下方；
    * 堆叠方向上以让出来的那一段为中心。返回它占的范围
    */
-  function placeTopic(run: Run, brace: Bounds, inner: Bounds, sub: LayoutResult): Bounds {
-    const sb = sub.bounds;
+  function placeTopic(run: Run, brace: Bounds, inner: Bounds, laid: LayoutResult): Bounds {
     const side = run.side;
     const mirror = side === "left";
+    const sub = mirror ? unmirrorPanels(laid) : laid;
+    const sb = sub.bounds;
     let dx: number;
     let dy: number;
     if (side === "down") {
@@ -1394,7 +1407,7 @@ export type LayoutArgs = Parameters<typeof layoutMap> extends [MindNode, ...infe
 
 /** 没设自己结构的自由主题按什么排：中心主题是这几种时跟着它，时间轴、鱼骨图、左右分布时是逻辑图 */
 export function floatDefault(map: Structure): Structure {
-  return map === "org-down" || map === "org-up" || map === "tree-right" || map === "logic-left" || map === "table" ? map : "logic-right";
+  return map === "org-down" || map === "org-up" || map === "tree-right" || map === "logic-left" || map === "table" || map === "panels" ? map : "logic-right";
 }
 
 /** 每个自由主题单独排成一棵小树，加进 main */
@@ -1409,8 +1422,9 @@ function addFloats(main: LayoutResult, floats: MindNode[], ...[measure, opts, me
     const left = opts.structure === "mindmap" && at.x < 0;
     const fl = ownLayout(f);
     const own = fl ? branchStructure(fl, left) : null;
-    const sub = layoutTree(f, measure, own ? branchOptions(opts, own) : { ...opts, structure, gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
+    const laid = layoutTree(f, measure, own ? branchOptions(opts, own) : { ...opts, structure, gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
     const mirror = !own && left;
+    const sub = mirror ? unmirrorPanels(laid) : laid;
     const dx = at.x;
     const dy = at.y;
     const mx = (x: number, w: number) => (mirror ? -(x + w) : x) + dx;
@@ -1517,7 +1531,7 @@ function mirrorUp(r: LayoutResult, root: MindNode): LayoutResult {
     }
     return undefined;
   };
-  for (const p of r.placed.values()) grow(inBlock(p.node), p);
+  for (const p of r.placed.values()) grow(inBlock(p.node), outerBox(p));
   for (const x of r.callouts) grow(inBlock(x.node), x);
   for (const x of r.notes) grow(inBlock(x.node), x);
   for (const x of r.boxes) grow(inBlock(x.start), x);
@@ -1543,7 +1557,7 @@ function mirrorUp(r: LayoutResult, root: MindNode): LayoutResult {
         const bb = blockBounds.get(b)!;
         const edge = flipY(bb) + bb.h;
         delete q.entry;
-        if (q.side === "up" && Math.abs(edge - (q.y + q.h + (q.stem ?? 0))) > 1) q.entry = edge;
+        if (q.side === "up" && !q.panel && Math.abs(edge - (q.y + q.h + (q.stem ?? 0))) > 1) q.entry = edge;
       }
       placed.set(p.node.id, q);
       continue;
@@ -1620,6 +1634,7 @@ export interface EdgeGeometry {
 }
 
 export function edgeGeometry(parent: Placed, child: Placed): EdgeGeometry {
+  if (child.panel?.frame) return frameEdge(parent, child);
   switch (child.side) {
     case "right":
       return { parent, child, x1: parent.x + parent.w, y1: parent.y + parent.h / 2, x2: child.x, y2: child.y + child.h / 2 };
@@ -1644,6 +1659,18 @@ export function edgeGeometry(parent: Placed, child: Placed): EdgeGeometry {
     case "rib":
       return ribGeometry(parent, child, child.y + child.h / 2);
   }
+}
+
+/**
+ * 连到框图的大框：左右接在框边的正中，上下接在框边的中间；树形图的竖干、鱼骨图的小骨从侧面接到标题那么高的地方
+ */
+function frameEdge(parent: Placed, child: Placed): EdgeGeometry {
+  const f = outerBox(child);
+  const at = { ...child, x: f.x, y: f.y, w: f.w, h: f.h, panel: undefined };
+  const ty = child.y + child.h / 2;
+  if (child.side === "rib") return ribGeometry(parent, at, ty);
+  const g = edgeGeometry(parent, at);
+  return child.side === "tree" || child.side === "tree-up" ? { ...g, y2: ty } : g;
 }
 
 /**

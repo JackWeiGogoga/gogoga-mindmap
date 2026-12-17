@@ -115,6 +115,7 @@ const en = {
   "xmind.export.links": "{n} link(s) to notes or files kept as text only",
   "xmind.export.summaries": "{n} summary(ies) across branches left out",
   "xmind.export.frames": "{n} boundary(ies) around floating topics left out",
+  "xmind.export.panels": "{n} nested-boxes layout(s) became a logic chart",
 
   // export.ts
   "export.readFailed": "Read failed",
@@ -142,6 +143,7 @@ const en = {
   "structure.fishboneRight": "Fishbone (head on the right)",
   "structure.fishboneLeft": "Fishbone (head on the left)",
   "structure.table": "Table",
+  "structure.panels": "Nested boxes",
   "theme.label": "{name} · {desc}",
   "theme.snow": "Snow",
   "theme.snow.desc": "Dark center, gray nodes",
@@ -409,6 +411,7 @@ const en = {
   "menu.branchLayoutRoot": "The central topic's structure is set from the toolbar",
   "menu.branchLayoutTopic": "Summary topics can't have their own structure",
   "menu.branchLayoutInTable": "Topics inside a table follow the table and can't have their own structure",
+  "menu.branchLayoutInPanels": "Topics inside nested boxes follow the boxes and can't have their own structure",
   "structure.fishbone": "Fishbone",
   "menu.attachFloat": "Attach to central topic",
   "menu.revealInMarkdown": "Show in Markdown",
@@ -1386,6 +1389,7 @@ const zh: Record<Key, string> = {
   "xmind.export.links": "{n} 个指向笔记或文件的链接只留文字",
   "xmind.export.summaries": "{n} 个跨分支概要没带上",
   "xmind.export.frames": "{n} 个自由主题的外框没带上",
+  "xmind.export.panels": "{n} 处框图换成了逻辑图",
 
   "export.readFailed": "读取失败",
   "export.nothing": "没有可导出的内容",
@@ -1411,6 +1415,7 @@ const zh: Record<Key, string> = {
   "structure.fishboneRight": "鱼骨图（鱼头向右）",
   "structure.fishboneLeft": "鱼骨图（鱼头向左）",
   "structure.table": "表格",
+  "structure.panels": "框图",
   "theme.label": "{name} · {desc}",
   "theme.snow": "雪松",
   "theme.snow.desc": "深色中心，灰底节点",
@@ -1673,6 +1678,7 @@ const zh: Record<Key, string> = {
   "menu.branchLayoutRoot": "中心主题的结构在工具栏里改",
   "menu.branchLayoutTopic": "概要主题不能单独设结构",
   "menu.branchLayoutInTable": "表格里的主题跟着表格排，不能单独设结构",
+  "menu.branchLayoutInPanels": "框图里的主题跟着框图排，不能单独设结构",
   "structure.fishbone": "鱼骨图",
   "menu.attachFloat": "挂回中心主题",
   "menu.revealInMarkdown": "在 Markdown 中定位",

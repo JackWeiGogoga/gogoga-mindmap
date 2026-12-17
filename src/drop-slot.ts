@@ -46,6 +46,7 @@ export function childSide(s: Structure): Side | null {
   switch (s) {
     case "logic-right":
     case "table":
+    case "panels":
       return "right";
     case "logic-left":
       return "left";
