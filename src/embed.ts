@@ -165,6 +165,7 @@ export class MindMapEmbed extends Component {
       this.ctx.containerEl.addClass("mm-file-embed");
       const wrap = this.ctx.containerEl.createDiv({ cls: "mm-codeblock" });
       this.wrap = wrap;
+      const hostPath = this.plugin.livePath(this.ctx.sourcePath);
       this.canvas = new MindMapCanvas(wrap, {
         virtualize: () => settings.virtualize !== false,
         structure: isStructure(structure) ? structure : settings.defaultStructure,
@@ -229,8 +230,9 @@ export class MindMapEmbed extends Component {
         onViewChange: (v) => {
           if (this.canvas?.hasUserView()) this.plugin.rememberEmbedView(this.zoomKey(), v);
         },
-        host: this.plugin.canvasHost(() => this.ctx.sourcePath, this, undefined, { mapPreview: !this.inNode }),
-        onOpenFile: () => void this.plugin.app.workspace.openLinkText(this.file.path, this.ctx.sourcePath),
+        // 宿主笔记改名、移动后嵌入不重画：用时取宿主现在的路径
+        host: this.plugin.canvasHost(hostPath, this, undefined, { mapPreview: !this.inNode }),
+        onOpenFile: () => void this.plugin.app.workspace.openLinkText(this.file.path, hostPath()),
         onLayout: (bounds) => {
           this.bounds = bounds;
           // 布局回调可能处在 ResizeObserver 链路里，推到下一帧再改高度
