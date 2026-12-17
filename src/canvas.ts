@@ -9777,13 +9777,13 @@ export class MindMapCanvas {
   /** 看大图：缩放、拖动，点空白处或按 Esc 关（见 image-viewer.ts） */
   private openLightbox(img: HTMLImageElement): void {
     if (this.lightbox) return;
-    // 这张脑图里的所有图按节点顺序排成一组：←/→、两边的箭头、左右滑切换
+    // 这张脑图里的所有图按节点顺序排成一组：←/→、箭头按钮、左右滑切换
     const all = [...this.el.querySelectorAll<HTMLImageElement>("img.mm-img")];
     const gallery = { items: all.map((x) => ({ src: x.dataset.full || x.currentSrc || x.src, alt: x.alt })), index: Math.max(0, all.indexOf(img)) };
     this.lightbox = openImageViewer(
       img,
       "mm-lightbox",
-      t("canvas.closeImage"),
+      { close: t("canvas.closeImage"), rotate: t("canvas.rotateImage") },
       () => {
         this.lightbox = null;
         // 画布正在销毁时（类名已经去掉）不抢焦点
