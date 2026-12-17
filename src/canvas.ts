@@ -1134,7 +1134,20 @@ export class MindMapCanvas {
 
   private pointers = new Map<number, { x: number; y: number }>();
   /** menuNode：右键按在这个节点上（拖动平移时鼠标已被画布接管，contextmenu 的 target 不再是节点，按下时先记住） */
-  private pan: { x: number; y: number; tx: number; ty: number; moved: boolean; onNode?: boolean; button?: number; menuNode?: MindNode } | null = null;
+  private pan: {
+    x: number;
+    y: number;
+    tx: number;
+    ty: number;
+    moved: boolean;
+    onNode?: boolean;
+    button?: number;
+    menuNode?: MindNode;
+    /** 触屏在展开的备注卡片上按下：从按到的元素到卡片，这次滑动可能交给其中能滚的那层 */
+    card?: HTMLElement[];
+    /** 这次滑动在滚卡片里的哪一层（开始挪动时按方向定下，之后不变）；没有就是平移画布 */
+    scroll?: { el: HTMLElement; top: number; left: number };
+  } | null = null;
   private pendingMenuNode: MindNode | null = null;
   /** 框选模式下右键按住拖动平移：macOS 按下就发 contextmenu，先存着，松开没拖动才弹菜单 */
   private pendingMenu: MouseEvent | null = null;
@@ -1166,6 +1179,8 @@ export class MindMapCanvas {
   private pendingSelectPath: string | null = null;
   /** 触屏：按住节点不动一段时间才进入拖拽，期间手指移动视为平移 */
   private touchPress: { node: MindNode; timer: number; ev: PointerEvent } | null = null;
+  /** 上一次在备注卡片里开始选字的时间（selectstart） */
+  private noteSelectAt = -Infinity;
   /** 触屏长按拖节点时系统又发来的 contextmenu：先存着，松手时没拖动才弹菜单，拖动了就作废（安卓长按到时会发，曾把拖动打断） */
   private touchMenu: { ev: MouseEvent; node: MindNode | null; x: number; y: number } | null = null;
   /** 正在拖的节点是触屏长按拖起来的（系统长按发的 contextmenu 的 button 是 2，靠它分不出来） */
@@ -1346,8 +1361,16 @@ export class MindMapCanvas {
         // 刚点了节点里的链接、在旁边分屏打开了笔记：脑图变窄，点的那个节点别被挤到看不见的地方（B站 13579abc_）
         const kept = this.linkNode && performance.now() < this.linkNode.until ? this.nodeById.get(this.linkNode.id) : null;
         if (kept) this.el.win.requestAnimationFrame(() => this.revealLinkNode(kept));
+        // 备注弹窗开着（手机、平板上双击备注编辑，弹出键盘画布变矮）：先不挪视口。
+        // 挪视口要 applyTransform，它会关掉弹窗，编辑框一闪就没了；弹窗关了以后下一次变尺寸再照常放回中间 / 自动适应
+        const holdView = !!this.popover?.isConnected;
+        if (holdView) {
+          this.liftPopover();
+          // 键盘是一点点升起来的，编辑器的光标也可能晚一点才放好：稍后再看一次
+          window.setTimeout(() => this.liftPopover(), 300);
+        }
         // 恢复的视口：按现在的大小把原来的中心放回中间（下面的重画会直接返回，所以放在前面）
-        if (this.viewAnchor) {
+        if (this.viewAnchor && !holdView) {
           this.applyViewAnchor();
           this.applyTransform();
         }
@@ -1358,7 +1381,7 @@ export class MindMapCanvas {
         if (!this.hasView && this.initialFit()) {
           this.hasView = true;
           this.refitSize = `${this.el.clientWidth}x${this.el.clientHeight}`;
-        } else this.autoRefitIfNeeded();
+        } else if (!holdView) this.autoRefitIfNeeded();
         // 从看不见变成看得见（后台标签页切过来、侧栏展开）：藏着的时候量的尺寸可能不准
         const visible = this.el.clientWidth > 0 && this.el.clientHeight > 0;
         if (visible && this.styleSizes) this.scheduleRestyle();
@@ -6727,15 +6750,40 @@ export class MindMapCanvas {
     this.applyTransform();
   }
 
-  private applyTransform(): void {
+  /** keepPopover：弹窗跟着画布一起挪了（见 liftPopover），这次不关它 */
+  private applyTransform(keepPopover = false): void {
     this.viewport.style.transform = `translate(${this.tx}px, ${this.ty}px) scale(${this.k})`;
     this.scheduleWindowCheck();
     this.placeMinimapFrame();
     this.updateZoomLabel();
     this.positionNodebar();
     this.positionMapReview();
-    this.closePopover();
+    if (!keepPopover) this.closePopover();
     this.opts.onViewChange?.(this.getViewState());
+  }
+
+  /**
+   * 画布变矮（手机、平板弹出键盘）时开着的备注弹窗：正在打字的那一行落到了下边外面（被键盘盖住），
+   * 把画布连同弹窗一起往上挪，挪到那一行露出来。没有编辑器的弹窗按顶上一小段算
+   */
+  private liftPopover(): void {
+    const pop = this.popover;
+    if (!pop?.isConnected) return;
+    const view = this.el.getBoundingClientRect();
+    if (!view.height) return;
+    const box = pop.getBoundingClientRect();
+    // 光标在哪：编辑器里的选区（光标）> 当前行 > 弹窗顶上一小段
+    const sel = this.el.win.getSelection();
+    const caret = sel?.rangeCount && pop.contains(sel.focusNode) ? sel.getRangeAt(0).getBoundingClientRect() : null;
+    const line = caret && caret.height ? caret : pop.querySelector(".cm-active-line")?.getBoundingClientRect();
+    const bottom = line && line.height ? line.bottom : Math.min(box.bottom, box.top + 48);
+    const need = bottom - (view.bottom - 8);
+    if (need <= 0) return;
+    this.stopPanAnim();
+    this.ty -= need;
+    pop.style.top = `${pop.offsetTop - need}px`;
+    this.applyTransform(true);
+    this.drawPopoverLink();
   }
 
   private updateZoomLabel(): void {
@@ -9072,12 +9120,10 @@ export class MindMapCanvas {
       this.downOnPreview = target.closest<HTMLElement>(".mm-map-preview")?.dataset.key ?? null;
       this.downOnImage = this.imageAt(target, ev.clientX, ev.clientY);
       const nodeEl = target.closest<HTMLElement>(".gg-mm-node");
+      // 触屏、触控笔按在节点上先不选中：滑动是平移画布，松手没挪动（轻点）或按住到时才算点了这个节点（iPad 反馈：按着文字滑出选中框）
+      const touchLike = ev.pointerType !== "mouse";
       // 点到节点（包括定位过来、已经选中的那个）：浮动工具栏照常出
-      if (nodeEl) this.setSearchQuiet(false);
-      if (nodeEl && this.quietSel) {
-        this.quietSel = false;
-        this.positionNodebar();
-      }
+      if (nodeEl && !touchLike) this.revealPressed();
       this.cancelTapCenter();
       // 第一根手指按下：之前记着的按点都是没收到松开的（iPhone 长按弹出菜单后，松手落在菜单上，画布收不到）。
       // 不清掉的话这一下会被当成双指缩放，点哪里都没反应、取消不了选中
@@ -9089,6 +9135,15 @@ export class MindMapCanvas {
         this.pan = null;
         this.pendingDrag = null;
         this.cancelTouchPress();
+        return;
+      }
+      // 触屏、触控笔在展开的备注卡片上滑：卡片里还能往这个方向滚就滚卡片，否则平移画布；不选中、不取消选中。
+      // 轻点、双击、长按选字照旧由卡片自己处理（这里不拿焦点、不捕获指针，点击还落在卡片上）
+      const card = touchLike && !nodeEl ? target.closest<HTMLElement>(".mm-note-card") : null;
+      if (card) {
+        const layers: HTMLElement[] = [];
+        for (let n: HTMLElement | null = target; n && card.contains(n); n = n.parentElement) layers.push(n);
+        this.pan = { x: ev.clientX, y: ev.clientY, tx: this.tx, ty: this.ty, moved: false, onNode: true, card: layers };
         return;
       }
       if (nodeEl) {
@@ -9113,22 +9168,9 @@ export class MindMapCanvas {
         this.closePopover();
         // 先拿焦点再选中：选中会通知分屏联动，联动见旁边的 Markdown 编辑器还有焦点会当成用户在那边打字、不跳过去
         this.el.focus({ preventScroll: true });
-        if (ev.shiftKey) {
-          if (!this.selectRange(node)) this.select(node, "add");
-        } else if (ev.metaKey || ev.ctrlKey) {
-          this.select(node, "toggle");
-          this.rangeAnchor = node.id;
-        } else if (!this.selected.has(node)) {
-          this.select(node, "replace");
-          this.rangeAnchor = node.id;
-        } else {
-          this.rangeAnchor = node.id;
-          // 点的是已经选中的节点（比如 Markdown 光标就在这一行，脑图跟着选中了它）：选中没变也照样通知，联动才会跳回去
-          this.setPrimary(node);
-          this.opts.onSelectionChange?.(this.primary, [...this.selected]);
-        }
-        if (ev.pointerType === "touch") {
-          // 触屏没有悬停，按住 400ms 不动才拖节点；一动就当作平移画布
+        if (!touchLike) this.pressSelect(node, ev);
+        if (touchLike) {
+          // 触屏没有悬停，按住 400ms 不动才拖节点；一动就当作平移画布（触控笔一样，不然笔一滑就把节点拖走了）
           this.cancelTouchPress();
           const timer = window.setTimeout(() => this.beginTouchDrag(), 400);
           this.touchPress = { node, timer, ev };
@@ -9209,7 +9251,20 @@ export class MindMapCanvas {
       const dx = ev.clientX - this.pan.x;
       const dy = ev.clientY - this.pan.y;
       if (!this.pan.moved && Math.hypot(dx, dy) < 3) return;
+      if (!this.pan.moved && this.pan.card) {
+        const sc = this.pan.card.find((n) => {
+          const cs = this.el.win.getComputedStyle(n);
+          return /auto|scroll/.test(cs.overflowX + cs.overflowY) && MindMapCanvas.canScroll(n, { deltaX: -dx, deltaY: -dy });
+        });
+        if (sc) this.pan.scroll = { el: sc, top: sc.scrollTop, left: sc.scrollLeft };
+      }
       this.pan.moved = true;
+      const scroll = this.pan.scroll;
+      if (scroll) {
+        scroll.el.scrollTop = scroll.top - dy;
+        scroll.el.scrollLeft = scroll.left - dx;
+        return;
+      }
       this.panTo(this.pan.tx + dx, this.pan.ty + dy);
     });
 
@@ -9245,8 +9300,11 @@ export class MindMapCanvas {
         if (ev.type === "pointerup" && (at.clientX !== ev.clientX || at.clientY !== ev.clientY)) this.updateDrag(ev);
         this.endDrag(ev.type === "pointerup");
       }
-      const touched = this.touchPress?.node ?? null;
+      const press = this.touchPress;
+      const touched = press?.node ?? null;
       this.cancelTouchPress();
+      // 触屏、触控笔轻点节点（没挪动、没按到时）：松手这时才选中
+      if (press && ev.type === "pointerup") this.touchPressSelect(press.node, press.ev);
       // 按表格角上的按钮没拖动：那是点开表格菜单，不算点了节点（不然连点两下会进编辑）
       const tapped = (this.pendingDrag?.carry?.kind === "table" ? null : this.pendingDrag?.node) ?? touched;
       this.pendingDrag = null;
@@ -9302,6 +9360,19 @@ export class MindMapCanvas {
     this.on(el, "pointerup", endPointer);
     this.on(el, "pointercancel", endPointer);
     this.on(el, "touchstart", (ev) => (this.touchTarget = ev.target), { capture: true, passive: true });
+    // 长按备注卡片里的字开始选字：这次触摸归系统选字，不再平移画布；记下时间，紧跟着来的长按菜单交给系统
+    this.on(
+      el,
+      "selectstart",
+      (ev) => {
+        if (!(ev.target instanceof Node)) return;
+        const at = ev.target instanceof Element ? ev.target : ev.target.parentElement;
+        if (!at?.closest(".mm-note-card")) return;
+        this.noteSelectAt = performance.now();
+        if (this.pan?.card) this.pan = null;
+      },
+      { capture: true },
+    );
 
     this.on(
       el,
@@ -9476,6 +9547,9 @@ export class MindMapCanvas {
       const target = ev.target as HTMLElement;
       if (target.closest(".gg-mm-toolbar, .mm-popover, .mm-nodebar, .gg-mm-search, .mm-menu, .mm-crumbs")) return;
       if (this.nativeTextMenu(ev)) return;
+      // 手机、平板上刚在备注卡片里长按选了字（手指已经松开）：安卓选完会再补一个 contextmenu，落在松手处的空白画布上，
+      // 别弹画布菜单盖住系统的复制菜单
+      if (!this.pointers.size && this.noteTextSelecting()) return;
       ev.preventDefault();
       if (this.opts.embedded) ev.stopPropagation();
       // 右键正按着、可能要拖动平移（macOS 按下就发 contextmenu）：等松开再决定弹不弹
@@ -12416,6 +12490,16 @@ export class MindMapCanvas {
     return this.touchUi() && !!(ev.target as HTMLElement | null)?.closest?.(".cm-editor, [contenteditable='true']");
   }
 
+  /** 手机、平板上正在（或刚刚长按）选备注卡片里的字 */
+  private noteTextSelecting(): boolean {
+    if (!this.touchUi()) return false;
+    if (performance.now() - this.noteSelectAt < 600) return true;
+    const sel = this.el.win.getSelection();
+    const a = sel && !sel.isCollapsed ? sel.anchorNode : null;
+    const at = a instanceof Element ? a : a?.parentElement;
+    return !!at && this.el.contains(at) && !!at.closest(".mm-note-card");
+  }
+
   private setSearchList(open: boolean): void {
     const s = this.search;
     if (!s) return;
@@ -13204,13 +13288,48 @@ export class MindMapCanvas {
     this.pointers.clear();
   }
 
-  /** 触屏按住到时：开始拖按着的节点 */
+  /** 按到节点（鼠标是按下时，触屏、触控笔是轻点松手或按住到时）：定位过来没出的浮动工具栏照常出 */
+  private revealPressed(): void {
+    this.setSearchQuiet(false);
+    if (this.quietSel) {
+      this.quietSel = false;
+      this.positionNodebar();
+    }
+  }
+
+  /** 点了节点：按修饰键选中（Shift 连选、⌘/Ctrl 增减、否则单选；点的是已选中的就只换主选中并通知联动） */
+  private pressSelect(node: MindNode, ev: PointerEvent): void {
+    if (ev.shiftKey) {
+      if (!this.selectRange(node)) this.select(node, "add");
+    } else if (ev.metaKey || ev.ctrlKey) {
+      this.select(node, "toggle");
+      this.rangeAnchor = node.id;
+    } else if (!this.selected.has(node)) {
+      this.select(node, "replace");
+      this.rangeAnchor = node.id;
+    } else {
+      this.rangeAnchor = node.id;
+      // 点的是已经选中的节点（比如 Markdown 光标就在这一行，脑图跟着选中了它）：选中没变也照样通知，联动才会跳回去
+      this.setPrimary(node);
+      this.opts.onSelectionChange?.(this.primary, [...this.selected]);
+    }
+  }
+
+  /** 触屏、触控笔按在节点上没挪动，轻点松手或按住到时：这时才算点了它 */
+  private touchPressSelect(node: MindNode, ev: PointerEvent): void {
+    if (!this.doc || !this.els.has(node.id)) return;
+    this.revealPressed();
+    this.pressSelect(node, ev);
+  }
+
+  /** 触屏按住到时：选中按着的节点，开始拖它 */
   private beginTouchDrag(): void {
     const tp = this.touchPress;
     if (!tp) return;
     window.clearTimeout(tp.timer);
     this.touchPress = null;
     this.pan = null;
+    this.touchPressSelect(tp.node, tp.ev);
     if (this.opts.editable && tp.node.depth > 0) {
       this.startDrag(tp.node, tp.ev);
       this.touchDrag = !!this.drag;
@@ -15131,8 +15250,11 @@ export class MindMapCanvas {
       const n = this.noteNode.get(el);
       if (n) this.toggleNoteCard(n);
     });
-    // 和标注一样不参与画布拖拽（里面的文字可以选中复制）；单击选中它所在的节点，双击编辑
-    el.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+    // 鼠标按在卡片上不参与画布拖拽（和标注一样，里面的文字可以拖选复制）；单击选中它所在的节点，双击编辑。
+    // 触屏、触控笔交给画布：在卡片上滑动是平移画布（或滚卡片），选字靠长按（iPad 反馈：备注上滑不动图）
+    el.addEventListener("pointerdown", (ev) => {
+      if (ev.pointerType === "mouse") ev.stopPropagation();
+    });
     el.addEventListener("click", (ev) => {
       ev.stopPropagation();
       // 背诵模式下点备注里遮住的高亮：揭开 / 盖回（卡片的点击不冒到画布，要自己转过去）
@@ -15152,7 +15274,8 @@ export class MindMapCanvas {
       if (n && this.opts.editable && !this.recite) this.editNoteCard(n, el, body ? this.noteSpot(body, ev, n) : undefined);
     });
     el.addEventListener("contextmenu", (ev) => {
-      if (this.nativeTextMenu(ev)) return ev.stopPropagation();
+      // 手机、平板上长按备注里的字：系统在选字，交给系统的复制菜单，不弹备注菜单
+      if (this.nativeTextMenu(ev) || this.noteTextSelecting()) return ev.stopPropagation();
       ev.preventDefault();
       ev.stopPropagation();
       const n = this.noteNode.get(el);
@@ -15354,7 +15477,7 @@ export class MindMapCanvas {
   }
 
   /** 滚轮在这个元素里还能不能往这个方向滚 */
-  private static canScroll(el: HTMLElement, ev: WheelEvent): boolean {
+  private static canScroll(el: HTMLElement, ev: { deltaX: number; deltaY: number }): boolean {
     if (Math.abs(ev.deltaY) >= Math.abs(ev.deltaX)) {
       if (el.scrollHeight <= el.clientHeight + 1 || !ev.deltaY) return false;
       return ev.deltaY < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1;
