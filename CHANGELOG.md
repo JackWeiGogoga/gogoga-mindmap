@@ -4,8 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.49.0] - 2026-12-18
+
 ### Added
 - New structure: Nested boxes, for maps with many items such as a question bank. A topic with subtopics is a box with its title in the top-left corner; a topic without any, or a folded one, is a card; boxes sit inside boxes with no connecting lines. Items run down a column and then continue in the next one, and the number of columns is chosen for you, so the map no longer turns into one long strip. Expanded notes show right under the card's title. Boxes are just a thin light outline, and each card's title bar is a light tint of the theme's main color: Rainbow and Forest follow the branch colors, and a topic with its own color uses that one. Pick it from the structure menu in the toolbar, More ▸ Branch structure, or the default structure setting; floating topics can use it too. Topics inside a box can't have their own structure yet, and callouts, boundaries and summaries aren't drawn there (they stay in the note); `.xmind` export uses a logic chart instead. In the note it's `mindmap-structure: panels` or `%%layout=panels%%`; if you sync across devices, update them all, since older versions don't know this marker and show it as plain text.
+- Relationships can now connect to boundaries: boundary to boundary, or between a boundary and a node. Right-click a boundary and choose **Add relationship**, or click its edge or title while connecting. Lines follow the boundary as it grows or moves and are removed with it. XMind imports keep relationships attached to boundaries too (#93). If you sync across devices, update them all, since editing in an older version may drop lines connected to boundaries.
 - Rotate an image while viewing it large (gogoga-image#16): a new button to the left of the close button turns it 90° clockwise per click, and you can still zoom and drag it afterwards. This only affects the current view: the image file isn't changed, and the rotation resets when you switch images or close the viewer.
 
 ### Improved
@@ -2009,7 +2012,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.48.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.49.0...HEAD
+[1.49.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.48.0...1.49.0
 [1.48.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.47.0...1.48.0
 [1.47.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.46.0...1.47.0
 [1.46.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.45.0...1.46.0

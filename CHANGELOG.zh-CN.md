@@ -4,8 +4,11 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.49.0] - 2026-12-18
+
 ### 新增
 - 新结构「框图」，适合题库这类条目很多的图：有子主题的主题是一个大框，标题在框内左上角；没有子主题的、折叠的是一张卡片；框里套框，没有连线。框里的内容先从上到下、再换到右边一列，列数自动定，不会排成很长一条。展开的备注直接显示在卡片标题下面。大框只有一条浅细线，卡片的标题条用主题的主色调淡；彩虹、森林按分支色，自己设了颜色的用自己的颜色。工具栏结构菜单、「更多 ▸ 分支结构」、默认结构设置里都能选，自由主题也能用。框里的主题暂时不能单独设结构，标注、外框、概要在框里不显示，内容都还在笔记里；导出 `.xmind` 时按逻辑图导出。记在笔记里是 `mindmap-structure: panels`、`%%layout=panels%%`；多台设备同步的话请都更新，旧版本不认识这个标记，会把它当普通文字。
+- 关联线可以连到外框了：框到框、节点到框、框到节点都行。右键外框选「添加关联线」，或连线时点外框的边或标题；外框变大、挪动时线跟着走，去掉外框时线一起去掉。从 XMind 导入时，连在外框上的关联线也不再丢（#93）。多台设备同步的话请都更新，在旧版本里编辑可能会丢掉连到外框的线。
 - 看大图时能临时旋转（gogoga-image#16）：右上角关闭按钮左边多了旋转按钮，点一下顺时针转 90°，转过以后照样能缩放、拖动。只是看的时候转，不改图片文件；切到别的图或关掉就恢复。
 
 ### 改进
@@ -2009,7 +2012,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.48.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.49.0...HEAD
+[1.49.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.48.0...1.49.0
 [1.48.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.47.0...1.48.0
 [1.47.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.46.0...1.47.0
 [1.46.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.45.0...1.46.0
