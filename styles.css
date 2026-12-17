@@ -1930,6 +1930,8 @@ body.gg-mm-outline-branch .mm-outline-row .mm-outline-chevron:not(.is-leaf) { co
 .gg-mm-root.is-toolbar-hidden > .gg-mm-toolbar:not(.gg-mm-toolbar-handle) { display: none; }
 .gg-mm-root.is-toolbar-hidden > .gg-mm-toolbar-handle { display: flex; }
 .gg-mm-toolbar-handle .mm-tool { width: 22px; height: 22px; }
+/* 手机上编辑节点、软键盘弹着（#92）：底部的工具栏和小把手都让开，不然被顶到键盘上方盖住编辑框；收起键盘、结束编辑就回来 */
+.gg-mm-root.is-kb-editing > .gg-mm-toolbar[data-pos="bottom"] { display: none !important; }
 /* 自动收起：工具栏还占着原来的位置（要量它在哪），只是看不见；小把手留着 */
 .gg-mm-root.is-toolbar-auto > .gg-mm-toolbar:not(.gg-mm-toolbar-handle) { transition: opacity 0.15s, visibility 0.15s; }
 .gg-mm-root.is-toolbar-auto:not(.is-toolbar-peek) > .gg-mm-toolbar:not(.gg-mm-toolbar-handle) { opacity: 0; visibility: hidden; pointer-events: none; }

@@ -1368,6 +1368,7 @@ export class MindMapCanvas {
         this.settleBottomInset();
         this.positionNodebar();
         this.scheduleMinimap();
+        this.updateKeyboardEditing();
       });
       this.ro.observe(this.el);
       this.noteRo = new ResizeObserver(() => this.scheduleReflow());
@@ -1378,6 +1379,22 @@ export class MindMapCanvas {
       const onFonts = () => this.scheduleSizeCheck();
       fonts.addEventListener("loadingdone", onFonts);
       this.sizeCheckCleanup = () => fonts.removeEventListener("loadingdone", onFonts);
+    }
+    // 软键盘弹出 / 收起：编辑中跟着让开、恢复工具栏（#92）。画布变矮变高时 ResizeObserver 会叫，另外两个来源：
+    // iOS 上键盘盖在网页上、画布大小不变，只有可见区域变矮；安卓收起键盘时，Obsidian 写回 --keyboard-height: 0 比画布变高晚
+    const doc = this.el.ownerDocument;
+    if (doc.body.classList.contains("is-mobile")) {
+      const onKb = () => {
+        if (this.editing || this.kbEditing) this.updateKeyboardEditing();
+      };
+      const vv = (doc.defaultView ?? window).visualViewport;
+      if (vv) {
+        vv.addEventListener("resize", onKb);
+        this.disposers.push(() => vv.removeEventListener("resize", onKb));
+      }
+      const mo = new MutationObserver(onKb);
+      mo.observe(doc.documentElement, { attributes: true, attributeFilter: ["style"] });
+      this.disposers.push(() => mo.disconnect());
     }
   }
 
@@ -7912,6 +7929,37 @@ export class MindMapCanvas {
     }
   }
 
+  /**
+   * 手机上软键盘弹着时，屏幕上看得见的最下沿（client 坐标）；没弹出（或不是手机）返回 null。
+   * 安卓上 Obsidian 写 --keyboard-height 并把整个界面缩短；iOS 上键盘盖在网页上面，按 --keyboard-height 或 visualViewport 变矮算
+   */
+  private keyboardTop(): number | null {
+    const doc = this.el.ownerDocument;
+    if (!doc.body.classList.contains("is-mobile")) return null;
+    const win = doc.defaultView ?? window;
+    const kb = parseFloat(win.getComputedStyle(doc.documentElement).getPropertyValue("--keyboard-height")) || 0;
+    const vv = win.visualViewport;
+    const vvBottom = vv ? vv.offsetTop + vv.height : win.innerHeight;
+    // 地址栏、取整这类一两像素的差不算键盘
+    if (kb < 1 && vvBottom > win.innerHeight - 40) return null;
+    return Math.min(vvBottom, win.innerHeight - kb);
+  }
+
+  private kbEditing = false;
+
+  /**
+   * 手机上编辑节点、软键盘弹着（#92）：底部工具栏（和收起后的小把手）先让开，免得被顶到键盘上方盖住编辑框；
+   * 编辑的节点挪回键盘上方看得见的地方。收起键盘、结束编辑就恢复，不动用户自己收起 / 展开工具栏的状态（只加一个类名）
+   */
+  private updateKeyboardEditing(): void {
+    const on = !!this.editing && this.keyboardTop() !== null;
+    if (on !== this.kbEditing) {
+      this.kbEditing = on;
+      this.el.classList.toggle("is-kb-editing", on);
+    }
+    if (on && this.editing) this.ensureVisible(this.editing);
+  }
+
   /** 画布旁边的面板底部被状态栏（手机上是导航栏）盖住多高 */
   coverOver(panel: HTMLElement): number {
     const r = panel.getBoundingClientRect();
@@ -11760,6 +11808,11 @@ export class MindMapCanvas {
         if (this.editing === node) this.updateFormatBar();
       });
     }
+    // 软键盘要过一会儿才弹出来；画布变矮时 ResizeObserver 会再叫，iOS 上画布不变，靠这里和 visualViewport 的 resize
+    this.updateKeyboardEditing();
+    if (this.el.ownerDocument.body.classList.contains("is-mobile")) {
+      for (const ms of [350, 700]) window.setTimeout(() => this.editing === node && this.updateKeyboardEditing(), ms);
+    }
   }
 
   /** 新节点的默认名字：主题1、主题2……，接着同级里已有的最大编号往下排 */
@@ -11790,6 +11843,7 @@ export class MindMapCanvas {
     this.nodeEditor?.destroy();
     this.nodeEditor = null;
     this.updateFormatBar();
+    this.updateKeyboardEditing();
     // 没改：进编辑时跨行的格式被拆好了（toEditableText），原样提交回来和原文写法不同但意思一样，照旧用原文，不算改动
     const text = cancel || raw === this.fromEdit(this.toEdit(node.text)) ? node.text : raw;
     // 新节点没写字就当没加；但编辑中贴了图片（进了备注）的要留着，不然图片就丢了
@@ -12531,7 +12585,10 @@ export class MindMapCanvas {
     if (!p) return;
     const m = 56;
     const cw = this.el.clientWidth;
-    const ch = this.el.clientHeight;
+    let ch = this.el.clientHeight;
+    // 手机上软键盘弹着：只算键盘上方看得见的那段（iOS 上键盘盖在画布上，画布本身不变矮）（#92）
+    const kbTop = this.editing ? this.keyboardTop() : null;
+    if (kbTop !== null) ch = Math.max(2 * m, Math.min(ch, kbTop - this.el.getBoundingClientRect().top));
     const shift = (lo: number, hi: number, max: number) => (hi - lo > max - 2 * m ? m - lo : lo < m ? m - lo : hi > max - m ? max - m - hi : 0);
     const dx = shift(this.tx + p.x * this.k, this.tx + (p.x + p.w) * this.k, cw);
     const dy = shift(this.ty + p.y * this.k, this.ty + (p.y + p.h) * this.k, ch);
