@@ -29,6 +29,15 @@ export function capHash(s: string): string {
   return h.toString(36);
 }
 
+/**
+ * 表注悬挂缩进（B 站 ZhangLe 2026-12-17）：表注第一行开头的「注:」「注：」「Note:」「Notes:」（大小写不论、冒号前后空格随意）
+ * 连同后面的空格一共几个字；不是这样开头、或者除了它没别的字的是 0。多行表注第二行起对齐到这几个字后面（obsidian/cap-align.ts 量宽度）
+ */
+export function hangPrefixLength(text: string): number {
+  const m = /^\s*(?:注|notes?)\s*[:：]\s*/i.exec(text);
+  return m && m[0].length < text.length ? m[0].length : 0;
+}
+
 /** 能加表标题、表注的表格：顶格的（列表、引用、callout 里的不管） */
 export function canCaption(b: TableBlock): boolean {
   return b.indent === "" && b.quote === 0 && b.owner === null && !b.callout;

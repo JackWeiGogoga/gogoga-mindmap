@@ -4254,6 +4254,12 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .markdown-source-view.mod-cm6 .cm-line.ggt-cap-note[style*="--ggt-cap-l"],
 .markdown-rendered .ggt-cap-title[style*="--ggt-cap-l"],
 .markdown-rendered .ggt-cap-note[style*="--ggt-cap-l"] { padding-inline-start: var(--ggt-cap-l) !important; padding-inline-end: var(--ggt-cap-r) !important; }
+/* 多行表注第一行以「注:」开头：第二行起（连同第一行折下来的）从「注:」后面开始（宽度由 cap-align.ts 量好写进 --ggt-cap-hang）。
+   实时预览每行一个 .cm-line：每行左边多空出这么宽，第一行再用负的首行缩进把「注:」拉回来（和 Obsidian 列表行一个做法）；
+   阅读视图整段一个 <p>、行间是 <br>：首行缩进只管第一排 */
+.markdown-source-view.mod-cm6 .cm-line.ggt-cap-note[style*="--ggt-cap-hang"] { padding-inline-start: calc(var(--ggt-cap-l, var(--ggt-cap-base, 0px)) + var(--ggt-cap-hang)) !important; }
+.markdown-source-view.mod-cm6 .cm-line.ggt-cap-note.ggt-cap-hang-first[style*="--ggt-cap-hang"] { text-indent: calc(-1 * var(--ggt-cap-hang)); }
+.markdown-rendered .ggt-cap-note[style*="--ggt-cap-hang"] > p { padding-inline-start: var(--ggt-cap-hang); text-indent: calc(-1 * var(--ggt-cap-hang)); }
 
 /* ---------- 卡片视图（#33）：每行一张卡片，只读。表格那些手柄、加号、选区都藏起来；一行几张按宽度自动排，最小宽度是注释里的 cw ---------- */
 .ggt .ggt-cards { display: none; }
