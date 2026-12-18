@@ -5,7 +5,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 ## [Unreleased]
 
 ### Added
-- New setting for expanded notes: show each one as a card together with its node. Under Settings ▸ Notes, **Expanded note style** has **Separate box** (the default, same as before) and **One card with the title**: the title becomes a light title bar as wide as the note, with the note attached right below it, like the cards in the Nested boxes structure. It works in every structure and for notes you keep shown, and open maps change right away. The bar is a light tint of the theme's main color or the branch color; a topic with its own color uses that one. Topics without an expanded note look the same as before. With subtopics, the note stays attached to its title and the subtopics move out of the way, instead of the note going below the whole branch.
+- New setting for expanded notes: show each one as a card together with its node. Under Settings ▸ Notes, **Expanded note style** has **Separate box** (the default, same as before) and **One card with the title**: the title becomes a light title bar as wide as the note, with the note attached right below it, like the cards in the Nested boxes structure. It works in every structure and for notes you keep shown, and open maps change right away. The bar is a light tint of the theme's main color or the branch color; a topic with its own color uses that one, and the central topic keeps its solid look. Topics without an expanded note look the same as before. With subtopics, the note stays attached to its title and the subtopics move out of the way, instead of the note going below the whole branch.
 
 ## [1.49.0] - 2026-12-18
 

@@ -963,6 +963,12 @@ body { --gg-mm-styles-loaded: 1; }
   max-width: none !important;
   border-radius: 6px 6px 0 0 !important;
 }
+/* 中心主题：标题照旧是实心主色、主题自己的边框和圆角，只是下面两个角改直、接上备注 */
+.gg-mm-root .gg-mm-node.is-cell.is-note-card[data-depth="0"]:not([data-panel]) {
+  border: var(--mm-root-border);
+  outline: none;
+  border-radius: var(--mm-root-radius) var(--mm-root-radius) 0 0 !important;
+}
 /* 彩虹主题深色下主主题固定用浅色文字：自己设了颜色的标题条照底色选文字，不然浅底上看不清 */
 .gg-mm-root .gg-mm-node[data-depth][data-panel].is-note-card.has-color:not([data-color="none"]) { color: var(--mm-node-fg); }
 /* 折叠按钮朝下时挂在整张卡片的底边 */

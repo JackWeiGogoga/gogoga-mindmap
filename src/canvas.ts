@@ -3122,7 +3122,7 @@ export class MindMapCanvas {
         if (!el) return null;
         const size = this.noteNatural.get(el) ?? { w: el.offsetWidth, h: el.offsetHeight };
         // offsetWidth 会把零点几像素抹掉：卡片按这个数定宽，少一点备注最后一个字就折到下一行、盖住下面的卡片
-        return this.roleOf(n) ? { w: size.w + 1, h: size.h } : size;
+        return this.roleOf(n) || this.noteCards.has(n) ? { w: size.w + 1, h: size.h } : size;
       },
     ];
     this.layout = layoutMap(base, ...this.layoutArgs);
@@ -9122,7 +9122,7 @@ export class MindMapCanvas {
           ctx.strokeRect(c.x, c.y, f.w * s, f.h * s);
           ctx.globalAlpha = 0.5;
           ctx.fillStyle = muted;
-        } else if (p.panel || p.card !== undefined) {
+        } else if (p.panel || (p.card !== undefined && !this.isCenter(p.node))) {
           // 卡片：和画布上的标题条同一个颜色；不填充的只画边
           if (p.node.color === NO_FILL) {
             ctx.globalAlpha = 0.5;
@@ -15750,7 +15750,12 @@ export class MindMapCanvas {
 
   /** 节点按框图的大框标题还是卡片画；都不是（普通节点）返回 undefined。标题和备注连成一张卡片的节点和框图的卡片同一套样式 */
   private roleOf(node: MindNode): PanelRole | undefined {
-    return this.panelRole.get(node) ?? (this.noteCards.has(node) ? "card" : undefined);
+    return this.panelRole.get(node) ?? (this.noteCards.has(node) && !this.isCenter(node) ? "card" : undefined);
+  }
+
+  /** 图上的中心主题（聚焦时是聚焦的那个）：和备注连成卡片时标题照旧是实心主色，不换成浅色标题条 */
+  private isCenter(node: MindNode): boolean {
+    return node === (this.focusRoot ?? this.doc?.root);
   }
 
   /** 这个节点的备注现在要展开在图上的内容；收着的、没有可显示的返回空串。表格的格子挨在一起，备注不展开，点图标弹窗看 */
