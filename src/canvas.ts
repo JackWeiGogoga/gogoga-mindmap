@@ -2036,6 +2036,7 @@ export class MindMapCanvas {
     this.toolbarPos = pos;
     this.el.dataset.toolbar = pos;
     if (this.toolbar) this.toolbar.dataset.pos = pos;
+    this.updateSideInset();
     this.scheduleMinimap();
     this.updateToolbarHideIcons();
     // 弹出方向变了，工具栏上的提示要重新应用
@@ -7529,6 +7530,8 @@ export class MindMapCanvas {
       // 一个看得见的按钮都没有（嵌入的自定义里全关了）：整条工具栏不显示，免得留一个空框
       const empty = !kids.some((k) => !k.classList.contains("mm-tool-sep") && !k.classList.contains("is-hidden"));
       if (bar.classList.contains("is-empty") !== empty) bar.classList.toggle("is-empty", empty);
+      // 按钮随内容显示 / 隐藏，整条变高或变矮时也要重新量，不只等窗口变大小
+      this.updateSideInset();
     };
     tidy();
     new MutationObserver(tidy).observe(bar, { subtree: true, attributes: true, attributeFilter: ["class"] });
@@ -7537,6 +7540,7 @@ export class MindMapCanvas {
     this.updateToolbarHideIcons();
     this.updateZoomLabel();
     this.syncToolbarAuto();
+    this.updateSideInset();
   }
 
   /** 收起 / 展开按钮的箭头朝工具栏贴着的那条边：在底部时收起朝下、把手朝上 */
@@ -7573,6 +7577,8 @@ export class MindMapCanvas {
     if (hidden === this.toolbarHidden) return;
     this.toolbarHidden = hidden;
     this.el.classList.toggle("is-toolbar-hidden", hidden && !this.isToolbarAuto());
+    // 收着时量不到工具栏，展开后再量一次要不要让开状态栏
+    if (!hidden) this.updateSideInset();
     this.closePopover();
     if (fromUser) this.opts.onToolbarHiddenChange?.(hidden);
   }
@@ -8436,6 +8442,46 @@ export class MindMapCanvas {
       else this.el.style.removeProperty("--mm-bottom-inset");
       this.scheduleMinimap();
     }
+    this.updateSideInset();
+  }
+
+  /**
+   * 左右两侧的竖排工具栏：居中摆着会被右下角的状态栏（手机上是底部导航栏）压到时，底边抬到它上面，
+   * 高度不足先收紧间距和留白，不缩小按钮；仍放不下时在剩下的高度里滚动。空间够用就照旧居中。
+   * 变量写在工具栏自己身上，别挂画布上（改一次所有节点都要重算样式）
+   */
+  private updateSideInset(): void {
+    const bar = this.toolbar;
+    if (!bar) return;
+    const wasCompact = bar.hasAttribute("data-compact");
+    const scrollTop = bar.scrollTop;
+    // 先量原间距需要的高度，再决定是否收紧。用 data 属性，不触发整理按钮的 class 观察器；
+    // 不能按收紧后的高度决定，否则刚放得下就会恢复原间距、来回切换。
+    bar.removeAttribute("data-compact");
+    let v = "";
+    if (!this.opts.embedded && (this.toolbarPos === "left" || this.toolbarPos === "right")) {
+      const b = bar.getBoundingClientRect();
+      const cover = b.width > 0 ? this.bottomCover(b.left, b.right) : 0;
+      if (b.width > 0) {
+        const h = this.el.clientHeight;
+        const gap = cover > 0 ? Math.round(cover + 8) : 12;
+        const normal = bar.scrollHeight + bar.offsetHeight - bar.clientHeight;
+        if (normal > h - 12 - gap) bar.dataset.compact = "";
+        // 按钮全摆出来要多高（滚动时 scrollHeight 也是全高），加上边框
+        const natural = bar.scrollHeight + bar.offsetHeight - bar.clientHeight;
+        if (cover > 0 && h / 2 + natural / 2 > h - gap) v = `${gap}px`;
+      }
+    }
+    bar.scrollTop = scrollTop;
+    if (bar.style.getPropertyValue("--mm-side-inset") === v) {
+      if (wasCompact !== bar.hasAttribute("data-compact")) this.scheduleMinimap();
+      return;
+    }
+    bar.classList.toggle("is-above-status", !!v);
+    if (v) bar.style.setProperty("--mm-side-inset", v);
+    else bar.style.removeProperty("--mm-side-inset");
+    // 小地图、适应画布按工具栏的位置让开
+    this.scheduleMinimap();
   }
 
   /**
@@ -9879,8 +9925,8 @@ export class MindMapCanvas {
       el,
       "wheel",
       (ev) => {
-        // 备注弹窗、链接补全这类菜单自己能滚，滚轮留给它们，不拿去平移缩放画布；缩略图上滚轮也不动画布
-        if ((ev.target as HTMLElement).closest(".mm-popover, .mm-menu, .mm-minimap")) {
+        // 工具栏、备注弹窗、链接补全这类菜单自己能滚；到头以后也不平移缩放画布。缩略图上滚轮也不动画布
+        if ((ev.target as HTMLElement).closest(".gg-mm-toolbar, .mm-popover, .mm-menu, .mm-minimap")) {
           if (this.opts.embedded) ev.stopPropagation();
           return;
         }
