@@ -1,0 +1,34 @@
+--- a/t_notespanel.py
++++ b/t_notespanel.py
+@@ -3,6 +3,7 @@
+ import sys,os,time,json,base64; sys.path.insert(0,"/Users/jackwei/data/obsidian-projects/gogoga/e2e/mindmap")
+ import reg
+ from reg import *
++print("DIAG notespanel window", ev('JSON.stringify((()=>{const w=require("@electron/remote").getCurrentWindow();return {vault:app.vault.getName(),outer:w.getSize(),inner:[innerWidth,innerHeight],zoom:w.webContents.getZoomFactor()}})())')) # sideinset-window-probe
+ reg.SRC='''---
+ mindmap: true
+ ---
+@@ -131,7 +132,16 @@
+       const sb=document.querySelector(".status-bar");const st=sb&&sb.offsetWidth&&getComputedStyle(sb).display!=="none"?R(sb):null;out.st=st;
+       for(const e of root.querySelectorAll(".gg-mm-toolbar,.mm-minimap,.mm-crumbs,.gg-mm-search")){const r=R(e);if(r.r-r.l<1||getComputedStyle(e).visibility==="hidden")continue;out.n++;const k=e.className;
+         if(hit(r,pan))out.bad.push([k,"panel"]);if(hit(r,grip))out.bad.push([k,"grip"]);if(r.l<c.l-.5||r.r>c.r+.5||r.b>c.b+.5||r.t<c.t-.5)out.bad.push([k,"out"]);if(st&&hit(r,st))out.bad.push([k,"status"])}
+-      for(const b of root.querySelectorAll(".gg-mm-toolbar:not(.gg-mm-toolbar-handle) .mm-tool")){const r=R(b);if(r.r-r.l<1)continue;const e=document.elementFromPoint((r.l+r.r)/2,(r.t+r.b)/2);if(e&&!b.contains(e)&&!e.closest(".gg-mm-toolbar"))out.bad.push([b.dataset.tool,"covered",(x=>{const a=[];for(;x&&a.length<4;x=x.parentElement)a.push(x.tagName+"."+(x.className.baseVal??x.className));return a.join("<")})(e)])}
++      // 每个按钮滚到工具栏内再查命中；外框与状态栏是否重叠仍按上面的检查。
++      for(const b of root.querySelectorAll(".gg-mm-toolbar:not(.gg-mm-toolbar-handle) .mm-tool")){
++        const bar=b.closest(".gg-mm-toolbar"),saved=bar.scrollTop;let r=R(b);if(r.r-r.l<1)continue;
++        const br=R(bar),top=br.t+bar.clientTop,bottom=top+bar.clientHeight;
++        bar.scrollTop+=Math.min(0,r.t-top)+Math.max(0,r.b-bottom);r=R(b);
++        if(r.t<top-.5||r.b>bottom+.5)out.bad.push([b.dataset.tool,"clipped"]);
++        const e=document.elementFromPoint((r.l+r.r)/2,(r.t+r.b)/2);
++        if(!e||!b.contains(e))out.bad.push([b.dataset.tool,"covered",e?.className]);
++        bar.scrollTop=saved;
++      }
+       return out})()'''%V)
+     g=geo(); check("默认在左边", g["pan"]["l"]<=g["view"]["l"]+1 and g["c"]["l"]>=g["pan"]["r"]-1, g)
+     tap(q(".mm-outline-side")); time.sleep(.5); g=geo()
+@@ -189,4 +199,5 @@
+     h=J('(()=>{const a=%s.getBoundingClientRect();return [...%s.containerEl.querySelectorAll(".mm-outline-tab,.mm-outline-tools button")].every(b=>{const r=b.getBoundingClientRect();return !r.width||(r.right<=a.right+.5&&b.scrollWidth<=b.clientWidth+1)})})()'%(q(".mm-outline-header"),V)); check("最窄 180：标签和按钮都放得下", h, h); tab("outline"); shot("narrow")
+ finally:
+     ev('(async()=>{const p=%s;Object.assign(p.settings,%s);p.fileState.set("noteCards",%s,undefined);p.fileState.set("notesExpanded",%s,undefined);const v=%s;if(v.outline)v.closeOutline();v.outlineTab="outline";p.setOutlineSide(p.settings.outlineSide);p.applyToolbarPosition();await p.saveSettings();return 1})()'%(P,json.dumps(KEEP),json.dumps(F),json.dumps(F),V))
++print("DIAG notespanel window", ev('JSON.stringify((()=>{const w=require("@electron/remote").getCurrentWindow();return {vault:app.vault.getName(),outer:w.getSize(),inner:[innerWidth,innerHeight],zoom:w.webContents.getZoomFactor()}})())')) # sideinset-window-probe
+ passed=sum(1 for _,o in results if o); print("RESULT",passed,"/",len(results))

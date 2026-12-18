@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Fixed
+- In short windows, vertical toolbars now stay above Obsidian's status bar when it would cover their bottom edge, on either side of the map. Buttons scroll within the available height; scrolling over the toolbar keeps the map still. With enough room, the toolbar stays centered as before.
+
 ## [1.49.0] - 2026-12-18
 
 ### Added
