@@ -2064,6 +2064,11 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 .gg-mm-toolbar[data-pos="right"] { right: 12px; }
 .gg-mm-toolbar[data-pos="left"] .mm-tool-sep,
 .gg-mm-toolbar[data-pos="right"] .mm-tool-sep { width: 18px; height: 1px; margin: 4px 0; }
+/* 高度不足时先省下间距和留白，图标、按钮点击区保持原大小；仍放不下再滚动 */
+.gg-mm-toolbar[data-compact][data-pos="left"],
+.gg-mm-toolbar[data-compact][data-pos="right"] { gap: 1px; padding-block: 4px; }
+.gg-mm-toolbar[data-compact][data-pos="left"] .mm-tool-sep,
+.gg-mm-toolbar[data-compact][data-pos="right"] .mm-tool-sep { margin-block: 2px; }
 .gg-mm-toolbar[data-pos="left"] .mm-zoom-label,
 .gg-mm-toolbar[data-pos="right"] .mm-zoom-label { min-width: 0; width: 34px; padding: 0; font-size: 11px; }
 /* 工具栏在上方时，搜索栏让到下方 */

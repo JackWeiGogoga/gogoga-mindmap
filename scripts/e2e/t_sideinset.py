@@ -16,7 +16,8 @@ def maps():
       const sb=document.querySelector('.status-bar'),s=R(sb);
       return app.workspace.getLeavesOfType('mindmap').map(l=>{const c=l.view.canvas,bar=c.el.querySelector('.gg-mm-toolbar:not(.gg-mm-toolbar-handle)'),r=R(c.el),b=R(bar);
         return {root:r,bar:b,status:s,under:s.l<b.r&&s.r>b.l&&s.t<r.b&&s.b>r.t,
-          overlap:s.l<b.r&&s.r>b.l&&s.t<b.b&&s.b>b.t,scroll:bar.scrollTop,full:bar.scrollHeight,client:bar.clientHeight,view:c.getViewState()}})''')
+          overlap:s.l<b.r&&s.r>b.l&&s.t<b.b&&s.b>b.t,scroll:bar.scrollTop,full:bar.scrollHeight,client:bar.clientHeight,
+          compact:bar.hasAttribute('data-compact'),gap:getComputedStyle(bar).rowGap,view:c.getViewState()}})''')
 def wheel(index, dy):
     a = maps()[index]["bar"]
     cdp("Input.dispatchMouseEvent", type="mouseWheel", x=(a["l"]+a["r"])/2, y=(a["t"]+a["b"])/2, deltaX=0, deltaY=dy)
@@ -60,9 +61,20 @@ try:
         ev('(()=>{window.__sideinsetButtons.forEach(e=>e.classList.remove("is-hidden"));return 1})()')
         time.sleep(.5); safe("buttons restored "+side)
     ev('(()=>{document.getElementById("sideinset-status").remove();return 1})()'); remeasure()
+    # Extra optional buttons can still need scrolling after the spacing is tightened.
+    pos("right")
+    ev('(()=>{const p=%s;p.settings.toolbarLayout=["rel","nodebar"];app.workspace.getLeavesOfType("mindmap").forEach(l=>l.view.canvas.refreshBars());return 1})()' % P)
+    time.sleep(.5); safe("extra buttons right"); a=maps()[0]
+    check("extra buttons keep scrolling available", a["full"]>a["client"]+1, a)
+    wheel(0,10000); b=maps()[0]
+    check("extra buttons scroll without moving map", b["scroll"]>0 and b["scroll"]+b["client"]>=b["full"]-1 and b["view"]==a["view"], b)
+    shot("extra-right")
+    ev('(()=>{const p=%s;p.settings.toolbarLayout=[];app.workspace.getLeavesOfType("mindmap").forEach(l=>l.view.canvas.refreshBars());return 1})()' % P)
+    time.sleep(.4)
     split("vertical"); pos("right"); safe("columns right")
     a=sorted(maps(), key=lambda a:a["root"]["l"])
     check("only rightmost column meets status", len(a)==2 and not a[0]["under"] and a[1]["under"], a)
+    pos("left"); safe("columns left")
     single(); split("horizontal")
     for side in ("right", "left"):
         if side=="left":
@@ -91,6 +103,7 @@ try:
         ev('(()=>{const c=app.workspace.getLeavesOfType("mindmap")[0].view.canvas;window.__sideinsetButtons=[...c.toolbar.children].filter(e=>!e.classList.contains("is-hidden"));window.__sideinsetButtons.slice(8).forEach(e=>e.classList.add("is-hidden"));return 1})()')
         time.sleep(.5); a=maps()[0]
         check("enough room keeps center "+side, abs((a["bar"]["t"]+a["bar"]["b"]-a["root"]["t"]-a["root"]["b"])/2)<=1, a)
+        check("enough room keeps original spacing "+side, not a["compact"] and a["gap"]=="2px", a)
         ev('(()=>{window.__sideinsetButtons.forEach(e=>e.classList.remove("is-hidden"));return 1})()'); time.sleep(.3)
     final_size=js('const w=require("@electron/remote").getCurrentWindow();return {vault:app.vault.getName(),outer:w.getSize(),inner:[innerWidth,innerHeight],zoom:w.webContents.getZoomFactor()}')
     print("DIAG final window", final_size)

@@ -8428,25 +8428,36 @@ export class MindMapCanvas {
 
   /**
    * 左右两侧的竖排工具栏：居中摆着会被右下角的状态栏（手机上是底部导航栏）压到时，底边抬到它上面，
-   * 放不下的按钮在剩下的高度里滚动。没压到（窗口够高、状态栏不在这一列）就照旧居中，样子不变。
+   * 高度不足先收紧间距和留白，不缩小按钮；仍放不下时在剩下的高度里滚动。空间够用就照旧居中。
    * 变量写在工具栏自己身上，别挂画布上（改一次所有节点都要重算样式）
    */
   private updateSideInset(): void {
     const bar = this.toolbar;
     if (!bar) return;
+    const wasCompact = bar.hasAttribute("data-compact");
+    const scrollTop = bar.scrollTop;
+    // 先量原间距需要的高度，再决定是否收紧。用 data 属性，不触发整理按钮的 class 观察器；
+    // 不能按收紧后的高度决定，否则刚放得下就会恢复原间距、来回切换。
+    bar.removeAttribute("data-compact");
     let v = "";
     if (!this.opts.embedded && (this.toolbarPos === "left" || this.toolbarPos === "right")) {
       const b = bar.getBoundingClientRect();
       const cover = b.width > 0 ? this.bottomCover(b.left, b.right) : 0;
-      if (cover > 0) {
+      if (b.width > 0) {
         const h = this.el.clientHeight;
+        const gap = cover > 0 ? Math.round(cover + 8) : 12;
+        const normal = bar.scrollHeight + bar.offsetHeight - bar.clientHeight;
+        if (normal > h - 12 - gap) bar.dataset.compact = "";
         // 按钮全摆出来要多高（滚动时 scrollHeight 也是全高），加上边框
         const natural = bar.scrollHeight + bar.offsetHeight - bar.clientHeight;
-        const gap = Math.round(cover + 8);
-        if (h / 2 + natural / 2 > h - gap) v = `${gap}px`;
+        if (cover > 0 && h / 2 + natural / 2 > h - gap) v = `${gap}px`;
       }
     }
-    if (bar.style.getPropertyValue("--mm-side-inset") === v) return;
+    bar.scrollTop = scrollTop;
+    if (bar.style.getPropertyValue("--mm-side-inset") === v) {
+      if (wasCompact !== bar.hasAttribute("data-compact")) this.scheduleMinimap();
+      return;
+    }
     bar.classList.toggle("is-above-status", !!v);
     if (v) bar.style.setProperty("--mm-side-inset", v);
     else bar.style.removeProperty("--mm-side-inset");
