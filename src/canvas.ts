@@ -184,7 +184,7 @@ import { moveImageWithin, putImage, type Side, takeImage } from "./node-carry";
 import { type CustomSplit, type SplitRule, splitText } from "./split";
 import { splitAtCaret } from "./caret-split";
 import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-layout";
-import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, canConvertAll, convertAllKinds, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, NO_FILL, normalizeNote, parseClipboard, subtreeToList, unescapeNote } from "./markdown";
+import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, canConvertAll, convertAllKinds, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, NO_FILL, normalizeNote, parseClipboard, serializeCopiedNodes, subtreeToList, unescapeNote } from "./markdown";
 import { maxHeading } from "./heading-limit";
 import { anchorOf, clampPopover, linkSegment, placeByAnchor, type PopRect } from "./note-popover-drag";
 
@@ -4593,10 +4593,11 @@ export class MindMapCanvas {
       // 复制过来的外框没有线连着：不留没用的标识
       if (end.kind !== "node" && h.anchor && !h.rels && !targets.has(h.anchor)) h.anchor = undefined;
     });
+    const reserved = new Set([...used, ...inBatch]);
     each((h, end) => {
       if (!h.anchor || !used.has(h.anchor)) return;
-      const id = this.newRelId(end.kind === "box" ? "_box" : end.kind === "frame" ? "_frame" : "r", used);
-      used.add(id);
+      const id = this.newRelId(end.kind === "box" ? "_box" : end.kind === "frame" ? "_frame" : "r", reserved);
+      reserved.add(id);
       map.set(h.anchor, id);
       h.anchor = id;
     });
@@ -4604,7 +4605,7 @@ export class MindMapCanvas {
       if (h.rels) {
         for (const r of h.rels) r.to = map.get(r.to) ?? r.to;
         // 指着外框、而那个外框这张图里没有（从别的笔记复制来的）：线去掉
-        h.rels = h.rels.filter((r) => !(BOX_ANCHOR_RE.test(r.to) || FRAME_ANCHOR_RE.test(r.to)) || inBatch.has(r.to) || used.has(r.to));
+        h.rels = h.rels.filter((r) => !(BOX_ANCHOR_RE.test(r.to) || FRAME_ANCHOR_RE.test(r.to)) || reserved.has(r.to));
         if (!h.rels.length) h.rels = undefined;
       }
       const x = end.kind === "node" ? end.node.xsummary : undefined;
@@ -13432,10 +13433,10 @@ export class MindMapCanvas {
   }
 
   /** 把选中的子树写成缩进列表放进剪贴板，返回文本；没有选中返回 null */
-  copySelection(): string | null {
+  copySelection(cut = false): string | null {
     const nodes = this.topLevelSelection();
     if (!nodes.length) return null;
-    const text = nodes.map((n) => subtreeToList(n)).join("");
+    const text = cut ? nodes.map((n) => subtreeToList(n)).join("") : serializeCopiedNodes(nodes);
     this.clipboardText = text;
     // 设置里打开「复制时去掉脑图标记」：剪贴板里放干净的 Markdown，带标记的完整版记在本地，
     // 粘回脑图时认出是同一份就用完整版，宽度、标注这些不丢
@@ -13460,7 +13461,7 @@ export class MindMapCanvas {
 
   cutSelection(): void {
     if (!this.opts.editable) return;
-    if (this.copySelection()) this.deleteSelected();
+    if (this.copySelection(true)) this.deleteSelected();
   }
 
   async pasteFromClipboard(): Promise<void> {

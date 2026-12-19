@@ -16,6 +16,7 @@ import { fontSizeOk } from "./table/core/table";
 import { normalizeBreaks } from "./paste-link";
 import { headingRe, maxHeading } from "./heading-limit";
 import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayout, inheritsHierarchy, isNumStyle, type NumStyle, numberLabel, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, BOX_ANCHOR_RE, FRAME_ANCHOR_RE, type RelHolder, Boundary, createNode, findByPath, FloatPos, type FloatFrame, HiddenSpan, unifyFrames, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes, toHeading } from "./model";
+import { groupRange } from "./model";
 
 export const COLOR_NAMES = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"] as const;
 export type ColorName = (typeof COLOR_NAMES)[number];
@@ -575,11 +576,16 @@ export function normalizeNote(plain: string, inList = true, listsOk = false): st
 
 /** 把子树写成缩进列表：复制节点时放进剪贴板，任何地方都能粘贴成 Markdown */
 /** plain：不带 %%…%% 标记（宽度、折叠、标注这些只有脑图用得上），复制到别处用 */
-export function subtreeToList(node: MindNode, indent = "\t", plain = false): string {
+export function subtreeToList(
+  node: MindNode,
+  indent = "\t",
+  plain = false,
+  marker: (node: MindNode, noTopic: boolean) => string = formatMarker,
+): string {
   const lines: string[] = [];
   const walk = (n: MindNode, depth: number) => {
     // 单独复制概要主题：粘到别处就是普通节点，不带 summary-topic
-    lines.push(`${indent.repeat(depth)}- ${n.text}${plain ? "" : formatMarker(n, depth === 0 && isSummaryTopic(n))}`.trimEnd());
+    lines.push(`${indent.repeat(depth)}- ${n.text}${plain ? "" : marker(n, depth === 0 && isSummaryTopic(n))}`.trimEnd());
     if (n.note) {
       const note = normalizeNote(n.note);
       for (const l of note.split("\n")) lines.push(l === "" ? "" : `${indent.repeat(depth + 1)}${l}`);
@@ -589,6 +595,41 @@ export function subtreeToList(node: MindNode, indent = "\t", plain = false): str
   };
   walk(node, 0);
   return lines.join("\n") + "\n";
+}
+
+/** 复制的关联线只连这一批节点和完整的外框，粘贴时自由主题会挂回树里，没有原先的自由主题外框。 */
+export function serializeCopiedNodes(nodes: MindNode[]): string {
+  const copied = new Set<MindNode>();
+  const collect = (n: MindNode) => {
+    copied.add(n);
+    for (const child of withTopics(n.children)) collect(child);
+  };
+  for (const n of nodes) collect(n);
+  const anchors = new Set<string>();
+  const boxes = new Set<Boundary>();
+  for (const n of copied) {
+    if (n.anchor) anchors.add(n.anchor);
+    const box = n.box;
+    if (!box || (!box.anchor && !box.rels?.length)) continue;
+    const siblings = n.parent?.children ?? [n];
+    const [from, to] = groupRange(n, "box");
+    if (siblings.slice(from, to + 1).every((sibling) => copied.has(sibling))) {
+      boxes.add(box);
+      if (box.anchor) anchors.add(box.anchor);
+    }
+  }
+  const keptRels = (holder: RelHolder) => holder.rels?.filter((r) => anchors.has(r.to));
+  const marker = (n: MindNode, noTopic = false) => {
+    const box = n.box;
+    const keepBoxLinks = box && boxes.has(box);
+    return formatMarker({
+      ...n,
+      rels: keptRels(n),
+      box: box && { ...box, anchor: keepBoxLinks ? box.anchor : undefined, rels: keepBoxLinks ? keptRels(box) : undefined },
+      frame: n.frame && { ...n.frame, anchor: undefined, rels: undefined },
+    }, noTopic);
+  };
+  return nodes.map((n) => subtreeToList(n, "\t", false, marker)).join("");
 }
 
 /** 剪贴板文本 → 游离的节点列表：有标题/列表结构就按结构来，纯文本则每行一个节点 */
