@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.50.1] - 2026-12-19
+
 ### 修复
 - 修复 Android 旧版 WebView（包括 WebView 87）里脑图内嵌表格只显示表头、表身被遮住的问题。
 
@@ -2023,7 +2025,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.1...HEAD
+[1.50.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.0...1.50.1
 [1.50.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.49.0...1.50.0
 [1.49.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.48.0...1.49.0
 [1.48.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.47.0...1.48.0

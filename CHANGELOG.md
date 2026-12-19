@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.50.1] - 2026-12-19
+
 ### Fixed
 - Embedded tables keep their body rows visible on older Android WebViews, including WebView 87.
 
@@ -2023,7 +2025,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.1...HEAD
+[1.50.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.0...1.50.1
 [1.50.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.49.0...1.50.0
 [1.49.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.48.0...1.49.0
 [1.48.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.47.0...1.48.0

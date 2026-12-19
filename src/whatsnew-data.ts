@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.50.1",
+  "date": "2026-12-19",
+  "zh": "### 修复\n- 修复 Android 旧版 WebView（包括 WebView 87）里脑图内嵌表格只显示表头、表身被遮住的问题。",
+  "en": "### Fixed\n- Embedded tables keep their body rows visible on older Android WebViews, including WebView 87."
+ },
+ {
   "version": "1.50.0",
   "date": "2026-12-18",
   "zh": "### 新增\n- 展开的备注可以和标题连成一张卡片：设置 ▸ 备注里新加「展开的备注」，「单独一个框」是默认、和以前一样；选「和标题连成一张卡片」后，标题变成和备注一样宽的浅色标题条，备注紧接在下面，和框图结构里的卡片一样。各种结构、单独固定显示的备注都能用，改了设置，打开着的脑图马上变。标题条的颜色是主题的主色或分支的颜色调淡，自己设了颜色的用自己的，中心主题保持原来的实心样子；没展开备注的节点不变。有子主题的节点，备注也紧贴标题、子主题往旁边让，不再放到整个分支下面。\n\n### 修复\n- 窗口较矮时，左右两侧的竖排工具栏会让开压住底边的 Obsidian 状态栏，先适度收紧间距和留白，尽量完整显示默认按钮，图标和点击区域保持原大小；仍放不下时可在工具栏内滚动，滚到头也不会带动画布。高度够用时仍按原样居中显示。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-15",
   "zh": "### 新增\n- 脑图里的表格加了「无边框」样式（和表格插件 0.56.0 一样）：一条线都没有，适合多栏排版；编辑时鼠标移上去显示淡淡的虚线，阅读视图、导出 PDF 里没有线。\n\n### 改进\n- 脑图里表格左上角的菜单整理了一遍（和表格插件 0.56.0 一样）：样式、行距、文字大小、对齐、列宽、表头行数都排成一排按钮，名字在左边对成一列；开关放在一起。样式改名为网格、极简、三线表、无边框、主题；去掉「跟随设置」，设置里选的那个带小圆点；列宽变成自动、平均、撑满三选一。\n\n### 修复\n- 脑图里表格菜单的按钮鼠标停上去冒出两个一样的提示。",
   "en": "### Added\n- Tables in mind maps get the **None** style (same as gogoga Table 0.56.0): no lines at all, handy for side-by-side layouts; faint dashed lines show while you hover to edit, none in reading view or PDF export.\n\n### Changed\n- The table menu for tables in mind maps is tidier (same as gogoga Table 0.56.0): style, row spacing, text size, align, column widths and header rows are each one row of buttons with names lined up on the left, and the toggles sit together. Styles are renamed Grid, Minimal, 3-line, None and Theme; \"Follow settings\" is gone and the button chosen in settings has a small dot; column widths are a choice of Auto, Even and Fit.\n\n### Fixed\n- Buttons in the table menu for tables in mind maps showed the same tooltip twice."
- },
- {
-  "version": "1.41.0",
-  "date": "2026-12-15",
-  "zh": "### 新增\n- 多了一种结构「表格」：脑图排成一张树状表格，同一层的主题在同一列，上级格子盖住它下面的几行，没有下级的格子一直延伸到最后一列。整张图用：工具栏的结构菜单里选「表格」；只让某个分支用：右键它 →「更多」→「分支结构」→「表格」。分支挂在中心主题左边时，表格往左展开。\n- 表格里用方向键在格子之间走：→ 进下一列，← 回上一级，↑↓ 到正上方、正下方的格子；Tab、Enter 新建的主题直接是格子，折叠、撤销照常用。表格里的主题跟着表格排，不能再单独设结构；备注不展开成卡片（点备注图标看），标注不显示，外框和概要加在整张表外面。多台设备同步的话请都更新，旧版本不认识这种结构，会按默认结构显示。",
-  "en": "### Added\n- New structure: Table. The map is laid out as a tree table: topics at the same level share a column, a parent cell spans the rows below it, and cells without subtopics stretch to the last column. For the whole map, pick Table in the structure menu on the toolbar; for one branch, right-click it → More → Branch structure → Table. A table branch on the left of the central topic grows to the left.\n- Move between cells with the arrow keys: → goes to the next column, ← back to the parent, ↑ and ↓ to the cell right above or below. Topics added with Tab or Enter become cells, and folding and undo work as usual. Topics inside a table follow the table and can't have their own structure; notes stay collapsed (click the note icon), callouts aren't shown, and boundaries and summaries go around the whole table. If you sync across devices, update them all: older versions don't know this structure and show the default one instead."
  }
 ];
