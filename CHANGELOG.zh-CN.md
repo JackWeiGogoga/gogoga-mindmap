@@ -4,6 +4,9 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+### 修复
+- 修复 Android 旧版 WebView（包括 WebView 87）里脑图内嵌表格只显示表头、表身被遮住的问题。
+
 ## [1.50.0] - 2026-12-18
 
 ### 新增

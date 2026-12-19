@@ -491,6 +491,31 @@ type Stick =
   | { kind: "sd"; stuck: boolean; len: number; a: number; dpr: number }
   | { kind: "js"; stuck: boolean; shift: number };
 
+const stickyTableHeadSupport = new WeakMap<Document, boolean>();
+
+function supportsStickyTableHead(doc: Document): boolean {
+  const cached = stickyTableHeadSupport.get(doc);
+  if (cached !== undefined) return cached;
+  const win = doc.defaultView;
+  if (!win || !doc.body) return false;
+
+  // 一些旧 WebView 认识 sticky，却会把 thead 的定位算成 static，导致表头的 ::before 背景盖住表身（#39）。
+  const table = doc.createElement("table");
+  table.className = "ggt-sticky-probe";
+  const head = table.createTHead();
+  head.insertRow().insertCell();
+  doc.body.appendChild(table);
+  try {
+    // 插件刚启用时样式可能还没挂上，下一次测量再试。
+    if (win.getComputedStyle(table).position !== "fixed") return false;
+    const supported = win.getComputedStyle(head).position === "sticky";
+    stickyTableHeadSupport.set(doc, supported);
+    return supported;
+  } finally {
+    table.remove();
+  }
+}
+
 export class TableEditor {
   readonly root: HTMLElement;
   private table: Table;
@@ -1309,6 +1334,7 @@ export class TableEditor {
     const update = () => {
       if (this.destroyed) return;
       if (!this.outer) this.findOuter?.();
+      const nativeStickyHeader = supportsStickyTableHead(this.root.ownerDocument);
       const sc = this.scroller;
       // 先把要量的都量完，再统一改 class、样式：大表格里每次「改了再读」都要整张表重新排一遍（2 万格一次约 0.1 秒）。
       // 以前这里改 can-left 后读 offsetHeight、改吸顶后读 scrollWidth，切到阅读视图时多排三遍
@@ -1319,7 +1345,7 @@ export class TableEditor {
       // 横向滚动条占地方时（Windows、或者 macOS 设成「始终显示滚动条」），底下的「加一行」按钮挪到滚动条下面，
       // 不然按钮正好盖在滚动条上，滚动条拖不动也点不到
       const bar = Math.max(0, sc.offsetHeight - sc.clientHeight);
-      const stick = this.measureStick();
+      const stick = this.measureStick(nativeStickyHeader);
       // 浮动滚动条挂在 body 上（position: fixed），改它不用重排表格
       this.placeHBar();
       // 被缩放的脑图画布里表头用 JS 挪：挪了的话手柄要按挪过的位置摆，先改
@@ -1498,14 +1524,15 @@ export class TableEditor {
   }
 
   private stickHeader(): void {
-    this.applyStick(this.measureStick());
+    const nativeStickyHeader = supportsStickyTableHead(this.root.ownerDocument);
+    this.applyStick(this.measureStick(nativeStickyHeader));
   }
 
   /**
    * 表头吸顶要的位置，只读不改（update 里先量完再统一改，免得大表格反复重排）。
    * 还没找到外面的滚动区（刚建好）时什么都不用量：表头不挪
    */
-  private measureStick(): Stick {
+  private measureStick(nativeStickyHeader: boolean): Stick {
     const head = this.tableEl.tHead;
     if (!head) return { kind: "none" };
     const outer = this.outer;
@@ -1521,7 +1548,7 @@ export class TableEditor {
     const unscaled = Math.abs(k - 1) < 0.01;
     // 不用横向滚动的表格：表头直接用浏览器原生的吸顶（position: sticky），由浏览器在滚动线程上处理，
     // 编辑器在滚动中增删内容也不会让它慢一帧（滚动驱动动画在快速滑动、编辑器边滚边重画时会落后一帧，#2）
-    if (unscaled && this.canStickNatively(outer)) {
+    if (unscaled && nativeStickyHeader && this.canStickNatively(outer)) {
       const pad = parseFloat((outer.ownerDocument.defaultView ?? window).getComputedStyle(outer).paddingTop) || 0;
       return { kind: "native", stuck, pad };
     }

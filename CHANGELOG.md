@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Fixed
+- Embedded tables keep their body rows visible on older Android WebViews, including WebView 87.
+
 ## [1.50.0] - 2026-12-18
 
 ### Added
