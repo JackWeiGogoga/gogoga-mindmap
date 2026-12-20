@@ -1545,6 +1545,10 @@ export class MindMapCanvas {
     }
   }
 
+  private isDarkTheme(): boolean {
+    return this.el.closest(".theme-light, .theme-dark")?.classList.contains("theme-dark") ?? false;
+  }
+
   /** 选这张图的画布背景。anchor：工具栏上的按钮；point：空白处右键的位置 */
   private openBackgroundPalette(anchor: HTMLElement | null, point?: { x: number; y: number }): void {
     this.textColorMenu?.remove();
@@ -1568,7 +1572,7 @@ export class MindMapCanvas {
       alpha: false,
       defaultAlpha: 100,
       paint: (b, c) => {
-        b.style.background = this.el.doc.body.hasClass("theme-dark") ? darkVariant(c, "fill") : c;
+        b.style.background = this.isDarkTheme() ? darkVariant(c, "fill") : c;
         b.classList.toggle("is-current", c === this.opts.background);
       },
       label: (c) => c,
@@ -9579,7 +9583,7 @@ export class MindMapCanvas {
     const b = this.nodebar?.querySelector<HTMLElement>(".mm-swatch.is-theme");
     const el = this.primary && this.els.get(this.primary.id);
     if (!b || !el) return;
-    const key = [el.dataset.depth, el.dataset.branch, el.dataset.panel, this.el.dataset.theme, this.el.dataset.custom, this.el.dataset.branchColors, this.el.doc.body.hasClass("theme-dark"), el.dataset.panel === "card" && this.primary ? this.cardColor(this.primary, false) : ""].join("|");
+    const key = [el.dataset.depth, el.dataset.branch, el.dataset.panel, this.el.dataset.theme, this.el.dataset.custom, this.el.dataset.branchColors, this.isDarkTheme(), el.dataset.panel === "card" && this.primary ? this.cardColor(this.primary, false) : ""].join("|");
     if (key === this.themeSwatchKey && b.style.getPropertyValue("--swatch")) return;
     this.themeSwatchKey = key;
     b.style.setProperty("--swatch", this.themeFill());

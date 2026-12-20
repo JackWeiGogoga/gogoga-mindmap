@@ -29,11 +29,13 @@ test("自定义主题的卡片主色：跳过太浅的，深色下压暗到看�
 });
 
 test("自定义主题样式表带上卡片主色；算法里的底色、比例和 styles.css 一致", () => {
-  const tier: TierStyle = { fontSize: 14, bold: false, italic: false, color: "#26215c", fill: "#3c3489", underline: false, radius: 6, borderStyle: "none", borderWidth: 1, borderColor: "#534ab7", maxWidth: null, align: false, lineColor: "#7f77dd", lineWidth: 2 };
+  const tier: TierStyle = { fontSize: 14, bold: false, italic: false, color: "#26215c", fill: "#ffffff", underline: false, radius: 6, borderStyle: "none", borderWidth: 1, borderColor: "#534ab7", maxWidth: null, align: false, lineColor: "#ffffff", lineWidth: 2 };
   const theme: CustomTheme = { id: "custom-a", name: "t", base: "snow", edge: "elbow", sharp: false, dashed: false, branchColors: false, spacing: "normal", tiers: [tier, tier, tier, tier] };
   const css = customThemeCss([theme]);
-  assert.match(css, /^\.gg-mm-root\[data-custom="custom-a"\] \{ --mm-card-accent: #3c3489; \}$/m);
-  assert.match(css, /^\.theme-dark \.gg-mm-root\[data-custom="custom-a"\] \{ --mm-card-accent: #[0-9a-f]{6}; \}$/m);
+  const accent = cardAccent([tier.fill])!;
+  assert.ok(css.includes(`.gg-mm-root[data-custom="custom-a"] { --mm-card-accent: var(--gg-mm-if-light, ${accent.light}) var(--gg-mm-if-dark, ${accent.dark}); }`));
   const sheet = readFileSync("styles.css", "utf8");
-  assert.deepEqual([...sheet.matchAll(/--mm-card-(?:base|mix): ([^;]+);/g)].map((m) => m[1]), ["#ffffff", "30%", "#1e1e22", "50%"]);
+  assert.deepEqual([...sheet.matchAll(/--mm-card-(?:base|mix): var\(--gg-mm-if-light, ([^()]+)\) var\(--gg-mm-if-dark, ([^()]+)\);/g)].map((m) => m.slice(1)), [
+    ["#ffffff", "#1e1e22"], ["30%", "50%"],
+  ]);
 });

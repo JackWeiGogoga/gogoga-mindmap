@@ -6,9 +6,21 @@
 /* 样式表加载了的标记：插件启动时检查它，没有就提示 styles.css 没加载 */
 body { --gg-mm-styles-loaded: 1; }
 
+/* 从最近的主题容器继承。空值会吞掉 var() 的备用值，initial 则会启用备用值。 */
+:root,
+.theme-light {
+  --gg-mm-if-light: initial;
+  --gg-mm-if-dark: ;
+}
+.theme-dark {
+  --gg-mm-if-light: ;
+  --gg-mm-if-dark: initial;
+}
+
 /* 只给这张图设的画布背景（mindmap-background），优先于自定义主题的「画布背景」 */
-.gg-mm-root.gg-mm-root.has-canvas-bg { --mm-bg: var(--mm-canvas-bg); }
-.theme-dark .gg-mm-root.gg-mm-root.has-canvas-bg { --mm-bg: var(--mm-canvas-bg-dark); }
+.gg-mm-root.gg-mm-root.has-canvas-bg {
+  --mm-bg: var(--gg-mm-if-light, var(--mm-canvas-bg)) var(--gg-mm-if-dark, var(--mm-canvas-bg-dark));
+}
 
 .mm-view-content {
   padding: 0 !important;
@@ -20,17 +32,17 @@ body { --gg-mm-styles-loaded: 1; }
   --mm-text-scale: 1;
   --mm-font: var(--mm-font-user, var(--font-interface, "Inter", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif));
   --mm-bg: var(--background-primary, #ffffff);
-  --mm-line: #2b2b2b;
-  --mm-root-bg: #3f51b5;
+  --mm-line: var(--gg-mm-if-light, #2b2b2b) var(--gg-mm-if-dark, #c9c9d1);
+  --mm-root-bg: var(--gg-mm-if-light, #3f51b5) var(--gg-mm-if-dark, #5c6bc0);
   --mm-root-fg: #ffffff;
-  --mm-main-bg: #e9e9ef;
+  --mm-main-bg: var(--gg-mm-if-light, #e9e9ef) var(--gg-mm-if-dark, #30303a);
   --mm-main-fg: var(--text-normal, #1f1f1f);
-  --mm-node-bg: #f1f1f4;
+  --mm-node-bg: var(--gg-mm-if-light, #f1f1f4) var(--gg-mm-if-dark, #2a2a31);
   --mm-node-fg: var(--text-normal, #1f1f1f);
   --mm-selection: var(--interactive-accent, #155dff);
   --mm-toggle-bg: var(--mm-bg);
-  --mm-toggle-fg: #555555;
-  --mm-toggle-border: #8a8a8a;
+  --mm-toggle-fg: var(--gg-mm-if-light, #555555) var(--gg-mm-if-dark, #bbbbbb);
+  --mm-toggle-border: var(--gg-mm-if-light, #8a8a8a) var(--gg-mm-if-dark, #777777);
   --mm-max-width: 300px;
   --mm-root-max-width: 440px;
 
@@ -50,39 +62,31 @@ body { --gg-mm-styles-loaded: 1; }
   --mm-node-border: none;
   --mm-root-border: none;
   --mm-branch-fg: #1f1f1f;
+  --mm-main-link-color: initial;
+  --mm-main-link-decoration: initial;
+  --mm-node-link-color: initial;
+  --mm-node-link-decoration: initial;
   --mm-edge-w1: 3px;
   --mm-edge-w2: 2px;
   --mm-edge-w3: 1.5px;
 
-  /* 命名颜色：%%red%% 等 */
-  --mm-c-fg: #1f1f1f;
-  --mm-c-red: #f9a3a3;
-  --mm-c-orange: #fbc98d;
-  --mm-c-yellow: #f7e48e;
-  --mm-c-green: #a3e5a2;
-  --mm-c-teal: #93e3d6;
-  --mm-c-blue: #8edbf7;
-  --mm-c-purple: #d4b5f5;
-  --mm-c-pink: #f8b8da;
-  --mm-c-gray: #dcdce2;
-
   /* 框图的卡片：标题条是主色调淡，正文是白底 / 深底。比例和 src/panel-colors.ts 一致 */
-  --mm-card-base: #ffffff;
-  --mm-card-body: #ffffff;
-  --mm-card-mix: 30%;
+  --mm-card-base: var(--gg-mm-if-light, #ffffff) var(--gg-mm-if-dark, #1e1e22);
+  --mm-card-body: var(--gg-mm-if-light, #ffffff) var(--gg-mm-if-dark, #26262b);
+  --mm-card-mix: var(--gg-mm-if-light, 30%) var(--gg-mm-if-dark, 50%);
   --mm-card-accent: var(--mm-root-bg);
   --mm-card-tint: color-mix(in srgb, var(--mm-card-accent) var(--mm-card-mix), var(--mm-card-base));
-  --mm-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
-  --mm-card-text-l: 0.4;
-  --mm-card-text-c: 0.2;
+  --mm-card-shadow: var(--gg-mm-if-light, 0 1px 3px rgba(0, 0, 0, 0.14)) var(--gg-mm-if-dark, 0 1px 3px rgba(0, 0, 0, 0.3));
+  --mm-card-text-l: var(--gg-mm-if-light, 0.4) var(--gg-mm-if-dark, 0.9);
+  --mm-card-text-c: var(--gg-mm-if-light, 0.2) var(--gg-mm-if-dark, 0.1);
 
   /* 彩虹分支 */
-  --mm-branch-0: #f76c6c;
-  --mm-branch-1: #ffa36b;
-  --mm-branch-2: #8ccba4;
-  --mm-branch-3: #7fe0d3;
-  --mm-branch-4: #62cff4;
-  --mm-branch-5: #d98cf2;
+  --mm-branch-0: var(--gg-mm-if-light, #f76c6c) var(--gg-mm-if-dark, #e26262);
+  --mm-branch-1: var(--gg-mm-if-light, #ffa36b) var(--gg-mm-if-dark, #e8955f);
+  --mm-branch-2: var(--gg-mm-if-light, #8ccba4) var(--gg-mm-if-dark, #6fb88c);
+  --mm-branch-3: var(--gg-mm-if-light, #7fe0d3) var(--gg-mm-if-dark, #5fc9bb);
+  --mm-branch-4: var(--gg-mm-if-light, #62cff4) var(--gg-mm-if-dark, #4fb8dd);
+  --mm-branch-5: var(--gg-mm-if-light, #d98cf2) var(--gg-mm-if-dark, #c47ee0);
 
   position: relative;
   width: 100%;
@@ -95,37 +99,6 @@ body { --gg-mm-styles-loaded: 1; }
   font-family: var(--mm-font);
   touch-action: none;
   cursor: grab;
-}
-
-.theme-dark .gg-mm-root {
-  --mm-line: #c9c9d1;
-  --mm-root-bg: #5c6bc0;
-  --mm-main-bg: #30303a;
-  --mm-node-bg: #2a2a31;
-  --mm-toggle-fg: #bbbbbb;
-  --mm-toggle-border: #777777;
-  --mm-c-fg: #f2f2f2;
-  --mm-c-red: #8c3b3b;
-  --mm-c-orange: #8c5a2b;
-  --mm-c-yellow: #7a6a22;
-  --mm-c-green: #2f6b3a;
-  --mm-c-teal: #23615a;
-  --mm-c-blue: #2a5a78;
-  --mm-c-purple: #5a3e82;
-  --mm-c-pink: #7a3860;
-  --mm-c-gray: #45454e;
-  --mm-card-base: #1e1e22;
-  --mm-card-body: #26262b;
-  --mm-card-mix: 50%;
-  --mm-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-  --mm-card-text-l: 0.9;
-  --mm-card-text-c: 0.1;
-  --mm-branch-0: #e26262;
-  --mm-branch-1: #e8955f;
-  --mm-branch-2: #6fb88c;
-  --mm-branch-3: #5fc9bb;
-  --mm-branch-4: #4fb8dd;
-  --mm-branch-5: #c47ee0;
 }
 
 .mm-viewport {
@@ -473,6 +446,8 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-node.has-pdf-border { outline: 2px solid var(--mm-pdf-border); outline-offset: 0; }
 
 .gg-mm-node[data-depth="1"] {
+  --mm-node-link-color: var(--mm-main-link-color);
+  --mm-node-link-decoration: var(--mm-main-link-decoration);
   background: var(--mm-main-bg);
   color: var(--mm-main-fg);
   padding: var(--mm-main-pad);
@@ -551,15 +526,17 @@ body { --gg-mm-styles-loaded: 1; }
 /* 实时预览：和节点渲染出来的样子一致；光标进到某段时露出的标记符淡一些 */
 .mm-has-editor .mm-ed-strong { font-weight: 700; }
 .mm-has-editor .mm-ed-em { font-style: italic; }
-.mm-has-editor .mm-ed-del { text-decoration: line-through; }
+.mm-has-editor .mm-ed-del { --mm-ed-link-decoration: line-through; text-decoration: line-through; }
 .mm-has-editor .mm-ed-u { text-decoration: underline; }
 .mm-has-editor .mm-ed-code { padding: 0 0.3em; border-radius: 3px; background: rgba(127, 127, 127, 0.18); font-family: var(--font-monospace, monospace); }
 .mm-has-editor .mm-ed-mark { background: rgba(255, 210, 0, 0.45); border-radius: 2px; }
 .mm-has-editor .mm-ed-syntax { opacity: 0.45; }
 /* 链接（[[笔记]]、[文字](网址)、正在打的 [[…）和渲染出来的链接同色；深色底的节点和渲染时一样改用下划线 */
-.mm-has-editor .mm-ed-link { color: var(--link-color, var(--mm-selection)); }
-.gg-mm-node[data-depth="0"] .mm-has-editor .mm-ed-link,
-.theme-dark .gg-mm-root[data-theme="rainbow"] .gg-mm-node[data-depth="1"] .mm-ed-link { color: inherit; text-decoration: underline; }
+.mm-has-editor .mm-ed-link {
+  color: var(--mm-node-link-color, var(--link-color, var(--mm-selection)));
+  text-decoration-line: var(--mm-node-link-decoration, var(--mm-ed-link-decoration, none));
+}
+.gg-mm-node[data-depth="0"] .mm-has-editor .mm-ed-link { color: inherit; text-decoration: underline; }
 /* 藏起来的标记两边 CodeMirror 会垫一个空图片，它会打断中文标点挤压（「）：」相邻时压掉半个字），编辑时比显示宽一截；去掉它 */
 .mm-has-editor img.cm-widgetBuffer { display: none; }
 .mm-label strong { font-weight: 700; }
@@ -683,32 +660,21 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-palette.mm-split-menu { width: auto; min-width: 200px; padding: 4px; }
 .mm-palette.mm-split-menu button.mm-split-item { all: unset; background: transparent; box-shadow: none; box-sizing: border-box; display: block; width: 100%; padding: 6px 10px; border-radius: 6px; font-size: 13px; color: var(--text-normal, #1f1f1f); cursor: pointer; white-space: nowrap; }
 .mm-palette.mm-split-menu button.mm-split-item:hover { background: var(--background-modifier-hover, rgba(0, 0, 0, 0.06)); }
-/* 设置页的颜色清单、色板不在脑图里面，节点颜色名（red …）的取色单独给一份，和脑图里一样 */
+/* 脑图、设置色板和 Markdown 里的命名颜色共用同一套配色 */
+.gg-mm-root,
 .mm-color-list,
-.mm-settings-palette {
-  --mm-c-fg: #1f1f1f;
-  --mm-c-red: #f9a3a3;
-  --mm-c-orange: #fbc98d;
-  --mm-c-yellow: #f7e48e;
-  --mm-c-green: #a3e5a2;
-  --mm-c-teal: #93e3d6;
-  --mm-c-blue: #8edbf7;
-  --mm-c-purple: #d4b5f5;
-  --mm-c-pink: #f8b8da;
-  --mm-c-gray: #dcdce2;
-}
-.theme-dark .mm-color-list,
-.theme-dark .mm-settings-palette {
-  --mm-c-fg: #f2f2f2;
-  --mm-c-red: #8c3b3b;
-  --mm-c-orange: #8c5a2b;
-  --mm-c-yellow: #7a6a22;
-  --mm-c-green: #2f6b3a;
-  --mm-c-teal: #23615a;
-  --mm-c-blue: #2a5a78;
-  --mm-c-purple: #5a3e82;
-  --mm-c-pink: #7a3860;
-  --mm-c-gray: #45454e;
+.mm-settings-palette,
+.mm-note-node-color {
+  --mm-c-fg: var(--gg-mm-if-light, #1f1f1f) var(--gg-mm-if-dark, #f2f2f2);
+  --mm-c-red: var(--gg-mm-if-light, #f9a3a3) var(--gg-mm-if-dark, #8c3b3b);
+  --mm-c-orange: var(--gg-mm-if-light, #fbc98d) var(--gg-mm-if-dark, #8c5a2b);
+  --mm-c-yellow: var(--gg-mm-if-light, #f7e48e) var(--gg-mm-if-dark, #7a6a22);
+  --mm-c-green: var(--gg-mm-if-light, #a3e5a2) var(--gg-mm-if-dark, #2f6b3a);
+  --mm-c-teal: var(--gg-mm-if-light, #93e3d6) var(--gg-mm-if-dark, #23615a);
+  --mm-c-blue: var(--gg-mm-if-light, #8edbf7) var(--gg-mm-if-dark, #2a5a78);
+  --mm-c-purple: var(--gg-mm-if-light, #d4b5f5) var(--gg-mm-if-dark, #5a3e82);
+  --mm-c-pink: var(--gg-mm-if-light, #f8b8da) var(--gg-mm-if-dark, #7a3860);
+  --mm-c-gray: var(--gg-mm-if-light, #dcdce2) var(--gg-mm-if-dark, #45454e);
 }
 .mm-palette.mm-settings-palette { position: fixed; z-index: var(--layer-menu, 65); }
 .setting-item-control.mm-color-list-ctl { flex: 1 1 auto; max-width: 420px; flex-direction: column; align-items: flex-end; gap: 6px; }
@@ -732,8 +698,8 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-color-list-mode { font-size: var(--font-ui-smaller, 12px); color: var(--text-faint); cursor: pointer; }
 .mm-color-list-raw { width: 260px; }
 .mm-link {
-  color: var(--link-color, var(--mm-selection));
-  text-decoration: none;
+  color: var(--mm-node-link-color, var(--link-color, var(--mm-selection)));
+  text-decoration: var(--mm-node-link-decoration, none);
   cursor: pointer;
 }
 .mm-link:hover { text-decoration: underline; }
@@ -1437,10 +1403,6 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
   color: var(--mm-selection);
   background: color-mix(in srgb, var(--mm-selection) 12%, transparent);
 }
-
-/* rainbow 主题深色模式：分支色本身已压暗，主主题改用浅色文字 */
-.theme-dark .gg-mm-root[data-theme="rainbow"] .gg-mm-node[data-depth="1"] { color: #f5f5f5; }
-.theme-dark .gg-mm-root[data-theme="rainbow"] .gg-mm-node[data-depth="1"] .mm-link { color: inherit; text-decoration: underline; }
 
 /* ---------- 压过 Obsidian 的 button:not(.clickable-icon) 默认样式 ----------
    那条规则的优先级是 (0,1,1)，比单个类名高，会把色板、工具栏、折叠徽章的背景和阴影都改掉。 */
@@ -2334,12 +2296,15 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 
 /* ==========================================================================
    主题。每个主题只覆盖需要的变量；行为（连线形状、分支色、下划线、间距）在 theme.ts。
-   深色模式的覆盖跟在各自主题后面。
+   明暗色配在同一个变量里，跟随最近的主题容器。
    ========================================================================== */
 
 /* ---------- 彩虹：中心主题无底色，主主题用分支色 ---------- */
 .gg-mm-root[data-theme="rainbow"] {
   --mm-card-accent: var(--mm-branch-4);
+  --mm-branch-fg: var(--gg-mm-if-light, #1f1f1f) var(--gg-mm-if-dark, #f5f5f5);
+  --mm-main-link-color: var(--gg-mm-if-light, var(--link-color, var(--mm-selection))) var(--gg-mm-if-dark, currentColor);
+  --mm-main-link-decoration: var(--gg-mm-if-light, none) var(--gg-mm-if-dark, underline);
   --mm-root-bg: transparent;
   --mm-root-fg: var(--text-normal, #1f1f1f);
   --mm-root-size: 28px;
@@ -2354,13 +2319,13 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 /* ---------- 商务：深蓝中心，实心蓝主主题，直角折线 ---------- */
 .gg-mm-root[data-theme="business"] {
   --mm-card-accent: var(--mm-main-bg);
-  --mm-line: #64748b;
-  --mm-root-bg: #1e3a5f;
+  --mm-line: var(--gg-mm-if-light, #64748b) var(--gg-mm-if-dark, #7d8da3);
+  --mm-root-bg: var(--gg-mm-if-light, #1e3a5f) var(--gg-mm-if-dark, #24405f);
   --mm-root-fg: #ffffff;
-  --mm-main-bg: #2b6cb0;
+  --mm-main-bg: var(--gg-mm-if-light, #2b6cb0) var(--gg-mm-if-dark, #2c5282);
   --mm-main-fg: #ffffff;
-  --mm-node-bg: #eef2f7;
-  --mm-node-fg: #1a202c;
+  --mm-node-bg: var(--gg-mm-if-light, #eef2f7) var(--gg-mm-if-dark, #232a35);
+  --mm-node-fg: var(--gg-mm-if-light, #1a202c) var(--gg-mm-if-dark, #e2e8f0);
   --mm-root-radius: 4px;
   --mm-main-radius: 4px;
   --mm-node-radius: 3px;
@@ -2373,23 +2338,16 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
   --mm-edge-w2: 1.5px;
   --mm-edge-w3: 1.25px;
 }
-.theme-dark .gg-mm-root[data-theme="business"] {
-  --mm-line: #7d8da3;
-  --mm-root-bg: #24405f;
-  --mm-main-bg: #2c5282;
-  --mm-node-bg: #232a35;
-  --mm-node-fg: #e2e8f0;
-}
 
 /* ---------- 暖阳：橙调，大圆角 ---------- */
 .gg-mm-root[data-theme="warm"] {
-  --mm-line: #a3714f;
-  --mm-root-bg: #c2410c;
+  --mm-line: var(--gg-mm-if-light, #a3714f) var(--gg-mm-if-dark, #c08d6a);
+  --mm-root-bg: var(--gg-mm-if-light, #c2410c) var(--gg-mm-if-dark, #9a3412);
   --mm-root-fg: #fff7ed;
-  --mm-main-bg: #fed7aa;
-  --mm-main-fg: #7c2d12;
-  --mm-node-bg: #fff7ed;
-  --mm-node-fg: #431407;
+  --mm-main-bg: var(--gg-mm-if-light, #fed7aa) var(--gg-mm-if-dark, #57320f);
+  --mm-main-fg: var(--gg-mm-if-light, #7c2d12) var(--gg-mm-if-dark, #fed7aa);
+  --mm-node-bg: var(--gg-mm-if-light, #fff7ed) var(--gg-mm-if-dark, #33241a);
+  --mm-node-fg: var(--gg-mm-if-light, #431407) var(--gg-mm-if-dark, #fde3c7);
   --mm-root-radius: 18px;
   --mm-main-radius: 14px;
   --mm-node-radius: 10px;
@@ -2399,26 +2357,18 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
   --mm-toggle-border: #c08457;
   --mm-toggle-fg: #8a5a3b;
 }
-.theme-dark .gg-mm-root[data-theme="warm"] {
-  --mm-line: #c08d6a;
-  --mm-root-bg: #9a3412;
-  --mm-main-bg: #57320f;
-  --mm-main-fg: #fed7aa;
-  --mm-node-bg: #33241a;
-  --mm-node-fg: #fde3c7;
-}
 
 /* ---------- 极简：黑白描边，发丝线 ---------- */
 .gg-mm-root[data-theme="mono"] {
   --mm-card-accent: #71717a;
-  --mm-line: #a1a1aa;
-  --mm-root-bg: #18181b;
-  --mm-root-fg: #fafafa;
+  --mm-line: var(--gg-mm-if-light, #a1a1aa) var(--gg-mm-if-dark, #71717a);
+  --mm-root-bg: var(--gg-mm-if-light, #18181b) var(--gg-mm-if-dark, #fafafa);
+  --mm-root-fg: var(--gg-mm-if-light, #fafafa) var(--gg-mm-if-dark, #18181b);
   --mm-main-bg: transparent;
-  --mm-main-fg: #18181b;
+  --mm-main-fg: var(--gg-mm-if-light, #18181b) var(--gg-mm-if-dark, #f4f4f5);
   --mm-node-bg: transparent;
-  --mm-node-fg: #27272a;
-  --mm-node-border: 1px solid #d4d4d8;
+  --mm-node-fg: var(--gg-mm-if-light, #27272a) var(--gg-mm-if-dark, #d4d4d8);
+  --mm-node-border: var(--gg-mm-if-light, 1px solid #d4d4d8) var(--gg-mm-if-dark, 1px solid #3f3f46);
   --mm-root-radius: 2px;
   --mm-main-radius: 2px;
   --mm-node-radius: 2px;
@@ -2430,58 +2380,36 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
   --mm-edge-w1: 1.5px;
   --mm-edge-w2: 1.25px;
   --mm-edge-w3: 1px;
-  --mm-toggle-border: #a1a1aa;
-}
-.theme-dark .gg-mm-root[data-theme="mono"] {
-  --mm-line: #71717a;
-  --mm-root-bg: #fafafa;
-  --mm-root-fg: #18181b;
-  --mm-main-fg: #f4f4f5;
-  --mm-node-fg: #d4d4d8;
-  --mm-node-border: 1px solid #3f3f46;
-  --mm-toggle-border: #52525b;
+  --mm-toggle-border: var(--gg-mm-if-light, #a1a1aa) var(--gg-mm-if-dark, #52525b);
 }
 
 /* ---------- 森林：绿调分支 ---------- */
 .gg-mm-root[data-theme="forest"] {
-  --mm-line: #4d7c0f;
-  --mm-root-bg: #14532d;
+  --mm-line: var(--gg-mm-if-light, #4d7c0f) var(--gg-mm-if-dark, #7aa04a);
+  --mm-root-bg: var(--gg-mm-if-light, #14532d) var(--gg-mm-if-dark, #1a4d33);
   --mm-root-fg: #ecfdf5;
-  --mm-node-bg: #f0fdf4;
-  --mm-node-fg: #14532d;
-  --mm-branch-fg: #14532d;
+  --mm-node-bg: var(--gg-mm-if-light, #f0fdf4) var(--gg-mm-if-dark, #1f2c22);
+  --mm-node-fg: var(--gg-mm-if-light, #14532d) var(--gg-mm-if-dark, #d6f0dc);
+  --mm-branch-fg: var(--gg-mm-if-light, #14532d) var(--gg-mm-if-dark, #0f2d1a);
   --mm-root-radius: 12px;
   --mm-main-radius: 10px;
   --mm-node-radius: 8px;
-  --mm-branch-0: #a7e0b0;
-  --mm-branch-1: #bfe5a0;
-  --mm-branch-2: #93ddc8;
-  --mm-branch-3: #d9e8a0;
-  --mm-branch-4: #a3d9d0;
-  --mm-branch-5: #c7e3b8;
+  --mm-branch-0: var(--gg-mm-if-light, #a7e0b0) var(--gg-mm-if-dark, #6aa878);
+  --mm-branch-1: var(--gg-mm-if-light, #bfe5a0) var(--gg-mm-if-dark, #86ab68);
+  --mm-branch-2: var(--gg-mm-if-light, #93ddc8) var(--gg-mm-if-dark, #5ea48f);
+  --mm-branch-3: var(--gg-mm-if-light, #d9e8a0) var(--gg-mm-if-dark, #9aab63);
+  --mm-branch-4: var(--gg-mm-if-light, #a3d9d0) var(--gg-mm-if-dark, #6ba299);
+  --mm-branch-5: var(--gg-mm-if-light, #c7e3b8) var(--gg-mm-if-dark, #8aa87e);
   --mm-toggle-border: #86a86b;
-}
-.theme-dark .gg-mm-root[data-theme="forest"] {
-  --mm-line: #7aa04a;
-  --mm-root-bg: #1a4d33;
-  --mm-node-bg: #1f2c22;
-  --mm-node-fg: #d6f0dc;
-  --mm-branch-fg: #0f2d1a;
-  --mm-branch-0: #6aa878;
-  --mm-branch-1: #86ab68;
-  --mm-branch-2: #5ea48f;
-  --mm-branch-3: #9aab63;
-  --mm-branch-4: #6ba299;
-  --mm-branch-5: #8aa87e;
 }
 
 /* ---------- 线条：除中心主题外都是纯文字，统一细度的圆角折线 ---------- */
 .gg-mm-root[data-theme="line"] {
-  --mm-card-accent: #52525b;
-  --mm-line: #52525b;
-  --mm-root-bg: #e4e4e7;
-  --mm-root-fg: #18181b;
-  --mm-root-border: 1px solid #a1a1aa;
+  --mm-card-accent: var(--gg-mm-if-light, #52525b) var(--gg-mm-if-dark, #73737d);
+  --mm-line: var(--gg-mm-if-light, #52525b) var(--gg-mm-if-dark, #d4d4d8);
+  --mm-root-bg: var(--gg-mm-if-light, #e4e4e7) var(--gg-mm-if-dark, #52525b);
+  --mm-root-fg: var(--gg-mm-if-light, #18181b) var(--gg-mm-if-dark, #fafafa);
+  --mm-root-border: var(--gg-mm-if-light, 1px solid #a1a1aa) var(--gg-mm-if-dark, 1px solid #d4d4d8);
   --mm-main-bg: transparent;
   --mm-main-fg: var(--text-normal, #1f1f1f);
   --mm-node-bg: transparent;
@@ -2501,15 +2429,7 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
   --mm-edge-w1: 1.5px;
   --mm-edge-w2: 1.5px;
   --mm-edge-w3: 1.5px;
-  --mm-toggle-border: #a1a1aa;
-}
-.theme-dark .gg-mm-root[data-theme="line"] {
-  --mm-card-accent: #73737d;
-  --mm-line: #d4d4d8;
-  --mm-root-bg: #52525b;
-  --mm-root-fg: #fafafa;
-  --mm-root-border: 1px solid #d4d4d8;
-  --mm-toggle-border: #8a8a94;
+  --mm-toggle-border: var(--gg-mm-if-light, #a1a1aa) var(--gg-mm-if-dark, #8a8a94);
 }
 
 /* ---------- 设置页与图标选择器 ---------- */
@@ -4508,34 +4428,24 @@ body.ggt-cap-title-center .markdown-rendered p.ggt-cap-title { text-align: cente
 
 /* 「在笔记里显示节点颜色」：带颜色的节点文字铺一层同色淡底，颜色和脑图里的命名颜色一致 */
 .mm-note-node-color {
-  --mm-note-color: #dcdce2;
-  background: color-mix(in srgb, var(--mm-note-color) 55%, transparent);
+  --mm-note-color: var(--mm-c-gray);
+  --mm-note-color-strength: var(--gg-mm-if-light, 55%) var(--gg-mm-if-dark, 40%);
+  background: color-mix(in srgb, var(--mm-note-color) var(--mm-note-color-strength), transparent);
   border-radius: 4px;
   padding: 1px 3px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
-.mm-note-node-color[data-color="red"] { --mm-note-color: #f9a3a3; }
-.mm-note-node-color[data-color="orange"] { --mm-note-color: #fbc98d; }
-.mm-note-node-color[data-color="yellow"] { --mm-note-color: #f7e48e; }
-.mm-note-node-color[data-color="green"] { --mm-note-color: #a3e5a2; }
-.mm-note-node-color[data-color="teal"] { --mm-note-color: #93e3d6; }
-.mm-note-node-color[data-color="blue"] { --mm-note-color: #8edbf7; }
-.mm-note-node-color[data-color="purple"] { --mm-note-color: #d4b5f5; }
-.mm-note-node-color[data-color="pink"] { --mm-note-color: #f8b8da; }
-.mm-note-node-color[data-color="gray"] { --mm-note-color: #dcdce2; }
-.theme-dark .mm-note-node-color { background: color-mix(in srgb, var(--mm-note-color) 75%, transparent); }
-.theme-dark .mm-note-node-color[data-color="red"] { --mm-note-color: #8c3b3b; }
-.theme-dark .mm-note-node-color[data-color="orange"] { --mm-note-color: #8c5a2b; }
-.theme-dark .mm-note-node-color[data-color="yellow"] { --mm-note-color: #7a6a22; }
-.theme-dark .mm-note-node-color[data-color="green"] { --mm-note-color: #2f6b3a; }
-.theme-dark .mm-note-node-color[data-color="teal"] { --mm-note-color: #23615a; }
-.theme-dark .mm-note-node-color[data-color="blue"] { --mm-note-color: #2a5a78; }
-.theme-dark .mm-note-node-color[data-color="purple"] { --mm-note-color: #5a3e82; }
-.theme-dark .mm-note-node-color[data-color="pink"] { --mm-note-color: #7a3860; }
-.theme-dark .mm-note-node-color[data-color="gray"] { --mm-note-color: #45454e; }
-/* 自定义色（#hex）深色模式下淡一些，字还看得清 */
-.theme-dark .mm-note-node-color:not([data-color]) { background: color-mix(in srgb, var(--mm-note-color) 40%, transparent); }
+.mm-note-node-color[data-color="red"] { --mm-note-color: var(--mm-c-red); }
+.mm-note-node-color[data-color="orange"] { --mm-note-color: var(--mm-c-orange); }
+.mm-note-node-color[data-color="yellow"] { --mm-note-color: var(--mm-c-yellow); }
+.mm-note-node-color[data-color="green"] { --mm-note-color: var(--mm-c-green); }
+.mm-note-node-color[data-color="teal"] { --mm-note-color: var(--mm-c-teal); }
+.mm-note-node-color[data-color="blue"] { --mm-note-color: var(--mm-c-blue); }
+.mm-note-node-color[data-color="purple"] { --mm-note-color: var(--mm-c-purple); }
+.mm-note-node-color[data-color="pink"] { --mm-note-color: var(--mm-c-pink); }
+.mm-note-node-color[data-color="gray"] { --mm-note-color: var(--mm-c-gray); }
+.mm-note-node-color[data-color] { --mm-note-color-strength: var(--gg-mm-if-light, 55%) var(--gg-mm-if-dark, 75%); }
 
 /* 设置页：工具栏按钮的清单（图标 + 名字，关掉的行变浅） */
 .mm-setting-bar-icon { display: inline-flex; width: 16px; height: 16px; margin-right: 8px; vertical-align: -3px; color: var(--text-muted); }

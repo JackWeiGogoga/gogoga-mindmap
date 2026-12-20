@@ -167,21 +167,21 @@ export function canvasColor(v: string | null | undefined): string | null {
 
 // ---------- 样式表 ----------
 
-function tierRules(sel: string, t: TierStyle, depth: number, theme: CustomTheme, dark: boolean): string {
-  const col = (c: string, role: "fill" | "text" | "stroke") => (dark ? darkVariant(c, role) : c);
+/** 和 styles.css 一样，跟着当前容器的明暗变量选色。 */
+function themeColor(light: string, dark: string): string {
+  return light === dark ? light : `var(--gg-mm-if-light, ${light}) var(--gg-mm-if-dark, ${dark})`;
+}
+
+function tierRules(sel: string, t: TierStyle, depth: number, theme: CustomTheme): string {
+  const col = (c: string, role: "fill" | "text" | "stroke") => themeColor(c, darkVariant(c, role));
   const node = `${sel} .gg-mm-node[data-depth="${depth}"]`;
-  const out: string[] = [];
-  if (!dark) {
-    const border = t.borderStyle === "none" || t.underline ? "none" : `${t.borderWidth}px ${t.borderStyle} ${t.borderColor}`;
-    out.push(
-      `${node} { font-size: calc(${t.fontSize}px * var(--mm-font-scale, 1) * var(--mm-text-scale, 1)); font-weight: ${t.bold ? 600 : 400}; font-style: ${t.italic ? "italic" : "normal"}; }`,
-      `${node}:not(.is-underline) { border-radius: ${t.radius}px; border: ${border}; }`,
-    );
-    // 最大宽度管的是文字在哪儿换行；节点里的表格有自己的「节点里表格的最大宽度」设置，不受它限制（群友反馈：表格大时被卡在这里）
-    if (t.maxWidth) out.push(`${node}:not(.has-width):not(.has-table) { max-width: ${t.maxWidth}px; }`);
-  } else if (t.borderStyle !== "none" && !t.underline) {
-    out.push(`${node}:not(.is-underline) { border-color: ${col(t.borderColor, "stroke")}; }`);
-  }
+  const border = t.borderStyle === "none" || t.underline ? "none" : `${t.borderWidth}px ${t.borderStyle} ${col(t.borderColor, "stroke")}`;
+  const out = [
+    `${node} { font-size: calc(${t.fontSize}px * var(--mm-font-scale, 1) * var(--mm-text-scale, 1)); font-weight: ${t.bold ? 600 : 400}; font-style: ${t.italic ? "italic" : "normal"}; }`,
+    `${node}:not(.is-underline) { border-radius: ${t.radius}px; border: ${border}; }`,
+  ];
+  // 最大宽度管的是文字在哪儿换行；节点里的表格有自己的「节点里表格的最大宽度」设置，不受它限制（群友反馈：表格大时被卡在这里）
+  if (t.maxWidth) out.push(`${node}:not(.has-width):not(.has-table) { max-width: ${t.maxWidth}px; }`);
   // 彩虹分支打开时主主题用分支色填充，这里不抢
   const branchFill = theme.branchColors && depth === 1;
   if (!branchFill) {
@@ -198,19 +198,14 @@ export function customThemeCss(themes: CustomTheme[]): string {
     const sel = `.gg-mm-root[data-custom="${th.id}"]`;
     // 画布背景：写进 --mm-bg，折叠按钮、文字描边、导出图片的底色都跟着变；深色模式自动推一个深底
     if (th.canvasBg) {
-      parts.push(`${sel} { --mm-bg: ${th.canvasBg}; }`);
-      parts.push(`.theme-dark ${sel} { --mm-bg: ${darkVariant(th.canvasBg, "fill")}; }`);
+      parts.push(`${sel} { --mm-bg: ${themeColor(th.canvasBg, darkVariant(th.canvasBg, "fill"))}; }`);
     }
     // 框图的卡片按主题的主色调淡：中心主题的底色 → 主主题的底色 → 主主题的线条色
     const accent = cardAccent([th.tiers[0]?.fill ?? null, th.tiers[1]?.fill ?? null, th.tiers[1]?.lineColor ?? null]);
     if (accent) {
-      parts.push(`${sel} { --mm-card-accent: ${accent.light}; }`);
-      parts.push(`.theme-dark ${sel} { --mm-card-accent: ${accent.dark}; }`);
+      parts.push(`${sel} { --mm-card-accent: ${themeColor(accent.light, accent.dark)}; }`);
     }
-    th.tiers.forEach((t, depth) => {
-      parts.push(tierRules(sel, t, depth, th, false));
-      parts.push(tierRules(`.theme-dark ${sel}`, t, depth, th, true));
-    });
+    th.tiers.forEach((t, depth) => parts.push(tierRules(sel, t, depth, th)));
   }
   return parts.join("\n");
 }

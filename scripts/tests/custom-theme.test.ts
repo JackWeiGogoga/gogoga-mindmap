@@ -19,8 +19,9 @@ test("自定义主题样式表：按层级出规则，颜色标记和手动宽�
   assert.match(css, /\.mm-edge\[data-depth="2"\] \{ stroke: #7f77dd; stroke-width: 2px; \}/);
   assert.ok(!/\.mm-edge\[data-depth="0"\]/.test(css), "中心主题没有入线");
   assert.match(css, /\.gg-mm-node\[data-depth="2"\]:not\(\.is-underline\) \{ border-radius: 6px; border: none; \}/);
-  // 深色版本
-  assert.match(css, /\.theme-dark \.gg-mm-root\[data-custom="custom-abc"\] \.gg-mm-node\[data-depth="1"\]:not\(\.has-color\)/);
+  // 深浅色共用一条规则，最近的主题容器决定使用哪套取值。
+  assert.ok(css.includes(`background: var(--gg-mm-if-light, #cecbf6) var(--gg-mm-if-dark, ${darkVariant("#cecbf6", "fill")}); color: var(--gg-mm-if-light, #26215c) var(--gg-mm-if-dark, ${darkVariant("#26215c", "text")});`));
+  assert.doesNotMatch(css, /\.theme-dark/);
   // 彩虹分支时主主题底色让给分支色
   const rainbow = customThemeCss([{ ...theme, branchColors: true }]);
   assert.ok(!/data-depth="1"\]:not\(\.has-color\):not\(\.is-underline\) \{ background/.test(rainbow));
@@ -53,9 +54,7 @@ test("旧版固定宽度迁移成最大宽度 + 同层对齐；没设过的保�
 
 test("画布背景（#51）：设了就写 --mm-bg，深色模式自动推一个深底；没设不出规则", () => {
   const css = customThemeCss([{ ...theme, canvasBg: "#f7f5ef" }]);
-  assert.match(css, /\.gg-mm-root\[data-custom="custom-abc"\] \{ --mm-bg: #f7f5ef; \}/);
-  const dark = /\.theme-dark \.gg-mm-root\[data-custom="custom-abc"\] \{ --mm-bg: (hsl\([^)]*\)); \}/.exec(css);
-  assert.ok(dark && dark[1] === darkVariant("#f7f5ef", "fill"), css.slice(0, 300));
+  assert.ok(css.includes(`.gg-mm-root[data-custom="custom-abc"] { --mm-bg: var(--gg-mm-if-light, #f7f5ef) var(--gg-mm-if-dark, ${darkVariant("#f7f5ef", "fill")}); }`));
   assert.ok(!/--mm-bg/.test(customThemeCss([theme])));
   assert.ok(!/--mm-bg/.test(customThemeCss([{ ...theme, canvasBg: null }])));
 });
