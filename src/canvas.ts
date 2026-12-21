@@ -1123,6 +1123,7 @@ export class MindMapCanvas {
   private relLayer!: SVGGElement;
   private noteLinks: SVGPathElement[] = [];
   private noteEls = new Map<string, HTMLElement>();
+  private notePdfOutlines = new WeakMap<HTMLElement, HTMLElement>();
   private noteNode = new WeakMap<HTMLElement, MindNode>();
   private notesExpanded = false;
   /** 每条展开备注单独的状态，按节点 id 记（改名、挪动时跟着节点走）；写出时换算成文字路径 */
@@ -16144,6 +16145,30 @@ export class MindMapCanvas {
     return ev.deltaX < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
   }
 
+  /** 画一圈跨过接缝的外框。让它随备注移动、隐藏和导出，不改变标题或备注的尺寸。 */
+  private drawNotePdfOutline(note: HTMLElement, placed: Placed, joined: boolean): void {
+    const { node } = placed;
+    const color = joined && !node.hidden
+      ? this.els.get(node.id)?.style.getPropertyValue("--mm-pdf-border")
+      : undefined;
+    let outline = this.notePdfOutlines.get(note);
+    if (!color) {
+      if (outline) {
+        outline.remove();
+        this.notePdfOutlines.delete(note);
+      }
+      return;
+    }
+    if (!outline) {
+      outline = note.createSpan({ cls: "mm-note-pdf-outline", attr: { "aria-hidden": "true" } });
+      this.notePdfOutlines.set(note, outline);
+    }
+    const top = `${-round2(placed.h)}px`;
+    if (outline.style.top !== top) outline.style.top = top;
+    if (outline.style.getPropertyValue("--mm-pdf-border") !== color) outline.style.setProperty("--mm-pdf-border", color);
+    outline.classList.toggle("is-center", placed.card !== undefined && this.isCenter(node));
+  }
+
   private drawNotes(): void {
     const layout = this.layout!;
     const joined = (p: Placed) => p.card !== undefined || (!!p.panel && !p.panel.frame);
@@ -16166,13 +16191,15 @@ export class MindMapCanvas {
       }
       el.setCssStyles({ left: `${round2(c.x)}px`, top: `${round2(c.y)}px` });
       // 卡片：备注接在标题下面，和标题一样宽
-      if (joined(p)) {
+      const isJoined = joined(p);
+      if (isJoined) {
         const [cw, ch] = [`${round2(c.w)}px`, `${round2(c.h)}px`];
         if (el.style.getPropertyValue("--mm-cell-w") !== cw) el.style.setProperty("--mm-cell-w", cw);
         if (el.style.getPropertyValue("--mm-cell-h") !== ch) el.style.setProperty("--mm-cell-h", ch);
         this.setCardColor(el, c.node);
         if (!el.classList.contains("is-panel-note")) el.classList.add("is-panel-note");
       } else if (this.noteNatural.delete(el)) el.classList.remove("is-panel-note");
+      this.drawNotePdfOutline(el, p, isJoined);
       el.classList.toggle("is-frame-note", !!p.panel?.frame);
       this.updateNoteFade(el);
       if (!c.far) continue;

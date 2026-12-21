@@ -935,6 +935,29 @@ body { --gg-mm-styles-loaded: 1; }
   outline: none;
   border-radius: var(--mm-root-radius) var(--mm-root-radius) 0 0 !important;
 }
+/* 框图叶卡片收起备注后用节点的 PDF++ 外框，表格格子仍用格线。 */
+.gg-mm-root .gg-mm-node.is-cell[data-panel="card"].has-pdf-border:not(.has-panel-note, .is-hidden-node) {
+  outline: 2px solid var(--mm-pdf-border);
+  outline-offset: 0;
+}
+/* 拼合时描边归整张卡片，接缝不再描一遍。 */
+.gg-mm-root .gg-mm-node.is-cell.has-pdf-border:is(.is-note-card, [data-panel="card"].has-panel-note):not(.is-hidden-node) {
+  outline: none;
+}
+.mm-note-card.is-panel-note > .mm-note-pdf-outline {
+  position: absolute;
+  /* 绝对定位从备注边框内侧开始，补回左右和底边各 1px；顶边无边框，向上延伸过标题。 */
+  left: -1px;
+  right: -1px;
+  bottom: -1px;
+  outline: 2px solid var(--mm-pdf-border);
+  border-radius: 6px;
+  pointer-events: none;
+}
+.mm-note-card.is-panel-note > .mm-note-pdf-outline.is-center {
+  border-top-left-radius: var(--mm-root-radius);
+  border-top-right-radius: var(--mm-root-radius);
+}
 /* 彩虹主题深色下主主题固定用浅色文字：自己设了颜色的标题条照底色选文字，不然浅底上看不清 */
 .gg-mm-root .gg-mm-node[data-depth][data-panel].is-note-card.has-color:not([data-color="none"]) { color: var(--mm-node-fg); }
 /* 折叠按钮朝下时挂在整张卡片的底边 */
