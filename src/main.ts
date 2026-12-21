@@ -3121,10 +3121,17 @@ export default class MindMapPlugin extends Plugin {
           key = liveKey;
           this.blockStates.set(key, state);
         }
+        const committedPath = state.selected;
         writing = writing.then(async () => {
+          // Tab 的同一次按键先提交，再打开子节点编辑框。等按键处理完再看，写回的
+          // Markdown 只到父节点，不能把旧画布卸载时选中的空子节点当成已保存的路径。
+          state.resumeChild = state.focused && committedPath !== null && canvas.getNewChildParentPath() === committedPath
+            ? { parent: committedPath, source: next }
+            : undefined;
           try {
             await this.replaceCodeBlock(ctx, el, src, prev, next, idx);
           } catch (e) {
+            state.resumeChild = undefined;
             new Notice(t("notice.writeBackFailed", { error: (e as Error).message }));
           }
         });
@@ -3250,15 +3257,26 @@ export default class MindMapPlugin extends Plugin {
       };
       this.embedSyncs.add(syncNotes);
       child.register(() => this.embedSyncs.delete(syncNotes));
-      if (state.selected) canvas.selectPath(state.selected);
+      const resume = state.resumeChild?.source === normalized ? state.resumeChild : undefined;
+      state.resumeChild = undefined;
+      canvas.selectPath(resume?.parent ?? state.selected);
       if (state.focused) {
         // 写回后 Obsidian 会把整个代码块重新渲染成新元素，旧画布上的焦点跟着没了；
         // 新元素挂进页面之后再把焦点给它（处理器跑的时候它可能还没进 DOM）
         state.focused = false;
         let tries = 0;
         const refocus = () => {
-          if (wrap.isConnected) canvas.focus();
-          else if (++tries < 10) wrap.win.requestAnimationFrame(refocus);
+          if (!wrap.isConnected) {
+            if (++tries < 10) wrap.win.requestAnimationFrame(refocus);
+            return;
+          }
+          // setDoc 时容器可能还没尺寸，选中要等首次 render（ResizeObserver）才生效。
+          if (resume && canvas.getSelectedPath() !== resume.parent && ++tries < 10) {
+            wrap.win.requestAnimationFrame(refocus);
+            return;
+          }
+          canvas.focus();
+          if (resume && canvas.getSelectedPath() === resume.parent) canvas.runNodeCommand("add-child");
         };
         wrap.win.requestAnimationFrame(refocus);
       }
@@ -4226,6 +4244,7 @@ interface BlockState {
   editable: boolean;
   /** 重新渲染前画布有焦点：新画布接着拿焦点，键盘操作不断 */
   focused: boolean;
+  resumeChild?: { parent: string; source: string };
   history: History;
   /** 最近一次对应的代码块原文，用于前文增删代码块时按内容对齐槽位 */
   lastSource: string;

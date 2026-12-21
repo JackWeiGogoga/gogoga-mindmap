@@ -1737,6 +1737,11 @@ export class MindMapCanvas {
     return [...this.selected];
   }
 
+  /** Tab 提交父节点后，下一层新节点还只存在于正在输入的画布里。 */
+  getNewChildParentPath(): string | null {
+    return this.editingIsNew && this.editing?.parent ? pathOf(this.editing.parent) : null;
+  }
+
   getSelectedPath(): string | null {
     return this.primary ? pathOf(this.primary) : null;
   }
