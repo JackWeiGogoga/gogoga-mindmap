@@ -8115,7 +8115,9 @@ export class MindMapCanvas {
     const base = this.focusRoot ?? this.doc?.root;
     for (let a: MindNode | null = node; a; a = a.parent) {
       if (!this.isStructureRoot(a)) continue;
-      const s = a === base ? this.baseStructure() : branchStructure(ownLayout(a)!, this.layout?.placed.get(a.id)?.side === "left").structure;
+      const float = this.isFloating(a);
+      const left = float ? this.baseStructure() === "mindmap" && (a.float?.x ?? 0) < 0 : this.layout?.placed.get(a.id)?.side === "left";
+      const s = a === base ? this.baseStructure() : branchStructure(ownLayout(a)!, left, float).structure;
       if (a === node) return s;
       if (isTimelineH(s) || isFishbone(s)) return "tree-right";
       if (isTimeline(s)) return "logic-right";
@@ -8158,11 +8160,12 @@ export class MindMapCanvas {
     // 自由主题没有这条线，都能选
     const float = this.isFloating(node);
     const left = this.layout?.placed.get(node.id)?.side === "left";
+    const floatLeft = float && this.baseStructure() === "mindmap" && (node.float?.x ?? 0) < 0;
     const leftward = left && !float;
     const against = (l: BranchLayout): string | null => (this.growsAgainstParent(node, l) ? t("why.branchAgainstParent") : null);
     const label = (l: BranchLayout) => (l === "fishbone" ? t("structure.fishbone") : (STRUCTURES.find((s) => s.id === l)?.label ?? l));
     return [
-      { title: float ? this.floatInheritLabel(left && !node.layout) : t("menu.branchLayoutInherit"), checked: !node.layout, run: () => this.setBranchLayout(undefined) },
+      { title: float ? this.floatInheritLabel(floatLeft) : t("menu.branchLayoutInherit"), checked: !node.layout, run: () => this.setBranchLayout(undefined) },
       { separator: true },
       ...BRANCH_LAYOUTS.map((l): MenuEntry => {
         // 左右分布只给自由主题：普通分支往一边长，再往反方向分会撞上连向父节点的线
@@ -10990,7 +10993,8 @@ export class MindMapCanvas {
       this.selectNearest(p, key === "ArrowUp" ? "up" : "down", leaving);
       return;
     }
-    const towardChildren = (key === "ArrowRight" && p.side === "right") || (key === "ArrowLeft" && p.side === "left");
+    const dir = this.isFloating(node) && p.toggle ? p.toggle : p.side;
+    const towardChildren = (key === "ArrowRight" && dir === "right") || (key === "ArrowLeft" && dir === "left");
     if (key === "ArrowLeft" || key === "ArrowRight") {
       if (node.depth === 0 || this.isMapRoot(node)) {
         const kids = kidsOf(node).filter((c) => !this.isFloating(c) && this.layout!.placed.get(c.id)?.side === (key === "ArrowRight" ? "right" : "left"));
@@ -11628,13 +11632,14 @@ export class MindMapCanvas {
         if (!best || d < best.d) best = { p, d, side };
         continue;
       }
-      if (p.side === "right" || p.side === "left") {
+      const side = this.isFloating(p.node) && p.toggle ? p.toggle : p.side;
+      if (side === "right" || side === "left") {
         if (wy < p.y || wy > p.y + p.h) continue;
-        const outer = p.side === "right" ? p.x + p.w : p.x;
-        d = p.side === "right" ? wx - outer : outer - wx;
-        const kidEdge = kids.length ? Math.min(...kids.map((k) => (p.side === "right" ? k.x - outer : outer - (k.x + k.w)))) : Infinity;
+        const outer = side === "right" ? p.x + p.w : p.x;
+        d = side === "right" ? wx - outer : outer - wx;
+        const kidEdge = kids.length ? Math.min(...kids.map((k) => (side === "right" ? k.x - outer : outer - (k.x + k.w)))) : Infinity;
         if (d <= 4 || d > Math.min(96, kidEdge - 4)) continue;
-      } else if (p.side === "up") {
+      } else if (side === "up") {
         // 横向时间轴里朝上长的分支：子节点在上面
         if (wx < p.x || wx > p.x + p.w) continue;
         d = p.y - wy;

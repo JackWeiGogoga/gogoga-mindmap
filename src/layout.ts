@@ -270,12 +270,16 @@ export function allSpines(r: Pick<LayoutResult, "spine" | "spines">): Spine[] {
 
 /**
  * 混合结构：分支自己的结构 → 排它那一块用的整图结构。leftward：分支挂在父节点左边（朝左长）。
- * 鱼骨图让鱼头朝着父节点；逻辑图朝左时子节点往左排（和左右分布的左半边一样）；
+ * 鱼骨图让鱼头朝着父节点；挂在父节点左边的逻辑图分支往左排（和左右分布的左半边一样）；
+ * 自由主题没有连向父节点的线、菜单里同时提供向右和向左逻辑图，显式选 logic-right 时总是朝右长。
  * 其余（组织结构图、树形图、时间轴）方向不变，整块贴着父节点那一侧放。toggle：分支根节点的折叠按钮放哪边
  */
-export function branchStructure(layout: BranchLayout, leftward: boolean): { structure: Structure; leftward: boolean; toggle: "right" | "left" | "down" | "up" } {
+export function branchStructure(layout: BranchLayout, leftward: boolean, floating = false): { structure: Structure; leftward: boolean; toggle: "right" | "left" | "down" | "up" } {
   if (layout === "fishbone") return leftward ? { structure: "fishbone-right", leftward: false, toggle: "left" } : { structure: "fishbone-left", leftward: false, toggle: "right" };
-  if (layout === "logic-right") return { structure: layout, leftward, toggle: leftward ? "left" : "right" };
+  if (layout === "logic-right") {
+    const goLeft = leftward && !floating;
+    return { structure: layout, leftward: goLeft, toggle: goLeft ? "left" : "right" };
+  }
   // 逻辑图（向左）：不管挂在父节点哪边都朝左长（挂在右边的会撞上连向父节点的线，菜单里不让选）
   if (layout === "logic-left") return { structure: "logic-right", leftward: true, toggle: "left" };
   if (layout === "org-up") return { structure: layout, leftward: false, toggle: "up" };
@@ -1440,7 +1444,7 @@ function addFloats(main: LayoutResult, floats: MindNode[], ...[measure, opts, me
     // 左右分布时摆在中心主题左边的：向左展开（镜像）；自由主题设了自己的结构就按它排（朝左的按它自己的朝左排法，不镜像）
     const left = opts.structure === "mindmap" && at.x < 0;
     const fl = ownLayout(f);
-    const own = fl ? branchStructure(fl, left) : null;
+    const own = fl ? branchStructure(fl, left, true) : null;
     const laid = layoutTree(f, measure, own ? branchOptions(opts, own) : { ...opts, structure, gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
     const mirror = !own && left;
     const sub = mirror ? unmirrorPanels(laid) : laid;

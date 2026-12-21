@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseMarkdown, serializeMarkdown } from "../../src/markdown";
-import { allSpines, Bounds, DEFAULT_LAYOUT, edgeGeometry, layoutMap, Structure } from "../../src/layout";
+import { allSpines, Bounds, branchStructure, DEFAULT_LAYOUT, edgeGeometry, layoutMap, relayoutFloats, Structure } from "../../src/layout";
 import { BRANCH_LAYOUTS, visibleChildren, walk, type BranchLayout, type MindNode } from "../../src/model";
 
 test("标记读写：%%layout=…%%", () => {
@@ -304,4 +304,145 @@ test("混合结构：自由主题按自己的结构排，左边的朝左", () =>
   }
   assert.equal(pl.toggle, "left");
   assert.ok(allSpines(res).some((s) => s.segs.has(l.children[0].id)), "左边自由主题有自己的主骨");
+});
+
+test("branchStructure：仅自由主题的显式 logic-right 保持朝右，普通左侧挂接分支和鱼骨图不变", () => {
+  assert.deepEqual(branchStructure("logic-right", true), { structure: "logic-right", leftward: true, toggle: "left" });
+  assert.deepEqual(branchStructure("logic-right", true, true), { structure: "logic-right", leftward: false, toggle: "right" });
+  assert.deepEqual(branchStructure("logic-left", false, true), { structure: "logic-right", leftward: true, toggle: "left" });
+  assert.deepEqual(branchStructure("fishbone", true, true), { structure: "fishbone-right", leftward: false, toggle: "left" });
+});
+
+test("混合结构：左右分布下左侧自由主题显式设方向，普通挂接分支和默认自由主题保留镜像", () => {
+  const src = [
+    "---",
+    "mindmap-structure: mindmap",
+    "---",
+    "# 根",
+    "",
+    "- 左普通 %%left layout=logic-right%%",
+    "\t- 左普通子",
+    "- 左默认 %%float x=-500 y=-240%%",
+    "\t- 左默认子",
+    "- 左向右 %%float x=-500 y=0 layout=logic-right%%",
+    "\t- 左向右子",
+    "\t\t- 左向右孙",
+    "- 左向左 %%float x=-500 y=200 layout=logic-left%%",
+    "\t- 左向左子",
+    "- 右向左 %%float x=500 y=200 layout=logic-left%%",
+    "\t- 右向左子",
+    "- 左向下 %%float x=-500 y=380 layout=org-down%%",
+    "\t- 左向下子",
+    "- 左向上 %%float x=-500 y=560 layout=org-up%%",
+    "\t- 左向上子",
+    "",
+  ].join("\n");
+  const doc = parseMarkdown(src);
+  const res = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "mindmap" });
+  const byText = (t: string) => doc.root.children.find((c) => c.text === t)!;
+  const pl = (n: MindNode) => res.placed.get(n.id)!;
+
+  // 普通左侧挂接分支：仍镜像朝左
+  const attached = byText("左普通");
+  const pAttached = pl(attached);
+  const pAttachedKid = pl(attached.children[0]);
+  assert.equal(pAttached.toggle, "left");
+  assert.equal(pAttachedKid.side, "left");
+  assert.ok(pAttachedKid.x + pAttachedKid.w <= pAttached.x, "左普通子保持在左边");
+
+  // 左侧未设 layout 的自由主题：默认镜像朝左
+  const defLeft = byText("左默认");
+  const pDefLeft = pl(defLeft);
+  const pDefLeftKid = pl(defLeft.children[0]);
+  assert.equal(pDefLeftKid.side, "left");
+  assert.ok(pDefLeftKid.x + pDefLeftKid.w <= pDefLeft.x, "左默认子保持在左边");
+
+  // 左侧显式设 logic-right 的自由主题：子节点、孙节点、连线、折叠按钮都朝右
+  const leftRight = byText("左向右");
+  const pLR = pl(leftRight);
+  const pLRKid = pl(leftRight.children[0]);
+  const pLRGrand = pl(leftRight.children[0].children[0]);
+  assert.equal(pLR.side, "right");
+  assert.equal(pLR.toggle, "right");
+  assert.equal(pLRKid.side, "right");
+  assert.ok(pLRKid.x >= pLR.x + pLR.w, "左向右子在右边");
+  assert.equal(pLRGrand.side, "right");
+  assert.ok(pLRGrand.x >= pLRKid.x + pLRKid.w, "左向右孙在更右边");
+  const edge = edgeGeometry(pLR, pLRKid);
+  assert.ok(Math.abs(edge.x1 - (pLR.x + pLR.w)) < 0.01 && Math.abs(edge.x2 - pLRKid.x) < 0.01, "连线从右边出发接子节点左边");
+
+  // 左/右侧显式 logic-left
+  for (const name of ["左向左", "右向左"]) {
+    const f = byText(name);
+    const pf = pl(f);
+    const pk = pl(f.children[0]);
+    assert.equal(pf.toggle, "left", name);
+    assert.equal(pk.side, "left", name);
+    assert.ok(pk.x + pk.w <= pf.x, `${name} 子节点在左边`);
+  }
+
+  // 左侧显式 org-down / org-up
+  const down = byText("左向下");
+  assert.equal(pl(down).toggle, "down");
+  assert.equal(pl(down.children[0]).side, "down");
+  assert.ok(pl(down.children[0]).y >= pl(down).y + pl(down).h);
+  const up = byText("左向上");
+  assert.equal(pl(up).toggle, "up");
+  assert.equal(pl(up.children[0]).side, "up");
+  assert.ok(pl(up.children[0]).y + pl(up.children[0]).h <= pl(up).y);
+});
+
+test("混合结构：左侧显式 logic-right 自由主题跨中线拖动及外框保持朝右，默认自由主题照常翻边", () => {
+  const src = [
+    "---",
+    "mindmap-structure: mindmap",
+    "---",
+    "# 根",
+    "",
+    '- 左向右 %%float x=-400 y=-140 layout=logic-right frame=f1 "左框"%%',
+    "\t- 子",
+    "- 左默认 %%float x=-400 y=140%%",
+    "\t- 默子",
+    "",
+  ].join("\n");
+  const inside = (outer: Bounds, inner: Bounds) =>
+    inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.w <= outer.x + outer.w + 0.5 && inner.y + inner.h <= outer.y + outer.h + 0.5;
+  const doc = parseMarkdown(src);
+  const lr = doc.root.children[0];
+  const def = doc.root.children[1];
+  const baseOpts = { ...DEFAULT_LAYOUT, structure: "mindmap" as Structure };
+  const init = layoutMap(doc.root, measure, baseOpts);
+
+  // 初始：左向右朝右且外框包住根与子；左默认朝左
+  const initLR = init.placed.get(lr.id)!;
+  const initKid = init.placed.get(lr.children[0].id)!;
+  assert.equal(initKid.side, "right");
+  assert.ok(initKid.x >= initLR.x + initLR.w);
+  assert.equal(init.placed.get(def.children[0].id)!.side, "left");
+  const initFrame = init.boxes.find((b) => b.frame === "f1")!;
+  assert.ok(initFrame && inside(initFrame, initLR) && inside(initFrame, initKid));
+
+  // 拖到右侧 (400, -140)：左向右仍朝右且外框包住新位置
+  const movedRight = relayoutFloats(init, [lr], measure, { ...baseOpts, floatAt: (n) => (n === lr ? { x: 400, y: -140 } : undefined) });
+  const rLR = movedRight.placed.get(lr.id)!;
+  const rKid = movedRight.placed.get(lr.children[0].id)!;
+  assert.equal(rLR.toggle, "right");
+  assert.equal(rKid.side, "right");
+  assert.ok(rKid.x >= rLR.x + rLR.w);
+  const rFrame = movedRight.boxes.find((b) => b.frame === "f1")!;
+  assert.ok(rFrame && inside(rFrame, rLR) && inside(rFrame, rKid));
+
+  // 从右侧拖回左侧 (-400, -140)：左向右依然朝右
+  lr.float = { x: 400, y: -140 };
+  const fromRight = layoutMap(doc.root, measure, baseOpts);
+  const movedLeft = relayoutFloats(fromRight, [lr], measure, { ...baseOpts, floatAt: (n) => (n === lr ? { x: -400, y: -140 } : undefined) });
+  const lLR = movedLeft.placed.get(lr.id)!;
+  const lKid = movedLeft.placed.get(lr.children[0].id)!;
+  assert.equal(lLR.toggle, "right");
+  assert.equal(lKid.side, "right");
+  assert.ok(lKid.x >= lLR.x + lLR.w);
+
+  // 左默认拖到右侧：正常翻向右边
+  const defMoved = relayoutFloats(init, [def], measure, { ...baseOpts, floatAt: (n) => (n === def ? { x: 400, y: 140 } : undefined) });
+  assert.equal(defMoved.placed.get(def.children[0].id)!.side, "right");
 });
