@@ -133,3 +133,23 @@ test("粘贴带标记的列表：重编号不占用同批中无需修改的锚�
   assert.deepEqual(a.rels?.map((r) => r.to), [b.anchor, c.anchor]);
   assert.match(serializeMarkdown(doc), /旧 B %%id=r1%%/);
 });
+
+test("复制含概要主题的分支保留 summary-topic；单独复制概要主题去掉该标记", () => {
+  const { doc, copy } = clipboardCanvas(
+    "# 根\n- 防潮垫\n\t- 垫1 %%rel=r1 rel=r2%%\n\t- 垫2\n\t- 安全须知 %%summary-topic=2 id=r1%%\n\t\t- 注意安全\n- 外部 %%id=r2%%\n- 粘贴处\n",
+  );
+  const [branch, ext, target] = doc.root.children;
+  const [pastedBranch] = copy([branch], target);
+  const md = serializeMarkdown(doc);
+  assert.equal(md.match(/安全须知 %%summary-topic=2\b/g)?.length, 2, md);
+  assert.ok(pastedBranch.children[0].summary?.topic, "副本应保留概要主题结构");
+  assert.deepEqual(pastedBranch.children[0].rels?.map((r) => r.to), [pastedBranch.children[0].summary?.topic?.anchor]);
+  assert.deepEqual(branch.children[0].rels?.map((r) => r.to), [branch.children[0].summary?.topic?.anchor, ext.anchor]);
+  assert.equal(pastedBranch.children[0].summary?.topic?.children[0]?.text, "注意安全");
+
+  const topic = branch.children[0].summary!.topic!;
+  const [soloCopy] = copy([topic], target);
+  assert.equal(soloCopy.topicOf, undefined);
+  assert.equal(soloCopy.topicSpan, undefined);
+  assert.doesNotMatch(subtreeToList(soloCopy), /summary-topic/);
+});

@@ -630,6 +630,7 @@ export function serializeCopiedNodes(nodes: MindNode[]): string {
     const keepBoxLinks = box && boxes.has(box);
     return formatMarker({
       ...n,
+      topicSpan: n.topicOf?.summary?.topic === n ? spanOf(n.topicOf.summary) : n.topicSpan,
       rels: keptRels(n),
       box: box && { ...box, anchor: keepBoxLinks ? box.anchor : undefined, rels: keepBoxLinks ? keptRels(box) : undefined },
       frame: n.frame && { ...n.frame, anchor: undefined, rels: undefined },

@@ -9,4 +9,5 @@ test("明暗配色由最近的主题容器继承，脑图自身按变量选择�
   assert.match(css, /\.theme-dark\s*\{\s*--gg-mm-if-light:\s+;\s*--gg-mm-if-dark: initial;\s*\}/);
   assert.match(css, /--mm-node-bg: var\(--gg-mm-if-light, #f1f1f4\) var\(--gg-mm-if-dark, #2a2a31\);/);
   assert.match(css, /--mm-c-red: var\(--gg-mm-if-light, #f9a3a3\) var\(--gg-mm-if-dark, #8c3b3b\);/);
+  assert.match(css, /\.gg-mm-root\.gg-mm-root\.gg-mm-root\.has-canvas-bg\s*\{/);
 });

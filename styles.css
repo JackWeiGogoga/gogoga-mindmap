@@ -18,7 +18,7 @@ body { --gg-mm-styles-loaded: 1; }
 }
 
 /* 只给这张图设的画布背景（mindmap-background），优先于自定义主题的「画布背景」 */
-.gg-mm-root.gg-mm-root.has-canvas-bg {
+.gg-mm-root.gg-mm-root.gg-mm-root.has-canvas-bg {
   --mm-bg: var(--gg-mm-if-light, var(--mm-canvas-bg)) var(--gg-mm-if-dark, var(--mm-canvas-bg-dark));
 }
 
