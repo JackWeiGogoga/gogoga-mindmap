@@ -4,6 +4,22 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.51.0] - 2026-12-21
+
+### Added
+- Read-only support for `<font color>` and `<font style>` text colors: colored text written with `<font>` tags displays with its color on the canvas and in inline edit previews (including leading or trailing spaces inside quotes), without modifying the original Markdown, and hex color codes inside them are no longer mistaken for `#tags`.
+
+### Changed
+- Copying nodes with relationships (gogoga-mindmap#94): copying nodes or boundaries now keeps only relationships whose endpoints are both inside the copied selection, instead of bringing along lines pointing to unselected topics or boundaries. Cutting keeps existing relationships as before, and selecting both ends together still copies the line between them.
+- Embedded tables follow gogoga Table 0.62.0: the table menu adds a **Visible columns** checklist to choose which columns to show or restore all columns at once; the column menu puts all five total options in one row of icons, with tooltips, keyboard selection, and a **No total** icon when a total is already set.
+
+### Fixed
+- In Live Preview, pressing Tab repeatedly while typing in an embedded mind map now keeps the next child node in edit mode. Text stays in the map even when the note contains several maps or topics with the same name.
+- Code-block jump and multi-block state drift: in Live Preview, editing a node inside an embedded mind map code block (or its large editor) and pressing Enter when the main cursor is scrolled out of view no longer jumps the note back to the cursor, keeping canvas focus, follow-up shortcuts, and undo intact. When a note has several mind map code blocks, adding or removing lines in an earlier block no longer resets a later block's edit mode, undo history, note card state, or saved viewport position, and duplicate blocks no longer overwrite the wrong block (previously saved positions are migrated automatically).
+- PDF++ highlight outlines on expanded note cards: when **Expanded note style** is set to **One card with the title** (or on cards in Nested boxes), the PDF++ highlight outline now wraps around the combined title-and-note card at the configured opacity without drawing an extra line across the seam; collapsed leaf cards in Nested boxes also show their PDF++ outline.
+- Theme colors inside interactive embeds: when a mind map is embedded inside a container with its own light or dark appearance (such as Excalidraw), its theme colors and background palette now follow the container's appearance instead of the main Obsidian window's theme.
+- Rightward logic layout on left floating topics: in a left-and-right Mind Map, a floating topic placed on the left side of the central topic now expands to the right when you explicitly set its branch structure to **Logic chart (right)**, with arrow-key navigation and drop targets matching that direction.
+
 ## [1.50.1] - 2026-12-19
 
 ### Fixed
@@ -2025,7 +2041,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.51.0...HEAD
+[1.51.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.1...1.51.0
 [1.50.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.0...1.50.1
 [1.50.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.49.0...1.50.0
 [1.49.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.48.0...1.49.0
