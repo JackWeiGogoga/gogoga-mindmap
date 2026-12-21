@@ -18,7 +18,7 @@ import { createFormatBar } from "../core/format-bar";
 import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, colName, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, ROW_MIN_H, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
 import { firstMovable, headRows, setFolded, setColLock, setFit, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, cellAlignOf, setCellAlign, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, frozenCols, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { filterRows, safeWhileFiltered } from "../core/rowfilter";
-import { CARD_MAX_W, CARD_MIN_W, CARD_WIDTHS, autoCover, cardLayout, cardWidth, hasImage, isCardView, setCardCover, setCardField, setCardView, setCardWidth } from "../core/cards";
+import { CARD_MAX_W, CARD_MIN_W, CARD_WIDTHS, autoCover, cardLabels, cardLayout, cardWidth, hasImage, isCardView, setCardCover, setCardField, setCardView, setCardWidth } from "../core/cards";
 import { hiddenCols, setHidden, visibleCols, withoutHiddenCols, COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
 import { addOption, applyPreset, cleanOptionName, moveOption, optionEntries, optionUsage, type OptionPreset, presetFor, presetFromColumn, presetMatches, recolorOption, removeOption, renameOption } from "../core/options";
 import { isoDate, parseLooseDate, readDate, readProgress, splitTags, writeDate, type Ymd } from "../core/coltype";
@@ -75,6 +75,10 @@ export interface MenuItem {
   textSwatch?: boolean;
   /** 只画图标、和相邻的 inline 项排成一排（对齐这类），名字在悬停提示里；菜单短一些，矮窗口里不用滚 */
   inline?: boolean;
+  /** 排在图标那一行，按钮上也写出名字 */
+  inlineText?: boolean;
+  /** 图标行里的互斥选项，向辅助技术报告选中状态 */
+  radio?: boolean;
   checked?: boolean;
   disabled?: boolean;
   /** 灰掉的原因：悬停显示，点一下弹提示（不说原因的灰色项会被当成功能坏了、要付费，B 站 LinJG2023） */
@@ -271,6 +275,13 @@ export function sameTable(a: Table, b: Table): boolean {
  */
 /** 垂直对齐菜单项的图标 */
 const V_ICONS = { top: "align-vertical-justify-start", middle: "align-vertical-justify-center", bottom: "align-vertical-justify-end" } as const;
+const CALC_ICONS: Record<Calc, string> = {
+  sum: "sigma",
+  avg: "divide",
+  count: "hash",
+  max: "arrow-up-from-line",
+  min: "arrow-down-from-line",
+};
 
 /**
  * 格子里 Shift+Enter 空出来的行（#13）：交给 Markdown 渲染时连着的空行会折成一处段落分隔，格子里段落没有间距，空行就看不见了。
@@ -748,8 +759,9 @@ export class TableEditor {
       this.pending = table;
       return;
     }
+    const prev = this.table;
     this.table = table;
-    this.refilter();
+    this.refilter(prev);
     this.render();
   }
 
@@ -2856,6 +2868,7 @@ export class TableEditor {
     const prev = this.table;
     this.table = next;
     if (sel) this.sel = sel;
+    if (this.shown && prev.meta.hide?.join() !== next.meta.hide?.join()) this.refilter(prev);
     this.render();
     this.host.onChange(next, prev);
     if (sel) this.setSel(this.sel, true);
@@ -3559,9 +3572,16 @@ export class TableEditor {
       case "ArrowRight":
         stop();
         return this.move(0, this.syncDir() ? -1 : 1, false, ev.shiftKey);
-      case "Tab":
+      case "Tab": {
         stop();
+        // 列手柄点开菜单时焦点还在表格输入框里，Tab 先交给合计的图标行
+        const choices = this.popover?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]:enabled');
+        if (choices?.length) {
+          choices[ev.shiftKey ? choices.length - 1 : 0].focus();
+          return;
+        }
         return this.move(0, ev.shiftKey ? -1 : 1, true);
+      }
       case " ":
         if (this.sel && CHECK_RE.test(this.table.cells[this.sel.r][this.sel.c])) {
           stop();
@@ -6113,12 +6133,13 @@ export class TableEditor {
   }
 
   /** 表从外面变了：行列数变了就按现在的字重新筛（只改了格子的不重筛，改着的那一行不会一下子消失） */
-  private refilter(): void {
+  private refilter(prev: Table): void {
     if (!this.filterBar || !this.shown) return;
     const tb = this.table;
     const rows = rowCount(tb);
-    if ([...this.shown].some((r) => r >= rows) || this.shownRowsAt !== rows) {
+    if ([...this.shown].some((r) => r >= rows) || this.shownRowsAt !== rows || prev.meta.hide?.join() !== tb.meta.hide?.join()) {
       this.shown = filterRows(tb, this.filterBar.input.value);
+      if (this.sel && this.shown && !this.shown.has(this.sel.r)) this.sel = null;
       this.shownRowsAt = rows;
     }
     this.updateFilterCount();
@@ -6139,6 +6160,34 @@ export class TableEditor {
     const n = [...this.shown].filter((r) => r >= head && !(total && r === rowCount(tb) - 1)).length;
     bar.count.textContent = t("filterCount").replace("{n}", String(n)).replace("{total}", String(all)) + (total ? t("filterTotalNote") : "");
     bar.el.classList.toggle("is-empty", n === 0);
+  }
+
+  private columnVisibilityItems(): MenuItem[] {
+    const hidden = this.hiddenSet();
+    const labels = cardLabels(this.table);
+    const visible = labels.length - hidden.size;
+    return [
+      {
+        title: t("showAllCols").replace("{n}", String(hidden.size)),
+        icon: "eye",
+        disabled: !hidden.size,
+        run: () => this.applyKeepRange(setHidden(this.table, hiddenCols(this.table), false)),
+      },
+      { separator: true },
+      ...labels.map((label, c): MenuItem => {
+        const checked = !hidden.has(c);
+        return {
+          title: label || colName(c),
+          checked,
+          disabled: checked && visible === 1,
+          why: t("whyLastCol"),
+          run: () => {
+            if (checked) this.hideColumns([c]);
+            else this.applyKeepRange(setHidden(this.table, [c], false));
+          },
+        };
+      }),
+    ];
   }
 
   private tableMenu(): MenuItem[] {
@@ -6193,9 +6242,20 @@ export class TableEditor {
       run: () => keep(alignAll(this.table, a)),
     });
     return [
-      // 全屏、搜索、卡片视图排成一排图标（整表菜单在 800 高的窗口里不能滚，不能再加高）
+      // 全屏、搜索、显示列、卡片视图放一排（整表菜单在 800 高的窗口里不能滚，不能再加高）
       ...(this.host.fullscreen && !this.inFullscreen ? [{ title: t("fullscreen"), icon: "maximize-2", inline: true, run: () => this.openFullscreen() }] : []),
       { title: t("searchRows"), icon: "search", inline: true, run: () => this.openFilter() },
+      {
+        title: t("showCols"),
+        icon: "columns-3",
+        inline: true,
+        inlineText: true,
+        run: () => {
+          if (this.host.readonly) return;
+          const { x, y } = this.menuAt;
+          this.openMenu(this.columnVisibilityItems(), x, y, undefined, () => this.columnVisibilityItems());
+        },
+      },
       ...(this.host.cards ? [{ title: t("cardView"), icon: "layout-grid", inline: true, run: () => this.setView(true) }] : []),
       // 有隐藏的列时才出现（菜单平时不加高）
       ...(hiddenCols(tb).length ? [{ title: t("showAllCols").replace("{n}", String(hiddenCols(tb).length)), icon: "eye", run: () => keep(setHidden(this.table, hiddenCols(this.table), false)) }] : []),
@@ -6680,14 +6740,16 @@ export class TableEditor {
       icon: "eye-off",
       disabled: !left,
       why: t("whyLastCol"),
-      run: () => {
-        const next = setHidden(this.table, cols, true);
-        // 选中的格子跟着挪到旁边看得见的列（render 里做），选区收成一格
-        this.anchor = null;
-        this.lineSel = false;
-        this.apply(next);
-      },
+      run: () => this.hideColumns(cols),
     };
+  }
+
+  private hideColumns(cols: number[]): void {
+    const next = setHidden(this.table, cols, true);
+    // 选中的格子跟着挪到旁边看得见的列（render 里做），选区收成一格
+    this.anchor = null;
+    this.lineSel = false;
+    this.apply(next);
   }
 
   /**
@@ -7268,13 +7330,17 @@ export class TableEditor {
   /** 合计：这一列怎么算（求和、平均……），勾着的是现在的 */
   private calcItems(c: number): MenuItem[] {
     const cur = this.table.meta.calc?.[c] ?? null;
-    const item = (how: Calc | null): MenuItem => ({
+    const item = (how: Calc | null, rowLabel?: string): MenuItem => ({
       title: how ? t(`calc_${how}`) : t("calc_none"),
+      icon: how ? CALC_ICONS[how] : "circle-off",
+      inline: true,
+      rowLabel,
+      radio: true,
       checked: cur === how,
       run: () => this.apply(setCalc(this.table, c, how, { sum: t("totalLabel"), mixed: t("totalLabelMixed") }), this.sel ?? undefined),
     });
     // 「不计算」只在设了合计时出现（没设时灰着没意义）
-    return [{ title: t("calcTitle") }, ...CALCS.map((x) => item(x)), ...(cur ? [item(null)] : []), { separator: true }];
+    return [...CALCS.map((how, i) => item(how, i === 0 ? t("calcTitle") : undefined)), ...(cur ? [item(null)] : []), { separator: true }];
   }
 
   /** 有没有合计行 */
@@ -7383,7 +7449,11 @@ export class TableEditor {
 
   /** 自己画的弹出菜单：样式统一，色块能排成一行，手机上也好点 */
   /** avoid：菜单别盖住的一块（屏幕坐标），放不下就贴着它的上边或下边、限高滚动 */
-  private openMenu(items: MenuItem[], x: number, y: number, avoidAt?: () => { top: number; bottom: number } | undefined): void {
+  private openMenu(
+    items: MenuItem[], x: number, y: number,
+    avoidAt?: () => { top: number; bottom: number } | undefined,
+    refreshItems?: () => MenuItem[],
+  ): HTMLElement {
     this.closePopover();
     // 搜索着：增删、移动、复制行列，排序，合并这些会动到藏起来的行，灰掉并说明（apply 里还有一道检查兜底）
     if (this.shown) items = items.map((it) => (it.icon && FILTER_BLOCKED_ICONS.has(it.icon) && !it.disabled ? { ...it, disabled: true, why: t("whyFiltering") } : it));
@@ -7457,20 +7527,29 @@ export class TableEditor {
             const label = swatches.appendChild(doc.createElement("span"));
             label.className = "ggt-menu-sizes-label";
             label.textContent = item.rowLabel;
+            if (item.radio) {
+              swatches.setAttribute("role", "group");
+              swatches.setAttribute("aria-label", item.rowLabel);
+              label.setAttribute("aria-hidden", "true");
+            }
           }
         }
         // 第二组（比如上下对齐接在左右对齐后面）中间留一道竖线
         if (item.inline && swatches.querySelector("button") && (swatches.lastElementChild as HTMLElement).dataset.group !== (item.icon?.startsWith("align-vertical") ? "v" : "h")) swatches.appendChild(doc.createElement("span")).className = "ggt-menu-icons-sep";
         const b = swatches.appendChild(doc.createElement("button"));
         b.type = "button";
-        b.className = "ggt-menu-item is-icon" + (item.checked ? " is-checked" : "");
+        b.className = "ggt-menu-item is-icon" + (item.inlineText ? " has-text" : "") + (item.checked ? " is-checked" : "");
         b.dataset.group = item.icon?.startsWith("align-vertical") ? "v" : "h";
         b.disabled = !!item.disabled;
-        b.setAttribute("role", "menuitem");
-        // 只写 aria-label：Obsidian 会拿它显示提示，再写 title 会冒出第二个（系统的）提示
-        b.setAttribute("aria-label", item.title ?? "");
+        b.setAttribute("role", item.radio ? "menuitemradio" : "menuitem");
+        if (item.radio) b.setAttribute("aria-checked", String(!!item.checked));
         if (item.icon && this.host.setIcon) this.host.setIcon(b, item.icon);
-        else b.textContent = (item.title ?? "").slice(0, 2);
+        if (item.inlineText) b.appendChild(doc.createElement("span")).textContent = item.title ?? "";
+        else {
+          // 只写 aria-label：Obsidian 会拿它显示提示，再写 title 会冒出第二个（系统的）提示
+          b.setAttribute("aria-label", item.title ?? "");
+          if (!item.icon || !this.host.setIcon) b.textContent = (item.title ?? "").slice(0, 2);
+        }
         b.addEventListener("click", () => {
           this.closePopover();
           item.run?.();
@@ -7492,7 +7571,8 @@ export class TableEditor {
       b.type = "button";
       b.className = "ggt-menu-item" + (item.danger ? " is-danger" : "") + (item.checked ? " is-checked" : "");
       b.disabled = !!item.disabled;
-      b.setAttribute("role", "menuitem");
+      b.setAttribute("role", item.checked === undefined ? "menuitem" : "menuitemcheckbox");
+      if (item.checked !== undefined) b.setAttribute("aria-checked", String(item.checked));
       const ic = b.appendChild(doc.createElement("span"));
       ic.className = "ggt-menu-icon";
       if (item.icon && this.host.setIcon) this.host.setIcon(ic, item.icon);
@@ -7514,10 +7594,21 @@ export class TableEditor {
         if (this.host.setIcon) this.host.setIcon(ck, "check");
         else ck.textContent = "✓";
       }
-      if (this.explainDisabled(b, item)) continue;
+      if (this.explainDisabled(b, item)) {
+        // 清单留在原处，点灰掉的项看原因后，Esc 仍由清单接收
+        if (refreshItems) b.addEventListener("click", () => b.focus({ preventScroll: true }));
+        continue;
+      }
       b.addEventListener("click", () => {
+        const scrollTop = pop.scrollTop;
+        const index = refreshItems ? Array.from(pop.querySelectorAll("button")).indexOf(b) : -1;
         this.closePopover();
         item.run?.();
+        if (!refreshItems || this.destroyed) return;
+        const next = this.openMenu(refreshItems(), x, y, avoidAt, refreshItems);
+        const button = next.querySelectorAll("button")[index];
+        (button?.disabled ? next.querySelector<HTMLButtonElement>("button:not(:disabled)") : button)?.focus({ preventScroll: true });
+        next.scrollTop = scrollTop;
       });
     }
     if (pop.lastElementChild?.classList.contains("ggt-menu-sep")) pop.lastElementChild.remove();
@@ -7574,6 +7665,8 @@ export class TableEditor {
       }
     });
     this.popover = pop;
+    if (refreshItems) pop.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+    return pop;
   }
 
   /** 菜单项右边的数字框：打字时左边的文字跟着变；空着、不是数字时按原来的数 */

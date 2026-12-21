@@ -3,7 +3,7 @@
  * 节点、格子文字里能识别的行内写法：一个大正则 TOKEN_RE，分组含义见末尾。
  */
 
-import { BG_OPEN_SRC, COLOR_OPEN_SRC, STYLED_MARK_OPEN_SRC, STYLED_SPAN_OPEN_SRC } from "./format";
+import { BG_OPEN_SRC, COLOR_OPEN_SRC, FONT_COLOR_OPEN_SRC, STYLED_FONT_OPEN_SRC, STYLED_MARK_OPEN_SRC, STYLED_SPAN_OPEN_SRC } from "./format";
 
 /**
  * 裸 URL 自动成链。放在 TOKEN_RE 最后，靠正则的「最左优先」保证
@@ -67,7 +67,10 @@ export const TOKEN_RE = new RegExp(
     `|${STYLED_MARK_OPEN_SRC}${tagBody("mark")}` +
     // 上标、下标：<sup>2</sup>、<sub>2</sub>（备注里 Obsidian 本来就认，节点里也认；B 站 易年烟雨散）
     `|<sup>${tagBody("sup")}` +
-    `|<sub>${tagBody("sub")}`,
+    `|<sub>${tagBody("sub")}` +
+    // 只读兼容 <font color="…">、<font style="…">（如 Editing Toolbar 写入的文字颜色）
+    `|${FONT_COLOR_OPEN_SRC}${tagBody("font")}` +
+    `|${STYLED_FONT_OPEN_SRC}${tagBody("font")}`,
   "gu",
 );
 
@@ -75,3 +78,4 @@ export const TOKEN_RE = new RegExp(
 // 10-11 粗体  12 行内代码  13 删除线  14 高亮  15-16 斜体  17 #标签  18 裸 URL  19 <iframe> 的属性串
 // 20 被反斜杠转义的标点  21-22 文字颜色  23-24 荧光笔颜色  25 <mark> 高亮  26 <u> 下划线
 // 27-28 带别的样式的 <span>（style 串、文字）  29-30 带别的样式的 <mark>  31 <sup> 上标  32 <sub> 下标
+// 33-34 <font color="…">（颜色值、文字）  35-36 <font style="…">（style 串、文字）

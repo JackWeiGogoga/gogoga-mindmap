@@ -3395,6 +3395,7 @@ body.ggt-cell-editing .mobile-toolbar { display: none !important; }
 /* 手指好点一些 */
 .is-mobile .ggt .ggt-cell > button.ggt-hidden-mark { width: 16px; height: 28px; inset-inline-start: -2px; }
 .is-mobile .ggt .ggt-cell > button.ggt-hidden-mark.is-end { inset-inline-start: auto; inset-inline-end: -2px; }
+.ggt-no-hidden-col-marks .ggt.ggt-table-plugin .ggt-cell > button.ggt-hidden-mark { display: none; }
 @media print { .ggt-hidden-mark { display: none !important; } }
 .export-image-root .ggt-hidden-mark { display: none !important; }
 
@@ -3465,6 +3466,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 /* 对齐这类：只有图标、排成一排（名字在悬停提示里） */
 .ggt-menu-icons { display: flex; align-items: center; gap: 2px; padding: 2px 4px; }
 .ggt-menu button.ggt-menu-item.is-icon { width: 30px; height: 28px; padding: 0; justify-content: center; color: var(--text-muted); }
+.ggt-menu button.ggt-menu-item.is-icon.has-text { width: auto; padding: 0 6px; gap: 4px; color: var(--text-normal); white-space: nowrap; }
 .ggt-menu button.ggt-menu-item.is-icon svg { width: 16px; height: 16px; }
 .ggt-menu button.ggt-menu-item.is-icon.is-checked { background: var(--background-modifier-active-hover, var(--background-modifier-hover)); color: var(--interactive-accent); }
 /* 整表菜单里带名字的图标排（对齐）：画成和别的小按钮一样的方框，选中是蓝框（和样式、行距、表头行数一样） */
@@ -3472,6 +3474,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt-menu .ggt-menu-icons.is-chips button.ggt-menu-item.is-icon { width: 30px; height: 24px; border: 1px solid var(--background-modifier-border); border-radius: 5px; background: var(--background-primary); color: var(--text-normal); box-shadow: none; }
 .ggt-menu .ggt-menu-icons.is-chips button.ggt-menu-item.is-icon:hover { border-color: var(--text-muted); }
 .ggt-menu .ggt-menu-icons.is-chips button.ggt-menu-item.is-icon.is-checked { background: var(--background-primary); color: var(--text-normal); outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.ggt-menu .ggt-menu-icons.is-chips button.ggt-menu-item[role="menuitemradio"]:focus-visible { box-shadow: inset 0 0 0 2px var(--text-normal); }
 .ggt-menu .ggt-menu-icons.is-chips button.ggt-menu-item.is-icon svg { width: 15px; height: 15px; }
 .ggt-menu-icons-sep { width: 1px; height: 16px; margin: 0 4px; background: var(--background-modifier-border); }
 .ggt-menu button.ggt-menu-item:disabled { opacity: 0.4; cursor: default; }
