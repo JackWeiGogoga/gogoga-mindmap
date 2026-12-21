@@ -140,7 +140,7 @@ export interface MindMapSettings {
   notePopoverSize?: { w: number; h: number };
   /** 嵌入的脑图上次的缩放（#36）：键是「所在笔记|脑图文件#子路径」，最多记 300 个。1.22.1 起换了键名：以前的 embedZoom 混进了图自己适应画布时的缩放（#77），升级时丢掉 */
   embedZooms?: Record<string, number>;
-  /** 嵌入的脑图上次停的位置（#90，embedView 选 last 时才记、才用）：键是「所在笔记|脑图文件#子路径」或「所在笔记:代码块开头行号」，最多记 300 个 */
+  /** 嵌入的脑图上次停的位置（#90，embedView 选 last 时才记、才用）：键是「所在笔记|脑图文件#子路径」或「所在笔记:#代码块序号」（兼容旧版「所在笔记:代码块开头行号」），最多记 300 个 */
   embedViews?: Record<string, { tx: number; ty: number; k: number; cw?: number; ch?: number }>;
   /** 脑图视图是否显示大纲面板 */
   outlineOpen: boolean;

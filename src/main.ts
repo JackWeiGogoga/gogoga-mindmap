@@ -59,7 +59,7 @@ import type { ViewState as MapViewState } from "./canvas";
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"]);
 import { mergeLayout, nodebarDefault, TOOLBAR_DEFAULT } from "./bar-layout";
 import { type ColorMemory, pushRecent } from "./color-palette";
-import { locateBlock, replaceBlock } from "./codeblock";
+import { type BlockHint, type BlockRange, type BlockSlot, findBlockIndex, findMindmapBlocks, locateBlock, reconcileBlockSlots, replaceBlock } from "./codeblock";
 import { blankBeforeNodeTables, toggleTableMarkerAt } from "./node-table";
 import { preserveFormat } from "./merge";
 import type { Diag } from "./diag";
@@ -633,12 +633,14 @@ export default class MindMapPlugin extends Plugin {
         this.fileState.rename(oldPath, f.path);
         this.viewports.rename(oldPath, f.path);
         this.janitor.rename(oldPath, f.path);
+        if (f instanceof TFile) this.renameBlockStates(oldPath, f.path);
       }),
     );
     this.registerEvent(
       this.app.vault.on("delete", (f) => {
         this.fileState.remove(f.path);
         this.viewports.remove(f.path);
+        if (f instanceof TFile) this.removeBlockStates(f.path);
       }),
     );
     // 别的设备同步过来改了 state.json：切回 Obsidian 时读回来，打开着的脑图跟上
@@ -1166,13 +1168,38 @@ export default class MindMapPlugin extends Plugin {
     return this.settings.embedViews?.[key] ?? null;
   }
 
+  /** 代码块记住的位置（#90）：优先按稳定序号键读取，兼容旧版「路径:行号」键并惰性迁移 */
+  blockEmbedView(key: string, legacyKey: string): MapViewState | null {
+    if (this.settings.embedView !== "last") return null;
+    if (key && this.settings.embedViews?.[key]) return this.settings.embedViews[key];
+    if (legacyKey && legacyKey !== key && this.settings.embedViews?.[legacyKey]) {
+      const saved = this.settings.embedViews[legacyKey];
+      if (key) {
+        const map = { ...this.settings.embedViews };
+        delete map[legacyKey];
+        map[key] = saved;
+        this.settings.embedViews = map;
+        this.saveSettingsSoon();
+      }
+      return saved;
+    }
+    return null;
+  }
+
   private embedViewTimers = new Map<string, number>();
   /** 用户拖过、缩放过的嵌入脑图：记下这次的位置（攒一下再存；平移时每一帧都会报） */
-  rememberEmbedView(key: string, v: MapViewState): void {
+  rememberEmbedView(key: string, v: MapViewState, legacyKey?: string): void {
     if (this.settings.embedView !== "last" || !key) return;
     if (![v.tx, v.ty, v.k].every((x) => Number.isFinite(x)) || v.k <= 0) return;
     const old = this.embedViewTimers.get(key);
     if (old !== undefined) window.clearTimeout(old);
+    if (legacyKey && legacyKey !== key) {
+      const oldLegacy = this.embedViewTimers.get(legacyKey);
+      if (oldLegacy !== undefined) {
+        window.clearTimeout(oldLegacy);
+        this.embedViewTimers.delete(legacyKey);
+      }
+    }
     this.embedViewTimers.set(
       key,
       window.setTimeout(() => {
@@ -1180,6 +1207,7 @@ export default class MindMapPlugin extends Plugin {
         const r = (x: number) => Math.round(x * 1000) / 1000;
         const map = { ...(this.settings.embedViews ?? {}) };
         delete map[key];
+        if (legacyKey && legacyKey !== key) delete map[legacyKey];
         map[key] = { tx: r(v.tx), ty: r(v.ty), k: r(v.k), ...(v.cw && v.ch ? { cw: Math.round(v.cw), ch: Math.round(v.ch) } : {}) };
         const keys = Object.keys(map);
         for (const k of keys.slice(0, Math.max(0, keys.length - 300))) delete map[k];
@@ -1190,13 +1218,21 @@ export default class MindMapPlugin extends Plugin {
   }
 
   /** 点了「适应画布」：忘掉记住的位置 */
-  forgetEmbedView(key: string): void {
+  forgetEmbedView(key: string, legacyKey?: string): void {
     const old = this.embedViewTimers.get(key);
     if (old !== undefined) window.clearTimeout(old);
     this.embedViewTimers.delete(key);
-    if (this.settings.embedViews?.[key] === undefined) return;
+    if (legacyKey && legacyKey !== key) {
+      const oldLegacy = this.embedViewTimers.get(legacyKey);
+      if (oldLegacy !== undefined) window.clearTimeout(oldLegacy);
+      this.embedViewTimers.delete(legacyKey);
+    }
+    const hasKey = this.settings.embedViews?.[key] !== undefined;
+    const hasLegacy = !!legacyKey && legacyKey !== key && this.settings.embedViews?.[legacyKey] !== undefined;
+    if (!hasKey && !hasLegacy) return;
     const map = { ...this.settings.embedViews };
     delete map[key];
+    if (legacyKey && legacyKey !== key) delete map[legacyKey];
     this.settings.embedViews = map;
     this.saveSettingsSoon();
   }
@@ -2891,8 +2927,82 @@ export default class MindMapPlugin extends Plugin {
 
   // ---------- 代码块 ----------
 
-  /** 代码块重新渲染之间要保住的状态，按「文件路径:起始行」缓存 */
+  /** 代码块重新渲染之间要保住的状态，按「文件路径:#代码块序号」缓存（拿不到序号时退回行号） */
   private blockStates = new Map<string, BlockState>();
+
+  private blockStateKey(path: string, blockIndex: number, lineStart?: number): string {
+    return blockIndex >= 0 ? `${path}:#${blockIndex}` : `${path}:${lineStart ?? "?"}`;
+  }
+
+  private blockDocText(sourcePath: string, info: { text?: string; lineStart: number; lineEnd: number } | null, el: HTMLElement): string {
+    if (info?.text && info.text.split("\n").length > info.lineEnd) return info.text;
+    if (sourcePath) {
+      const views = this.app.workspace
+        .getLeavesOfType("markdown")
+        .map((l) => l.view as MarkdownView)
+        .filter((v) => v.file?.path === sourcePath);
+      const view = views.find((v) => v.containerEl.contains(el)) ?? views[0];
+      if (view) return view.getMode() === "source" ? view.editor.getValue() : view.data;
+    }
+    const card = this.canvasTextCard(el);
+    if (card) return card.node.text;
+    return info?.text ?? "";
+  }
+
+  private reconcileBlockStates(path: string, blocks: { inner: string }[]): void {
+    const prefix = `${path}:#`;
+    const existing: BlockSlot<BlockState>[] = [];
+    const oldKeys: string[] = [];
+    for (const [k, s] of this.blockStates) {
+      if (!k.startsWith(prefix)) continue;
+      const idx = Number(k.slice(prefix.length));
+      if (!Number.isInteger(idx) || idx < 0) continue;
+      existing.push({ index: idx, lastSource: s.lastSource, state: s });
+      oldKeys.push(k);
+    }
+    if (!existing.length) return;
+    const next = reconcileBlockSlots(existing, blocks.map((b) => b.inner));
+    if (next.size === existing.length && existing.every((slot) => next.get(slot.index) === slot.state)) return;
+    for (const k of oldKeys) this.blockStates.delete(k);
+    for (const [idx, s] of next) this.blockStates.set(`${prefix}${idx}`, s);
+  }
+
+  private renameBlockStates(oldPath: string, newPath: string): void {
+    const oldPrefix = `${oldPath}:`;
+    const newPrefix = `${newPath}:`;
+    const moves: [string, BlockState][] = [];
+    for (const [k, s] of this.blockStates) {
+      if (k.startsWith(oldPrefix)) moves.push([k, s]);
+    }
+    for (const [oldKey, s] of moves) {
+      this.blockStates.delete(oldKey);
+      this.blockStates.set(newPrefix + oldKey.slice(oldPrefix.length), s);
+    }
+    const views = this.settings.embedViews;
+    if (views) {
+      let changed = false;
+      const next: Record<string, { tx: number; ty: number; k: number; cw?: number; ch?: number }> = {};
+      for (const [k, v] of Object.entries(views)) {
+        if (k.startsWith(oldPrefix)) {
+          next[newPrefix + k.slice(oldPrefix.length)] = v;
+          changed = true;
+        } else {
+          next[k] = v;
+        }
+      }
+      if (changed) {
+        this.settings.embedViews = next;
+        this.saveSettingsSoon();
+      }
+    }
+  }
+
+  private removeBlockStates(path: string): void {
+    const prefix = `${path}:`;
+    for (const k of [...this.blockStates.keys()]) {
+      if (k.startsWith(prefix)) this.blockStates.delete(k);
+    }
+  }
 
   private registerCodeBlock(): void {
     const processor = (source: string, el: HTMLElement, ctx: MarkdownPostProcessorContext) => {
@@ -2900,17 +3010,53 @@ export default class MindMapPlugin extends Plugin {
       const child = new MarkdownRenderChild(wrap);
       const info = ctx.getSectionInfo(el);
       const src = this.livePath(ctx.sourcePath);
-      let key = `${ctx.sourcePath}:${info?.lineStart ?? "?"}`;
-      // 记住位置用的键（#90）：拿不到行号时不记
-      const viewKey = info ? key : "";
-      const state: BlockState = this.blockStates.get(key) ?? { view: null, viewAuto: true, keepView: false, selected: null, editable: false, focused: false, history: new History() };
+      const normalized = source.replace(/\r\n/g, "\n").replace(/\n$/, "");
+      const docText = this.blockDocText(src(), info, el);
+      const blocks = docText ? findMindmapBlocks(docText) : [];
+      let blockIndex = info && docText ? findBlockIndex(docText, info, normalized) : -1;
+      if (blockIndex < 0 && blocks.length) {
+        const matched = blocks
+          .map((b, i) => (b.inner.replace(/\r\n/g, "\n").replace(/\n$/, "") === normalized ? i : -1))
+          .filter((i) => i >= 0);
+        if (matched.length === 1) blockIndex = matched[0];
+      }
+      if (src() && blocks.length) this.reconcileBlockStates(src(), blocks);
+      let key = this.blockStateKey(src(), blockIndex, info?.lineStart);
+      // 兼容旧版「路径:行号」的 #90 位置键
+      const legacyViewKey = src() && info ? `${src()}:${info.lineStart}` : "";
+      const state: BlockState = this.blockStates.get(key) ?? {
+        view: null,
+        viewAuto: true,
+        keepView: false,
+        selected: null,
+        editable: false,
+        focused: false,
+        history: new History(),
+        lastSource: normalized,
+      };
+      state.lastSource = normalized;
       this.blockStates.set(key, state);
+      const liveIndex = (): number => {
+        const prefix = `${src()}:#`;
+        for (const [k, s] of this.blockStates) {
+          if (s === state && k.startsWith(prefix)) {
+            const idx = Number(k.slice(prefix.length));
+            if (Number.isInteger(idx) && idx >= 0) return idx;
+          }
+        }
+        return blockIndex;
+      };
+      const liveViewKey = (): string => {
+        const p = src();
+        const idx = liveIndex();
+        return p && idx >= 0 ? `${p}:#${idx}` : "";
+      };
 
       const style = { maxHeadingLevel: this.settings.maxHeadingLevel, listRoot: this.settings.newMapFormat === "list", indent: indentString(this.settings.indent) };
       const doc = parseMarkdown(source, { fallbackTitle: "", style });
       const structure = frontmatterValue(doc.frontmatter, "mindmap-structure");
       const theme = frontmatterValue(doc.frontmatter, "mindmap-theme");
-      let current = source.replace(/\n$/, "");
+      let current = normalized;
       let lastHeight = 0;
       let lastBounds: { w: number; h: number } | null = null;
       // 块里写 mindmap-height: 300 就固定这个高度（不受设置里的上限管）
@@ -2955,27 +3101,29 @@ export default class MindMapPlugin extends Plugin {
       const keepFormat = (next: string) =>
         blankBeforeNodeTables(preserveFormat(current, next.replace(/\n$/, ""), (text) => serializeMarkdown(parseMarkdown(text, { fallbackTitle: "", style })).replace(/\n$/, "")));
       const writeBack = (next: string, pushHistory = true) => {
-        next = next.replace(/\n$/, "");
+        next = next.replace(/\r\n/g, "\n").replace(/\n$/, "");
         if (next === current) return;
         if (pushHistory) state.history.push(current, next);
         const prev = current;
         current = next;
+        state.lastSource = next;
         state.selected = canvas.getSelectedPath();
         state.view = canvas.getViewState();
         state.viewAuto = !canvas.hasUserView();
         // 写回后代码块会重画：接着用现在的视口，画面别跳
         state.keepView = true;
         state.focused = wrap.contains(wrap.ownerDocument.activeElement);
-        // 笔记改过名：写回后重画时按新路径找状态，挪过去，撤销记录和视口才接得上
-        const liveKey = `${src()}:${info?.lineStart ?? "?"}`;
+        // 笔记改过名或序号已对齐：写回后重画时按最新路径与序号找状态
+        const idx = liveIndex();
+        const liveKey = this.blockStateKey(src(), idx, info?.lineStart);
         if (liveKey !== key) {
-          this.blockStates.delete(key);
+          if (this.blockStates.get(key) === state) this.blockStates.delete(key);
           key = liveKey;
           this.blockStates.set(key, state);
         }
         writing = writing.then(async () => {
           try {
-            await this.replaceCodeBlock(ctx, el, src, prev, next);
+            await this.replaceCodeBlock(ctx, el, src, prev, next, idx);
           } catch (e) {
             new Notice(t("notice.writeBackFailed", { error: (e as Error).message }));
           }
@@ -3006,7 +3154,7 @@ export default class MindMapPlugin extends Plugin {
         host: this.canvasHost(src, child),
         onBigEdit: () => {
           state.focused = false;
-          this.openBlockEditor(ctx, el, src, state, current);
+          this.openBlockEditor(ctx, el, src, state, current, liveIndex());
         },
         onChange: (d) => {
           // 代码块没有文件名可用：补出来的中心主题被起了名字，就升格成一级标题写进去，不然重画后名字丢了（#26）
@@ -3066,9 +3214,9 @@ export default class MindMapPlugin extends Plugin {
         onViewChange: (v) => {
           state.view = v;
           state.viewAuto = !canvas.hasUserView();
-          if (!state.viewAuto) this.rememberEmbedView(viewKey, v);
+          if (!state.viewAuto) this.rememberEmbedView(liveViewKey(), v, legacyViewKey);
         },
-        onUserFit: () => this.forgetEmbedView(viewKey),
+        onUserFit: () => this.forgetEmbedView(liveViewKey(), legacyViewKey),
         onEditableChange: (e) => {
           state.editable = e;
           wrap.classList.toggle("is-editable", e);
@@ -3080,7 +3228,7 @@ export default class MindMapPlugin extends Plugin {
       if (state.view && (!state.viewAuto || state.keepView)) canvas.setViewState(state.view, state.viewAuto);
       else {
         // 设置选了「上次的位置」（#90）：重启后、这次启动第一次画这个代码块，也停在上次的位置
-        const saved = this.embedView(viewKey);
+        const saved = this.blockEmbedView(liveViewKey(), legacyViewKey);
         if (saved) canvas.setViewState(saved);
       }
       state.keepView = false;
@@ -3212,10 +3360,10 @@ export default class MindMapPlugin extends Plugin {
    * 代码块的「大窗口编辑」（#41）：铺满窗口的编辑框里放一张完整的脑图，改动照样实时写回代码块，
    * 撤销记录和嵌入的图共用；关掉框就回到笔记，嵌入的图已经是改好的样子
    */
-  private openBlockEditor(ctx: MarkdownPostProcessorContext, el: HTMLElement, src: () => string, state: BlockState, source: string): void {
-    const target = this.blockTarget(ctx, el, src);
+  private openBlockEditor(ctx: MarkdownPostProcessorContext, el: HTMLElement, src: () => string, state: BlockState, source: string, blockIndex = -1): void {
+    const target = this.blockTarget(ctx, el, src, blockIndex, source);
     const style = { maxHeadingLevel: this.settings.maxHeadingLevel, listRoot: this.settings.newMapFormat === "list", indent: indentString(this.settings.indent) };
-    let current = source.replace(/\n$/, "");
+    let current = source.replace(/\r\n/g, "\n").replace(/\n$/, "");
     let writing = Promise.resolve();
     const name = target.file?.basename ?? "";
     const modal = new BlockEditorModal(
@@ -3228,16 +3376,22 @@ export default class MindMapPlugin extends Plugin {
         const keepFormat = (next: string) =>
           blankBeforeNodeTables(preserveFormat(current, next.replace(/\n$/, ""), (text) => serializeMarkdown(parseMarkdown(text, { fallbackTitle: "", style })).replace(/\n$/, "")));
         const writeBack = (next: string, pushHistory = true) => {
-          next = next.replace(/\n$/, "");
+          next = next.replace(/\r\n/g, "\n").replace(/\n$/, "");
           if (next === current) return;
           if (pushHistory) state.history.push(current, next);
           const prev = current;
           current = next;
+          state.lastSource = next;
           writing = writing.then(async () => {
             try {
-              await this.replaceBlockAt(target, prev, next);
-              // 块变长变短了：闭围栏跟着挪，下次写回先按新的行号找
-              if (target.hint) target.hint = { lineStart: target.hint.lineStart, lineEnd: target.hint.lineStart + 1 + (next === "" ? 0 : next.split("\n").length) };
+              const range = await this.replaceBlockAt(target, prev, next);
+              // 块变长变短了：闭围栏跟着挪，保留代码块序号
+              const clean = next.replace(/\r\n/g, "\n").replace(/\n$/, "");
+              target.hint = {
+                ...(target.hint ?? {}),
+                lineStart: range.lineStart,
+                lineEnd: range.lineStart + 1 + (clean === "" ? 0 : clean.split("\n").length),
+              };
             } catch (e) {
               new Notice(t("notice.writeBackFailed", { error: (e as Error).message }));
             }
@@ -3317,37 +3471,45 @@ export default class MindMapPlugin extends Plugin {
     modal.open();
   }
 
-  private async replaceCodeBlock(ctx: MarkdownPostProcessorContext, el: HTMLElement, src: () => string, expectedInner: string, nextInner: string): Promise<void> {
-    await this.replaceBlockAt(this.blockTarget(ctx, el, src), expectedInner, nextInner);
+  private async replaceCodeBlock(ctx: MarkdownPostProcessorContext, el: HTMLElement, src: () => string, expectedInner: string, nextInner: string, blockIndex = -1): Promise<void> {
+    await this.replaceBlockAt(this.blockTarget(ctx, el, src, blockIndex, expectedInner), expectedInner, nextInner);
   }
 
-  /** 代码块在哪：宿主笔记、渲染时的行号、所在的编辑器视图或白板卡片。大窗口编辑时块的元素会被重画掉，要先记下来 */
-  private blockTarget(ctx: MarkdownPostProcessorContext, el: HTMLElement, sourcePath: () => string): BlockTarget {
+  /** 代码块在哪：宿主笔记、渲染时的行号与代码块序号、所在的编辑器视图或白板卡片。大窗口编辑时块的元素会被重画掉，要先记下来 */
+  private blockTarget(ctx: MarkdownPostProcessorContext, el: HTMLElement, sourcePath: () => string, blockIndex = -1, expectedInner?: string): BlockTarget {
     const info = ctx.getSectionInfo(el);
-    const found = this.app.vault.getAbstractFileByPath(sourcePath());
+    const path = sourcePath();
+    const found = this.app.vault.getAbstractFileByPath(path);
     const file = found instanceof TFile ? found : null;
     const views = this.app.workspace
       .getLeavesOfType("markdown")
       .map((l) => l.view as MarkdownView)
-      .filter((v) => v.file?.path === sourcePath());
-    return {
-      sourcePath,
-      file,
-      hint: info ? { lineStart: info.lineStart, lineEnd: info.lineEnd } : null,
-      // 白板的文本卡片没有宿主笔记（sourcePath 是空的），块在卡片自己的文字里
-      card: this.canvasTextCard(el),
-      view: views.find((v) => v.containerEl.contains(el)) ?? views[0] ?? null,
-    };
+      .filter((v) => v.file?.path === path);
+    const view = views.find((v) => v.containerEl.contains(el)) ?? views[0] ?? null;
+    // 白板的文本卡片没有宿主笔记（sourcePath 是空的），块在卡片自己的文字里
+    const card = this.canvasTextCard(el);
+    let index = blockIndex;
+    // 已知序号时绝不用可能已过期的 info.lineStart 对活文档重算，避免重复块正好顶进旧行号时张冠李戴
+    if (index < 0 && info) {
+      const docText = this.blockDocText(path, info, el);
+      if (docText) index = findBlockIndex(docText, info, expectedInner);
+    }
+    const hint: BlockHint | null = info
+      ? { lineStart: info.lineStart, lineEnd: info.lineEnd, ...(index >= 0 ? { index } : {}) }
+      : index >= 0
+        ? { index }
+        : null;
+    return { sourcePath, file, hint, card, view };
   }
 
-  private async replaceBlockAt(target: BlockTarget, expectedInner: string, nextInner: string): Promise<void> {
+  private async replaceBlockAt(target: BlockTarget, expectedInner: string, nextInner: string): Promise<BlockRange> {
     const { hint, card } = target;
     if (card) {
       const range = locateBlock(card.node.text, hint, expectedInner);
       if (!range) throw new Error(t("error.blockNotFound"));
       card.node.setText(replaceBlock(card.node.text, range, nextInner));
       card.canvas.requestSave();
-      return;
+      return range;
     }
     // 记下的文件对象跟着改名走；被删了（不在库里了）就按路径再找一次
     const found = target.file && this.app.vault.getAbstractFileByPath(target.file.path) === target.file ? target.file : this.app.vault.getAbstractFileByPath(target.sourcePath());
@@ -3362,22 +3524,36 @@ export default class MindMapPlugin extends Plugin {
     const editorView = target.view && views.includes(target.view) ? target.view : views[0];
     if (editorView && editorView.getMode() === "source") {
       const editor = editorView.editor;
+      const cm = (editor as unknown as { cm?: EditorView }).cm;
+      const clean = nextInner.replace(/\r\n/g, "\n").replace(/\n$/, "");
+      const body = clean === "" ? "" : `${clean}\n`;
+      if (cm?.state?.doc && typeof cm.dispatch === "function") {
+        // 不走 editor.replaceRange：Obsidian 内部会强制 scrollIntoView，长笔记滚离主光标时写回会把视口拽走
+        const range = locateBlock(cm.state.doc.toString(), hint, expectedInner);
+        if (!range) throw new Error(t("error.blockNotFound"));
+        const from = cm.state.doc.line(range.lineStart + 2).from;
+        const to = cm.state.doc.line(range.lineEnd + 1).from;
+        cm.dispatch({ changes: { from, to, insert: body } });
+        return range;
+      }
       const range = locateBlock(editor.getValue(), hint, expectedInner);
       if (!range) throw new Error(t("error.blockNotFound"));
-      const body = nextInner === "" ? "" : `${nextInner}\n`;
       editor.replaceRange(body, { line: range.lineStart + 1, ch: 0 }, { line: range.lineEnd, ch: 0 });
-      return;
+      return range;
     }
     let failed = false;
+    let matched: BlockRange = { lineStart: 0, lineEnd: 0 };
     await this.app.vault.process(file, (data) => {
       const range = locateBlock(data, hint, expectedInner);
       if (!range) {
         failed = true;
         return data;
       }
+      matched = range;
       return replaceBlock(data, range, nextInner);
     });
     if (failed) throw new Error(t("error.blockNotFound"));
+    return matched;
   }
 
   /**
@@ -4035,7 +4211,7 @@ interface BlockTarget {
   sourcePath: () => string;
   /** 宿主笔记；白板卡片里的块没有 */
   file: TFile | null;
-  hint: { lineStart: number; lineEnd: number } | null;
+  hint: BlockHint | null;
   card: { canvas: { requestSave(): void }; node: { text: string; setText(text: string): void } } | null;
   view: MarkdownView | null;
 }
@@ -4051,6 +4227,8 @@ interface BlockState {
   /** 重新渲染前画布有焦点：新画布接着拿焦点，键盘操作不断 */
   focused: boolean;
   history: History;
+  /** 最近一次对应的代码块原文，用于前文增删代码块时按内容对齐槽位 */
+  lastSource: string;
   /** 工具栏上切换过的「备注展开」、单条备注收起 / 固定 / 大小（#75：切阅读 / 编辑、重新渲染后不再全部展开回去） */
   notesExpanded?: boolean;
   noteCards?: NoteCards;
