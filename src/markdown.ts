@@ -132,6 +132,7 @@ export function markerText(s: string): string {
 export function summaryToMarker(s: string): string {
   const lines = s
     .replace(/<(span|mark) style="([^"<>]*)">/g, "<$1 style='$2'>")
+    .replace(/<font\s+(color|style)="([^"<>]*)">/g, "<font $1='$2'>")
     .split(/\r?\n/)
     .map((l) => l.trim());
   while (lines.length && !lines[lines.length - 1]) lines.pop();
@@ -141,7 +142,10 @@ export function summaryToMarker(s: string): string {
 
 /** 标记里的概要文字 → 编辑框里的样子：<br> 换回换行，颜色属性换回双引号，格式栏才认得出已经上的颜色 */
 export function summaryFromMarker(s: string): string {
-  return s.replace(/<br\s*\/?>/gi, "\n").replace(/<(span|mark) style='([^'<>]*)'>/g, '<$1 style="$2">');
+  return s
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<(span|mark) style='([^'<>]*)'>/g, '<$1 style="$2">')
+    .replace(/<font\s+(color|style)='([^'<>]*)'>/g, '<font $1="$2">');
 }
 
 /** 从标签末尾摘出我们认识的 %% 标记；不认识的注释原样留在文本里 */
@@ -153,6 +157,7 @@ export function calloutToMarker(s: string): string {
   return s
     // 文字颜色 <span style="…">、荧光笔 <mark style="…">：属性改用单引号，不然双引号会截断标记（标注也能上颜色，群里反馈）
     .replace(/<(span|mark) style="([^"<>]*)">/g, "<$1 style='$2'>")
+    .replace(/<font\s+(color|style)="([^"<>]*)">/g, "<font $1='$2'>")
     .replace(/"/g, () => {
       open = !open;
       return open ? "\u201c" : "\u201d";
@@ -170,6 +175,7 @@ export function calloutFromMarker(s: string): string {
   return s
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<(span|mark) style='([^'<>]*)'>/g, '<$1 style="$2">')
+    .replace(/<font\s+(color|style)='([^'<>]*)'>/g, '<font $1="$2">')
     .trim();
 }
 

@@ -115,7 +115,7 @@ test("标签不成对：和以前一样，到最近的收尾为止", () => {
 
 test("很长、很乱的标签不会卡住", () => {
   const t0 = performance.now();
-  for (const t of [R.repeat(400) + "x", (R + "x").repeat(300) + "</span>".repeat(150), "</span>".repeat(2000), `${R}${"字".repeat(20000)}</span>`, `${R}${"字".repeat(20000)}`, "<u>".repeat(1500)]) {
+  for (const t of [R.repeat(400) + "x", (R + "x").repeat(300) + "</span>".repeat(150), "</span>".repeat(2000), `${R}${"字".repeat(20000)}</span>`, `${R}${"字".repeat(20000)}`, "<u>".repeat(1500), '<font color=" #125db3 ">'.repeat(400) + "x", ('<font color=" #125db3 ">' + "x").repeat(200) + "</font>".repeat(100), "</font>".repeat(2000)]) {
     [...t.matchAll(TOKEN_RE)];
   }
   const ms = performance.now() - t0;
@@ -189,4 +189,11 @@ test("随机复制粘贴：不露标签、标签成对，每个字都还是原�
     });
   }
   assert.ok(merged > 1000, String(merged));
+});
+
+test("font 颜色标签粘贴合并：同色去重，异色拆开不留空标签", () => {
+  const F = '<font color=" #125db3 ">';
+  const F2 = '<font color="#125db3">';
+  assert.equal(into(`${F}前^后</font>`, `${F2}★</font>`), `${F}前★后</font>`);
+  assert.equal(into(`${F}前^后</font>`, `${B}★</span>`), `${F}前</font>${B}★</span>${F}后</font>`);
 });

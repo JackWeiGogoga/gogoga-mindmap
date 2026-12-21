@@ -164,3 +164,8 @@ test("无背景（%%none%%）：导出写 svg:fill none，导回来还是无背�
   assert.match(back, /甲 %%none%%/);
   assert.ok(!/乙 %%/.test(back));
 });
+
+test("font 颜色与 style 标签导出成 XMind 纯文字，不露源码", async () => {
+  const { kids } = await run('# 根\n\n- 前<font color=" #125db3 ">文字</font>和<font style="color: #ef1234">红字</font>后\n');
+  assert.equal(kids[0].title, "前文字和红字后");
+});

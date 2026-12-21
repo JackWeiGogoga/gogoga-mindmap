@@ -214,7 +214,7 @@ function flatten(text: string, out: Flat, note: boolean): string {
       return web(title?.[1] ?? title?.[2] ?? src, src);
     }
     if (m[20] !== undefined) return m[20];
-    for (const i of [10, 11, 13, 15, 16, 22, 24, 25, 26, 28, 30, 31, 32]) if (m[i] !== undefined) return inner(m[i]);
+    for (const i of [10, 11, 13, 15, 16, 22, 24, 25, 26, 28, 30, 31, 32, 34, 36]) if (m[i] !== undefined) return inner(m[i]);
     return all;
   });
   return flat;

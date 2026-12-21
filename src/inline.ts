@@ -4,7 +4,7 @@
  * 输出全部用 DOM API 构造，不拼 HTML。
  */
 
-import { highlightColor, safeStyle } from "./format";
+import { highlightColor, safeColor, safeStyle } from "./format";
 import { t } from "./i18n";
 import { TOKEN_RE } from "./tokens";
 import { formatSpans } from "./live-preview";
@@ -238,7 +238,7 @@ export function applyTask(texts: string[], op: "add" | "remove" | "done"): strin
 const WIKILINK_ONLY = /^\s*\[\[([^\]|]+)(?:\|([^\]]+))?\]\]\s*$/;
 
 /** 格式记号：颜色、荧光笔、下划线的标签，换行，加粗、斜体、高亮、删除线的符号 */
-const MARKUP_RE = /(<\/?(?:span|mark|u|sup|sub)\b[^>]*>|<br\s*\/?>|\*\*|\*|==(?:🔴|🟠|🟡|🟢|🔵|🟣)?|~~)/u;
+const MARKUP_RE = /(<\/?(?:span|mark|font|u|sup|sub)\b[^>]*>|<br\s*\/?>|\*\*|\*|==(?:🔴|🟠|🟡|🟢|🔵|🟣)?|~~)/u;
 const WIKILINK_G = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
 /** Markdown 链接 [文字](地址)：文字里可以有转义的方括号 */
 const MDLINK_G = /\[((?:\\.|[^\]\\])+)\]\(([^)\s]+)\)/g;
@@ -300,7 +300,7 @@ function linkPlain(text: string, target: string): string {
     .join("");
 }
 
-const HTML_TAG = /<(span|mark|u|sup|sub)\b[^>]*>|<\/(span|mark|u|sup|sub)>/gi;
+const HTML_TAG = /<(span|mark|font|u|sup|sub)\b[^>]*>|<\/(span|mark|font|u|sup|sub)>/gi;
 
 /**
  * 把一段文字做成指向 target 的链接，保留格式：
@@ -353,7 +353,7 @@ export function linkRange(text: string, from: number, to: number, target: string
   const linked = html.length ? `[${escLabel(opens + part + closes)}](${mdHref(target)})` : linkWholeText(part, target);
   const joined = text.slice(0, from) + closes + linked + opens + text.slice(to);
   // 断开时两头可能留下空的标签对：<span …></span>
-  return joined.replace(/<(span|mark|u|sup|sub)\b[^>]*><\/\1>/gi, "");
+  return joined.replace(/<(span|mark|font|u|sup|sub)\b[^>]*><\/\1>/gi, "");
 }
 
 /** 取消链接：指向 target 的 [[target|文字]] 换回文字，[[target]] 换回 target，[文字](target.md) 换回文字；格式原样留着 */
@@ -365,7 +365,7 @@ export function unlinkText(text: string, target: string): string {
 
 const BR_RE = /<br\s*\/?>/i;
 
-const TAG_RE = /<(span|mark|u|sup|sub)\b[^>]*>|<\/(span|mark|u|sup|sub)>/gi;
+const TAG_RE = /<(span|mark|font|u|sup|sub)\b[^>]*>|<\/(span|mark|font|u|sup|sub)>/gi;
 const MD_DELIMS = ["**", "==", "~~"];
 
 /**
@@ -514,20 +514,25 @@ function renderSegment(el: HTMLElement, text: string, opts: InlineOptions, neste
       el.appendChild(frame(m[19], m[0], opts));
     } else if (m[20] !== undefined) {
       el.appendChild(document.createTextNode(m[20]));
-    } else if (m[21] !== undefined || m[23] !== undefined) {
-      const e = createEl(m[21] !== undefined ? "span" : "mark");
-      if (m[21] !== undefined) e.style.color = m[21];
-      else e.style.background = m[23];
-      e.classList.add(m[21] !== undefined ? "mm-color" : "mm-bg");
-      renderSegment(e, m[22] ?? m[24], opts, true);
+    } else if (m[21] !== undefined || m[23] !== undefined || m[33] !== undefined) {
+      const isBg = m[23] !== undefined;
+      const e = createEl(isBg ? "mark" : "span");
+      if (isBg) e.style.background = m[23];
+      else {
+        const color = m[21] ?? safeColor(m[33]);
+        if (color) e.style.color = color;
+      }
+      e.classList.add(isBg ? "mm-bg" : "mm-color");
+      renderSegment(e, m[22] ?? m[24] ?? m[34], opts, true);
       el.appendChild(e);
-    } else if (m[27] !== undefined || m[29] !== undefined) {
+    } else if (m[27] !== undefined || m[29] !== undefined || m[35] !== undefined) {
       // 带别的样式的标签：只套 safeStyle 留下的那几项
-      const e = createEl(m[27] !== undefined ? "span" : "mark");
-      const css = safeStyle(m[27] ?? m[29]);
+      const isBg = m[29] !== undefined;
+      const e = createEl(isBg ? "mark" : "span");
+      const css = safeStyle(m[27] ?? m[29] ?? m[35]);
       if (css) e.setAttribute("style", css);
-      e.classList.add(m[27] !== undefined ? "mm-styled" : "mm-bg");
-      renderSegment(e, m[28] ?? m[30], opts, true);
+      e.classList.add(isBg ? "mm-bg" : "mm-styled");
+      renderSegment(e, m[28] ?? m[30] ?? m[36], opts, true);
       el.appendChild(e);
     }
   }
@@ -959,7 +964,7 @@ export function plainText(text: string): string {
   return text
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/&nbsp;/gi, " ")
-    .replace(/<\/?(?:span|mark|u|sup|sub)\b[^>]*>/gi, "")
+    .replace(/<\/?(?:span|mark|font|u|sup|sub)\b[^>]*>/gi, "")
     .replace(/!\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g, "$1")
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
     .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_: string, a: string, b?: string) => b ?? a)

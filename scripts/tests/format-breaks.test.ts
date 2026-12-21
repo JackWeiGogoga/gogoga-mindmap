@@ -111,3 +111,21 @@ test("编辑时选中颜色里的一段做成链接：颜色在两头断开，�
   // 普通文字
   assert.equal(linkRange("链接这一个", 2, 4, "N"), "链接[[N|这一]]个");
 });
+
+test("font 颜色标签：跨行拆开、复制补全、换行避开边界、做链接与取消链接", () => {
+  const FONT = '<font color=" #125db3 ">';
+  assert.deepEqual(carryAcrossBreaks([`${FONT}第一行`, "第二行</font>后面"]), [`${FONT}第一行</font>`, `${FONT}第二行</font>后面`]);
+  assert.equal(toEditableText(`${FONT}一<br>二</font>`), `${FONT}一</font>\n${FONT}二</font>`);
+  const t = `前${FONT}我要被复制</font>后`;
+  const a = t.indexOf("我要");
+  assert.equal(balancedSlice(t, a, a + 2), `${FONT}我要</font>`);
+  assert.deepEqual(formatBreak(t, a), { pos: t.indexOf("<font"), insert: "\n" });
+  assert.deepEqual(formatBreak(t, t.indexOf("</font>")), { pos: t.indexOf("</font>") + "</font>".length, insert: "\n" });
+  const whole = `${FONT}文字</font>`;
+  const linked = linkWholeText(whole, "笔记");
+  assert.equal(linked, `[${FONT}文字</font>](笔记.md)`);
+  assert.deepEqual(wikilinkOf(linked), { target: "笔记" });
+  assert.equal(unlinkText(linked, "笔记"), whole);
+  const sub = linkRange(`${FONT}前面蓝字后面</font>`, `${FONT}前面`.length, `${FONT}前面蓝字`.length, "笔记");
+  assert.equal(sub, `${FONT}前面</font>[${FONT}蓝字</font>](笔记.md)${FONT}后面</font>`);
+});

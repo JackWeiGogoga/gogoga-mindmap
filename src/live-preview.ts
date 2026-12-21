@@ -4,7 +4,7 @@
  * 链接、公式、图片、标签这些在编辑时照旧显示源码。不碰 DOM，方便单测。
  */
 
-import { highlightColor, safeStyle, type HighlightColor } from "./format";
+import { highlightColor, safeColor, safeStyle, type HighlightColor } from "./format";
 import { TOKEN_RE } from "./tokens";
 
 export type SpanKind = "strong" | "em" | "mark" | "del" | "code" | "color" | "bg" | "u" | "styled" | "styledMark";
@@ -42,6 +42,8 @@ const GROUPS: { group: number; kind: SpanKind; close: number; nested: boolean; c
   { group: 26, kind: "u", close: "</u>".length, nested: true, html: true },
   { group: 28, kind: "styled", close: "</span>".length, nested: true, styleGroup: 27, html: true },
   { group: 30, kind: "styledMark", close: "</mark>".length, nested: true, styleGroup: 29, html: true },
+  { group: 34, kind: "color", close: "</font>".length, nested: true, colorGroup: 33, html: true },
+  { group: 36, kind: "styled", close: "</font>".length, nested: true, styleGroup: 35, html: true },
 ];
 
 /** 编辑框文字（换行是 \n）里所有带格式的段落，外层在前 */
@@ -76,7 +78,7 @@ function scanAcross(flat: string, offset: number, out: FormatSpan[]): void {
     const to = from + m[0].length;
     const innerTo = to - g.close;
     const innerFrom = innerTo - m[g.group].length;
-    out.push({ kind: g.kind, from, to, innerFrom, innerTo, ...(g.colorGroup ? { color: m[g.colorGroup] } : {}), ...(g.styleGroup ? { style: safeStyle(m[g.styleGroup]) } : {}), html: true });
+    out.push({ kind: g.kind, from, to, innerFrom, innerTo, ...(g.colorGroup ? { color: safeColor(m[g.colorGroup]) } : {}), ...(g.styleGroup ? { style: safeStyle(m[g.styleGroup]) } : {}), html: true });
     scanAcross(m[g.group], innerFrom, out);
   }
 }
@@ -97,7 +99,7 @@ function scan(text: string, offset: number, out: FormatSpan[]): void {
       to,
       innerFrom,
       innerTo,
-      ...(g.colorGroup ? { color: m[g.colorGroup] } : {}),
+      ...(g.colorGroup ? { color: safeColor(m[g.colorGroup]) } : {}),
       ...(g.styleGroup ? { style: safeStyle(m[g.styleGroup]) } : {}),
       ...(hc ? { highlight: hc.color } : {}),
       ...(g.html ? { html: true } : {}),

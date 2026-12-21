@@ -931,3 +931,14 @@ test("节点颜色「无背景」%%none%%：读写往返、和别的标记一起
   const bad = parseMarkdown('# 中心\n\n- 甲 %%callout "标" cc=none%%\n').root.children[0];
   assert.equal(bad.callout, undefined);
 });
+
+test("概要与标注里的 font 颜色 / style 标签：属性引号往返保留", async () => {
+  const { summaryToMarker, summaryFromMarker, calloutToMarker, calloutFromMarker } = await import("../../src/markdown");
+  const raw = '<font color=" #125db3 ">文字</font>和<font style="font-weight: bold; color: #ef1234;">红字</font>';
+  const sm = summaryToMarker(raw);
+  assert.equal(sm, "<font color=' #125db3 '>文字</font>和<font style='font-weight: bold; color: #ef1234;'>红字</font>");
+  assert.equal(summaryFromMarker(sm), raw);
+  const cm = calloutToMarker(raw);
+  assert.equal(cm, "<font color=' #125db3 '>文字</font>和<font style='font-weight: bold; color: #ef1234;'>红字</font>");
+  assert.equal(calloutFromMarker(cm), raw);
+});

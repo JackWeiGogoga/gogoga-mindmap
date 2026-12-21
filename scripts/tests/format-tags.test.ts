@@ -115,3 +115,30 @@ test("正好选中整段格式（连两头标记）：照旧当整段，不往�
   const b = "**整段节点**";
   assert.equal(applyFormat(b, 0, b.length, { kind: "color", color: "purple" }).text, '<span style="color:purple">**整段节点**</span>');
 });
+
+test("safeColor 与 font 标签安全：完整不算残缺、选区不拆坏标签、清除格式可去掉", async () => {
+  const { safeColor } = await import("../../src/format");
+  assert.equal(safeColor(' " #125db3 " '), "#125db3");
+  assert.equal(safeColor("'rgb(1, 2, 3)'"), "rgb(1, 2, 3)");
+  assert.equal(safeColor("red"), "red");
+  assert.equal(safeColor("red;position:fixed"), "");
+  assert.equal(safeColor("url(x)"), "");
+  assert.equal(safeColor('"red\''), "");
+
+  const f = '<font color=" #125db3 ">文字</font>';
+  const fs = '<font style="font-weight: bold; color: #ef1234;">字</font>';
+  assert.equal(tagScraps(f), 0);
+  assert.equal(tagScraps(fs), 0);
+  assert.ok(tagScraps('<font color=" #125db3 ">字') > 0);
+  assert.ok(tagScraps('<font col**or="#125db3">字</font>') > 0);
+
+  const text = `前${f}后`;
+  const hexAt = text.indexOf("#125db3");
+  const mid = text.indexOf("文");
+  // 从标签内部拖到字上：标签完整，只给选中的字加格式
+  assert.equal(applyFormat(text, hexAt, mid + 1, { kind: "bold" }).text, '前<font color=" #125db3 ">**文**字</font>后');
+  // 只选标签里的色号：不改动
+  assert.deepEqual(applyFormat(text, hexAt, hexAt + 7, { kind: "bold" }), { text, start: hexAt, end: hexAt + 7 });
+  // 清除格式去掉 font 标签
+  assert.equal(applyFormat(text, mid, mid + 2, { kind: "clear" }).text, "前文字后");
+});

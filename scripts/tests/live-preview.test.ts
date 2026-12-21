@@ -187,3 +187,37 @@ test("带别的样式的 <span>、<mark>：编辑框里也藏标签、显示样�
   assert.deepEqual(show('<span style="color: #1f3a5f; font-weight: bold;">［**修**改］</span>'), ["styled:［**修**改］{color: #1f3a5f; font-weight: bold}", "strong:修"]);
   assert.deepEqual(show('<mark style="background:#ff9f4399; position: fixed">甲</mark>'), ["styledMark:甲{background: #ff9f4399}"]);
 });
+
+test("font 颜色只读预览：保留偏移、嵌套和跨行，只取安全样式", () => {
+  const text = '前<font color=" #125db3 ">**蓝**</font>后';
+  assert.deepEqual(show(text), ["color:**蓝**@#125db3", "strong:蓝"]);
+  const [s] = formatSpans(text);
+  assert.equal(text.slice(s.from, s.innerFrom), '<font color=" #125db3 ">');
+  assert.equal(text.slice(s.innerTo, s.to), "</font>");
+  assert.equal(revealed(s, [{ from: s.innerFrom, to: s.innerFrom }]), false);
+  // 单引号、无引号、等号与尖括号前后空白
+  assert.deepEqual(show("<font color=' #125db3 '>蓝</font>"), ["color:蓝@#125db3"]);
+  assert.deepEqual(show("<font color=#125db3>蓝</font>"), ["color:蓝@#125db3"]);
+  assert.deepEqual(show('<font  color = " #125db3 " >蓝</font>'), ["color:蓝@#125db3"]);
+  // 嵌套 font
+  assert.deepEqual(show('<font color="red">外<font color=" #125db3 ">内</font>外</font>'), ['color:外<font color=" #125db3 ">内</font>外@red', "color:内@#125db3"]);
+  // 跨行与 safeStyle 过滤（只保留安全属性）
+  assert.deepEqual(show('<font style="background:red; color: rgb(1, 2, 3); position: fixed">甲\n乙</font>'), ["styled:甲\n乙{background: red; color: rgb(1, 2, 3)}"]);
+  assert.deepEqual(show('<font style="font-weight: bold; color: #ef1234;">红字</font>'), ["styled:红字{font-weight: bold; color: #ef1234}"]);
+  assert.deepEqual(show('<font style="color:url(x);font-weight:bold">甲</font>'), ["styled:甲{font-weight: bold}"]);
+  assert.deepEqual(show('<font style="color:url(x); position: fixed">甲</font>'), ["styled:甲"]);
+  // 不安全或畸形写法一律拒收
+  assert.deepEqual(show('<font color="red;position:fixed">甲</font>'), []);
+  assert.deepEqual(show('<font color="red" onclick="x">乙</font>'), []);
+  assert.deepEqual(show("<font color=\"red'>丙</font>"), []);
+  assert.deepEqual(show('<font color="url(x)">丁</font>'), []);
+  // 行内代码优先
+  assert.deepEqual(show('`<font color="red">码</font>`'), ['code:<font color="red">码</font>']);
+  // 删字碰到藏着的 </font>：标签成对保留，字删光时整段标签一起删
+  const ft = '前<font color=" #125db3 ">文字</font>后';
+  const fEnd = ft.indexOf("后");
+  assert.equal(edit(ft, { from: fEnd - "</font>".length, to: fEnd, insert: "" }, true, true), '前<font color=" #125db3 ">文</font>后');
+  const ft1 = '前<font color=" #125db3 ">文</font>后';
+  const fEnd1 = ft1.indexOf("后");
+  assert.equal(edit(ft1, { from: fEnd1 - "</font>".length, to: fEnd1, insert: "" }, true, true), "前后");
+});

@@ -296,3 +296,21 @@ test("带别的样式的 <span style>、<mark style>（群友 gogoga20）：整�
   // style 被拆坏的不认
   assert.deepEqual(tokens('<span style="color: #1f3a5f; font-we**ight: bold;">字</span>').map((t) => t[0]).includes(27), false);
 });
+
+test("font 颜色和 style 只读识别：属性值里的色号不误认成 #标签，plainText 去掉标签", async () => {
+  const { plainText } = await import("../../src/inline");
+  assert.deepEqual(tokens('<font color=" #125db3 ">文字</font>'), [[33, '<font color=" #125db3 ">文字</font>']]);
+  assert.deepEqual(tokens("<font color=' #125db3 '>文字</font>"), [[33, "<font color=' #125db3 '>文字</font>"]]);
+  assert.deepEqual(tokens("<font color=#125db3>文字</font>"), [[33, "<font color=#125db3>文字</font>"]]);
+  assert.deepEqual(tokens('<font style="font-weight: bold; color: #ef1234;">红字</font>'), [[35, '<font style="font-weight: bold; color: #ef1234;">红字</font>']]);
+  // 紧挨着的真实标签照常认，属性值里的色号不算标签
+  assert.deepEqual(tokens('<font color=" #125db3 ">文字</font> #真标签'), [
+    [33, '<font color=" #125db3 ">文字</font>'],
+    [TAG_GROUP, "#真标签"],
+  ]);
+  // 不安全或拆坏的写法不匹配 33 / 35
+  for (const bad of ['<font color="red;position:fixed">甲</font>', '<font color="red" onclick="x">乙</font>', '<font style="color: #ef**1234;">丙</font>']) {
+    assert.ok(!tokens(bad).some(([g]) => g === 33 || g === 35), bad);
+  }
+  assert.equal(plainText('前<font color=" #125db3 ">文字</font>和<font style="color: #ef1234">红字</font>后'), "前文字和红字后");
+});
