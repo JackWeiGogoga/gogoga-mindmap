@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.52.0",
+  "date": "2026-12-22",
+  "zh": "### 改进\n- 在脑图的内置表格里手动调小行高时，单元格里的图片会等比缩小，保持完整显示。原有列宽、图片链接和嵌入宽度设置都不变。\n\n### 修复\n- 修复了背诵模式下横线两端或不同格式文字交界处可能出现细竖线的问题。开启「只留标点」或遮住高亮、加粗文字时都可能遇到这个问题。\n- 修复了在 Obsidian 运行期间更新或重载插件后，笔记被外部程序清空时可能不弹出恢复提示的问题。",
+  "en": "### Changed\n- When you manually reduce the height of a row in an embedded table, images in that row now scale down proportionally to fit without cropping. Column widths, image links and embed width settings stay unchanged.\n\n### Fixed\n- In recite mode, thin vertical lines could appear at the ends of underlines or where text formatting changed. This affected punctuation-only mode and masks over highlighted or bold text.\n- After updating or reloading the plugin while Obsidian was running, the recovery prompt could fail to appear if another program cleared a note."
+ },
+ {
   "version": "1.51.0",
   "date": "2026-12-21",
   "zh": "### 新增\n- 只读兼容 `<font color>` 和 `<font style>` 写的文字颜色：画布节点和编辑框预览里会按原本的颜色显示（兼容引号内前后空格），不会改写原 Markdown，里面的颜色代码也不会再被误认成 `#标签`。\n\n### 改进\n- 复制带关联线的节点（gogoga-mindmap#94）：复制节点或外框时，只保留两端都在这次复制范围内的关联线，不再把指向原图外部节点或外框的线一起带过去；剪切照常保留原关联线，同时选中两端一起复制时关联线照旧保留。\n- 脑图里的内置表格跟上表格插件 0.62.0：整表菜单新增「显示列」清单，可以集中勾选要显示的列或一键恢复全部列；列菜单把五种合计方式排成一行图标，支持悬停提示和键盘选择，已设置合计的列还会显示「不合计」图标。\n\n### 修复\n- 在实时预览的嵌入脑图中，输入节点文字后连续按 Tab 可以逐级新建并编辑子节点。即使笔记里有多张脑图或同名节点，接着输入的文字也不会跑到代码块外的正文里。\n- 代码块脑图回车跳屏与多块状态丢失：实时预览下长笔记滚离主光标后，在嵌入的脑图代码块（或大窗口编辑）里编辑节点按回车写回时，页面不再突然跳回光标处，焦点和连续快捷键、撤销操作保持正常；一篇笔记里有多个脑图代码块时，前面代码块增删节点不再导致后面代码块丢失编辑状态、撤销历史、备注卡片状态和已记住的视口位置，内容相同的多个代码块也不会写错块（兼容此前记住的嵌入位置）。\n- 展开备注后的 PDF++ 标注色外框：当「展开的备注」设为「和标题连成一张卡片」或在框图结构里展开备注时，PDF++ 标注色外框会画在整张合卡的外围并跟随透明度设置，接缝处不再多画一条线；框图叶卡片收起备注时也会正确显示 PDF++ 标注色外框。\n- 交互式嵌入脑图的深浅主题色：在 Excalidraw 等带有独立深浅外观的嵌入容器里打开脑图时，脑图配色和背景色板会跟随所在容器自身的深浅主题，不再被整个 Obsidian 窗口的深浅模式覆盖。\n- 左侧自由主题向右展开：思维导图（左右分布）下摆在中心主题左侧的自由主题，通过右键「更多 ▸ 分支结构」显式设为「逻辑图（向右）」后，子节点会按设置向右展开，方向键导航与拖放落点也保持一致。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-16",
   "zh": "### 新增\n- 在任意节点上汇总任务完成度（gogoga-mindmap#91）：右键 →「更多」→「显示任务汇总」，这个节点显示它下面所有任务完成了多少，比如几个分组的上一级、中心主题。记在节点的注释里（`%%progress%%`）；多台设备同步的话请都更新，旧版本不认识这个标记，会把这个节点的整段注释当普通文字。设置「任务完成度」开着时才有这一项。\n\n### 改进\n- 任务完成度连中间隔着普通节点（比如分组）的任务也一起算（gogoga-mindmap#91）：「清单」下面有任务 A、B，还有个分组「待办」里放着任务 C，「清单」现在显示 0/3，不再是 0/2；「待办」照样显示它自己的 0/1。哪些节点显示完成度不变。\n\n### 修复\n- 任务完成度放在文字下面时，节点的折叠按钮比连线低一截，没对齐。\n- 使用指南和 README 里说点方框会在「未完成 → 完成 → 去掉」之间切换，实际只在未完成和完成之间切换（gogoga-mindmap#91）。说明改正了：去掉方框用右键菜单「任务复选框」或 Ctrl/⌘ + L。",
   "en": "### Added\n- Task progress totals on any node (gogoga-mindmap#91): right-click → More → Show task summary, and the node shows how many of all the tasks below it are done, for example on the node above several groups or on the central topic. It's saved in the node's comment (`%%progress%%`); if you sync across devices, update them all, since older versions don't know this marker and treat that node's whole comment as plain text. The item appears while the Task progress setting is on.\n\n### Improved\n- Task progress now also counts tasks under plain nodes in between, such as groups (gogoga-mindmap#91): if \"List\" has tasks A and B plus a group \"To do\" holding task C, \"List\" shows 0/3 instead of 0/2, and \"To do\" still shows its own 0/1. Which nodes show progress is unchanged.\n\n### Fixed\n- With task progress below the text, the node's fold button sat lower than the branch line.\n- The usage guide and README said clicking a checkbox cycles through incomplete, complete and removed; it only toggles between incomplete and complete (gogoga-mindmap#91). The docs now say so: remove the checkbox with Task checkbox in the right-click menu or Ctrl/⌘ + L."
- },
- {
-  "version": "1.43.0",
-  "date": "2026-12-16",
-  "zh": "### 新增\n- 嵌入的脑图可以停在上次的位置（gogoga-mindmap#90）：设置「嵌入的脑图打开时停在哪」选「上次的位置」，`![[脑图]]` 和代码块里的脑图都停在上次拖到、缩放到的地方，重启 Obsidian 后也记得；点工具栏的「适应画布」回到整张图。默认还是「适应画布并居中」。\n\n### 改进\n- 节点里的表格：选中整张表按 Backspace 先清空，格子都空了再按一次删掉这张表（和表格插件一样），⌘Z 能撤回。",
-  "en": "### Added\n- Embedded mind maps can open where you left them (gogoga-mindmap#90): set \"Where embedded maps open\" to \"Where I left it\", and `![[map]]` embeds and mindmap code blocks open at the position and zoom you last dragged to, also after restarting Obsidian; click Fit on the toolbar to go back to the whole map. \"Fit and center\" stays the default.\n\n### Improved\n- Tables in topics: with the whole table selected, Backspace clears it first; pressing it again on the now empty table deletes it (same as the Table plugin), and ⌘Z undoes."
  }
 ];

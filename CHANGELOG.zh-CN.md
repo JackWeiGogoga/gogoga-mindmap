@@ -4,6 +4,15 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.52.0] - 2026-12-22
+
+### 改进
+- 在脑图的内置表格里手动调小行高时，单元格里的图片会等比缩小，保持完整显示。原有列宽、图片链接和嵌入宽度设置都不变。
+
+### 修复
+- 修复了背诵模式下横线两端或不同格式文字交界处可能出现细竖线的问题。开启「只留标点」或遮住高亮、加粗文字时都可能遇到这个问题。
+- 修复了在 Obsidian 运行期间更新或重载插件后，笔记被外部程序清空时可能不弹出恢复提示的问题。
+
 ## [1.51.0] - 2026-12-21
 
 ### 新增
@@ -2041,7 +2050,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.51.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.0...HEAD
+[1.52.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.51.0...1.52.0
 [1.51.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.1...1.51.0
 [1.50.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.0...1.50.1
 [1.50.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.49.0...1.50.0

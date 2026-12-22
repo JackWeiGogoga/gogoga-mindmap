@@ -4,6 +4,15 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.52.0] - 2026-12-22
+
+### Changed
+- When you manually reduce the height of a row in an embedded table, images in that row now scale down proportionally to fit without cropping. Column widths, image links and embed width settings stay unchanged.
+
+### Fixed
+- In recite mode, thin vertical lines could appear at the ends of underlines or where text formatting changed. This affected punctuation-only mode and masks over highlighted or bold text.
+- After updating or reloading the plugin while Obsidian was running, the recovery prompt could fail to appear if another program cleared a note.
+
 ## [1.51.0] - 2026-12-21
 
 ### Added
@@ -2041,7 +2050,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.51.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.0...HEAD
+[1.52.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.51.0...1.52.0
 [1.51.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.1...1.51.0
 [1.50.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.0...1.50.1
 [1.50.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.49.0...1.50.0
