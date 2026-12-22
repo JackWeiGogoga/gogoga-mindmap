@@ -25,6 +25,7 @@
     "esbuild": "^0.24.0",
     "eslint": "^9.39.5",
     "eslint-plugin-obsidianmd": "0.4.2",
+    "linkedom": "^0.18.15",
     "markdown-it": "14.1.0",
     "obsidian": "^1.14.4",
     "ts-fsrs": "5.4.2",

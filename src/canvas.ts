@@ -167,7 +167,7 @@ import {
   isReciteBold,
   setReciteBold,
 } from "./inline";
-import { unwrapPunct, wrapPunct } from "./recite-punct";
+import { togglePunct, unwrapPunct, wrapPunct } from "./recite-punct";
 import { baseThemeOf, BRANCH_COLOR_COUNT, EdgeOptions, EdgeStyle, isThemeName, isUnderlineAt, resolveTheme, ThemeId, themeIds, themeLabel, themeShortLabel } from "./theme";
 import { Key, paletteText, t } from "./i18n";
 import { alignedTiers, CANVAS_COLORS, canvasColor, darkVariant, tierOf } from "./custom-theme";
@@ -7968,6 +7968,7 @@ export class MindMapCanvas {
         return;
       }
     }
+    if (this.punctActive() && togglePunct(target, clozeSelector())) return;
     // 节点文字里的、展开的备注卡片和查看备注窗口里的 ==高亮==（开了「加粗也遮」再加上加粗）：点一下揭开，再点盖回
     const scopes = [".mm-label", ".mm-note-card-body", ".mm-popover.is-view .mm-popover-body"];
     const mark = target.closest<HTMLElement>(scopes.flatMap((sc) => clozeSelector().split(", ").map((x) => `${sc} ${x}`)).join(", "));
@@ -7975,12 +7976,6 @@ export class MindMapCanvas {
       const open = mark.classList.toggle("is-revealed");
       // 只留标点时高亮、加粗里面也拆成了一段段，跟着整个揭开 / 盖回
       for (const pb of mark.querySelectorAll(".mm-pb")) pb.classList.toggle("is-revealed", open);
-      return;
-    }
-    // 只留标点：点一段揭开一段，再点盖回
-    const pb = target.closest<HTMLElement>(".mm-label .mm-pb");
-    if (pb && this.punctActive()) {
-      pb.classList.toggle("is-revealed");
       return;
     }
     const answerEl = target.closest<HTMLElement>(".gg-mm-node.is-answer, .gg-mm-node.is-answer-covered");

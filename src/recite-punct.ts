@@ -15,37 +15,92 @@ export function splitPunct(text: string): { text: string; blank: boolean }[] {
     .map((p) => ({ text: p, blank: !PUNCT_ONLY.test(p) }));
 }
 
-/** 这些里面的文字不拆：公式、图片和表格、勾选框、选择题标签、已经包过的 */
-const SKIP = ".mm-pb, .katex, .math, mjx-container, svg, table, img, .mm-task, .mm-quiz-tag, [contenteditable='true']";
+/** 只拆行内文字，块、换行和不可拆的内容都隔开前后两段。 */
+const SKIP = [
+  ".mm-pb, .katex, .math, mjx-container, svg, table, img, .mm-task, .mm-quiz-tag",
+  ".mm-img-wrap, .mm-map-preview, [contenteditable='true']",
+  "br, div, p, ul, ol, li, blockquote, pre, hr, section, article, h1, h2, h3, h4, h5, h6",
+].join(", ");
 
-/** 把 root 里的文字按标点拆开，要遮的包成 .mm-pb；包过的跳过，重复调用没关系 */
 export function wrapPunct(root: HTMLElement): void {
   if (root.isContentEditable) return;
   const doc = root.ownerDocument;
-  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const texts: Text[] = [];
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    const t = n as Text;
-    const p = t.parentElement;
-    if (!p) continue;
-    const skip = p.closest(SKIP);
-    if (skip && root.contains(skip)) continue;
-    if (!t.data || PUNCT_ONLY.test(t.data)) continue;
-    texts.push(t);
+  let groupId = 0;
+  for (const pb of root.querySelectorAll<HTMLElement>(".mm-pb[data-pb-group]")) {
+    groupId = Math.max(groupId, Number(pb.dataset.pbGroup) + 1);
   }
-  for (const t of texts) {
-    const frag = doc.createDocumentFragment();
-    for (const part of splitPunct(t.data)) {
-      if (!part.blank) frag.append(doc.createTextNode(part.text));
-      else {
-        const span = doc.createElement("span");
-        span.className = "mm-pb";
-        span.textContent = part.text;
-        frag.append(span);
+  let inSeg = false;
+  function cut() {
+    if (inSeg) groupId++;
+    inSeg = false;
+  }
+  function walk(parent: Element) {
+    // 替换文本时不能遍历实时变化的 childNodes。
+    for (const child of Array.from(parent.childNodes)) {
+      if (child.nodeType === 1) {
+        const el = child as Element;
+        if (el.matches(SKIP)) cut();
+        else walk(el);
+        continue;
       }
+      if (child.nodeType !== 3 || !child.textContent) continue;
+      if (PUNCT_ONLY.test(child.textContent)) {
+        cut();
+        continue;
+      }
+      const frag = doc.createDocumentFragment();
+      for (const part of splitPunct(child.textContent)) {
+        if (!part.blank) {
+          cut();
+          frag.append(doc.createTextNode(part.text));
+        } else {
+          const span = doc.createElement("span");
+          span.className = "mm-pb";
+          span.dataset.pbGroup = String(groupId);
+          span.textContent = part.text;
+          frag.append(span);
+          inSeg = true;
+        }
+      }
+      child.replaceWith(frag);
     }
-    t.replaceWith(frag);
   }
+  walk(root);
+}
+
+// 只在退出时还原由本模式揭开的高亮、加粗。
+const revealedClozes = new WeakSet<Element>();
+
+function revealCloze(el: Element, open: boolean): void {
+  el.classList.toggle("is-revealed", open);
+  if (open) revealedClozes.add(el);
+  else {
+    revealedClozes.delete(el);
+    if (!el.classList.length) el.removeAttribute("class");
+  }
+}
+
+/** 点文字切换这一段；点遮住的高亮或加粗本身时，切换它覆盖的所有段。 */
+export function togglePunct(target: Element, selector: string): boolean {
+  const label = target.closest(".mm-label");
+  if (!label) return false;
+  const hit = target.closest(".mm-pb") ?? target.closest(selector);
+  if (!hit || !label.contains(hit)) return false;
+  const seeds = hit.matches(".mm-pb") ? [hit] : hit.querySelectorAll(".mm-pb");
+  const groups = new Set(Array.from(seeds, (pb) => pb.getAttribute("data-pb-group")));
+  if (!groups.size) return false;
+
+  const parts = Array.from(label.querySelectorAll(".mm-pb")).filter((pb) => groups.has(pb.getAttribute("data-pb-group")));
+  const open = parts.some((pb) => !pb.classList.contains("is-revealed"));
+  const ancestors = new Set<Element>();
+  for (const pb of parts) {
+    pb.classList.toggle("is-revealed", open);
+    for (let el = pb.parentElement; el && el !== label; el = el.parentElement) {
+      if (el.matches(selector)) ancestors.add(el);
+    }
+  }
+  for (const el of ancestors) revealCloze(el, !!el.querySelector(".mm-pb.is-revealed"));
+  return true;
 }
 
 /** 退出「只留标点」：拆掉 .mm-pb，文字原样合回去 */
@@ -53,6 +108,10 @@ export function unwrapPunct(root: HTMLElement): void {
   const parents = new Set<Node>();
   for (const s of Array.from(root.querySelectorAll(".mm-pb"))) {
     if (s.parentNode) parents.add(s.parentNode);
+    for (let el = s.parentElement; el && el !== root; el = el.parentElement) {
+      if (revealedClozes.has(el)) revealCloze(el, false);
+      if (el.matches(".mm-label")) break;
+    }
     s.replaceWith(root.ownerDocument.createTextNode(s.textContent ?? ""));
   }
   for (const p of parents) p.normalize();
