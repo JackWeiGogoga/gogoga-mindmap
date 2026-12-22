@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.52.1",
+  "date": "2026-12-22",
+  "zh": "### 修复\n- 修复了在节点内置表格里按方向键切格时，脑图根容器可能跟着滚偏，导致主工具栏拖不到最底端、停在上方蓝线位置的问题。现在焦点格超出可见区域时，画布会自动平移跟随，并避开工具栏、状态栏和键盘。\n- 修复了背诵模式「只留标点」下，同一段横线里混有彩色文字或其他行内格式时，需要分多次点击才能全部显示的问题。现在点击横线任意位置即可一次性将整段全部揭开或盖回。",
+  "en": "### Fixed\n- Using the arrow keys to move between cells in a node’s table could shift the entire mind map, leaving the main toolbar stuck at a blue line above the bottom edge. The canvas now pans to keep the active cell in view and clear of the toolbar, status bar and on-screen keyboard.\n- In Recite mode with “Punctuation only” enabled, revealing a passage with colored text or other inline formatting could take several clicks. Click anywhere on the underline to reveal or hide the entire passage at once."
+ },
+ {
   "version": "1.52.0",
   "date": "2026-12-22",
   "zh": "### 改进\n- 在脑图的内置表格里手动调小行高时，单元格里的图片会等比缩小，保持完整显示。原有列宽、图片链接和嵌入宽度设置都不变。\n\n### 修复\n- 修复了背诵模式下横线两端或不同格式文字交界处可能出现细竖线的问题。开启「只留标点」或遮住高亮、加粗文字时都可能遇到这个问题。\n- 修复了在 Obsidian 运行期间更新或重载插件后，笔记被外部程序清空时可能不弹出恢复提示的问题。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-16",
   "zh": "### 新增\n- 一下选中整个分支（gogoga-mindmap#91）：右键 →「折叠与视图」→「选中整个分支」，这个节点和它下面所有节点一起选上，折叠起来的也算；多选几个节点再用，就把这几个分支都选上。选中后可以整个分支一起清除颜色、清除标记、固定显示或收起备注。也注册成了命令，可以在「设置 → 快捷键」里绑键。",
   "en": "### Added\n- Select a whole branch at once (gogoga-mindmap#91): right-click → Fold & view → Select whole branch selects the node and every topic below it, folded ones included; with several nodes selected, it selects all their branches. Then clear colors or markers, or show or hide notes, for the whole branch in one go. It's also a command you can bind a key to in Settings → Hotkeys."
- },
- {
-  "version": "1.44.0",
-  "date": "2026-12-16",
-  "zh": "### 新增\n- 在任意节点上汇总任务完成度（gogoga-mindmap#91）：右键 →「更多」→「显示任务汇总」，这个节点显示它下面所有任务完成了多少，比如几个分组的上一级、中心主题。记在节点的注释里（`%%progress%%`）；多台设备同步的话请都更新，旧版本不认识这个标记，会把这个节点的整段注释当普通文字。设置「任务完成度」开着时才有这一项。\n\n### 改进\n- 任务完成度连中间隔着普通节点（比如分组）的任务也一起算（gogoga-mindmap#91）：「清单」下面有任务 A、B，还有个分组「待办」里放着任务 C，「清单」现在显示 0/3，不再是 0/2；「待办」照样显示它自己的 0/1。哪些节点显示完成度不变。\n\n### 修复\n- 任务完成度放在文字下面时，节点的折叠按钮比连线低一截，没对齐。\n- 使用指南和 README 里说点方框会在「未完成 → 完成 → 去掉」之间切换，实际只在未完成和完成之间切换（gogoga-mindmap#91）。说明改正了：去掉方框用右键菜单「任务复选框」或 Ctrl/⌘ + L。",
-  "en": "### Added\n- Task progress totals on any node (gogoga-mindmap#91): right-click → More → Show task summary, and the node shows how many of all the tasks below it are done, for example on the node above several groups or on the central topic. It's saved in the node's comment (`%%progress%%`); if you sync across devices, update them all, since older versions don't know this marker and treat that node's whole comment as plain text. The item appears while the Task progress setting is on.\n\n### Improved\n- Task progress now also counts tasks under plain nodes in between, such as groups (gogoga-mindmap#91): if \"List\" has tasks A and B plus a group \"To do\" holding task C, \"List\" shows 0/3 instead of 0/2, and \"To do\" still shows its own 0/1. Which nodes show progress is unchanged.\n\n### Fixed\n- With task progress below the text, the node's fold button sat lower than the branch line.\n- The usage guide and README said clicking a checkbox cycles through incomplete, complete and removed; it only toggles between incomplete and complete (gogoga-mindmap#91). The docs now say so: remove the checkbox with Task checkbox in the right-click menu or Ctrl/⌘ + L."
  }
 ];

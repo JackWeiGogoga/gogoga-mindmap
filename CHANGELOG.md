@@ -4,6 +4,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.52.1] - 2026-12-22
+
+### Fixed
+- Using the arrow keys to move between cells in a node’s table could shift the entire mind map, leaving the main toolbar stuck at a blue line above the bottom edge. The canvas now pans to keep the active cell in view and clear of the toolbar, status bar and on-screen keyboard.
+- In Recite mode with “Punctuation only” enabled, revealing a passage with colored text or other inline formatting could take several clicks. Click anywhere on the underline to reveal or hide the entire passage at once.
+
 ## [1.52.0] - 2026-12-22
 
 ### Changed
@@ -2050,7 +2056,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.1...HEAD
+[1.52.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.0...1.52.1
 [1.52.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.51.0...1.52.0
 [1.51.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.1...1.51.0
 [1.50.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.0...1.50.1

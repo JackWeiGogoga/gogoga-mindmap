@@ -4,6 +4,12 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.52.1] - 2026-12-22
+
+### 修复
+- 修复了在节点内置表格里按方向键切格时，脑图根容器可能跟着滚偏，导致主工具栏拖不到最底端、停在上方蓝线位置的问题。现在焦点格超出可见区域时，画布会自动平移跟随，并避开工具栏、状态栏和键盘。
+- 修复了背诵模式「只留标点」下，同一段横线里混有彩色文字或其他行内格式时，需要分多次点击才能全部显示的问题。现在点击横线任意位置即可一次性将整段全部揭开或盖回。
+
 ## [1.52.0] - 2026-12-22
 
 ### 改进
@@ -2050,7 +2056,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.1...HEAD
+[1.52.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.0...1.52.1
 [1.52.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.51.0...1.52.0
 [1.51.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.1...1.51.0
 [1.50.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.0...1.50.1
