@@ -734,6 +734,11 @@ export class TableEditor {
     });
     this.cleanups.push(() => window.clearTimeout(leaveTimer));
     this.root.classList.toggle("is-readonly", !!host.readonly);
+    // 行高限制只缩小图片，外层嵌入仍按原图宽度参与自动列宽计算。
+    this.on(this.tableEl, "load", (ev) => {
+      const img = ev.target as HTMLImageElement;
+      if (img.tagName === "IMG") this.syncImageSize(img);
+    }, { capture: true });
     parent.appendChild(this.root);
     // 主密码锁上、解锁了：重画加密格子（旧版本的会话没有 subscribe）
     const box = host.secrets?.();
@@ -2002,6 +2007,24 @@ export class TableEditor {
     return a && b ? Math.max(a.right, b.right) - Math.min(a.left, b.left) : 0;
   }
 
+  /** 嵌入占宽和图片显示大小分开，旧版 WebKit 也能保留自动列宽。 */
+  private syncImageSize(img: HTMLImageElement): void {
+    const embed = img.closest<HTMLElement>(".internal-embed.image-embed");
+    if (embed) {
+      const width = Number(embed.getAttribute("width"));
+      const w = width > 0 ? width : Math.min(320, img.naturalWidth);
+      if (w) embed.style.setProperty("--ggt-embed-w", `${w}px`);
+      else embed.style.removeProperty("--ggt-embed-w");
+    }
+    if (img.naturalWidth && img.naturalHeight) img.style.setProperty("--ggt-img-ratio", String(img.naturalWidth / img.naturalHeight));
+    else img.style.removeProperty("--ggt-img-ratio");
+  }
+
+  /** 缓存图可能在挂进表格前就加载好了，渲染完成后补一次。 */
+  private syncRenderedImages(el: HTMLElement): void {
+    for (const img of el.querySelectorAll("img")) this.syncImageSize(img);
+  }
+
   /** 状态列的数据格画成彩色标签，别的照常 */
   private fillCell(el: HTMLElement, r: number, c: number, md: string): void {
     // 格子里图片写着的宽度：自动列宽有上限的地方（脑图节点里 240）靠它放宽，图片拖多大就有多大
@@ -2088,6 +2111,7 @@ export class TableEditor {
       const below = /^[^\S\n]*\n/.test(md.slice(3));
       const done = () => {
         if (box.checked) wrapCheckedLine(span, below);
+        this.syncRenderedImages(span);
       };
       if (this.host.renderMarkdown) {
         const p = this.host.renderMarkdown(span, hardBreaks(keepBlankLines(keepLeadSpaces(literalMarkers(rest)))));
@@ -2103,8 +2127,11 @@ export class TableEditor {
       return;
     }
     // 纯文字、数字直接放进去：渲染出来和走 Markdown 一样，大表格里能省掉几万次渲染
-    if (this.host.renderMarkdown && !isPlainText(md)) void this.host.renderMarkdown(el, hardBreaks(keepBlankLines(keepLeadSpaces(literalMarkers(md)))));
-    else {
+    if (this.host.renderMarkdown && !isPlainText(md)) {
+      const p = this.host.renderMarkdown(el, hardBreaks(keepBlankLines(keepLeadSpaces(literalMarkers(md)))));
+      if (p) void p.then(() => this.syncRenderedImages(el));
+      else this.syncRenderedImages(el);
+    } else {
       el.textContent = md;
       // 渲染出来的段落带 dir="auto"（阿拉伯文、希伯来文靠右），直接放的文字也一样
       if (this.host.renderMarkdown) el.dir = "auto";
@@ -5057,7 +5084,7 @@ export class TableEditor {
     if (!img.isConnected || this.editing) return this.hideImgHandle();
     const b = img.getBoundingClientRect();
     const sc = this.scroller.getBoundingClientRect();
-    // 行高设小了、文字截断的格子：图片下半截藏在格子里，手柄跟着看得见的那条边
+    // 图文混排或文字截断时，图片仍可能有一部分被裁掉，手柄跟着看得见的那条边
     const ct = img.closest<HTMLElement>(".ggt-content")?.getBoundingClientRect();
     const bottom = ct ? Math.min(b.bottom, ct.bottom) : b.bottom;
     const base = this.root.getBoundingClientRect();
@@ -5103,6 +5130,7 @@ export class TableEditor {
         el.setAttribute("width", String(w));
         el.removeAttribute("height");
       }
+      this.syncImageSize(img);
       content?.style.setProperty("--ggt-img-w", `${Math.max(w, others)}px`);
       this.placeImgHandle();
       this.placeHandles();
@@ -5126,6 +5154,7 @@ export class TableEditor {
           else el.setAttribute(a, v);
         }
       });
+      this.syncImageSize(img);
       const old = widestEmbed(shownText(this.table, at.p.r, at.p.c));
       if (old) content?.style.setProperty("--ggt-img-w", `${old}px`);
       else content?.style.removeProperty("--ggt-img-w");
