@@ -92,6 +92,7 @@ body { --gg-mm-styles-loaded: 1; }
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overflow: clip; /* 格子 scrollIntoView 时不能连画布上的工具栏一起滚走 */
   background: var(--mm-bg);
   outline: none;
   user-select: none;
