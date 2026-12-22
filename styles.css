@@ -2582,11 +2582,19 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 /* ---------- 背诵模式（只改显示，不写文件） ---------- */
 /* 复习时用不上编辑工具栏，点题目也不让它盖住选项 */
 .gg-mm-root.is-recite .mm-nodebar { visibility: hidden; }
+/* 只画底部 1.5px，避免缩放时内阴影在行内片段两侧留下细竖线。
+   荧光笔有行内 background，只覆盖 image，保留原背景色。 */
+.gg-mm-root.is-recite :is(.mm-label, .mm-note-card-body, .mm-popover.is-view .mm-popover-body) mark:not(.is-revealed),
+.gg-mm-root.is-recite.is-recite-bold :is(.mm-label, .mm-note-card-body, .mm-popover.is-view .mm-popover-body) :is(strong, b):not(.is-revealed),
+.gg-mm-root.is-recite-punct .mm-label .mm-pb:not(.is-revealed) {
+  background-image: linear-gradient(to top, var(--mm-selection) 1.5px, transparent 1.5px) !important;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
 /* ==高亮== 遮住文字、保留原来的高亮颜色（彩色高亮、荧光笔各是各的颜色），底下一道横线，点一下揭开 */
 /* 备注里（展开的卡片、查看备注窗口）的 ==高亮== 一样遮 */
 .gg-mm-root.is-recite :is(.mm-label, .mm-note-card-body, .mm-popover.is-view .mm-popover-body) mark:not(.is-revealed) {
   color: transparent;
-  box-shadow: inset 0 -1.5px 0 var(--mm-selection);
   cursor: pointer;
 }
 .gg-mm-root.is-recite :is(.mm-label, .mm-note-card-body, .mm-popover.is-view .mm-popover-body) mark:not(.is-revealed) * { visibility: hidden; }
@@ -2594,7 +2602,6 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 /* 「加粗也遮」：加粗和高亮一样遮 */
 .gg-mm-root.is-recite.is-recite-bold :is(.mm-label, .mm-note-card-body, .mm-popover.is-view .mm-popover-body) :is(strong, b):not(.is-revealed) {
   color: transparent;
-  box-shadow: inset 0 -1.5px 0 var(--mm-selection);
   cursor: pointer;
 }
 .gg-mm-root.is-recite.is-recite-bold :is(.mm-label, .mm-note-card-body, .mm-popover.is-view .mm-popover-body) :is(strong, b):not(.is-revealed) * { visibility: hidden; }
@@ -2605,7 +2612,6 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
   color: transparent;
   -webkit-text-fill-color: transparent;
   text-decoration: none;
-  box-shadow: inset 0 -1.5px 0 var(--mm-selection);
 }
 /* 背诵模式顶上的一条（样子和原地复习的一样）；原地复习时藏起来 */
 .gg-mm-root .mm-recite-bar .mm-review-bar-title { margin-right: 4px; }
