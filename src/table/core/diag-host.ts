@@ -234,18 +234,25 @@ export function watchMarkdown(app: App, plugin: Plugin, diag: Diag, enabled: () 
         if (openPaths().has(path)) void app.vault.read(f).then((now) => last.set(path, now));
         return;
       }
+      // 插件重载后 MarkdownView 可能先监听 modify，等读盘返回时编辑器已经载入了外部内容。
+      // 同步保留该笔记各窗格的原值，空串也可能是用户主动清空后保存的。
+      const editorValues: string[] = [];
+      for (const l of app.workspace.getLeavesOfType("markdown")) {
+        const v = l.view as MarkdownView;
+        if (v.file?.path === path && v.editor) editorValues.push(v.editor.getValue());
+      }
       void app.vault.read(f).then((now) => {
         const prev = last.get(path) ?? null;
         last.set(path, now);
         if (prev === now) return;
-        diag.change(path, prev === "" ? null : prev, now, originOf(app, diag, path, now));
+        diag.change(path, prev === "" ? null : prev, now, originOf(app, diag, path, now, editorValues));
       });
     }),
   );
 }
 
-/** 这份内容是谁写的：两个插件最近记下的写盘里有同样摘要的就是它们；Markdown 编辑器里正是这份就是编辑器存的；都不是就是外部 */
-function originOf(app: App, diag: Diag, path: string, text: string): DiagOrigin {
+/** 这份内容是谁写的：两个插件最近记下的写盘里有同样摘要的就是它们；modify 触发时 Markdown 编辑器里正是这份就是编辑器存的；都不是就是外部 */
+function originOf(app: App, diag: Diag, path: string, text: string, editorValues: readonly string[]): DiagOrigin {
   const h = hashText(text);
   for (const d of [diag, ...peerDiags(app, diag)]) {
     const ev = d
@@ -254,11 +261,7 @@ function originOf(app: App, diag: Diag, path: string, text: string): DiagOrigin 
       .find((e) => e.ev === "change" && e.file === path && e.h === h && (e.origin === "mindmap" || e.origin === "table"));
     if (ev) return ev.origin as DiagOrigin;
   }
-  for (const l of app.workspace.getLeavesOfType("markdown")) {
-    const v = l.view as MarkdownView;
-    if (v.file?.path === path && v.editor?.getValue() === text) return "editor";
-  }
-  return "external";
+  return editorValues.includes(text) ? "editor" : "external";
 }
 
 /** 导出诊断包：选要不要笔记全文、要不要隐藏文件名 */
