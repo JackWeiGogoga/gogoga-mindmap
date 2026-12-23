@@ -11,6 +11,7 @@ import type { DiagOrigin } from "./diag";
 import { under } from "./review/service";
 import { blankBeforeNodeTables } from "./node-table";
 import { type MapReviewDriver, MindMapCanvas, NodeCommand } from "./canvas";
+import { applyBlockId, type BlockCandidate, collectBlockIds, extractBlocks, generateBlockId } from "./link-rank";
 import { formatInterval, type Grade } from "./review/core/schedule";
 import { Session } from "./review/core/session";
 import { deckIdOf, extractCards } from "./review/mindmap-cards";
@@ -23,8 +24,8 @@ import { editorChange } from "./editor-push-core";
 import { Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { isStructure, Structure } from "./layout";
-import { blankAfterQuotedNotes, frontmatterValue, parseMarkdown, parseNodeColors, matchLine, pathAtLine, serializeMarkdown, setFrontmatterValue, strippedMarkerRenames } from "./markdown";
-import { pathOf, walk, type MindDoc, adoptIds } from "./model";
+import { blankAfterQuotedNotes, frontmatterValue, lineOfPath, parseMarkdown, parseNodeColors, matchLine, pathAtLine, serializeMarkdown, setFrontmatterValue, strippedMarkerRenames } from "./markdown";
+import { findByPath, pathOf, walk, type MindDoc, type MindNode, adoptIds } from "./model";
 import type { EdgeOptions, ThemeId } from "./theme";
 import { validFraction } from "./bar-drag";
 import { BACKGROUND_KEY, edgeFromFrontmatter, isThemeId } from "./theme";
@@ -560,7 +561,12 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       structure: this.plugin.settings.defaultStructure,
       theme: this.plugin.settings.defaultTheme,
       editable: true,
-      host: this.plugin.canvasHost(() => this.file?.path ?? "", this, this),
+      host: this.plugin.canvasHost(() => this.file?.path ?? "", this, this, {
+        selfBlocks: {
+          list: () => this.listSelfBlocks(),
+          ensureId: (block) => this.ensureSelfBlockId(block),
+        },
+      }),
       onChange: (doc) => this.onDocChange(doc),
       fallbackTitle: () => this.file?.basename ?? "",
       onUndo: () => this.undo(),
@@ -730,9 +736,80 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
    */
   private revealLink(sub: string): boolean {
     if (this.canvas?.revealSubpath(sub)) return true;
+    const normalized = sub.startsWith("#") ? sub : `#${sub}`;
     const cache = this.file && this.app.metadataCache.getFileCache(this.file);
-    const target = cache && resolveSubpath(cache, sub.startsWith("#") ? sub : `#${sub}`);
-    return target?.type === "heading" && this.revealLine(target.start.line);
+    const target = cache && resolveSubpath(cache, normalized);
+    if ((target?.type === "heading" || target?.type === "block") && this.revealLine(target.start.line)) return true;
+    if (normalized.startsWith("#^")) {
+      const id = normalized.slice(2).toLowerCase();
+      const hit = extractBlocks(this.data).find((b) => b.id?.toLowerCase() === id);
+      if (hit) return this.revealLine(hit.startLine);
+    }
+    return false;
+  }
+
+  /** 当前正在编辑的脑图笔记自身的块候选：从内存里的 this.data 提取，跳过正在编辑的那一行 */
+  private listSelfBlocks(): BlockCandidate[] {
+    const blocks = extractBlocks(this.data);
+    const editing = this.canvas?.getEditingNode();
+    if (!editing) return blocks;
+    const editLine = lineOfPath(this.data, pathOf(editing), this.plugin.rootRule());
+    if (editLine === null) return blocks;
+    return blocks.filter((b) => !((b.kind === "heading" || b.kind === "listItem") && b.startLine === editLine));
+  }
+
+  /**
+   * 为当前脑图笔记自身的块生成并写回 ^id，保持与内存 doc 及 TextFileView 保存生命周期同步：
+   * 列表项与标题直接写 live node.blockId 再走 onDocChange；备注/段落等原地更新 doc 字段，不销毁 nodeEditor
+   */
+  private ensureSelfBlockId(block: BlockCandidate): string | null {
+    if (block.id) return block.id;
+    if (!this.doc || !this.canvas || this.canvas.isLocked()) return null;
+    const used = collectBlockIds(this.data);
+    walk(this.doc.root, (n) => {
+      if (n.blockId) used.add(n.blockId.toLowerCase());
+      if (n.foldId) used.add(n.foldId.toLowerCase());
+    });
+    if (block.kind === "listItem" || block.kind === "heading") {
+      const lines = new Map<MindNode, number>();
+      this.parseText(this.data, lines);
+      let matched: MindNode | null = null;
+      for (const [node, line] of lines) {
+        if (line === block.startLine) {
+          matched = node;
+          break;
+        }
+      }
+      const liveNode = matched && findByPath(this.doc.root, pathOf(matched));
+      const wantKind = block.kind === "heading" ? "heading" : "list";
+      if (liveNode && liveNode.kind === wantKind && (liveNode !== this.doc.root || this.doc.rootFromHeading)) {
+        if (liveNode.blockId) return liveNode.blockId;
+        const id = generateBlockId(used);
+        liveNode.blockId = id;
+        this.onDocChange(this.doc);
+        return id;
+      }
+    }
+    const res = applyBlockId(this.data, block, used);
+    if (!res.id) return null;
+    if (res.text !== this.data) {
+      const reparsed = this.parseText(res.text);
+      this.doc.preamble = reparsed.preamble;
+      const syncNode = (live: MindNode, fresh: MindNode) => {
+        live.note = fresh.note;
+        live.lead = fresh.lead;
+        live.tail = fresh.tail;
+        live.blockId = fresh.blockId;
+        const count = Math.min(live.children.length, fresh.children.length);
+        for (let i = 0; i < count; i++) syncNode(live.children[i], fresh.children[i]);
+      };
+      syncNode(this.doc.root, reparsed.root);
+      this.history.push(this.data, res.text);
+      this.data = this.local = res.text;
+      this.pushToEditors();
+      this.requestSave();
+    }
+    return res.id;
   }
 
   private pendingLine: number | null = null;
@@ -1612,8 +1689,9 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
   }
 
   /** 按这个视图的规则解析一段文本（文件名作兜底标题、中心主题规则、新节点的写法） */
-  private parseText(text: string): MindDoc {
+  private parseText(text: string, lines?: Map<MindNode, number>): MindDoc {
     return parseMarkdown(text, {
+      lines,
       fallbackTitle: this.file?.basename ?? "",
       ...this.plugin.rootRule(),
       // 只把标题当节点时新节点一律写成标题，能写到六级

@@ -887,17 +887,29 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
       if (fid.foldId) marker = { ...marker, folded: true };
       // 标题的标记写在下一行（只有 %%…%% 的一行）：标题行保持干净，[[笔记#标题]] 的链接才对得上。
       // 老写法（标记在标题行末尾）照样认；两处都有时以下一行为准
-      // 标题和标记行之间空了行也认（Linter 这类插件会在标题后面自动加空行，以前标记就被当成备注，关联线、颜色都丢了）；
-      // 空了几行记下来，写回时照样空，不改用户的排版
+      // Obsidian 原生给标题写块 ID 是在标题下方空一行单独写 ^id（之后再空一行接标记或正文）；
+      // 标题和标记行之间空了行也认（Linter 这类插件会在标题后面自动加空行），空了几行记下来，写回时照样空
       let k = ti + 1;
       while (tokens[k]?.t === "line" && (tokens[k] as { raw: string }).raw.trim() === "") k++;
+      let blockId: string | undefined;
+      const maybeId = tokens[k];
+      if (maybeId?.t === "line") {
+        const bm = /^[ \t]{0,3}\^([A-Za-z0-9-]+)[ \t]*$/.exec(maybeId.raw);
+        const afterId = tokens[k + 1];
+        if (bm && (!afterId || (afterId.t === "line" && afterId.raw.trim() === ""))) {
+          blockId = bm[1];
+          ti = k;
+          k++;
+          while (tokens[k]?.t === "line" && (tokens[k] as { raw: string }).raw.trim() === "") k++;
+        }
+      }
       const next = tokens[k];
       let markerGap = 0;
       if (next?.t === "line" && next.raw.trim() !== "") {
         const own = splitMarker(next.raw.trim());
-        if (own.text === "" && (k === ti + 1 || Object.keys(own.marker).length)) {
+        if (own.text === "" && ((!blockId && k === ti + 1) || Object.keys(own.marker).length)) {
           marker = mergeMarker(marker, own.marker);
-          markerGap = k - ti - 1;
+          markerGap = blockId ? 0 : k - ti - 1;
           ti = k;
         }
       }
@@ -907,6 +919,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
         root.color = marker.color;
         root.folded = marker.folded;
         root.foldId = fid.foldId;
+        root.blockId = blockId;
         root.box = marker.box;
         root.summary = marker.summary;
         root.width = marker.width;
@@ -937,7 +950,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
       } else {
         while (headingStack.length > 1 && headingStack[headingStack.length - 1].level >= tok.level) headingStack.pop();
         const parent = headingStack[headingStack.length - 1];
-        const node = createNode({ parent, kind: "heading", level: tok.level, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, imgSide: marker.imgSide, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, frame: marker.frame, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, progress: marker.progress, numbered: marker.num, numStyle: marker.numStyle, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, foldId: fid.foldId });
+        const node = createNode({ parent, kind: "heading", level: tok.level, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, imgSide: marker.imgSide, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, frame: marker.frame, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, progress: marker.progress, numbered: marker.num, numStyle: marker.numStyle, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, blockId, foldId: fid.foldId });
         if (markerGap) node.markerGap = markerGap;
         parent.children.push(node);
         headingStack.push(node);
@@ -1137,15 +1150,21 @@ export function serializeMarkdown(doc: MindDoc): string {
   let nodeEnd = -1;
 
   const emitHeading = (node: MindNode, level: number) => {
-    // 原文标题习惯紧挨着写时，紧跟在节点后面的标题不空行；中心主题后面、备注段落后面照样空一行
-    const tight = !style.blankBeforeHeading && out.length === nodeEnd && lastNode !== doc.root;
+    // 原文标题习惯紧挨着写时，紧跟在节点后面的标题不空行；中心主题后面、备注段落后面、带块 ID 的标题后面照样空一行
+    const tight = !style.blankBeforeHeading && out.length === nodeEnd && lastNode !== doc.root && !(lastNode?.kind === "heading" && lastNode.blockId);
     if (!tight) ensureBlank();
     out.push(`${"#".repeat(level)} ${node.text}${foldSuffix(node)}`.trimEnd());
-    // 标记单独一行写在标题下面，不进标题文字（见解析处的说明）
+    const headingBlockId = !(style.foldIds && node.folded) && node.blockId ? node.blockId : undefined;
+    if (headingBlockId) {
+      out.push("");
+      out.push(`^${headingBlockId}`);
+    }
+    // 标记单独一行写在标题下面，不进标题文字（见解析处的说明）；有块 ID 时前后都要空行
     const marker = formatMarker(markerOf(node), false, frameTitle(node)).trim();
     if (marker) {
+      if (headingBlockId) out.push("");
       // 原文标题和标记行之间空了行（Linter 加的）：照样空
-      for (let i = 0; i < (node.markerGap ?? 0); i++) out.push("");
+      else for (let i = 0; i < (node.markerGap ?? 0); i++) out.push("");
       out.push(marker);
     }
     lastNode = node;
@@ -1159,7 +1178,7 @@ export function serializeMarkdown(doc: MindDoc): string {
     // 列表子节点先于标题子节点写出（标题会吞掉后面所有列表，顺序只能如此）
     const listKids = kids.filter((c) => !headingKids.includes(c));
     if (listKids.length) {
-      if (node.note || style.blankBeforeList) ensureBlank();
+      if (node.note || style.blankBeforeList || headingBlockId) ensureBlank();
       for (const c of listKids) emitList(c, 0);
     }
     if (node.tail) {
@@ -1350,10 +1369,10 @@ export function convertAllKinds(doc: MindDoc, kind: NodeKind): boolean {
         c.kind = "list";
         c.level = 0;
         c.markerGap = undefined;
-        // 标题末尾的 ^id 是写在文字里的，列表项单独记
+        // 标题末尾的 ^id 是写在文字里的，列表项单独记；已有独立 ^id（标题下方空一行写的）也保留
         const id = splitBlockId(c.text);
         c.text = id.text;
-        c.blockId = id.blockId;
+        c.blockId = id.blockId ?? c.blockId;
       }
     }
     kids.forEach(toList);

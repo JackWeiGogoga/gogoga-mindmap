@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fillTemplate, lineOfPath, parseMarkdown, pathAtLine, serializeMarkdown, splitMarker, withFrontmatter } from "../../src/markdown";
+import { convertAllKinds, fillTemplate, lineOfPath, parseMarkdown, pathAtLine, serializeMarkdown, splitMarker, withFrontmatter } from "../../src/markdown";
 import { addChild, addSibling, moveNode, pathOf, findByPath, removeNode, removeNodeKeepChildren, groupLimits, groupRange, setGroupRange, insertParents, cloneTree } from "../../src/model";
 
 const canonical = `---
@@ -352,6 +352,46 @@ test("列表项末尾的块 id 往返保留，标记与块 id 共存", () => {
   assert.ok(serializeMarkdown(doc).includes(`- 丙 ^${c.blockId}\n`));
   assert.deepEqual(splitBlockId("文字 ^id1"), { text: "文字", blockId: "id1" });
   assert.deepEqual(splitBlockId("没有 id"), { text: "没有 id" });
+});
+
+test("标题下方独立 ^id 往返保留，与 %%标记%%、子列表、备注共存且整篇转列表不丢", () => {
+  const src = `# 根
+
+^root01
+
+## 章节一
+
+^sec001
+
+%%red%%
+
+章节备注
+
+- 子项
+	- 孙项
+
+## 章节二
+
+^sec002
+
+### 子标题
+`;
+  const doc = parseMarkdown(src);
+  assert.equal(doc.root.blockId, "root01");
+  const [sec1, sec2] = doc.root.children;
+  assert.equal(sec1.text, "章节一");
+  assert.equal(sec1.blockId, "sec001");
+  assert.equal(sec1.color, "red");
+  assert.equal(sec1.note, "章节备注");
+  assert.equal(sec2.blockId, "sec002");
+  assert.equal(serializeMarkdown(doc), src);
+
+  // 整篇转列表时保留标题的独立 blockId
+  assert.equal(convertAllKinds(doc, "list"), true);
+  assert.equal(doc.root.children[0].blockId, "sec001");
+  assert.equal(doc.root.children[1].blockId, "sec002");
+  assert.ok(serializeMarkdown(doc).includes("- 章节一 %%red%% ^sec001\n"));
+  assert.ok(serializeMarkdown(doc).includes("- 章节二 ^sec002\n"));
 });
 
 test("整层兄弟在标题与列表之间转换", () => {

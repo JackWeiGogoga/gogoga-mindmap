@@ -10,7 +10,7 @@ import { anchorMap, crossCovered, crossProblem, ownerStructure, type PlacedCross
 import { tablePan } from "./table-pan";
 import { BAR_MARGIN, dragBar, fromFraction, inBarZone, nearestEdge, toFraction } from "./bar-drag";
 import { SETTLE_STEP, settleWatch } from "./settle";
-import { type HeadingCandidate, linkInput, rankHeadings, rankLinkTargets } from "./link-rank";
+import { type BlockCandidate, completeLinkTail, type HeadingCandidate, linkInput, rankBlocks, rankHeadings, rankLinkTargets } from "./link-rank";
 import { progressLabel, taskProgress, type TaskProgressMode } from "./task-progress";
 import { type ImageViewer, openImageViewer } from "./image-viewer";
 import { FREE_GAP, freeOffset, splitLayout } from "./free-space";
@@ -249,6 +249,10 @@ export interface CanvasHost {
   listLinkTargets?: () => LinkTarget[];
   /** 输入 [[笔记# 时的候选：这篇笔记的标题，path 是空串就是当前笔记 */
   listHeadings?: (path: string) => HeadingCandidate[];
+  /** 输入 [[笔记^ / [[笔记#^ / [[#^ / [[^ 时的候选块；path 是空串表示当前笔记 */
+  listBlocks?: (path: string) => BlockCandidate[] | Promise<BlockCandidate[]>;
+  /** 为无 ^id 的目标块生成并写回 ^id（已有则直接复用）；失败或找不到目标块返回 null */
+  ensureBlockId?: (path: string, block: BlockCandidate) => string | null | Promise<string | null>;
   /** 当前文件名（不含扩展名），复制节点链接用 */
   fileBasename?: () => string;
   notice?: (message: string) => void;
@@ -930,9 +934,9 @@ export function findSubpathNode(root: MindNode, subpath: string): MindNode | nul
   const norm = (s: string) => plainText(s).replace(/\s+/g, " ").trim().toLowerCase();
   let target: MindNode | null = null;
   if (sub.startsWith("^")) {
-    const id = sub.slice(1);
+    const id = sub.slice(1).toLowerCase();
     walkMap(root, (n) => {
-      if (!target && n.blockId === id) target = n;
+      if (!target && n.blockId?.toLowerCase() === id) target = n;
     });
     return target;
   }
@@ -998,7 +1002,9 @@ export class MindMapCanvas {
   private edgeButton: HTMLButtonElement | null = null;
   /** 拖节点 / 拖宽度时贴近画布边缘自动平移；tick 在每帧平移后重算拖拽状态 */
   private autoScroll: { raf: number; vx: number; vy: number; tick: () => void } | null = null;
-  private linkSuggest: { el: HTMLElement; items: LinkTarget[]; index: number; open: number } | null = null;
+  private linkSuggest: { el: HTMLElement; items: { name: string; folder: string; linktext?: string; pick?: () => string | null | Promise<string | null> }[]; index: number; open: number } | null = null;
+  private linkSuggestSeq = 0;
+  private linkSuggestChoosing = false;
   private edgeMenu: HTMLElement | null = null;
   private editToggle: HTMLButtonElement | null = null;
   private nodebar: HTMLElement | null = null;
@@ -10883,6 +10889,10 @@ export class MindMapCanvas {
     return this.primary;
   }
 
+  getEditingNode(): MindNode | null {
+    return this.editing;
+  }
+
   private navigate(node: MindNode, key: string): void {
     if (!this.layout) return;
     let p = this.layout.placed.get(node.id);
@@ -12477,7 +12487,10 @@ export class MindMapCanvas {
         this.updateLinkSuggest();
         this.reflow(node);
       },
-      onSelect: () => this.updateFormatBar(),
+      onSelect: () => {
+        this.updateFormatBar();
+        if (this.linkSuggest) this.updateLinkSuggest();
+      },
       onBlur: (to) => {
         if (this.editing === node) this.commitOnBlur(to, () => this.commitEdit());
       },
@@ -12651,12 +12664,55 @@ export class MindMapCanvas {
     const link = linkInput(before);
     if (!link || link.kind === "other") return this.closeLinkSuggest();
     const open = link.start - 2;
-    const items: LinkTarget[] =
+    if (link.kind === "block") {
+      if (!host.listBlocks) return this.closeLinkSuggest();
+      const seq = ++this.linkSuggestSeq;
+      const editNode = this.editing;
+      const snapText = ed.text;
+      const snapCaret = caret;
+      const apply = (blocks: BlockCandidate[]) => {
+        if (seq !== this.linkSuggestSeq || this.editing !== editNode || this.nodeEditor !== ed) return;
+        if (ed.text !== snapText || ed.selection.from !== snapCaret || ed.selection.to !== snapCaret) return;
+        const ranked = rankBlocks(blocks, link.query, LINK_SUGGEST_MAX);
+        if (!ranked.length) return this.closeLinkSuggest();
+        const items = ranked.map((b) => ({
+          name: b.display,
+          folder: b.id ? `^${b.id}` : "",
+          pick: () => {
+            if (b.id) return `${link.path}#^${b.id}`;
+            if (!host.ensureBlockId) return null;
+            const r = host.ensureBlockId(link.path, b);
+            return r instanceof Promise ? r.then((id) => (id ? `${link.path}#^${id}` : null)) : r ? `${link.path}#^${r}` : null;
+          },
+        }));
+        this.showLinkSuggest(items, open, caret);
+      };
+      const res = host.listBlocks(link.path);
+      if (res instanceof Promise) {
+        // 先清掉旧弹窗避免异步加载期间回车误选旧候选，但保留本次 seq
+        this.linkSuggest?.el.remove();
+        this.linkSuggest = null;
+        void res.then(apply, () => {
+          if (seq === this.linkSuggestSeq) this.closeLinkSuggest();
+        });
+      } else {
+        apply(res);
+      }
+      return;
+    }
+    this.linkSuggestSeq++;
+    const items =
       link.kind === "file"
         ? rankLinkTargets(host.listLinkTargets(), link.query, LINK_SUGGEST_MAX)
         : // 写到 # 了：那篇笔记的标题（#25），级别显示在下面
-          rankHeadings(host.listHeadings?.(link.path) ?? [], link.query, LINK_SUGGEST_MAX).map((h) => ({ name: h.name, folder: `H${h.level}`, linktext: `${link.path}#${h.link}`, isNote: true }));
+          rankHeadings(host.listHeadings?.(link.path) ?? [], link.query, LINK_SUGGEST_MAX).map((h) => ({ name: h.name, folder: `H${h.level}`, linktext: `${link.path}#${h.link}` }));
     if (!items.length) return this.closeLinkSuggest();
+    this.showLinkSuggest(items, open, caret);
+  }
+
+  private showLinkSuggest(items: { name: string; folder: string; linktext?: string; pick?: () => string | null | Promise<string | null> }[], open: number, caret: number): void {
+    const ed = this.nodeEditor;
+    if (!ed) return;
     if (!this.linkSuggest) {
       const el = createDiv();
       el.className = "mm-menu mm-link-suggest";
@@ -12716,16 +12772,44 @@ export class MindMapCanvas {
     const s = this.linkSuggest;
     const ed = this.nodeEditor;
     const target = s?.items[index];
-    if (!s || !ed || !target) return;
+    if (!s || !ed || !target || this.linkSuggestChoosing) return;
+    const editNode = this.editing;
+    const open = s.open;
+    const snapText = ed.text;
     const caret = ed.selection.to;
-    // 光标后面已经有 ]]（比如自动补的）就一起吞掉，不留重复的括号
-    const end = ed.text.slice(caret).startsWith("]]") ? caret + 2 : caret;
-    const link = `[[${target.linktext}]]`;
-    ed.replace(s.open, end, link, s.open + link.length);
+    // 光标后面紧跟同一行内的 |别名]] 或 ]] 时一并吞掉，并保留原有 |别名
+    const tail = completeLinkTail(snapText.slice(caret));
+    const end = caret + tail.consume;
     this.closeLinkSuggest();
+    const finish = (linktext: string | null): void => {
+      if (!linktext || this.editing !== editNode || this.nodeEditor !== ed) return;
+      if (ed.text !== snapText || ed.selection.from !== caret || ed.selection.to !== caret) return;
+      const link = `[[${linktext}${tail.suffix}]]`;
+      ed.replace(open, end, link, open + link.length);
+    };
+    if (!target.pick) {
+      finish(target.linktext ?? null);
+      return;
+    }
+    const picked = target.pick();
+    if (!(picked instanceof Promise)) {
+      finish(picked);
+      return;
+    }
+    this.linkSuggestChoosing = true;
+    void picked.then(
+      (linktext) => {
+        this.linkSuggestChoosing = false;
+        finish(linktext);
+      },
+      () => {
+        this.linkSuggestChoosing = false;
+      },
+    );
   }
 
   private closeLinkSuggest(): void {
+    this.linkSuggestSeq++;
     this.linkSuggest?.el.remove();
     this.linkSuggest = null;
   }
