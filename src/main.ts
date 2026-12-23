@@ -53,7 +53,7 @@ import {
   editorInfoField,
   editorLivePreviewField,
 } from "obsidian";
-import { headingCandidates } from "./link-rank";
+import { applyBlockId, type BlockCandidate, extractBlocks, headingCandidates } from "./link-rank";
 import type { ViewState as MapViewState } from "./canvas";
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"]);
@@ -309,6 +309,8 @@ export default class MindMapPlugin extends Plugin {
   private sideButtons = new Map<MarkdownView, HTMLElement>();
 
   private mathReady = false;
+  /** 跨笔记块引用补全缓存（按路径与 mtime，写回时立即清掉） */
+  private blockCache = new Map<string, { mtime: number; blocks: BlockCandidate[] }>();
   /** 大图节点尺寸的本机缓存（每个库一份） */
   sizeDB = new SizeCacheDB(`gogoga-mindmap-sizes-${(this.app as unknown as { appId?: string }).appId ?? "vault"}`);
 
@@ -3739,7 +3741,18 @@ export default class MindMapPlugin extends Plugin {
     return file instanceof TFile ? () => file.path : () => sourcePath;
   }
 
-  canvasHost(sourcePath: () => string, component: Component, hoverParent?: HoverParent, opts: { mapPreview?: boolean } = {}): CanvasHost {
+  canvasHost(
+    sourcePath: () => string,
+    component: Component,
+    hoverParent?: HoverParent,
+    opts: {
+      mapPreview?: boolean;
+      selfBlocks?: {
+        list: () => BlockCandidate[];
+        ensureId: (block: BlockCandidate) => string | null;
+      };
+    } = {},
+  ): CanvasHost {
     return {
       // 节点里的 ![[另一张脑图]]：显示成只读预览（预览里的节点再嵌脑图就不展开了，只嵌一层；嵌自己也不展开）
       mapPreview:
@@ -4068,6 +4081,36 @@ export default class MindMapPlugin extends Plugin {
       listHeadings: (path) => {
         const file = this.app.metadataCache.getFirstLinkpathDest(path, sourcePath());
         return headingCandidates((file && this.app.metadataCache.getFileCache(file)?.headings) ?? [], stripHeadingForLink);
+      },
+      listBlocks: (path) => {
+        const sp = sourcePath();
+        const file = this.app.metadataCache.getFirstLinkpathDest(path, sp);
+        if (!file || file.extension !== "md") return [];
+        if (opts.selfBlocks && file.path === sp) return opts.selfBlocks.list();
+        const hit = this.blockCache.get(file.path);
+        if (hit && hit.mtime === file.stat.mtime) return hit.blocks;
+        return this.app.vault.cachedRead(file).then((text) => {
+          const blocks = extractBlocks(text);
+          this.blockCache.set(file.path, { mtime: file.stat.mtime, blocks });
+          return blocks;
+        });
+      },
+      ensureBlockId: (path, block) => {
+        if (block.id) return block.id;
+        const sp = sourcePath();
+        const file = this.app.metadataCache.getFirstLinkpathDest(path, sp);
+        if (!file || file.extension !== "md") return null;
+        if (opts.selfBlocks && file.path === sp) return opts.selfBlocks.ensureId(block);
+        return (async () => {
+          let resolvedId: string | null = null;
+          await this.app.vault.process(file, (latest) => {
+            const res = applyBlockId(latest, block);
+            resolvedId = res.id;
+            return res.text;
+          });
+          this.blockCache.delete(file.path);
+          return resolvedId;
+        })();
       },
       pickNote: (suggested) =>
         new Promise<string | null>((resolve) => {
