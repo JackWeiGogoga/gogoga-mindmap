@@ -194,6 +194,26 @@ test("块候选提取：排除 frontmatter 与纯注释，覆盖标题/段落/�
   assert.deepEqual(extractBlocks("~~~\nfoo\n~~~\n").map((b) => [b.kind, b.display]), [["code", "foo"]]);
 });
 
+test("表格块提取：兼容单元格内转义竖线 \\|", () => {
+  const md = [
+    "| A \\| B | C |",
+    "| --- | --- |",
+    "| x\\|y | z \\| |",
+    "",
+    "\\|首列 | 尾列 \\|",
+    "--- | ---",
+    "1 | 2",
+    "",
+  ].join("\n");
+  assert.deepEqual(
+    extractBlocks(md).map((b) => [b.kind, b.display]),
+    [
+      ["table", "A | B C x|y z |"],
+      ["table", "|首列 尾列 | 1 2"],
+    ],
+  );
+});
+
 test("筛块候选：空查询保序、精确ID与开头优先、多词分词、忽略不可见字符、截断上限", () => {
   const list = [
     { kind: "paragraph" as const, display: "关于项目的总结", id: undefined, startOffset: 0, endOffset: 7, startLine: 0, endLine: 0, idPlacement: "inline" as const },

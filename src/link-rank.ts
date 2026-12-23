@@ -268,8 +268,16 @@ function tableRowDisplay(line: string): string {
   let body = line.trim();
   if (body.startsWith("|")) body = body.slice(1);
   if (body.endsWith("|") && !body.endsWith("\\|")) body = body.slice(0, -1);
-  return body
-    .split(/(?<!\\)\|/)
+  const cells: string[] = [];
+  let start = 0;
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === "|" && (i === 0 || body[i - 1] !== "\\")) {
+      cells.push(body.slice(start, i));
+      start = i + 1;
+    }
+  }
+  cells.push(body.slice(start));
+  return cells
     .map((cell) => collapseWs(stripBlockComments(cell).replace(/\\\|/g, "|")))
     .filter(Boolean)
     .join(" ");
