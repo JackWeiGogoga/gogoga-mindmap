@@ -86,6 +86,11 @@ export function initialView(s: ViewSize): View {
   return clampView({ x: s.vw, y: s.vh, k: Math.min(1, room / short) }, s);
 }
 
+/** 视口坐标转成看大图外层容器内部坐标（Windows/Linux 自定义标题栏时容器从 --overlay-top 开始） */
+export function toBoxPoint(x: number, y: number, rect: { left: number; top: number }): { x: number; y: number } {
+  return { x: x - rect.left, y: y - rect.top };
+}
+
 /** 以窗口里的 (px, py) 为中心缩放：那一点下面的内容不动。最小到完整显示，最大到 4 倍（小图可以放到完整显示的 8 倍） */
 export function zoomView(v: View, s: ViewSize, factor: number, px: number, py: number): View {
   const fit = fitScale(s);
@@ -155,10 +160,13 @@ export function openImageViewer(img: HTMLImageElement, cls: string, labels: View
   // 手机上正在输入时打开：收起键盘和 Obsidian 的编辑工具条，它们会盖住底部的箭头
   const focused = doc.activeElement as HTMLElement | null;
   if (doc.body.classList.contains("is-mobile") && focused?.matches("input, textarea, [contenteditable='true']")) focused.blur();
-  const box = doc.body.appendChild(doc.createElement("div"));
+  const box = doc.createElement("div");
   box.className = cls;
   // Obsidian 的侧栏手势看到这个就不启动：在大图上左右拖不会拉出侧栏
   box.dataset.ignoreSwipe = "true";
+  // Obsidian 1.16+ 手机原生顶/底栏：必须在插进 body 之前设上，MutationObserver 才会当帧隐藏原生栏
+  box.dataset.coversNativeChrome = "true";
+  doc.body.appendChild(box);
   const big = box.appendChild(doc.createElement("img"));
   big.alt = img.alt;
   big.draggable = false;
@@ -204,6 +212,7 @@ export function openImageViewer(img: HTMLImageElement, cls: string, labels: View
   let multi = false;
   let lastTap = { t: -Infinity, x: 0, y: 0 };
 
+  const localPoint = (x: number, y: number) => toBoxPoint(x, y, box.getBoundingClientRect());
   /** 箭头在底部时（手机，样式里放的）它占了多高；在两边时不占 */
   const foot = (vh: number) => (prev && prev.offsetTop >= vh / 2 ? vh - prev.offsetTop + FOOT_GAP : 0);
   const size = (): ViewSize => {
@@ -291,7 +300,10 @@ export function openImageViewer(img: HTMLImageElement, cls: string, labels: View
     (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      if (view) show(zoomView(view, size(), wheelFactor(ev.deltaY, ev.deltaMode, ev.ctrlKey), ev.clientX, ev.clientY));
+      if (view) {
+        const p = localPoint(ev.clientX, ev.clientY);
+        show(zoomView(view, size(), wheelFactor(ev.deltaY, ev.deltaMode, ev.ctrlKey), p.x, p.y));
+      }
     },
     { passive: false },
   );
@@ -332,8 +344,9 @@ export function openImageViewer(img: HTMLImageElement, cls: string, labels: View
       if (!view || !from || !to) return;
       const mx = (c.x + d.x) / 2;
       const my = (c.y + d.y) / 2;
+      const mid = localPoint(mx, my);
       const s = size();
-      const z = zoomView(view, s, to / from, mx, my);
+      const z = zoomView(view, s, to / from, mid.x, mid.y);
       show(clampView({ ...z, x: z.x + mx - (a.x + b.x) / 2, y: z.y + my - (a.y + b.y) / 2 }, s));
       return;
     }
@@ -392,7 +405,10 @@ export function openImageViewer(img: HTMLImageElement, cls: string, labels: View
     }
     if (now - lastTap.t < 350 && Math.hypot(ev.clientX - lastTap.x, ev.clientY - lastTap.y) < 30) {
       lastTap.t = -Infinity;
-      if (view) show(toggleView(view, size(), ev.clientX, ev.clientY));
+      if (view) {
+        const p = localPoint(ev.clientX, ev.clientY);
+        show(toggleView(view, size(), p.x, p.y));
+      }
     } else lastTap = { t: now, x: ev.clientX, y: ev.clientY };
   });
   box.addEventListener("dblclick", (ev) => {

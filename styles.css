@@ -2123,7 +2123,7 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 /* 双击图片看大图 */
 .mm-lightbox {
   position: fixed;
-  inset: 0;
+  inset: var(--overlay-top, 0px) 0 0 0;
   z-index: var(--layer-modal, 50);
   display: flex;
   align-items: center;
@@ -2178,7 +2178,7 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 /* Obsidian（尤其手机上）、主题给所有按钮设了底色、字号，多写一遍类名压过去 */
 .mm-lightbox > button.mm-lightbox-close.mm-lightbox-close {
   position: absolute;
-  top: calc(12px + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)));
+  top: calc(12px + var(--overlay-controls-top, 0px) + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)));
   right: calc(12px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px)));
   z-index: 1;
   width: 36px;
@@ -2197,7 +2197,7 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 .mm-lightbox > button.mm-lightbox-close.mm-lightbox-close:hover { background: rgba(0, 0, 0, 0.8); }
 .is-mobile .mm-lightbox > button.mm-lightbox-close.mm-lightbox-close { width: 44px; height: 44px; line-height: 44px; }
 /* 旋转按钮：关闭按钮左边 */
-.mm-lightbox > button.mm-lightbox-rotate.mm-lightbox-rotate { position: absolute; top: calc(12px + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px))); right: calc(56px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); z-index: 1; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; box-shadow: none; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
+.mm-lightbox > button.mm-lightbox-rotate.mm-lightbox-rotate { position: absolute; top: calc(12px + var(--overlay-controls-top, 0px) + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px))); right: calc(56px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); z-index: 1; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; box-shadow: none; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
 .mm-lightbox > button.mm-lightbox-rotate.mm-lightbox-rotate:hover { background: rgba(0, 0, 0, 0.8); }
 .is-mobile .mm-lightbox > button.mm-lightbox-rotate.mm-lightbox-rotate { right: calc(64px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); width: 44px; height: 44px; }
 
@@ -4000,7 +4000,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 /* 双击格子里的图片看大图 */
 .ggt-lightbox {
   position: fixed;
-  inset: 0;
+  inset: var(--overlay-top, 0px) 0 0 0;
   z-index: var(--layer-modal, 50);
   display: flex;
   align-items: center;
@@ -4055,7 +4055,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 /* Obsidian（尤其手机上）、主题给所有按钮设了底色、字号，多写一遍类名压过去 */
 .ggt-lightbox > button.ggt-lightbox-close.ggt-lightbox-close {
   position: absolute;
-  top: calc(12px + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)));
+  top: calc(12px + var(--overlay-controls-top, 0px) + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)));
   right: calc(12px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px)));
   z-index: 1;
   width: 36px;
@@ -4074,7 +4074,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt-lightbox > button.ggt-lightbox-close.ggt-lightbox-close:hover { background: rgba(0, 0, 0, 0.8); }
 .is-mobile .ggt-lightbox > button.ggt-lightbox-close.ggt-lightbox-close { width: 44px; height: 44px; line-height: 44px; }
 /* 旋转按钮：关闭按钮左边 */
-.ggt-lightbox > button.ggt-lightbox-rotate.ggt-lightbox-rotate { position: absolute; top: calc(12px + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px))); right: calc(56px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); z-index: 1; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; box-shadow: none; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
+.ggt-lightbox > button.ggt-lightbox-rotate.ggt-lightbox-rotate { position: absolute; top: calc(12px + var(--overlay-controls-top, 0px) + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px))); right: calc(56px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); z-index: 1; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; box-shadow: none; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
 .ggt-lightbox > button.ggt-lightbox-rotate.ggt-lightbox-rotate:hover { background: rgba(0, 0, 0, 0.8); }
 .is-mobile .ggt-lightbox > button.ggt-lightbox-rotate.ggt-lightbox-rotate { right: calc(64px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); width: 44px; height: 44px; }
 .ggt-content img { cursor: zoom-in; }

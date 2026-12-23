@@ -1,7 +1,8 @@
 /** 看大图的大小、缩放、拖动范围（#63 的后续：细长的图片看不清） */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clampView, fitScale, fitView, initialView, toggleView, turnedSize, wheelFactor, zoomView, type ViewSize } from "../../src/image-viewer";
+import { parseHTML } from "linkedom";
+import { clampView, fitScale, fitView, initialView, openImageViewer, toBoxPoint, toggleView, turnedSize, wheelFactor, zoomView, type ViewSize } from "../../src/image-viewer";
 
 const S = (iw: number, ih: number, vw = 1496, vh = 842): ViewSize => ({ iw, ih, vw, vh });
 const near = (a: number, b: number, e = 0.5) => assert.ok(Math.abs(a - b) <= e, `${a} 不是 ${b}`);
@@ -136,4 +137,134 @@ test("底部有按钮（手机上的箭头）：图片让开，放得下的还�
   // 放大以后拖到底：底边停在按钮上面
   const z = zoomView(v, tall, 3, 195, 400);
   near(clampView({ ...z, y: -99999 }, tall).y + 2340 * z.k, 844 - foot);
+});
+
+test("容器有顶部偏移（--overlay-top）时，toBoxPoint 把视口坐标转成容器坐标", () => {
+  const rect = { left: 0, top: 30 };
+  const s = S(1600, 2400, 1280, 770);
+  const v = zoomView(fitView(s), s, 2.5, 640, 385);
+  const local = toBoxPoint(640, 200, rect);
+  assert.deepEqual(local, { x: 640, y: 170 });
+  const z = zoomView(v, s, 1.5, local.x, local.y);
+  near((local.y - v.y) / v.k, (local.y - z.y) / z.k, 1e-4);
+  const big = S(600, 2400, 1280, 770);
+  const f = fitView(big);
+  const t = toggleView(f, big, local.x, local.y);
+  near((local.y - f.y) / f.k, (local.y - t.y) / t.k, 1e-4);
+});
+
+function setupViewerDom(nw: number, nh: number, boxTop = 30, boxH = 770) {
+  const { document, window: win } = parseHTML("<html><body><img src='test.png' alt='test'></body></html>");
+  const img = document.querySelector("img")!;
+  let clock = 1000;
+  Object.defineProperty(win, "performance", { configurable: true, value: { now: () => clock } });
+  Object.defineProperty(win, "innerWidth", { configurable: true, value: 1280 });
+  Object.defineProperty(win, "innerHeight", { configurable: true, value: boxTop + boxH });
+  let capturedOnAppend: { covers?: string; swipe?: string } | null = null;
+  const origAppend = document.body.appendChild.bind(document.body);
+  document.body.appendChild = ((node: Node) => {
+    const el = node as HTMLElement;
+    if (el?.dataset) capturedOnAppend = { covers: el.dataset.coversNativeChrome, swipe: el.dataset.ignoreSwipe };
+    const ret = origAppend(node);
+    if (el?.className === "test-lightbox") {
+      Object.defineProperty(el, "clientWidth", { configurable: true, value: 1280 });
+      Object.defineProperty(el, "clientHeight", { configurable: true, value: boxH });
+      el.getBoundingClientRect = () => ({ left: 0, top: boxTop, right: 1280, bottom: boxTop + boxH, width: 1280, height: boxH, x: 0, y: boxTop, toJSON: () => ({}) }) as DOMRect;
+      (el as unknown as { setPointerCapture: (id: number) => void }).setPointerCapture = () => {};
+      const origElAppend = el.appendChild.bind(el);
+      el.appendChild = ((child: Node) => {
+        const c = child as HTMLImageElement;
+        if (c?.tagName === "IMG") {
+          Object.defineProperty(c, "naturalWidth", { configurable: true, value: nw });
+          Object.defineProperty(c, "naturalHeight", { configurable: true, value: nh });
+          Object.defineProperty(c, "complete", { configurable: true, value: true });
+          c.getBoundingClientRect = () => {
+            const x = parseFloat(el.style.getPropertyValue("--iv-x") || "0");
+            const y = parseFloat(el.style.getPropertyValue("--iv-y") || "0");
+            const w = parseFloat(el.style.getPropertyValue("--iv-w") || "0");
+            const h = parseFloat(el.style.getPropertyValue("--iv-h") || "0");
+            return { left: x, top: y + boxTop, right: x + w, bottom: y + boxTop + h, width: w, height: h, x, y: y + boxTop, toJSON: () => ({}) } as DOMRect;
+          };
+        }
+        return origElAppend(child);
+      }) as typeof el.appendChild;
+    }
+    return ret;
+  }) as typeof document.body.appendChild;
+
+  const viewer = openImageViewer(img, "test-lightbox", { close: "关闭", rotate: "旋转" });
+  const box = viewer.el;
+  const read = () => ({
+    x: parseFloat(box.style.getPropertyValue("--iv-x")),
+    y: parseFloat(box.style.getPropertyValue("--iv-y")),
+    w: parseFloat(box.style.getPropertyValue("--iv-w")),
+    h: parseFloat(box.style.getPropertyValue("--iv-h")),
+  });
+  const advance = (ms: number) => {
+    clock += ms;
+  };
+  const dispatch = (type: string, init: Record<string, unknown>) => {
+    const ev = new win.Event(type, { bubbles: true, cancelable: true });
+    Object.assign(ev, init);
+    box.dispatchEvent(ev);
+  };
+  return { box, viewer, read, advance, dispatch, getCapturedOnAppend: () => capturedOnAppend };
+}
+
+test("插入 body 之前已设置 coversNativeChrome 与 ignoreSwipe", () => {
+  const { viewer, getCapturedOnAppend } = setupViewerDom(1200, 800, 0, 800);
+  assert.deepEqual(getCapturedOnAppend(), { covers: "true", swipe: "true" });
+  viewer.close();
+});
+
+test("box.top = 30 时，滚轮缩放、双击切换、双指捏合都按容器内部坐标锚定（无 30px 偏移）", () => {
+  // 1) 滚轮缩放
+  {
+    const { viewer, read, dispatch } = setupViewerDom(1600, 2400, 30, 770);
+    // 先放大到超出容器，避免被 clampView 掩盖偏移
+    for (let i = 0; i < 6; i++) dispatch("wheel", { deltaY: -100, deltaMode: 0, ctrlKey: false, clientX: 640, clientY: 415 });
+    const before = read();
+    const localY = 200 - 30;
+    const relBefore = (localY - before.y) / before.h;
+    dispatch("wheel", { deltaY: -100, deltaMode: 0, ctrlKey: false, clientX: 640, clientY: 200 });
+    const after = read();
+    const relAfter = (localY - after.y) / after.h;
+    assert.ok(after.h > before.h * 1.15);
+    near(relAfter, relBefore, 1e-4);
+    viewer.close();
+  }
+  // 2) 双击切换（1600x2400 比例 1.5 < LONG_RATIO，打开时完整显示；双击放大到原始大小）
+  {
+    const { viewer, read, advance, dispatch } = setupViewerDom(1600, 2400, 30, 770);
+    advance(500);
+    const before = read();
+    const localY = 200 - 30;
+    const relBefore = (localY - before.y) / before.h;
+    dispatch("click", { clientX: 640, clientY: 200, target: viewer.el });
+    advance(100);
+    dispatch("click", { clientX: 640, clientY: 200, target: viewer.el });
+    const after = read();
+    const relAfter = (localY - after.y) / after.h;
+    near(after.w, 1600, 0.5);
+    // 验证按 localY=170 计算而非 clientY=200（若误用 200，rel 偏移 ~0.03、位置偏移 >70px）
+    near(relAfter, relBefore, 1e-4);
+    viewer.close();
+  }
+  // 3) 双指捏合
+  {
+    const { viewer, read, dispatch } = setupViewerDom(1600, 2400, 30, 770);
+    for (let i = 0; i < 6; i++) dispatch("wheel", { deltaY: -100, deltaMode: 0, ctrlKey: false, clientX: 640, clientY: 415 });
+    const before = read();
+    const localY = 200 - 30;
+    const relBefore = (localY - before.y) / before.h;
+    dispatch("pointerdown", { button: 0, isPrimary: true, pointerId: 1, clientX: 590, clientY: 200, target: viewer.el });
+    dispatch("pointerdown", { button: 0, isPrimary: false, pointerId: 2, clientX: 690, clientY: 200, target: viewer.el });
+    dispatch("pointermove", { pointerId: 1, clientX: 560, clientY: 200 });
+    dispatch("pointermove", { pointerId: 2, clientX: 720, clientY: 200 });
+    const after = read();
+    const relAfter = (localY - after.y) / after.h;
+    assert.ok(after.h > before.h * 1.4);
+    near(relAfter, relBefore, 1e-4);
+    viewer.close();
+  }
 });
