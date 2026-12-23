@@ -102,6 +102,7 @@ import type { FormatBarOptions } from "./format-bar";
 import { colorTitle, formatBarText } from "./format-bar-text";
 import { noteColorsExtension, paintNoteColors } from "./note-colors";
 import { textIsMindMap } from "./note-colors-core";
+import { noteFoldRightExtension } from "./note-fold";
 import { mindmapBlockInsert } from "./insert-block-core";
 import { pickFollowTarget } from "./follow-core";
 import { VIEW_TYPE_XMIND, XmindView } from "./xmind-view";
@@ -753,6 +754,8 @@ export default class MindMapPlugin extends Plugin {
       d.body.classList.toggle("gg-mm-outline-branch", on && this.settings.outlineColors === "branch");
       // 触屏上的折叠按钮只在选中、已折叠时显示（和电脑上一样）；默认一直显示
       d.body.classList.toggle("gg-mm-touch-toggle-auto", on && this.settings.touchToggles === "selected");
+      // 脑图笔记阅读视图里把折叠按钮放到右侧（默认关）
+      d.body.classList.toggle("gg-mm-note-fold-right", on && this.settings.noteFoldButtonsRight);
     }
   }
 
@@ -818,7 +821,8 @@ export default class MindMapPlugin extends Plugin {
       const v = l.view;
       if (v.getViewType() !== "markdown") return;
       const file = (v as { file?: TFile | null }).file;
-      v.containerEl.classList.toggle("gg-mm-note", !!file && this.isMindMapFile(file.path));
+      const data = ((v as { data?: string }).data ?? "").slice(0, 2000);
+      v.containerEl.classList.toggle("gg-mm-note", !!file && (this.isMindMapFile(file.path) || textIsMindMap(data)));
     });
   }
 
@@ -862,6 +866,17 @@ export default class MindMapPlugin extends Plugin {
           if (!s.field(editorLivePreviewField, false)) return false;
           const path = s.field(editorInfoField, false)?.file?.path;
           return (!!path && this.isMindMapFile(path)) || textIsMindMap(s.sliceDoc(0, 2000));
+        }),
+      );
+    }
+    if (this.settings.noteFoldButtonsRight) {
+      // 实时预览里把标题和有子级列表行的折叠按钮放到最右侧（跳过备注编辑框与表格格子编辑器）
+      this.noteTagExt.push(
+        noteFoldRightExtension((view) => {
+          if (view.dom.closest(".mm-note-live, .table-cell-wrapper")) return false;
+          if (!view.state.field(editorLivePreviewField, false)) return false;
+          const path = view.state.field(editorInfoField, false)?.file?.path;
+          return (!!path && this.isMindMapFile(path)) || textIsMindMap(view.state.sliceDoc(0, 2000));
         }),
       );
     }

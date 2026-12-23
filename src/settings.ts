@@ -100,6 +100,8 @@ export interface MindMapSettings {
   colorsInNotes: boolean;
   /** 脑图笔记的实时预览里，行尾的 %%…%% 节点标记怎么显示：原样、缩成小圆点、完全隐藏（默认原样） */
   markersInNotes: "show" | "dot" | "hide";
+  /** 脑图笔记的 Markdown 视图（实时预览、阅读视图）里，把标题和有子级列表行的折叠/展开按钮常显在最右侧（默认关） */
+  noteFoldButtonsRight: boolean;
   /** 悬停在节点右边缘就能调宽度（默认关） */
   widthHandleOnHover: boolean;
   /** 跨分支概要：括号离边界节点远时，开口引一条虚线回到边界节点（默认开） */
@@ -450,6 +452,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   formatBarInNotes: false,
   colorsInNotes: false,
   markersInNotes: "show",
+  noteFoldButtonsRight: false,
   widthHandleOnHover: false,
   crossGuides: true,
   crossHover: true,
@@ -604,6 +607,9 @@ export class MindMapSettingTab extends PluginSettingTab {
       case "formatBarInNotes":
       case "colorsInNotes":
       case "markersInNotes":
+        return p.applyNoteTags();
+      case "noteFoldButtonsRight":
+        p.applyEmbedToolbar();
         return p.applyNoteTags();
       case "reviewDueDots":
       case "reviewTimer":
@@ -847,6 +853,12 @@ export class MindMapSettingTab extends PluginSettingTab {
             t("settings.markersInNotes.desc"),
             { show: t("settings.markersInNotes.show"), dot: t("settings.markersInNotes.dot"), hide: t("settings.markersInNotes.hide") },
             ["%%", "marker", "comment", "标记", "注释", "隐藏"],
+          ),
+          toggle(
+            "noteFoldButtonsRight",
+            t("settings.noteFoldButtonsRight.name"),
+            t("settings.noteFoldButtonsRight.desc"),
+            ["fold", "collapse", "arrow", "right", "折叠", "展开", "按钮", "箭头", "右侧"],
           ),
         ]),
         group(t("settings.group.embed"), [
