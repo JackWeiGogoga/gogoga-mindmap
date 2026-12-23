@@ -58,3 +58,13 @@ test("画布背景（#51）：设了就写 --mm-bg，深色模式自动推一个
   assert.ok(!/--mm-bg/.test(customThemeCss([theme])));
   assert.ok(!/--mm-bg/.test(customThemeCss([{ ...theme, canvasBg: null }])));
 });
+
+test("自定义主题样式表：输出行内编辑选区变量（深底、浅底变深、无底色）", () => {
+  const css = customThemeCss([theme]);
+  // depth 0: 深底 #3c3489，明暗均用 on-dark
+  assert.match(css, /\.gg-mm-root\[data-custom="custom-abc"\] \.gg-mm-node\[data-depth="0"\]:not\(\.has-color\):not\(\.is-underline\):not\(\[data-panel\]\) \{ --mm-edit-sel-bg: var\(--mm-edit-sel-on-dark-bg\); --mm-edit-sel-fg: var\(--mm-edit-sel-on-dark-fg\); \}/);
+  // depth 1: 浅底 #cecbf6 在深色模式变深，浅色用 on-light、深色用 on-dark
+  assert.match(css, /\.gg-mm-root\[data-custom="custom-abc"\] \.gg-mm-node\[data-depth="1"\]:not\(\.has-color\):not\(\.is-underline\):not\(\[data-panel\]\) \{ --mm-edit-sel-bg: var\(--gg-mm-if-light, var\(--mm-edit-sel-on-light-bg\)\) var\(--gg-mm-if-dark, var\(--mm-edit-sel-on-dark-bg\)\); --mm-edit-sel-fg: var\(--gg-mm-if-light, var\(--mm-edit-sel-on-light-fg\)\) var\(--gg-mm-if-dark, var\(--mm-edit-sel-on-dark-fg\)\); \}/);
+  // depth 2: fill 为 null，使用常规选区变量
+  assert.match(css, /\.gg-mm-root\[data-custom="custom-abc"\] \.gg-mm-node\[data-depth="2"\]:not\(\.has-color\):not\(\.is-underline\):not\(\[data-panel\]\) \{ --mm-edit-sel-bg: var\(--mm-edit-sel-neutral-bg\); --mm-edit-sel-fg: var\(--mm-edit-sel-neutral-fg\); \}/);
+});

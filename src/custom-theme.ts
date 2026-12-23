@@ -8,7 +8,7 @@
  * 「同层对齐」靠量出来的宽度，CSS 做不到，由画布在布局时处理（alignedTiers）。
  */
 
-import { cardAccent } from "./panel-colors";
+import { cardAccent, selectionToneOn } from "./panel-colors";
 import type { EdgeStyle, ThemeName } from "./theme";
 
 export type Spacing = "compact" | "normal" | "loose";
@@ -186,6 +186,15 @@ function tierRules(sel: string, t: TierStyle, depth: number, theme: CustomTheme)
   const branchFill = theme.branchColors && depth === 1;
   if (!branchFill) {
     out.push(`${node}:not(.has-color):not(.is-underline) { background: ${t.fill ? col(t.fill, "fill") : "transparent"}; color: ${col(t.color, "text")}; }`);
+    if (t.fill) {
+      const lightTone = selectionToneOn(t.fill);
+      const darkTone = selectionToneOn(darkVariant(t.fill, "fill"));
+      const selBg = themeColor(`var(--mm-edit-sel-on-${lightTone}-bg)`, `var(--mm-edit-sel-on-${darkTone}-bg)`);
+      const selFg = themeColor(`var(--mm-edit-sel-on-${lightTone}-fg)`, `var(--mm-edit-sel-on-${darkTone}-fg)`);
+      out.push(`${node}:not(.has-color):not(.is-underline):not([data-panel]) { --mm-edit-sel-bg: ${selBg}; --mm-edit-sel-fg: ${selFg}; }`);
+    } else {
+      out.push(`${node}:not(.has-color):not(.is-underline):not([data-panel]) { --mm-edit-sel-bg: var(--mm-edit-sel-neutral-bg); --mm-edit-sel-fg: var(--mm-edit-sel-neutral-fg); }`);
+    }
   }
   out.push(`${node}.is-underline:not(.has-color) { color: ${col(t.color, "text")}; }`);
   if (depth > 0) out.push(`${sel} .mm-edge[data-depth="${depth}"] { stroke: ${col(t.lineColor, "stroke")}; stroke-width: ${t.lineWidth}px; }`);

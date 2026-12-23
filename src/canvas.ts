@@ -120,7 +120,7 @@ import {
   STRUCTURES,
   relayoutFloats,
 } from "./layout";
-import { readableOn } from "./panel-colors";
+import { readableOn, selectionToneOn } from "./panel-colors";
 import { outerBox, panelFrame, type PanelRole, panelRoles, solidBox } from "./layout-panels";
 import { panelDrop, panelStep } from "./panel-geometry";
 import { dropEmptyColors, type InlineFormat } from "./format";
@@ -2606,6 +2606,9 @@ export class MindMapCanvas {
         } else {
           el.style.setProperty("--mm-node-bg", color);
           el.style.setProperty("--mm-node-fg", role === "card" ? readableOn(color) : contrastText(color));
+          const selTone = selectionToneOn(color);
+          el.style.setProperty("--mm-edit-sel-bg", `var(--mm-edit-sel-on-${selTone}-bg)`);
+          el.style.setProperty("--mm-edit-sel-fg", `var(--mm-edit-sel-on-${selTone}-fg)`);
           el.classList.add("has-custom-color");
         }
         el.classList.add("has-color");
@@ -6334,6 +6337,17 @@ export class MindMapCanvas {
       if (el.style.getPropertyValue("--mm-callout-fg") !== fg) {
         if (fg) el.style.setProperty("--mm-callout-fg", fg);
         else el.style.removeProperty("--mm-callout-fg");
+      }
+      const selTone = fill?.startsWith("#") ? selectionToneOn(fill) : "";
+      const selBg = selTone ? `var(--mm-edit-sel-on-${selTone}-bg)` : "";
+      const selFg = selTone ? `var(--mm-edit-sel-on-${selTone}-fg)` : "";
+      if (el.style.getPropertyValue("--mm-edit-sel-bg") !== selBg) {
+        if (selBg) el.style.setProperty("--mm-edit-sel-bg", selBg);
+        else el.style.removeProperty("--mm-edit-sel-bg");
+      }
+      if (el.style.getPropertyValue("--mm-edit-sel-fg") !== selFg) {
+        if (selFg) el.style.setProperty("--mm-edit-sel-fg", selFg);
+        else el.style.removeProperty("--mm-edit-sel-fg");
       }
       el.classList.toggle("has-color", !!fill);
       el.setCssStyles({ left: `${round2(c.x)}px`, top: `${round2(c.y)}px` });

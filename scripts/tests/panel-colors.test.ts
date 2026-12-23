@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cardAccent, contrast, readableOn } from "../../src/panel-colors";
+import { cardAccent, contrast, readableOn, selectionToneOn } from "../../src/panel-colors";
 import { customThemeCss, type CustomTheme, type TierStyle } from "../../src/custom-theme";
 
 type Rgb = [number, number, number];
@@ -38,4 +38,25 @@ test("自定义主题样式表带上卡片主色；算法里的底色、比例�
   assert.deepEqual([...sheet.matchAll(/--mm-card-(?:base|mix): var\(--gg-mm-if-light, ([^()]+)\) var\(--gg-mm-if-dark, ([^()]+)\);/g)].map((m) => m.slice(1)), [
     ["#ffffff", "#1e1e22"], ["30%", "50%"],
   ]);
+});
+
+test("selectionToneOn：支持 hex/rgb/hsl，全色域下选区底色与文字对比度达标", () => {
+  const mix = (c: Rgb, b: Rgb, k: number): Rgb => c.map((v, i) => v * k + b[i] * (1 - k)) as Rgb;
+  assert.equal(selectionToneOn("#5c6bc0"), "dark");
+  assert.equal(selectionToneOn("#1e40af"), "dark");
+  assert.equal(selectionToneOn("#fafafa"), "light");
+  assert.equal(selectionToneOn("#fef08a"), "light");
+  assert.equal(selectionToneOn("rgb(30, 64, 175)"), "dark");
+  assert.equal(selectionToneOn("hsl(245, 30%, 22%)"), "dark");
+  assert.equal(selectionToneOn("hsl(50, 90%, 82%)"), "light");
+  assert.equal(selectionToneOn("invalid"), "light");
+  for (let r = 0; r < 256; r += 15) for (let g = 0; g < 256; g += 15) for (let b = 0; b < 256; b += 15) {
+    const bg: Rgb = [r, g, b];
+    const hex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+    const tone = selectionToneOn(hex);
+    const selBg = tone === "dark" ? mix([255, 255, 255], bg, 0.95) : mix([24, 24, 27], bg, 0.9);
+    const selFg: Rgb = tone === "dark" ? [24, 24, 27] : [255, 255, 255];
+    assert.ok(contrast(bg, selBg) >= 3.7, `bg contrast ${hex} ${tone}`);
+    assert.ok(contrast(selBg, selFg) >= 13.0, `fg contrast ${hex} ${tone}`);
+  }
 });
