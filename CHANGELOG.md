@@ -4,6 +4,19 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.53.0] - 2026-12-23
+
+### Added
+- Block link suggestions: when editing a node, typing `[[Note^`, `[[Note#^`, or `[[#^` / `[[^` for the current note opens a block picker you can filter by block text or an existing `^id`. Picking a block that already has a `^id` reuses it, and picking one without an ID adds a `^id` following Obsidian's native rules; a standalone `^id` on a heading node no longer creates a spurious note icon.
+- Right-side fold buttons (#95): added an optional "Right-side fold buttons in notes" setting (off by default) for mind map notes opened as Markdown (Live Preview and reading view). Headings and list items with children show an always-visible fold/unfold button on the right edge instead of the hover-only left indicator, using Obsidian's native folding without affecting source mode, code blocks, tables, or ordinary notes.
+
+### Improved
+- Embedded tables in mind maps include the latest touch interactions and fixes from `gogoga-table`: on phones and tablets, long-pressing a link in a cell opens the cell menu and lets you drag to select multiple cells while a short tap still opens the link; tapping a column or row handle on touch screens avoids accidentally triggering a menu command during the same tap and opens the menu clear of the handle; tables with manually resized row heights (including multi-image tables and the first column) can now narrow columns normally; also includes sticky-header fixes for wide embedded tables.
+
+### Fixed
+- When completing a wikilink in the node editor with an existing `|alias]]` after the cursor (such as `[[Note#|alias]]` or `[[Note^|alias]]`), selecting a suggestion now preserves the existing alias without leaving extra brackets behind.
+- Fixed an issue where entering WYSIWYG editing inside an expanded note card and pressing Enter to add new lines failed to grow the editor downward automatically and showed a scrollbar prematurely.
+
 ## [1.52.1] - 2026-12-22
 
 ### Fixed
@@ -2056,7 +2069,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.0...HEAD
+[1.53.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.1...1.53.0
 [1.52.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.0...1.52.1
 [1.52.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.51.0...1.52.0
 [1.51.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.1...1.51.0

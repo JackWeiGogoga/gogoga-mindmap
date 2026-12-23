@@ -4,6 +4,19 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.53.0] - 2026-12-23
+
+### 新增
+- 节点编辑框支持块引用补全：输入 `[[笔记^`、`[[笔记#^` 或当前笔记的 `[[#^` / `[[^` 会弹出块候选列表，可按正文内容或已有 `^id` 筛选；选中已有 `^id` 的块时直接复用，无标识时按 Obsidian 原生规则自动补上 `^id`；标题节点的独立 `^id` 也不会产生假备注图标。
+- 在笔记里把折叠按钮放到右侧（#95）：脑图笔记用 Markdown 打开时（实时预览和阅读视图），新增「在笔记里把折叠按钮放到右侧」开关（默认关闭），在标题和有子级的列表行最右侧常显折叠/展开按钮，替代平时隐藏在左侧、容易误触的指示器；复用 Obsidian 原生折叠状态，不影响源码模式、代码块、表格和普通笔记。
+
+### 改进
+- 脑图内置表格同步 `gogoga-table` 最新触屏交互与修复：手机和平板上长按单元格里的链接会打开单元格菜单并支持拖动框选多个单元格，短按仍照常打开链接；触屏轻点列手柄或行手柄时避免同一次点击误触发菜单命令，且菜单会避开手柄位置弹出；手动调过行高的表格（包括多图表格和第 1 列）拖动列宽边线可正常缩窄列宽；同时合入内置表格宽表吸顶相关修复。
+
+### 修复
+- 修复节点编辑框双链补全时，光标后已有 `|别名]]`（如 `[[笔记#|别名]]`、`[[笔记^|别名]]`）选中候选后丢失原有别名或残余多余括号的问题，现在会完整保留原有别名。
+- 修复在展开的备注卡片进入所见即所得编辑后，按回车继续新增多行时编辑框未自动向下长高而提前出现滚动条的问题。
+
 ## [1.52.1] - 2026-12-22
 
 ### 修复
@@ -2056,7 +2069,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.0...HEAD
+[1.53.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.1...1.53.0
 [1.52.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.0...1.52.1
 [1.52.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.51.0...1.52.0
 [1.51.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.50.1...1.51.0

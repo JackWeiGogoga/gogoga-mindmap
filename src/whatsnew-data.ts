@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.53.0",
+  "date": "2026-12-23",
+  "zh": "### 新增\n- 节点编辑框支持块引用补全：输入 `[[笔记^`、`[[笔记#^` 或当前笔记的 `[[#^` / `[[^` 会弹出块候选列表，可按正文内容或已有 `^id` 筛选；选中已有 `^id` 的块时直接复用，无标识时按 Obsidian 原生规则自动补上 `^id`；标题节点的独立 `^id` 也不会产生假备注图标。\n- 在笔记里把折叠按钮放到右侧（#95）：脑图笔记用 Markdown 打开时（实时预览和阅读视图），新增「在笔记里把折叠按钮放到右侧」开关（默认关闭），在标题和有子级的列表行最右侧常显折叠/展开按钮，替代平时隐藏在左侧、容易误触的指示器；复用 Obsidian 原生折叠状态，不影响源码模式、代码块、表格和普通笔记。\n\n### 改进\n- 脑图内置表格同步 `gogoga-table` 最新触屏交互与修复：手机和平板上长按单元格里的链接会打开单元格菜单并支持拖动框选多个单元格，短按仍照常打开链接；触屏轻点列手柄或行手柄时避免同一次点击误触发菜单命令，且菜单会避开手柄位置弹出；手动调过行高的表格（包括多图表格和第 1 列）拖动列宽边线可正常缩窄列宽；同时合入内置表格宽表吸顶相关修复。\n\n### 修复\n- 修复节点编辑框双链补全时，光标后已有 `|别名]]`（如 `[[笔记#|别名]]`、`[[笔记^|别名]]`）选中候选后丢失原有别名或残余多余括号的问题，现在会完整保留原有别名。\n- 修复在展开的备注卡片进入所见即所得编辑后，按回车继续新增多行时编辑框未自动向下长高而提前出现滚动条的问题。",
+  "en": "### Added\n- Block link suggestions: when editing a node, typing `[[Note^`, `[[Note#^`, or `[[#^` / `[[^` for the current note opens a block picker you can filter by block text or an existing `^id`. Picking a block that already has a `^id` reuses it, and picking one without an ID adds a `^id` following Obsidian's native rules; a standalone `^id` on a heading node no longer creates a spurious note icon.\n- Right-side fold buttons (#95): added an optional \"Right-side fold buttons in notes\" setting (off by default) for mind map notes opened as Markdown (Live Preview and reading view). Headings and list items with children show an always-visible fold/unfold button on the right edge instead of the hover-only left indicator, using Obsidian's native folding without affecting source mode, code blocks, tables, or ordinary notes.\n\n### Improved\n- Embedded tables in mind maps include the latest touch interactions and fixes from `gogoga-table`: on phones and tablets, long-pressing a link in a cell opens the cell menu and lets you drag to select multiple cells while a short tap still opens the link; tapping a column or row handle on touch screens avoids accidentally triggering a menu command during the same tap and opens the menu clear of the handle; tables with manually resized row heights (including multi-image tables and the first column) can now narrow columns normally; also includes sticky-header fixes for wide embedded tables.\n\n### Fixed\n- When completing a wikilink in the node editor with an existing `|alias]]` after the cursor (such as `[[Note#|alias]]` or `[[Note^|alias]]`), selecting a suggestion now preserves the existing alias without leaving extra brackets behind.\n- Fixed an issue where entering WYSIWYG editing inside an expanded note card and pressing Enter to add new lines failed to grow the editor downward automatically and showed a scrollbar prematurely."
+ },
+ {
   "version": "1.52.1",
   "date": "2026-12-22",
   "zh": "### 修复\n- 修复了在节点内置表格里按方向键切格时，脑图根容器可能跟着滚偏，导致主工具栏拖不到最底端、停在上方蓝线位置的问题。现在焦点格超出可见区域时，画布会自动平移跟随，并避开工具栏、状态栏和键盘。\n- 修复了背诵模式「只留标点」下，同一段横线里混有彩色文字或其他行内格式时，需要分多次点击才能全部显示的问题。现在点击横线任意位置即可一次性将整段全部揭开或盖回。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-16",
   "zh": "### 改进\n- 脑图里的表格跟上表格插件 0.58.0：节点表格左上角菜单的列宽选「撑满」时，表格注释里也会记上撑满（`\"fit\":1`），「撑满」按钮一直亮着。这篇笔记用装了表格插件 0.58.0 的编辑器打开时，这张表会跟着页面宽度放大缩小。节点里、备注面板里的表格和以前一样，按存的列宽显示。",
   "en": "### Changed\n- Tables in mind maps follow gogoga Table 0.58.0: choosing **Fit** under Widths in a node table's menu now also marks the table as Fit (`\"fit\":1` in its comment), and the Fit button stays lit. If the note is opened in the editor with gogoga Table 0.58.0, that table keeps filling the page as it gets wider or narrower. Inside nodes and in the note panel, tables look the same as before and keep their saved widths."
- },
- {
-  "version": "1.45.0",
-  "date": "2026-12-16",
-  "zh": "### 新增\n- 一下选中整个分支（gogoga-mindmap#91）：右键 →「折叠与视图」→「选中整个分支」，这个节点和它下面所有节点一起选上，折叠起来的也算；多选几个节点再用，就把这几个分支都选上。选中后可以整个分支一起清除颜色、清除标记、固定显示或收起备注。也注册成了命令，可以在「设置 → 快捷键」里绑键。",
-  "en": "### Added\n- Select a whole branch at once (gogoga-mindmap#91): right-click → Fold & view → Select whole branch selects the node and every topic below it, folded ones included; with several nodes selected, it selects all their branches. Then clear colors or markers, or show or hide notes, for the whole branch in one go. It's also a command you can bind a key to in Settings → Hotkeys."
  }
 ];
