@@ -4492,6 +4492,148 @@ body.ggt-cap-title-center .markdown-rendered p.ggt-cap-title { text-align: cente
 .mm-note-node-color[data-color="gray"] { --mm-note-color: var(--mm-c-gray); }
 .mm-note-node-color[data-color] { --mm-note-color-strength: var(--gg-mm-if-light, 55%) var(--gg-mm-if-dark, 75%); }
 
+/* 「在笔记里把折叠按钮放到右侧」（默认关）：脑图笔记实时预览与阅读视图 */
+.markdown-source-view.mod-cm6.is-live-preview .cm-editor.mm-note-fold-on {
+  --mm-note-fold-w: 28px;
+  --mm-note-fold-h: 24px;
+  --mm-note-fold-pad: 32px;
+}
+.is-mobile .markdown-source-view.mod-cm6.is-live-preview .cm-editor.mm-note-fold-on {
+  --mm-note-fold-w: 32px;
+  --mm-note-fold-h: 30px;
+  --mm-note-fold-pad: 36px;
+}
+@media (pointer: coarse) {
+  .markdown-source-view.mod-cm6.is-live-preview .cm-editor.mm-note-fold-on {
+    --mm-note-fold-w: 32px;
+    --mm-note-fold-h: 30px;
+    --mm-note-fold-pad: 36px;
+  }
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-editor.mm-note-fold-on .cm-line.mm-note-fold-line {
+  position: relative;
+  padding-inline-end: var(--mm-note-fold-pad, 32px);
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-editor.mm-note-fold-on .cm-line.mm-note-fold-line > .cm-fold-indicator {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-editor.mm-note-fold-on .mm-note-fold-btn {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mm-note-fold-w, 28px);
+  height: var(--mm-note-fold-h, 24px);
+  height: max(var(--mm-note-fold-h, 24px), 1lh);
+  margin-top: min(0px, calc((1lh - var(--mm-note-fold-h, 24px)) / 2));
+  padding: 0;
+  text-indent: 0;
+  border-radius: var(--radius-s, 4px);
+  color: var(--text-muted);
+  opacity: 0.78;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 2;
+  transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-editor.mm-note-fold-on .mm-note-fold-btn:hover,
+.markdown-source-view.mod-cm6.is-live-preview .cm-editor.mm-note-fold-on .mm-note-fold-btn:active {
+  color: var(--text-normal);
+  background-color: var(--background-modifier-hover);
+  opacity: 1;
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-editor.mm-note-fold-on .mm-note-fold-btn.is-folded {
+  color: var(--text-normal);
+  opacity: 0.92;
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-editor.mm-note-fold-on .mm-note-fold-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.25;
+  transform: rotate(90deg);
+  transition: transform 120ms ease;
+}
+.is-mobile .markdown-source-view.mod-cm6.is-live-preview .cm-editor.mm-note-fold-on .mm-note-fold-btn svg {
+  width: 16px;
+  height: 16px;
+}
+@media (pointer: coarse) {
+  .markdown-source-view.mod-cm6.is-live-preview .cm-editor.mm-note-fold-on .mm-note-fold-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-editor.mm-note-fold-on .mm-note-fold-btn.is-folded svg {
+  transform: none;
+}
+
+body.gg-mm-note-fold-right .gg-mm-note > .view-content > .markdown-reading-view {
+  --mm-note-fold-w: 28px;
+  --mm-note-fold-h: 24px;
+  --mm-note-fold-pad: 32px;
+}
+body.is-mobile.gg-mm-note-fold-right .gg-mm-note > .view-content > .markdown-reading-view {
+  --mm-note-fold-w: 32px;
+  --mm-note-fold-h: 30px;
+  --mm-note-fold-pad: 36px;
+}
+@media (pointer: coarse) {
+  body.gg-mm-note-fold-right .gg-mm-note > .view-content > .markdown-reading-view {
+    --mm-note-fold-w: 32px;
+    --mm-note-fold-h: 30px;
+    --mm-note-fold-pad: 36px;
+  }
+}
+body.gg-mm-note-fold-right .gg-mm-note > .view-content > .markdown-reading-view .markdown-preview-sizer :is(h1, h2, h3, h4, h5, h6):has(> .heading-collapse-indicator),
+body.gg-mm-note-fold-right .gg-mm-note > .view-content > .markdown-reading-view .markdown-preview-sizer li:has(> .list-collapse-indicator) {
+  position: relative;
+  padding-inline-end: var(--mm-note-fold-pad, 32px);
+}
+body.gg-mm-note-fold-right .gg-mm-note > .view-content > .markdown-reading-view .markdown-preview-sizer li:has(> .list-collapse-indicator) > :is(ul, ol) {
+  margin-inline-end: calc(-1 * var(--mm-note-fold-pad, 32px));
+}
+body.gg-mm-note-fold-right .gg-mm-note > .view-content > .markdown-reading-view .markdown-preview-sizer :is(.heading-collapse-indicator, .list-collapse-indicator) {
+  position: absolute;
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  left: auto;
+  right: 0;
+  top: 0;
+  float: none;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mm-note-fold-w, 28px);
+  height: var(--mm-note-fold-h, 24px);
+  height: max(var(--mm-note-fold-h, 24px), 1lh);
+  margin-top: min(0px, calc((1lh - var(--mm-note-fold-h, 24px)) / 2));
+  border-radius: var(--radius-s, 4px);
+  color: var(--text-muted);
+  opacity: 0.78;
+  cursor: pointer;
+  z-index: 2;
+  transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+body.gg-mm-note-fold-right .gg-mm-note > .view-content > .markdown-reading-view .markdown-preview-sizer :is(.heading-collapse-indicator, .list-collapse-indicator):hover,
+body.gg-mm-note-fold-right .gg-mm-note > .view-content > .markdown-reading-view .markdown-preview-sizer :is(.heading-collapse-indicator, .list-collapse-indicator):active {
+  color: var(--text-normal);
+  background-color: var(--background-modifier-hover);
+  opacity: 1;
+}
+body.gg-mm-note-fold-right .gg-mm-note > .view-content > .markdown-reading-view .markdown-preview-sizer :is(.heading-collapse-indicator, .list-collapse-indicator).is-collapsed {
+  color: var(--text-normal);
+  opacity: 0.92;
+}
+body.gg-mm-note-fold-right .gg-mm-note > .view-content > .markdown-reading-view .markdown-preview-sizer :is(.heading-collapse-indicator, .list-collapse-indicator) svg {
+  color: currentColor;
+}
+
 /* 设置页：工具栏按钮的清单（图标 + 名字，关掉的行变浅） */
 .mm-setting-bar-icon { display: inline-flex; width: 16px; height: 16px; margin-right: 8px; vertical-align: -3px; color: var(--text-muted); }
 .mm-setting-bar-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
