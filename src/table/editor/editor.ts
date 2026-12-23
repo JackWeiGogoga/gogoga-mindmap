@@ -33,6 +33,7 @@ import { applyFormat } from "../core/format-apply";
 import { pastedLink } from "../core/paste-link";
 import { type CellInput, CodeMirrorInput, type Edge, TextareaInput } from "./cell-input";
 import { hbarBottom } from "./hbar-position";
+import { canUseScrollDriven, isScrollDrivenBroken, pickOuterScroller, type ScrollCandidate, shouldRebindOuter, stickyTopInset } from "./sticky";
 import {
   classifyCellPointerDown,
   shouldShowTouchEditCell,
@@ -519,7 +520,7 @@ export function popupParent(doc: Document): HTMLElement {
 /** 表头吸顶量出来的结果（measureStick 量，applyStick 改） */
 type Stick =
   | { kind: "none" }
-  | { kind: "native"; stuck: boolean; pad: number }
+  | { kind: "native"; stuck: boolean; stickyTop: number }
   | { kind: "sd"; stuck: boolean; len: number; a: number; dpr: number }
   | { kind: "js"; stuck: boolean; shift: number };
 
@@ -1389,11 +1390,12 @@ export class TableEditor {
 
   /** 往上找会滚动的容器（编辑器、阅读视图），表头在表格滚出它顶端时贴着顶端 */
   private watchScroll(): void {
-    const win = this.root.ownerDocument.defaultView ?? window;
+    const doc = this.root.ownerDocument;
+    const win = doc.defaultView ?? window;
     const update = () => {
       if (this.destroyed) return;
-      if (!this.outer) this.findOuter?.();
-      const nativeStickyHeader = supportsStickyTableHead(this.root.ownerDocument);
+      this.findOuter?.();
+      const nativeStickyHeader = supportsStickyTableHead(doc);
       const sc = this.scroller;
       // 先把要量的都量完，再统一改 class、样式：大表格里每次「改了再读」都要整张表重新排一遍（2 万格一次约 0.1 秒）。
       // 以前这里改 can-left 后读 offsetHeight、改吸顶后读 scrollWidth，切到阅读视图时多排三遍
@@ -1434,7 +1436,20 @@ export class TableEditor {
         this.root.style.setProperty("--ggt-sb", `${bar}px`);
       }
     };
-    const onScroll = () => win.requestAnimationFrame(update);
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = win.requestAnimationFrame(() => {
+        raf = 0;
+        update();
+      });
+    };
+    this.cleanups.push(() => {
+      if (raf) {
+        win.cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    });
     // 滚动时手柄先藏起来：鼠标没动、底下的格子在动，悬停的那格已经不对了；列手柄也跟不上吸顶的表头（#2）
     const onScrollEv = () => {
       this.hideHandlesForScroll();
@@ -1443,36 +1458,70 @@ export class TableEditor {
     this.on(this.scroller, "scroll", onScrollEv, { passive: true });
     // 外面的滚动容器要等挂到文档上才找得到。阅读视图会先把表格画好、过一会儿才挂到页面上：
     // 下一帧还没挂上就先不找，等挂上以后（ResizeObserver 报尺寸变化 → update）再找
+    const metricsOf = (el: HTMLElement): ScrollCandidate => ({
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      primary: el.classList.contains("cm-scroller") || el.classList.contains("markdown-preview-view") || el.classList.contains("ggt-fs-body"),
+    });
     const findOuter = (): boolean => {
-      if (this.outer) return true;
+      if (this.outer && this.outer.isConnected && this.outer.contains(this.root) && !shouldRebindOuter(metricsOf(this.outer))) return true;
       if (!this.root.isConnected) return false;
-      // 找上下滚的那层：overflow-y 是 auto/scroll、而且真能上下滚的最近一层；都滚不动（笔记很短）就用最近的一层。
+      // 找上下滚的那层：overflow-y 是 auto/scroll、而且真能上下滚的最近一层；都滚不动（笔记很短）就用最近的主滚动容器。
       // 只横向滚的包装跳过——阅读视图里 Obsidian 的 .el-table 是 overflow-x: auto，算出来 overflow-y 也是 auto，以前表头吸顶在阅读视图里因此没生效
-      let first: HTMLElement | null = null;
-      let found: HTMLElement | null = null;
+      const els: HTMLElement[] = [];
+      const metrics: ScrollCandidate[] = [];
       for (let el = this.root.parentElement; el; el = el.parentElement) {
         const oy = win.getComputedStyle(el).overflowY;
         if ((oy !== "auto" && oy !== "scroll") || el.classList.contains("el-table")) continue;
-        first ??= el;
-        if (el.scrollHeight > el.clientHeight + 1) {
-          found = el;
-          break;
-        }
+        els.push(el);
+        metrics.push(metricsOf(el));
       }
-      const el = found ?? first;
+      const idx = pickOuterScroller(metrics);
+      const el = idx >= 0 ? els[idx] : null;
       if (!el) return false;
+      if (el === this.outer) return true;
+      this.outerCleanup?.();
+      this.outerCleanup = null;
       this.outer = el;
+      this.stickKey = "";
+      this.stickyTopVal = null;
+      this.sdSettled = false;
       // 浏览器支持滚动驱动动画时，表头位置交给浏览器按滚动位置算（和滚动同一帧画，不会慢一拍抖动，#2）。
-      // 时间线名挂在这个滚动容器上；同一容器里的几张表共用
-      if (win.CSS?.supports?.("animation-timeline: scroll()")) {
-        el.classList.add("ggt-y-host");
-        this.scrollDriven = true;
-      }
+      // 移动端及不支持完整语法的环境统一走 JS 位移，避免 Android WebView 等环境里动画不生效却抑制了回退。
+      this.scrollDriven = canUseScrollDriven({
+        mobile: !!doc.body?.classList.contains("is-mobile"),
+        reducedMotion: !!win.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+        supportsAnimTimeline: !!win.CSS?.supports?.("animation-timeline: --ggt-y"),
+        supportsScrollTimeline: !!win.CSS?.supports?.("scroll-timeline: --ggt-y block"),
+        supportsAnimRangePx: !!win.CSS?.supports?.("animation-range: 10px 100px"),
+      });
+      if (this.scrollDriven) el.classList.add("ggt-y-host");
       el.addEventListener("scroll", onScrollEv, { passive: true });
-      this.cleanups.push(() => el.removeEventListener("scroll", onScrollEv));
+      this.outerCleanup = () => el.removeEventListener("scroll", onScrollEv);
       return true;
     };
     this.findOuter = findOuter;
+    this.cleanups.push(() => {
+      this.outerCleanup?.();
+      this.outerCleanup = null;
+      if (this.sdCheckRaf) {
+        win.cancelAnimationFrame(this.sdCheckRaf);
+        this.sdCheckRaf = 0;
+      }
+    });
+    if (doc.body?.classList.contains("is-mobile")) {
+      const mo = new win.MutationObserver(onScroll);
+      mo.observe(doc.body, { attributes: true, attributeFilter: ["class", "style"] });
+      mo.observe(doc.documentElement, { attributes: true, attributeFilter: ["style"] });
+      this.cleanups.push(() => mo.disconnect());
+      const vv = win.visualViewport;
+      if (vv) {
+        vv.addEventListener("resize", onScroll);
+        this.cleanups.push(() => vv.removeEventListener("resize", onScroll));
+      }
+    }
     win.requestAnimationFrame(() => {
       findOuter();
       update();
@@ -1565,11 +1614,25 @@ export class TableEditor {
   }
 
   private outer: HTMLElement | null = null;
+  private outerCleanup: (() => void) | null = null;
   /** 找外面的滚动区（watchScroll 里定义；挂到页面上以前找不到，之后再试） */
   private findOuter: (() => boolean) | null = null;
-  /** 表头吸顶用滚动驱动动画（否则每次滚动后用 JS 挪，旧环境、被缩放的脑图画布里走这条） */
+  /** 表头吸顶用滚动驱动动画（否则每次滚动后用 JS 挪，移动端、旧环境、被缩放的脑图画布里走这条） */
   private scrollDriven = false;
+  private sdSettled = false;
+  private sdCheckRaf = 0;
   private stickKey = "";
+
+  /** 移动端滚动容器顶边伸入状态栏安全区时，计算表头需要往下让出的距离 */
+  private stickyInset(outerRect: DOMRect): number {
+    const doc = this.root.ownerDocument;
+    if (!doc.body?.classList.contains("is-mobile")) return 0;
+    const win = doc.defaultView ?? window;
+    const raw =
+      win.getComputedStyle(doc.body).getPropertyValue("--safe-area-inset-top").trim() ||
+      win.getComputedStyle(doc.documentElement).getPropertyValue("--safe-area-inset-top").trim();
+    return stickyTopInset(true, outerRect.top, outerRect.height, parseFloat(raw));
+  }
 
   /**
    * 编辑器被整体缩放了多少（脑图画布用 transform: scale 缩放，getBoundingClientRect 量到的是屏幕像素）。
@@ -1596,7 +1659,9 @@ export class TableEditor {
     if (!head || !(this.host.stickyHeader?.() ?? PIN_DEFAULTS.stickyHeader)) return { kind: "none" };
     const outer = this.outer;
     if (!outer) return { kind: "js", shift: 0, stuck: false };
-    const top = outer.getBoundingClientRect().top;
+    const outerRect = outer.getBoundingClientRect();
+    const topInset = this.stickyInset(outerRect);
+    const top = outerRect.top + topInset;
     const t = this.tableEl.getBoundingClientRect();
     const h = head.getBoundingClientRect().height;
     let offset = 0;
@@ -1609,13 +1674,23 @@ export class TableEditor {
     // 编辑器在滚动中增删内容也不会让它慢一帧（滚动驱动动画在快速滑动、编辑器边滚边重画时会落后一帧，#2）
     if (unscaled && nativeStickyHeader && this.canStickNatively(outer)) {
       const pad = parseFloat((outer.ownerDocument.defaultView ?? window).getComputedStyle(outer).paddingTop) || 0;
-      return { kind: "native", stuck, pad };
+      return { kind: "native", stuck, stickyTop: Math.round((topInset - pad) * 100) / 100 };
     }
     if (this.scrollDriven && unscaled) {
       // 滚动驱动：外面容器滚到「表格顶端碰到容器顶端」(a) 时表头开始跟着往下挪，挪到「表格只剩两行表头高」为止
       const len = Math.round(t.height - head.offsetHeight * 2);
       const a = Math.round(outer.scrollTop + t.top - top - outer.clientTop);
       const dpr = (this.root.ownerDocument.defaultView ?? window).devicePixelRatio || 1;
+      const key = `${a}|${len}|${dpr}`;
+      if (stuck && len > 0 && this.sdSettled && key === this.stickKey && this.root.classList.contains("is-sd")) {
+        const cell = head.querySelector<HTMLElement>(".ggt-cell");
+        const actualShift = cell ? cell.getBoundingClientRect().top - t.top : offset;
+        if (isScrollDrivenBroken(offset, actualShift)) {
+          this.scrollDriven = false;
+          this.sdSettled = false;
+          return { kind: "js", stuck, shift: Math.round(offset / k) };
+        }
+      }
       return { kind: "sd", stuck, len, a, dpr };
     }
     return { kind: "js", stuck, shift: stuck ? Math.round(offset / k) : 0 };
@@ -1624,6 +1699,7 @@ export class TableEditor {
   private applyStick(s: Stick): void {
     const head = this.tableEl.tHead;
     if (s.kind === "none" || !head) {
+      this.sdSettled = false;
       this.root.classList.remove("is-stuck", "is-native-stick", "is-sd");
       if (head) this.moveHead(head, 0);
       return;
@@ -1631,24 +1707,26 @@ export class TableEditor {
     this.root.classList.toggle("is-stuck", s.stuck);
     this.root.classList.toggle("is-native-stick", s.kind === "native");
     if (s.kind === "native") {
+      this.sdSettled = false;
       this.root.classList.remove("is-sd");
-      // 原生吸顶贴的是滚动区内边距的下沿：往上挪回去，贴着滚动区顶端
-      if (s.pad !== this.stickyPad) {
-        this.stickyPad = s.pad;
-        this.root.style.setProperty("--ggt-sticky-top", `${-s.pad}px`);
+      // 原生吸顶贴的是滚动区内边距的下沿：往上挪回去，贴着滚动区顶端（移动端让出安全区）
+      if (s.stickyTop !== this.stickyTopVal) {
+        this.stickyTopVal = s.stickyTop;
+        this.root.style.setProperty("--ggt-sticky-top", `${s.stickyTop}px`);
       }
       this.moveHead(head, 0);
       return;
     }
     if (s.kind === "sd") {
-      this.stickRange(s.a, s.len, s.dpr);
+      this.stickRange(s.a, s.len, s.dpr, s.stuck);
       this.moveHead(head, 0);
       return;
     }
+    this.sdSettled = false;
     this.root.classList.remove("is-sd");
     this.moveHead(head, s.shift);
   }
-  private stickyPad: number | null = null;
+  private stickyTopVal: number | null = null;
 
   /**
    * 表头往下挪 y 像素（0 是不挪）。挪每个格子，不挪整个 thead：iOS（WebKit）给 thead 加 transform 时
@@ -1685,13 +1763,16 @@ export class TableEditor {
    * 滚动驱动的吸顶：外面容器滚到「表格顶端碰到容器顶端」(a) 时表头开始跟着往下挪，挪到「表格只剩两行表头高」为止。
    * a 和长度不随滚动变，只在布局变了时更新；滚动过程中表头位置全由浏览器算
    */
-  private stickRange(a: number, len: number, dpr: number): void {
+  private stickRange(a: number, len: number, dpr: number, stuck: boolean): void {
     if (len <= 0) {
       this.root.classList.remove("is-sd");
+      this.sdSettled = false;
       return;
     }
+    const wasActive = this.root.classList.contains("is-sd");
     const key = `${a}|${len}|${dpr}`;
-    if (key !== this.stickKey) {
+    const changed = key !== this.stickKey;
+    if (changed) {
       this.stickKey = key;
       // 表头一个物理像素一格地挪，起点提前半格：触控板滚动的距离带小数，浏览器滚正文时按四舍五入对齐到物理像素，
       // 表头连续挪（或分步时向下取整）就会和正文差一个像素、来回跳（看起来在抖，#2）。分步 + 提前半格 = 也是四舍五入
@@ -1702,6 +1783,17 @@ export class TableEditor {
       this.root.style.setProperty("--ggt-stick-steps", String(Math.max(1, Math.round(len * dpr))));
     }
     this.root.classList.add("is-sd");
+    if (changed || !wasActive) {
+      this.sdSettled = false;
+      const win = this.root.ownerDocument.defaultView ?? window;
+      if (this.sdCheckRaf) win.cancelAnimationFrame(this.sdCheckRaf);
+      this.sdCheckRaf = win.requestAnimationFrame(() => {
+        this.sdCheckRaf = 0;
+        if (this.destroyed || !this.root.isConnected || !this.root.classList.contains("is-sd") || this.stickKey !== key) return;
+        this.sdSettled = true;
+        if (stuck) this.stickHeader();
+      });
+    }
   }
 
   /** 这张表现在有没有斑马纹：自己设了就用自己的，否则看设置（宿主给的 data-def-zebra） */
@@ -6230,7 +6322,8 @@ export class TableEditor {
         this.colHandle.style.left = `${(colMid - base.left) / k}px`;
         // 手柄骑在表头上边线上（一半在外面）。吸顶时上边线贴着外面滚动区的顶端，露在外面的半截会被裁掉：
         // 最高放到顶端往下半个手柄的地方，整个落在表头里
-        const outerTop = this.outer ? this.outer.getBoundingClientRect().top : -Infinity;
+        const outerRect = this.outer ? this.outer.getBoundingClientRect() : null;
+        const outerTop = outerRect ? outerRect.top + this.stickyInset(outerRect) : -Infinity;
         const half = (this.colHandle.offsetHeight * k) / 2 + 1;
         const top = Math.max(hr.top, vis.top, outerTop + half);
         this.colHandle.style.top = `${(top - base.top) / k}px`;
