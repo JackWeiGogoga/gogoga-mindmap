@@ -540,6 +540,76 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-node[data-depth="0"] .mm-has-editor .mm-ed-link { color: inherit; text-decoration: underline; }
 /* 藏起来的标记两边 CodeMirror 会垫一个空图片，它会打断中文标点挤压（「）：」相邻时压掉半个字），编辑时比显示宽一截；去掉它 */
 .mm-has-editor img.cm-widgetBuffer { display: none; }
+/* 行内编辑选区配色：按底色明暗保证选区与节点背景、选区文字本身均有足够对比度，
+   避免深底/蓝底/彩底/反转底节点与主题原生 ::selection 靠色；仅作用于 .mm-has-editor，不影响嵌入表格 .ggt */
+.gg-mm-root,
+.mm-outline {
+  --mm-edit-sel-neutral-bg: var(--gg-mm-if-light, #93c5fd) var(--gg-mm-if-dark, #3b6ea5);
+  --mm-edit-sel-neutral-fg: var(--gg-mm-if-light, #18181b) var(--gg-mm-if-dark, #ffffff);
+  --mm-edit-sel-on-dark-bg: rgba(255, 255, 255, 0.95);
+  --mm-edit-sel-on-dark-fg: #18181b;
+  --mm-edit-sel-on-light-bg: rgba(24, 24, 27, 0.9);
+  --mm-edit-sel-on-light-fg: #ffffff;
+  --mm-edit-sel-bg: var(--mm-edit-sel-neutral-bg);
+  --mm-edit-sel-fg: var(--mm-edit-sel-neutral-fg);
+}
+/* 默认实心深底中心主题（snow / business / warm / forest） */
+.gg-mm-root .gg-mm-node[data-depth="0"] {
+  --mm-edit-sel-bg: var(--mm-edit-sel-on-dark-bg);
+  --mm-edit-sel-fg: var(--mm-edit-sel-on-dark-fg);
+}
+/* 彩虹中心无底色；商务主主题实心蓝；暖阳主主题浅橙/深棕；极简中心黑/白反转；线条中心浅灰/深灰 */
+.gg-mm-root[data-theme="rainbow"] .gg-mm-node[data-depth="0"] {
+  --mm-edit-sel-bg: var(--mm-edit-sel-neutral-bg);
+  --mm-edit-sel-fg: var(--mm-edit-sel-neutral-fg);
+}
+.gg-mm-root[data-theme="business"] .gg-mm-node[data-depth="1"] {
+  --mm-edit-sel-bg: var(--mm-edit-sel-on-dark-bg);
+  --mm-edit-sel-fg: var(--mm-edit-sel-on-dark-fg);
+}
+.gg-mm-root[data-theme="warm"] .gg-mm-node[data-depth="1"] {
+  --mm-edit-sel-bg: var(--gg-mm-if-light, var(--mm-edit-sel-on-light-bg)) var(--gg-mm-if-dark, var(--mm-edit-sel-on-dark-bg));
+  --mm-edit-sel-fg: var(--gg-mm-if-light, var(--mm-edit-sel-on-light-fg)) var(--gg-mm-if-dark, var(--mm-edit-sel-on-dark-fg));
+}
+.gg-mm-root[data-theme="mono"] .gg-mm-node[data-depth="0"] {
+  --mm-edit-sel-bg: var(--gg-mm-if-light, var(--mm-edit-sel-on-dark-bg)) var(--gg-mm-if-dark, var(--mm-edit-sel-on-light-bg));
+  --mm-edit-sel-fg: var(--gg-mm-if-light, var(--mm-edit-sel-on-dark-fg)) var(--gg-mm-if-dark, var(--mm-edit-sel-on-light-fg));
+}
+.gg-mm-root[data-theme="line"] .gg-mm-node[data-depth="0"] {
+  --mm-edit-sel-bg: var(--gg-mm-if-light, var(--mm-edit-sel-neutral-bg)) var(--gg-mm-if-dark, var(--mm-edit-sel-on-dark-bg));
+  --mm-edit-sel-fg: var(--gg-mm-if-light, var(--mm-edit-sel-neutral-fg)) var(--gg-mm-if-dark, var(--mm-edit-sel-on-dark-fg));
+}
+/* 彩虹 / 森林分支主主题（浅色与深色分支均为高亮度彩底，用深色反选） */
+.gg-mm-root[data-branch-colors="true"] .gg-mm-node[data-depth="1"] {
+  --mm-edit-sel-bg: var(--mm-edit-sel-on-light-bg);
+  --mm-edit-sel-fg: var(--mm-edit-sel-on-light-fg);
+}
+/* 下划线式节点透明底、框图标题无底色、框图卡片按明暗淡底/深底反色 */
+.gg-mm-root .gg-mm-node[data-depth].is-underline:not(.has-color),
+.gg-mm-root .gg-mm-node[data-depth][data-panel="head"]:not(.has-color) {
+  --mm-edit-sel-bg: var(--mm-edit-sel-neutral-bg);
+  --mm-edit-sel-fg: var(--mm-edit-sel-neutral-fg);
+}
+.gg-mm-root .gg-mm-node[data-depth][data-panel="card"]:not(.has-color):not(.is-card-nofill) {
+  --mm-edit-sel-bg: var(--gg-mm-if-light, var(--mm-edit-sel-on-light-bg)) var(--gg-mm-if-dark, var(--mm-edit-sel-on-dark-bg));
+  --mm-edit-sel-fg: var(--gg-mm-if-light, var(--mm-edit-sel-on-light-fg)) var(--gg-mm-if-dark, var(--mm-edit-sel-on-dark-fg));
+}
+/* 命名节点色 / 彩色标注：浅色模式为淡彩底（深选区）、深色模式为深彩底（白选区）；无背景还原常规选区 */
+.gg-mm-root .gg-mm-node[data-depth].has-color[data-color]:not([data-color="none"]),
+.gg-mm-root .mm-callout.has-color {
+  --mm-edit-sel-bg: var(--gg-mm-if-light, var(--mm-edit-sel-on-light-bg)) var(--gg-mm-if-dark, var(--mm-edit-sel-on-dark-bg));
+  --mm-edit-sel-fg: var(--gg-mm-if-light, var(--mm-edit-sel-on-light-fg)) var(--gg-mm-if-dark, var(--mm-edit-sel-on-dark-fg));
+}
+.gg-mm-root .gg-mm-node[data-depth].has-color[data-color="none"] {
+  --mm-edit-sel-bg: var(--mm-edit-sel-neutral-bg);
+  --mm-edit-sel-fg: var(--mm-edit-sel-neutral-fg);
+}
+/* 高优先级 ::selection 规则，盖过 Obsidian 主题与外层 Live Preview 编辑器的 ::selection，且不波及 .ggt */
+:is(.gg-mm-root, .mm-outline) .mm-has-editor .cm-editor .cm-scroller .cm-content::selection,
+:is(.gg-mm-root, .mm-outline) .mm-has-editor .cm-editor .cm-scroller .cm-content ::selection {
+  background-color: var(--mm-edit-sel-bg);
+  color: var(--mm-edit-sel-fg);
+}
 .mm-label strong { font-weight: 700; }
 .mm-label code {
   font-family: var(--font-monospace, Menlo, monospace);
