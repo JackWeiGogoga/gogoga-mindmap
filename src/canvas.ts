@@ -17,6 +17,7 @@ import { FREE_GAP, freeOffset, splitLayout } from "./free-space";
 import { centerAt, minimapScale, minimapShown, toMini, viewRect, type MinimapMode } from "./minimap-core";
 import { clickNode, frameView, presentKey, presentLook, presentProgress, presentRoute, presentSwipe, reanchor, startState, step as presentStep, type PresentAction, type PresentState } from "./present-core";
 import { noteCardParts, type NoteCardFilter } from "./note-filter";
+import { computeCardEditorFit, isCardOverflowing, nextUserScrolled } from "./card-editor-fit";
 import { BUILD_BATCH, buildOrder, DENSE_NODES, estimateSize, FLIGHT_MAX_NODES, flightView, hashKey, KEEP_EXTRA, MAX_DOM_NODES, needsRefresh, pickAnchor, selectWindow, SizeStore, TRIM_BATCH, VIRTUAL_THRESHOLD, type Placed as VPlaced, type Rect as VRect, type TierMetrics, type View as VView } from "./virtual-core";
 import {
   addChild,
@@ -1281,6 +1282,8 @@ export class MindMapCanvas {
   private popoverObs: ResizeObserver | null = null;
   /** 备注编辑中：把文本框内容同步到节点上，返回是否有变化 */
   private popoverApply: (() => boolean) | null = null;
+  /** 从非溢出备注卡片进入编辑时的自适应高度回调与清理（见 fitCardEditor） */
+  private popoverFit: { run: () => void; dispose: () => void } | null = null;
   private notifyTimer: number | null = null;
   private ro: ResizeObserver | null = null;
   private retryTimer: number | null = null;
@@ -16078,35 +16081,111 @@ export class MindMapCanvas {
     const noteSize = body ? parseFloat(this.el.win.getComputedStyle(body).fontSize) || undefined : undefined;
     this.toggleNotePopover(node, true, { left: `${left}px`, top: `${top}px`, w, h, scale, noteSize, exact: same, card: true }, spot);
     this.matchCardWidth(card, scale, same);
-    // 卡片本来就装不下（长备注、卡片里在滚动）：编辑框保持卡片大小，在框里滚，和卡片上看到的一样
-    if (!card.classList.contains("is-overflow")) this.fitCardEditor(h, (host.height - 8 - top) / scale);
+    // 卡片本来就装不下（长备注、卡片里在滚动，含已滚到底部导致 is-overflow 撤掉的情况）：编辑框保持卡片大小，在框里滚，和卡片上看到的一样
+    const cardOverflow = isCardOverflowing({
+      hasOverflowClass: card.classList.contains("is-overflow"),
+      scrollHeight: body?.scrollHeight ?? 0,
+      clientHeight: body?.clientHeight ?? 0,
+      scrollTop: body?.scrollTop ?? 0,
+    });
+    if (!cardOverflow) this.fitCardEditor(h, (host.height - 8 - top) / scale);
   }
 
   /**
    * 从卡片进的编辑框：高度跟着内容往下长（最少卡片那么高，最多到画布底边），超出后在框里滚动。
-   * 只长不缩：删字时框不跟着跳。框里已经滚动过（长备注，卡片本来就装不下、双击时把那一行滚到了鼠标高度）就不长：
-   * 变高会让滚动位置放不下、内容整个往下掉
+   * 只长不缩：删字时框不跟着跳。区分用户主动滚动和 CM6 输入回车时的自动 scrollIntoView：
+   * 用户主动滚动过就不再拉高（避免滚动位置放不下、内容往下掉），程序自动滚动在未达上限时继续长高并把 scrollTop 复位。
    */
   private fitCardEditor(minH: number, maxH: number): void {
     const pop = this.popover;
     if (!pop) return;
+    const live = pop.querySelector<HTMLElement>(".mm-note-live");
+    const cm = pop.querySelector<HTMLElement>(".cm-scroller");
+    const ta = pop.querySelector<HTMLElement>("textarea");
+    const els = cm || live ? [cm, live].filter((e): e is HTMLElement => !!e) : ta ? [ta] : [];
+    if (!els.length) return;
+    let userScrolled = false;
+    let userScrollAt = -Infinity;
+    let scrollbarDown = false;
+    let clearScrollbar: (() => void) | null = null;
+    const canScrollY = () => els.some((e) => e.scrollHeight > e.clientHeight + 1);
+    const markUserScrollInput = () => {
+      if (canScrollY()) userScrollAt = Date.now();
+    };
+    pop.addEventListener(
+      "wheel",
+      (ev) => {
+        if (ev.deltaY !== 0) markUserScrollInput();
+      },
+      { passive: true },
+    );
+    pop.addEventListener("touchmove", markUserScrollInput, { passive: true });
+    const win = this.el.win;
+    for (const el of els) {
+      el.addEventListener(
+        "scroll",
+        () => {
+          const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+          userScrolled = nextUserScrolled(userScrolled, maxTop, scrollbarDown || Date.now() - userScrollAt < 400);
+        },
+        { passive: true },
+      );
+      el.addEventListener("pointerdown", (ev) => {
+        if (ev.target !== el || el.scrollHeight <= el.clientHeight + 1) return;
+        if (ev.offsetX < el.clientWidth && ev.offsetX > 0) return;
+        scrollbarDown = true;
+        userScrollAt = Date.now();
+        clearScrollbar?.();
+        const up = () => {
+          scrollbarDown = false;
+          clearScrollbar = null;
+          win.removeEventListener("pointerup", up, true);
+          win.removeEventListener("pointercancel", up, true);
+        };
+        clearScrollbar = up;
+        win.addEventListener("pointerup", up, true);
+        win.addEventListener("pointercancel", up, true);
+      });
+    }
+    const handle: { run: () => void; dispose: () => void } = {
+      run: () => fit(),
+      dispose: () => {
+        ro.disconnect();
+        clearScrollbar?.();
+        if (this.popoverFit === handle) this.popoverFit = null;
+      },
+    };
     const fit = () => {
       if (!pop.isConnected) {
-        ro.disconnect();
+        handle.dispose();
         return;
       }
-      const cm = pop.querySelector<HTMLElement>(".cm-scroller");
-      const scroller = cm ?? pop.querySelector<HTMLElement>("textarea");
-      // 纯文本框会自己滚到光标（末尾），那不算「滚动过」；只看所见即所得编辑器
-      if (!scroller || (cm && cm.scrollTop > 0)) return;
-      const need = pop.offsetHeight - scroller.clientHeight + scroller.scrollHeight;
-      const h = Math.min(maxH, Math.max(minH, need, pop.offsetHeight));
-      if (Math.abs(h - pop.offsetHeight) >= 1) pop.style.height = `${Math.ceil(h)}px`;
+      if (!pop.offsetHeight) return;
+      const scrollers = els
+        .filter((e) => e.clientHeight > 0)
+        .map((e) => ({ clientHeight: e.clientHeight, scrollHeight: e.scrollHeight, scrollTop: e.scrollTop }));
+      const res = computeCardEditorFit({
+        minH,
+        maxH,
+        currentH: pop.offsetHeight,
+        scrollers,
+        userScrolled,
+      });
+      if (res.height !== null) pop.style.height = `${res.height}px`;
+      if (res.resetScroll) {
+        for (const e of els) {
+          if (e.scrollTop > 0) e.scrollTop = 0;
+        }
+      }
     };
     const ro = new ResizeObserver(() => fit());
     const content = pop.querySelector<HTMLElement>(".cm-content");
+    const sizer = pop.querySelector<HTMLElement>(".cm-sizer");
     if (content) ro.observe(content);
-    pop.querySelector("textarea")?.addEventListener("input", fit);
+    if (sizer && sizer !== content) ro.observe(sizer);
+    ta?.addEventListener("input", fit);
+    this.popoverFit?.dispose();
+    this.popoverFit = handle;
     fit();
   }
 
@@ -16977,6 +17056,7 @@ export class MindMapCanvas {
       onChange: () => {
         if (apply() && !this.opts.embedded) this.scheduleNotify();
         if (ed) markTable(ed.value);
+        if (this.popoverFit) queueMicrotask(() => this.popoverFit?.run());
       },
       onKey: (ev) => {
         if (ev.isComposing) return false;
@@ -17283,6 +17363,8 @@ export class MindMapCanvas {
     const save = this.popoverSave;
     this.popoverObs?.disconnect();
     this.popoverObs = null;
+    this.popoverFit?.dispose();
+    this.popoverFit = null;
     this.popoverLink?.remove();
     this.popoverLink = null;
     this.popover = null;
