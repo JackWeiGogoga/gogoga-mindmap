@@ -642,6 +642,16 @@ export function frozenCols(t: Table): number {
   return Math.max(0, Math.min(f, colCount(t) - 1));
 }
 
+/** 宿主未提供设置时沿用原来的行为。 */
+export const PIN_DEFAULTS = { stickyHeader: true, freezeFirstCol: false } as const;
+
+/** 单表设置优先。默认冻结只用于显示，不能拆开跨界的合并格。 */
+export function effectiveFrozenCols(t: Table, freezeFirst = false, cards = false): number {
+  const explicit = frozenCols(t);
+  if (explicit || !freezeFirst || cards || colCount(t) < 2 || isHiddenCol(t, 0)) return explicit;
+  return merges(t).some((m) => m.c1 === 0 && m.c2 > 0) ? 0 : 1;
+}
+
 /** 冻结前 n 列（列菜单「冻结到这一列」）；null 或 0 取消冻结 */
 export function setFreeze(t: Table, n: number | null): Table {
   const v = n && n >= 1 ? Math.min(Math.floor(n), Math.max(1, colCount(t) - 1)) : null;

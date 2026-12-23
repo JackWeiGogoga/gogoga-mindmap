@@ -3253,11 +3253,13 @@ body.ggt-cell-editing .mobile-toolbar { display: none !important; }
 .ggt.is-row-resizing, .ggt.is-row-resizing * { cursor: row-resize !important; user-select: none; }
 /* 拖过行高的行：格子按设的高度画，超出的字藏起来；编辑这一格时照常撑开，整格的字都看得到 */
 .ggt .ggt-cell.is-rh:not(.is-editing) > .ggt-content { box-sizing: border-box; min-height: 0; max-height: calc(var(--ggt-rh) - 1px); overflow: hidden; }
-/* 外层保留原来的占宽，图片按行内可用高度等比缩小。顶对齐避免小行高时被文字基线挤出格子。 */
+/* 未设列宽的行高格子保留外层占宽，避免缩行高把自动列宽拉窄；拖列宽或已设列宽时放开，让列能正常拖窄。图片按行内可用高度等比缩小，顶对齐避免小行高时被文字基线挤出格子。 */
 .ggt .ggt-cell.is-rh:not(.is-editing) > .ggt-content .internal-embed.image-embed {
+  vertical-align: top;
+}
+.ggt .ggt-cell.is-rh.is-auto-width:not(.is-editing):not(.is-col-resizing) > .ggt-content .internal-embed.image-embed {
   width: var(--ggt-embed-w, auto);
   max-width: 100%;
-  vertical-align: top;
 }
 .ggt .ggt-cell.is-rh:not(.is-editing) > .ggt-content img {
   --ggt-img-h: calc(var(--ggt-rh) - 1px - 2 * var(--ggt-pad-y));
@@ -4322,10 +4324,14 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 
 /* 手机、平板：长按格子是「按住再拖 = 框选」，系统的长按选字会把一整行字选上、冒出选字手柄（iPhone 实测）。
    格子的显示内容不让系统选字、不弹长按气泡；编辑格子用的是单独的输入框，不受影响；只读的表格照旧能长按选字复制 */
-.is-mobile .ggt:not(.is-readonly) .ggt-cell .ggt-content {
+.is-mobile .ggt:not(.is-readonly) .ggt-cell .ggt-content,
+.is-mobile .ggt:not(.is-readonly) .ggt-cell .ggt-content a {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+.is-mobile .ggt:not(.is-readonly) .ggt-cell .ggt-content a {
+  -webkit-user-drag: none;
 }
 
 /* 更新内容（whatsnew.ts，两个插件共用）和诊断提示里的按钮 */
