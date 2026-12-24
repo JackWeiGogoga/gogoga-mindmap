@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Fixed
+- Fixed page preview popover occasionally flickering when hovering a node that contains only a wikilink
+
 ## [1.53.1] - 2026-12-24
 
 ### Fixed
