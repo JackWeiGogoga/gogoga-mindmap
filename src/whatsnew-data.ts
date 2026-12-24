@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.54.0",
+  "date": "2026-12-24",
+  "zh": "### 新增\n- 新增「编辑与操作 → 概要范围手柄样式」设置项（默认「括弧端点」，可切换为「范围选框」模式，以细选框与边中点方格手柄调整范围，跨分支拖动时自动切换为节点高亮），并补齐概要主题选中态范围手柄、触控热区与缩放反缩放\n\n### 修复\n- 修复悬停在仅包含双链的节点上时，页面预览框有时会闪几下的问题\n- 修复点击节点链接在同窗格切换标签页后再切回源脑图时，画面大幅偏移或被拉回居中的问题",
+  "en": "### Added\n- Added the \"Summary range handle style\" setting under Editing and interaction (defaults to \"Brace ends\", switchable to \"Range frame\" with an outline frame and centered square handles that switch to node highlights when dragging across branches), along with summary-topic range handles, touch hit areas, and zoom anti-scaling\n\n### Fixed\n- Fixed page preview popover occasionally flickering when hovering a node that contains only a wikilink\n- Fixed the source mind map shifting sharply or recentering when clicking a node link opens another tab in the same pane and switching back"
+ },
+ {
   "version": "1.53.1",
   "date": "2026-12-24",
   "zh": "### 修复\n- 修复在 Obsidian 1.16 及以上版本中看大图时，按钮可能被官方界面遮挡的问题：手机端开启原生界面时自动隐藏顶部和底部原生栏，Windows/Linux 下关闭和旋转按钮会自动避开标题栏与窗口控制按钮，并修正标题栏偏移下的缩放定位。\n- 修复编辑节点文字时全选或框选的选区底色与节点背景接近、不易分辨的问题（覆盖全部内置与自定义主题、明暗模式、彩色节点及大纲/概要/关联线/外框标题）。\n- 修复点击节点、概要、备注或内置表格里的链接跳转后，源脑图仍可能意外重定位的问题：点击链接时不再触发「选中节点时自动居中」，恢复视口后因分屏等操作导致画布变窄时也不再把源脑图拉回旧中心（节点被分屏遮挡时仍会按需带回视野）。\n- 脑图内置表格同步 `gogoga-table` 0.64.2 移动端表头吸顶修复：手机端开启「悬浮导航」或固定顶栏自动隐藏后恢复显示时，嵌入表格的表头吸顶会自动避开顶部导航按钮。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-17",
   "zh": "### 改进\n- 手机上（gogoga-mindmap#92）：弹出输入法给节点打字时，底部工具栏自动让开，不再挡住正在编辑的节点，节点也会挪回输入法上面。收起输入法或编辑完，工具栏回来；你原来有没有收起工具栏不受影响。\n- iPad 等触屏：手指或笔在节点、展开的备注卡片上滑动，现在只是拖动画布，不会选中节点、也不弹浮动工具栏。点一下节点是选中，按住照旧拖动节点；笔和手指一样。长按备注卡片里的文字就是选文字，不弹菜单。鼠标操作不变。\n- 笔记里的大表格切到阅读视图更快（跟上表格插件）：表格画出来以后不再让页面多排好几遍版。\n\n### 修复\n- 安卓：双击备注卡片编辑时，输入法一弹出编辑框就关掉的问题修好了。输入法会挡住正在打的那一行时，脑图和编辑框一起往上挪。\n- 笔记改名或移到别的文件夹以后，里面的脑图（代码块、`![[脑图]]` 嵌入）在重开笔记前一直用旧路径：代码块脑图里改节点写不回去（提示找不到文件），重开后改动就没了；相对路径的图片、链接和链接补全也按旧位置算。现在跟着笔记现在的路径走。",
   "en": "### Improved\n- Phones (gogoga-mindmap#92): while you type in a node with the on-screen keyboard up, the bottom toolbar steps aside so it no longer covers the node, and the node is moved back above the keyboard. The toolbar comes back when the keyboard closes or you finish editing; whether you had it collapsed is kept.\n- iPad and other touch screens: swiping a finger or pen across a node or an open note card now just moves the map; it no longer selects the node or pops up the floating toolbar. Tap a node to select it, or hold it to drag as before; a pen works like a finger. Long-pressing text in a note card selects text without opening a menu. The mouse works as before.\n- Big tables in notes open faster in reading view (from gogoga Table): the page no longer re-lays itself out several extra times right after the table is drawn.\n\n### Fixed\n- Android: double-tapping a note card to edit it no longer closes the editor as soon as the keyboard comes up. If the keyboard would cover the line you're typing, the map and the editor move up together.\n- After renaming a note or moving it to another folder, mind maps in it (code blocks and embedded `![[map]]`) used the note's old path until the note was reopened: edits in a code-block map failed to save (\"file not found\") and were lost on reopen, and relative image paths, links and link suggestions were resolved from the old location. They now follow the note's current path."
- },
- {
-  "version": "1.47.0",
-  "date": "2026-12-16",
-  "zh": "### 新增\n- 节点里的表格可以隐藏列（跟上表格插件 0.59.0）：列菜单「隐藏这一列」，选着几列时右键「隐藏这几列」。隐藏后节点跟着变窄，表头边线上留一个小标记，点一下就显示回来。格子里的内容都还在笔记里，只是不显示。\n\n### 改进\n- 只读的脑图和背诵模式里，单击节点表格里的图片就打开看大图，能在这张表看得见的图片之间左右切换。\n- 画布上显示的备注里有表格时，单击表格里的图片也打开看大图，能在整张表的图片之间左右切换。",
-  "en": "### Added\n- Tables in nodes can hide columns (matching gogoga Table 0.59.0): **Hide this column** in the column menu, or right-click a selection that spans several columns and choose **Hide these columns**. The node gets narrower, and a small mark on that header border shows the columns again with one click. The cells stay in the note; they just aren't shown.\n\n### Improved\n- In a read-only map and in recite mode, a single click on an image in a node's table opens it large, and you can step through the table's visible images.\n- When a note shown on the canvas has a table, a single click on an image in it opens it large too, stepping through the images in that table."
  }
 ];

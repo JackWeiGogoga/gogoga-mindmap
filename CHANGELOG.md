@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.54.0] - 2026-12-24
+
 ### Added
 - Added the "Summary range handle style" setting under Editing and interaction (defaults to "Brace ends", switchable to "Range frame" with an outline frame and centered square handles that switch to node highlights when dragging across branches), along with summary-topic range handles, touch hit areas, and zoom anti-scaling
 
@@ -2084,7 +2086,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.54.0...HEAD
+[1.54.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.1...1.54.0
 [1.53.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.0...1.53.1
 [1.53.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.1...1.53.0
 [1.52.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.0...1.52.1

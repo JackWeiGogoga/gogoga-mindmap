@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.54.0] - 2026-12-24
+
 ### 新增
 - 新增「编辑与操作 → 概要范围手柄样式」设置项（默认「括弧端点」，可切换为「范围选框」模式，以细选框与边中点方格手柄调整范围，跨分支拖动时自动切换为节点高亮），并补齐概要主题选中态范围手柄、触控热区与缩放反缩放
 
@@ -2084,7 +2086,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.1...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.54.0...HEAD
+[1.54.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.1...1.54.0
 [1.53.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.0...1.53.1
 [1.53.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.1...1.53.0
 [1.52.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.0...1.52.1
