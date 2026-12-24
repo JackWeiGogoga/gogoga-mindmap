@@ -33,7 +33,18 @@ import { applyFormat } from "../core/format-apply";
 import { pastedLink } from "../core/paste-link";
 import { type CellInput, CodeMirrorInput, type Edge, TextareaInput } from "./cell-input";
 import { hbarBottom } from "./hbar-position";
-import { canUseScrollDriven, isScrollDrivenBroken, pickOuterScroller, type ScrollCandidate, shouldRebindOuter, stickyTopInset } from "./sticky";
+import {
+  canUseScrollDriven,
+  FLOATING_NAV_GAP,
+  floatingHeaderBottom,
+  isScrollDrivenBroken,
+  parseTranslateY,
+  pickOuterScroller,
+  type RectBox,
+  type ScrollCandidate,
+  shouldRebindOuter,
+  stickyTopInset,
+} from "./sticky";
 import {
   classifyCellPointerDown,
   shouldShowTouchEditCell,
@@ -1456,6 +1467,7 @@ export class TableEditor {
       onScroll();
     };
     this.on(this.scroller, "scroll", onScrollEv, { passive: true });
+    const ro = new win.ResizeObserver(onScroll);
     // 外面的滚动容器要等挂到文档上才找得到。阅读视图会先把表格画好、过一会儿才挂到页面上：
     // 下一帧还没挂上就先不找，等挂上以后（ResizeObserver 报尺寸变化 → update）再找
     const metricsOf = (el: HTMLElement): ScrollCandidate => ({
@@ -1488,6 +1500,18 @@ export class TableEditor {
       this.stickKey = "";
       this.stickyTopVal = null;
       this.sdSettled = false;
+      const vh = el.closest(".workspace-leaf-content")?.querySelector<HTMLElement>(":scope > .view-header") ?? null;
+      this.viewHeader = vh;
+      let vhMo: MutationObserver | null = null;
+      const onVhTransition = () => onScroll();
+      const watchingVh = !!(vh && doc.body?.classList.contains("is-mobile"));
+      if (watchingVh && vh) {
+        vh.addEventListener("transitionend", onVhTransition);
+        vh.addEventListener("transitioncancel", onVhTransition);
+        ro.observe(vh);
+        vhMo = new win.MutationObserver(onScroll);
+        vhMo.observe(vh, { attributes: true, attributeFilter: ["class", "style"] });
+      }
       // 浏览器支持滚动驱动动画时，表头位置交给浏览器按滚动位置算（和滚动同一帧画，不会慢一拍抖动，#2）。
       // 移动端及不支持完整语法的环境统一走 JS 位移，避免 Android WebView 等环境里动画不生效却抑制了回退。
       this.scrollDriven = canUseScrollDriven({
@@ -1499,7 +1523,16 @@ export class TableEditor {
       });
       if (this.scrollDriven) el.classList.add("ggt-y-host");
       el.addEventListener("scroll", onScrollEv, { passive: true });
-      this.outerCleanup = () => el.removeEventListener("scroll", onScrollEv);
+      this.outerCleanup = () => {
+        el.removeEventListener("scroll", onScrollEv);
+        if (watchingVh && vh) {
+          vh.removeEventListener("transitionend", onVhTransition);
+          vh.removeEventListener("transitioncancel", onVhTransition);
+          ro.unobserve(vh);
+          vhMo?.disconnect();
+        }
+        if (this.viewHeader === vh) this.viewHeader = null;
+      };
       return true;
     };
     this.findOuter = findOuter;
@@ -1516,6 +1549,8 @@ export class TableEditor {
       mo.observe(doc.body, { attributes: true, attributeFilter: ["class", "style"] });
       mo.observe(doc.documentElement, { attributes: true, attributeFilter: ["style"] });
       this.cleanups.push(() => mo.disconnect());
+      win.addEventListener("resize", onScroll);
+      this.cleanups.push(() => win.removeEventListener("resize", onScroll));
       const vv = win.visualViewport;
       if (vv) {
         vv.addEventListener("resize", onScroll);
@@ -1535,7 +1570,6 @@ export class TableEditor {
       if (!this.resize) this.fitCols();
       onScroll();
     };
-    const ro = new win.ResizeObserver(onScroll);
     ro.observe(this.scroller);
     // 冻结了好几列：表格变宽变窄（编辑时自动列宽跟着字变）后重新量冻结列的位置
     const tro = new win.ResizeObserver(() => this.placeFrozen());
@@ -1614,6 +1648,7 @@ export class TableEditor {
   }
 
   private outer: HTMLElement | null = null;
+  private viewHeader: HTMLElement | null = null;
   private outerCleanup: (() => void) | null = null;
   /** 找外面的滚动区（watchScroll 里定义；挂到页面上以前找不到，之后再试） */
   private findOuter: (() => boolean) | null = null;
@@ -1623,7 +1658,7 @@ export class TableEditor {
   private sdCheckRaf = 0;
   private stickKey = "";
 
-  /** 移动端滚动容器顶边伸入状态栏安全区时，计算表头需要往下让出的距离 */
+  /** 移动端滚动容器顶边伸入状态栏安全区或悬浮导航区域时，计算表头需要往下让出的距离 */
   private stickyInset(outerRect: DOMRect): number {
     const doc = this.root.ownerDocument;
     if (!doc.body?.classList.contains("is-mobile")) return 0;
@@ -1631,7 +1666,44 @@ export class TableEditor {
     const raw =
       win.getComputedStyle(doc.body).getPropertyValue("--safe-area-inset-top").trim() ||
       win.getComputedStyle(doc.documentElement).getPropertyValue("--safe-area-inset-top").trim();
-    return stickyTopInset(true, outerRect.top, outerRect.height, parseFloat(raw));
+    let overlayBottom = 0;
+    if (!this.viewHeader?.isConnected && this.outer) {
+      this.viewHeader = this.outer.closest(".workspace-leaf-content")?.querySelector<HTMLElement>(":scope > .view-header") ?? null;
+    }
+    const vh = this.viewHeader;
+    if (vh && !doc.body.classList.contains("is-hidden-nav")) {
+      const cs = win.getComputedStyle(vh);
+      if (
+        cs.display !== "none" &&
+        cs.visibility !== "hidden" &&
+        (cs.position === "fixed" || cs.position === "absolute" || cs.position === "sticky")
+      ) {
+        const controls: RectBox[] = [];
+        for (const child of Array.from(
+          vh.querySelectorAll<HTMLElement>(":scope > .view-header-left, :scope > .view-actions, :scope > .view-header-title-container"),
+        )) {
+          const childCS = win.getComputedStyle(child);
+          if (childCS.display === "none" || childCS.visibility === "hidden") continue;
+          controls.push(child.getBoundingClientRect());
+        }
+        overlayBottom = floatingHeaderBottom({
+          mobile: true,
+          hiddenNav: false,
+          outer: outerRect,
+          header: {
+            rect: vh.getBoundingClientRect(),
+            position: cs.position,
+            display: cs.display,
+            visibility: cs.visibility,
+            opacity: parseFloat(cs.opacity),
+            translateY: parseTranslateY(cs.transform),
+            controls,
+          },
+          extraGap: doc.body.classList.contains("is-floating-nav") ? FLOATING_NAV_GAP : 0,
+        });
+      }
+    }
+    return stickyTopInset(true, outerRect.top, outerRect.height, parseFloat(raw), overlayBottom);
   }
 
   /**
