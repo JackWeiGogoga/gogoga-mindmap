@@ -2651,7 +2651,13 @@ export class MindMapCanvas {
             this.keepLinkNode(node);
             this.opts.host?.openLink?.(href, internal, ev);
           },
-          onHover: (href, ev, a) => this.opts.host?.hoverLink?.(ev, href, a),
+          onHover: (href, ev, a) => {
+            // 纯双链节点统一由画布委托以 nodeEl 为 targetEl 触发预览，避免在节点内边距与内部链接间移动时反复切换 targetEl 导致闪烁
+            if (a.closest<HTMLElement>(".gg-mm-node.is-linked")?.dataset.link) return;
+            const related = ev.relatedTarget as Node | null;
+            if (related && a.contains(related)) return;
+            this.opts.host?.hoverLink?.(ev, href, a);
+          },
           renderMath: this.opts.host?.renderMath,
           resolveImage: this.opts.host?.resolveImage,
           renderPdfCrop: this.opts.host?.renderPdfCrop,
@@ -10095,14 +10101,17 @@ export class MindMapCanvas {
     });
     this.on(el, "pointerleave", () => this.setHoverNode(null));
 
-    // 链接节点的悬停预览：用一个委托监听，元素复用时不会重复绑定
+    // 链接节点的悬停预览：用一个委托监听，元素复用时不会重复绑定；
+    // 纯双链节点整个区域（含内边距与内部 <a>）统一传 nodeEl 作 targetEl，并在节点内部移动时不重复触发，避免预览框闪烁
     this.on(el, "mouseover", (ev) => {
       const target = ev.target as HTMLElement;
-      if (target.closest("a.internal-link")) return;
+      if (target.closest(".mm-node-table")) return;
       const nodeEl = target.closest<HTMLElement>(".gg-mm-node.is-linked");
       const linktext = nodeEl?.dataset.link;
-      // 预览插件会盯着 targetEl 判断鼠标是否还停着，所以传节点本身
-      if (nodeEl && linktext) this.opts.host?.hoverLink?.(ev, linktext, nodeEl);
+      if (!nodeEl || !linktext || nodeEl.classList.contains("is-editing")) return;
+      const related = ev.relatedTarget as HTMLElement | null;
+      if (related && nodeEl.contains(related) && !related.closest?.(".mm-node-table")) return;
+      this.opts.host?.hoverLink?.(ev, linktext, nodeEl);
     });
 
     this.on(el, "keydown", (ev) => this.onKeyDown(ev));
