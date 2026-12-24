@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Added the "Summary range handle style" setting under Editing and interaction (defaults to "Brace ends", switchable to "Range frame" with an outline frame and centered square handles that switch to node highlights when dragging across branches), along with summary-topic range handles, touch hit areas, and zoom anti-scaling
+
 ### Fixed
 - Fixed page preview popover occasionally flickering when hovering a node that contains only a wikilink
 - Fixed the source mind map shifting sharply or recentering when clicking a node link opens another tab in the same pane and switching back
