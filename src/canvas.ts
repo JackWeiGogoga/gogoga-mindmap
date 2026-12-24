@@ -1161,6 +1161,7 @@ export class MindMapCanvas {
    * 每次都把这个点放回中心；平移量被别处改过（用户拖动、缩放、定位）就作废
    */
   private viewAnchor: { cx: number; cy: number; tx: number; ty: number } | null = null;
+  private viewAnchorTimer: number | null = null;
   /** 聚焦 / 退出聚焦后重新适应画布，不走「打开脑图时」的设置 */
   private refitOnly = false;
   private needsRender = false;
@@ -1210,6 +1211,8 @@ export class MindMapCanvas {
   private downOnPreview: string | null = null;
   /** 按下时落在图片上：双击 / 连点两下就看大图，不进编辑 */
   private downOnImage: HTMLImageElement | null = null;
+  /** 按下时落在节点里的链接上：松手跳转时不触发「选中节点时自动居中」 */
+  private downOnLink = false;
   private lightbox: ImageViewer | null = null;
   /** 右键按在节点的哪张图上（「编辑图片」编辑这张），菜单弹出后清掉 */
   private menuImg: HTMLImageElement | null = null;
@@ -1415,8 +1418,7 @@ export class MindMapCanvas {
           window.setTimeout(() => this.liftPopover(), 300);
         }
         // 恢复的视口：按现在的大小把原来的中心放回中间（下面的重画会直接返回，所以放在前面）
-        if (this.viewAnchor && !holdView) {
-          this.applyViewAnchor();
+        if (this.viewAnchor && !holdView && this.applyViewAnchor()) {
           this.applyTransform();
         }
         if (this.needsRender) {
@@ -2026,28 +2028,47 @@ export class MindMapCanvas {
     this.ty = state.ty;
     this.k = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, state.k));
     this.hasView = true;
+    this.clearViewAnchor();
     this.viewAnchor =
       state.cw && state.ch && Number.isFinite(state.cw) && Number.isFinite(state.ch) ? { cx: (state.cw / 2 - this.tx) / this.k, cy: (state.ch / 2 - this.ty) / this.k, tx: this.tx, ty: this.ty } : null;
     this.applyViewAnchor();
     this.applyTransform();
   }
 
+  private clearViewAnchor(): void {
+    this.viewAnchor = null;
+    if (this.viewAnchorTimer !== null) {
+      this.el.win.clearTimeout(this.viewAnchorTimer);
+      this.viewAnchorTimer = null;
+    }
+  }
+
   /**
    * 视口是在别的大小的窗格里记下的（宽窗格里记的，拿到侧边栏里恢复），或者画布大小还在变：
-   * 让原来在画面中间的内容还在中间。大小没量出来（侧边栏正在展开）就等 ResizeObserver 再来
+   * 让原来在画面中间的内容还在中间。大小没量出来（侧边栏正在展开）就等 ResizeObserver 再来；
+   * 拿到有效尺寸并稳定后作废，避免之后分屏变窄时把整张图拉走
    */
-  private applyViewAnchor(): void {
+  private applyViewAnchor(): boolean {
     const a = this.viewAnchor;
-    if (!a) return;
+    if (!a) return false;
     if (this.tx !== a.tx || this.ty !== a.ty) {
-      this.viewAnchor = null;
-      return;
+      this.clearViewAnchor();
+      return false;
     }
     const cw = this.el.clientWidth;
     const ch = this.el.clientHeight;
-    if (!cw || !ch) return;
-    a.tx = this.tx = cw / 2 - a.cx * this.k;
-    a.ty = this.ty = ch / 2 - a.cy * this.k;
+    if (!cw || !ch) return false;
+    const nextTx = cw / 2 - a.cx * this.k;
+    const nextTy = ch / 2 - a.cy * this.k;
+    const moved = Math.abs(nextTx - this.tx) > 1e-6 || Math.abs(nextTy - this.ty) > 1e-6;
+    a.tx = this.tx = nextTx;
+    a.ty = this.ty = nextTy;
+    if (this.viewAnchorTimer !== null) this.el.win.clearTimeout(this.viewAnchorTimer);
+    this.viewAnchorTimer = this.el.win.setTimeout(() => {
+      this.viewAnchorTimer = null;
+      this.viewAnchor = null;
+    }, 500);
+    return moved;
   }
 
   isEditable(): boolean {
@@ -2294,6 +2315,7 @@ export class MindMapCanvas {
     if (this.notifyTimer !== null) window.clearTimeout(this.notifyTimer);
     if (this.reflowTimer !== null) window.clearTimeout(this.reflowTimer);
     this.cancelTapCenter();
+    this.clearViewAnchor();
     this.stopPanAnim();
     if (this.touchPress) window.clearTimeout(this.touchPress.timer);
     for (const d of this.disposers) d();
@@ -2650,10 +2672,7 @@ export class MindMapCanvas {
         label.className = "mm-label";
         const usedPreviews = new Set<string>();
         renderInline(label, node.text || (node.depth === 0 ? t("canvas.centralTopic") : ""), {
-          onLink: (href, internal, ev) => {
-            this.keepLinkNode(node);
-            this.opts.host?.openLink?.(href, internal, ev);
-          },
+          onLink: (href, internal, ev) => this.openHostLink(href, internal, ev, node),
           onHover: (href, ev, a) => this.opts.host?.hoverLink?.(ev, href, a),
           renderMath: this.opts.host?.renderMath,
           resolveImage: this.opts.host?.resolveImage,
@@ -2891,7 +2910,7 @@ export class MindMapCanvas {
       if (this.livePreview === key) mounted.fit();
       else this.setLivePreview(key);
     });
-    button("mm-map-preview-open", t("canvas.openMap"), (ev) => host.openLink?.(link, true, ev));
+    button("mm-map-preview-open", t("canvas.openMap"), (ev) => this.openHostLink(link, true, ev));
     this.mapPreviews.set(key, { el: box, dispose: mounted.dispose, fit: mounted.fit });
     used.add(key);
     return box;
@@ -5627,7 +5646,7 @@ export class MindMapCanvas {
   /** 概要文字和节点文字用同一套行内 Markdown：链接能点、能悬停预览，公式、图片也照样渲染 */
   private summaryInlineOptions(): Parameters<typeof renderInline>[2] {
     return {
-      onLink: (href, internal, ev) => this.opts.host?.openLink?.(href, internal, ev),
+      onLink: (href, internal, ev) => this.openHostLink(href, internal, ev),
       onHover: (href, ev, a) => this.opts.host?.hoverLink?.(ev, href, a),
       renderMath: this.opts.host?.renderMath,
       resolveImage: this.opts.host?.resolveImage,
@@ -9701,6 +9720,7 @@ export class MindMapCanvas {
       this.downOnShield = !!target.closest(".mm-frame-shield");
       this.downOnPreview = target.closest<HTMLElement>(".mm-map-preview")?.dataset.key ?? null;
       this.downOnImage = this.imageAt(target, ev.clientX, ev.clientY);
+      this.downOnLink = !!target.closest("a.mm-link, a.internal-link, a.external-link");
       const nodeEl = target.closest<HTMLElement>(".gg-mm-node");
       // 触屏、触控笔按在节点上先不选中：滑动是平移画布，松手没挪动（轻点）或按住到时才算点了这个节点（iPad 反馈：按着文字滑出选中框）
       const touchLike = ev.pointerType !== "mouse";
@@ -9889,6 +9909,8 @@ export class MindMapCanvas {
       if (press && ev.type === "pointerup") this.touchPressSelect(press.node, press.ev);
       // 按表格角上的按钮没拖动：那是点开表格菜单，不算点了节点（不然连点两下会进编辑）
       const tapped = (this.pendingDrag?.carry?.kind === "table" ? null : this.pendingDrag?.node) ?? touched;
+      const onLink = this.downOnLink || !!(ev.target as HTMLElement | null)?.closest?.("a.mm-link, a.internal-link, a.external-link");
+      this.downOnLink = false;
       this.pendingDrag = null;
       if (tapped && ev.type === "pointerup") {
         const now = performance.now();
@@ -9915,8 +9937,8 @@ export class MindMapCanvas {
           }
         } else {
           this.lastTap = { node: tapped, time: now };
-          // 单击选中后居中：等过了双击的间隔再挪，免得第二下点空；按着 Shift/⌘ 多选时不挪
-          if (!ev.shiftKey && !ev.metaKey && !ev.ctrlKey && this.opts.centerOnSelect?.()) this.scheduleTapCenter(tapped);
+          // 单击选中后居中：等过了双击的间隔再挪，免得第二下点空；按着 Shift/⌘ 多选或点击节点内链接时不挪
+          if (!onLink && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && this.opts.centerOnSelect?.()) this.scheduleTapCenter(tapped);
         }
       } else if (ev.type === "pointerup") {
         this.lastTap = null;
@@ -13401,7 +13423,16 @@ export class MindMapCanvas {
   /** 点链接时记下节点：接下来一会儿里画布变窄（分屏打开了笔记），把它带回视野 */
   private linkNode: { id: string; until: number } | null = null;
   private keepLinkNode(node: MindNode): void {
+    this.clearViewAnchor();
     this.linkNode = { id: node.id, until: performance.now() + 1500 };
+  }
+
+  /** 触发宿主打开链接：取消待执行的单击居中、作废初始恢复锚点；节点内链接另记下节点以便新分屏盖住时带回视野 */
+  private openHostLink(href: string, internal: boolean, ev: MouseEvent, node?: MindNode): void {
+    this.cancelTapCenter();
+    this.clearViewAnchor();
+    if (node) this.keepLinkNode(node);
+    this.opts.host?.openLink?.(href, internal, ev);
   }
 
   /** 节点不完整在画面里就挪到中间（分屏后左边只剩一半宽，挪最小距离会贴在边上）；完整看得见就不动 */
@@ -13682,7 +13713,7 @@ export class MindMapCanvas {
       if (!anchor) return;
       this.linkMenu = this.buildMenu(
         [
-          { label: t("menu.openLink", { target: link.target }), run: () => this.opts.host?.openLink?.(link.target, true, new MouseEvent("click")) },
+          { label: t("menu.openLink", { target: link.target }), run: () => this.openHostLink(link.target, true, new MouseEvent("click")) },
           { label: t("menu.unlink"), run: () => this.unlinkNote(node) },
         ],
         anchor,
@@ -13694,6 +13725,7 @@ export class MindMapCanvas {
       return;
     }
     const suggested = plainText(node.text).replace(/[\\/:*?"<>|#^[\]]/g, " ").trim() || t("canvas.untitled");
+    this.clearViewAnchor();
     this.linking = true;
     let name: string | null | undefined;
     try {
@@ -14197,7 +14229,7 @@ export class MindMapCanvas {
     if (editable) {
       if (link) {
         entries.push(
-          { id: "link", title: t("menu.openLink", { target: link.target }), icon: "file-text", run: () => this.opts.host?.openLink?.(link.target, true, new MouseEvent("click")) },
+          { id: "link", title: t("menu.openLink", { target: link.target }), icon: "file-text", run: () => this.openHostLink(link.target, true, new MouseEvent("click")) },
           { id: "link", title: t("menu.unlink"), icon: "unlink", run: () => this.unlinkNote(node) },
         );
       } else if (this.opts.host?.pickNote) {
@@ -14743,7 +14775,7 @@ export class MindMapCanvas {
   /** 丢掉当前视口，下次画的时候按打开时的默认方式重新摆 */
   resetView(): void {
     this.hasView = false;
-    this.viewAnchor = null;
+    this.clearViewAnchor();
   }
 
   getFocus(): MindNode | null {
@@ -15791,7 +15823,7 @@ export class MindMapCanvas {
       // 表格菜单「复制整张表格」「复制为 Markdown 表格」完成后的提示
       notice: host?.notice,
       // 格子里的双链：和节点里的链接一样打开（按「链接打开位置」设置，⌘/Ctrl 点新标签），悬停预览
-      openLink: host?.openLink ? (href, ev) => host.openLink!(href, true, ev) : undefined,
+      openLink: host?.openLink ? (href, ev) => this.openHostLink(href, true, ev) : undefined,
       hoverLink: host?.hoverLink,
       // 右键格子里的双链：原生链接菜单
       linkMenu: host?.linkContextMenu ? (ev, href) => host.linkContextMenu!(ev, href, []) : undefined,
@@ -17262,7 +17294,7 @@ export class MindMapCanvas {
       if (link) {
         ev.preventDefault();
         ev.stopPropagation();
-        this.opts.host?.openLink?.(link.dataset.href ?? link.getAttribute("href") ?? "", true, ev);
+        this.openHostLink(link.dataset.href ?? link.getAttribute("href") ?? "", true, ev);
         return;
       }
       const img = (ev.target as HTMLElement).closest("img");
@@ -17358,7 +17390,7 @@ export class MindMapCanvas {
       onChange: () => {},
       renderMarkdown: (cell, md) => host?.renderNote?.(cell, md),
       setIcon: host?.setIcon,
-      openLink: host?.openLink ? (href, ev) => host.openLink!(href, true, ev) : undefined,
+      openLink: host?.openLink ? (href, ev) => this.openHostLink(href, true, ev) : undefined,
       hoverLink: host?.hoverLink,
       notice: host?.notice,
     });
