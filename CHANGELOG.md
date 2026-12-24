@@ -6,6 +6,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ### Fixed
 - Fixed page preview popover occasionally flickering when hovering a node that contains only a wikilink
+- Fixed the source mind map shifting sharply or recentering when clicking a node link opens another tab in the same pane and switching back
 
 ## [1.53.1] - 2026-12-24
 
