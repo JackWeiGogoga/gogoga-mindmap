@@ -1406,9 +1406,12 @@ export class MindMapCanvas {
     if (typeof ResizeObserver !== "undefined") {
       this.ro = new ResizeObserver(() => {
         this.readViewSize();
-        // 刚点了节点里的链接、在旁边分屏打开了笔记：脑图变窄，点的那个节点别被挤到看不见的地方（B站 13579abc_）
-        const kept = this.linkNode && performance.now() < this.linkNode.until ? this.nodeById.get(this.linkNode.id) : null;
-        if (kept) this.el.win.requestAnimationFrame(() => this.revealLinkNode(kept));
+        // 刚点了节点里的链接、在旁边分屏打开了笔记：画布仍可见且真正变窄或变矮时，把点的节点带回视野（同窗格切标签隐藏为 0×0 或切回原尺寸不触发）
+        const link = this.linkNode && performance.now() < this.linkNode.until ? this.linkNode : null;
+        const cw = this.el.clientWidth;
+        const ch = this.el.clientHeight;
+        const kept = link && cw > 0 && ch > 0 && (cw < link.w || ch < link.h) ? this.nodeById.get(link.id) : null;
+        if (kept && link) this.el.win.requestAnimationFrame(() => this.revealLinkNode(kept, link));
         // 备注弹窗开着（手机、平板上双击备注编辑，弹出键盘画布变矮）：先不挪视口。
         // 挪视口要 applyTransform，它会关掉弹窗，编辑框一闪就没了；弹窗关了以后下一次变尺寸再照常放回中间 / 自动适应
         const holdView = !!this.popover?.isConnected;
@@ -2005,15 +2008,21 @@ export class MindMapCanvas {
    */
   private viewW = 0;
   private viewH = 0;
+  private lastViewW = 0;
+  private lastViewH = 0;
   private readViewSize(): void {
     this.viewW = this.el.clientWidth;
     this.viewH = this.el.clientHeight;
+    if (this.viewW > 0 && this.viewH > 0) {
+      this.lastViewW = this.viewW;
+      this.lastViewH = this.viewH;
+    }
   }
 
   getViewState(): ViewState {
     if (!this.viewW || !this.viewH) this.readViewSize();
-    const cw = this.viewW;
-    const ch = this.viewH;
+    const cw = this.viewW || this.lastViewW;
+    const ch = this.viewH || this.lastViewH;
     return cw && ch ? { tx: this.tx, ty: this.ty, k: this.k, cw, ch } : { tx: this.tx, ty: this.ty, k: this.k };
   }
 
@@ -13416,6 +13425,7 @@ export class MindMapCanvas {
     const m = 56;
     const cw = this.el.clientWidth;
     let ch = this.el.clientHeight;
+    if (cw <= 0 || ch <= 0) return;
     // 手机上软键盘弹着：只算键盘上方看得见的那段（iOS 上键盘盖在画布上，画布本身不变矮）（#92）
     const kbTop = this.editing ? this.keyboardTop() : null;
     if (kbTop !== null) ch = Math.max(2 * m, Math.min(ch, kbTop - this.el.getBoundingClientRect().top));
@@ -13429,11 +13439,17 @@ export class MindMapCanvas {
     this.positionNodebar();
   }
 
-  /** 点链接时记下节点：接下来一会儿里画布变窄（分屏打开了笔记），把它带回视野 */
-  private linkNode: { id: string; until: number } | null = null;
+  /** 点链接时记下节点与当前尺寸：接下来一会儿里画布真正变窄或变矮（分屏打开了笔记），把它带回视野 */
+  private linkNode: { id: string; until: number; w: number; h: number } | null = null;
   private keepLinkNode(node: MindNode): void {
     this.clearViewAnchor();
-    this.linkNode = { id: node.id, until: performance.now() + 1500 };
+    const w = this.el.clientWidth;
+    const h = this.el.clientHeight;
+    if (w <= 0 || h <= 0) {
+      this.linkNode = null;
+      return;
+    }
+    this.linkNode = { id: node.id, until: performance.now() + 1500, w, h };
   }
 
   /** 触发宿主打开链接：取消待执行的单击居中、作废初始恢复锚点；节点内链接另记下节点以便新分屏盖住时带回视野 */
@@ -13444,15 +13460,18 @@ export class MindMapCanvas {
     this.opts.host?.openLink?.(href, internal, ev);
   }
 
-  /** 节点不完整在画面里就挪到中间（分屏后左边只剩一半宽，挪最小距离会贴在边上）；完整看得见就不动 */
-  private revealLinkNode(node: MindNode): void {
+  /** 节点不完整在画面里就挪到中间（分屏后左边只剩一半宽，挪最小距离会贴在边上）；隐藏为 0×0 或未变窄变矮时不动 */
+  private revealLinkNode(node: MindNode, link: { w: number; h: number }): void {
     const p = this.layout?.placed.get(node.id);
     if (!p) return;
+    const cw = this.el.clientWidth;
+    const ch = this.el.clientHeight;
+    if (cw <= 0 || ch <= 0 || (cw >= link.w && ch >= link.h)) return;
     const x1 = this.tx + p.x * this.k;
     const x2 = this.tx + (p.x + p.w) * this.k;
     const y1 = this.ty + p.y * this.k;
     const y2 = this.ty + (p.y + p.h) * this.k;
-    if (x1 >= 0 && y1 >= 0 && x2 <= this.el.clientWidth && y2 <= this.el.clientHeight) return;
+    if (x1 >= 0 && y1 >= 0 && x2 <= cw && y2 <= ch) return;
     this.centerOn(node, true);
     this.positionNodebar();
   }
@@ -13489,13 +13508,15 @@ export class MindMapCanvas {
   /** box：居中的是这个外框，不是节点（node 是它的起始节点） */
   centerOn(node: MindNode, smooth = false, toEdge = false, box?: RelHolder): void {
     if (!this.layout?.placed.get(node.id)) return;
+    if (this.el.clientWidth <= 0 || this.el.clientHeight <= 0) return;
     const edge = toEdge ? this.edgeFor(node) : null;
     const MARGIN = 40;
-    const aim = () => {
+    const aim = (): { tx: number; ty: number } | null => {
       const framed = box && this.layout!.boxes.find((b) => b.start === node && (b.frame ? node.frame : node.box) === box);
       const p: Bounds = framed || this.layout!.placed.get(node.id)!;
       const W = this.el.clientWidth;
       const H = this.el.clientHeight;
+      if (W <= 0 || H <= 0) return null;
       const k = this.k;
       let tx = W / 2 - (p.x + p.w / 2) * k;
       let ty = H / 2 - (p.y + p.h / 2) * k;
@@ -13506,7 +13527,9 @@ export class MindMapCanvas {
       else if (edge === "bottom" && p.h * k < H - 2 * MARGIN) ty = H - MARGIN - (p.y + p.h) * k;
       return { tx, ty };
     };
-    let { tx, ty } = aim();
+    const first = aim();
+    if (!first) return;
+    let { tx, ty } = first;
     this.stopPanAnim();
     if (!smooth || (Math.abs(tx - this.tx) < 1 && Math.abs(ty - this.ty) < 1)) {
       this.tx = tx;
@@ -13515,7 +13538,11 @@ export class MindMapCanvas {
       return;
     }
     // 大图：先把路上要用的节点建好（重新排版了终点重算）
-    if (this.prepareFlight({ k: this.k, tx, ty }) && this.layout.placed.get(node.id)) ({ tx, ty } = aim());
+    if (this.prepareFlight({ k: this.k, tx, ty }) && this.layout.placed.get(node.id)) {
+      const next = aim();
+      if (!next) return;
+      ({ tx, ty } = next);
+    }
     const win = this.el.win;
     const sx = this.tx;
     const sy = this.ty;
