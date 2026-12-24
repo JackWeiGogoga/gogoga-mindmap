@@ -183,6 +183,7 @@ export class MindMapEmbed extends Component {
         centerOnSelect: () => settings.centerOnSelect,
         crossGuides: () => settings.crossGuides,
         crossHover: () => settings.crossHover,
+        summaryRangeStyle: () => settings.summaryRangeStyle,
         hideSyntax: () => settings.hideSyntax,
         widthHandleOnHover: () => settings.widthHandleOnHover,
         newNodeName: () => settings.newNodeName,

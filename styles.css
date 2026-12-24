@@ -316,31 +316,81 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-root.is-editable .mm-summary:hover .mm-summary-handle { opacity: 0.8; }
 .mm-summary.is-editing .mm-summary-handle { display: none; }
 
-/* 外框 / 概要两端的范围手柄：选中里面的节点或停在概要文字上才显示，拖动改括住的范围 */
+/* 外框 / 概要的范围手柄：透明热区宿主 + ::after 绘制手柄外形，支持缩放反缩放与触屏热区 */
 .mm-range-handle {
   position: absolute;
   z-index: 3;
-  width: 18px;
-  height: 8px;
-  margin: -4px 0 0 -9px;
-  border-radius: 4px;
-  background: var(--mm-selection);
-  box-shadow: 0 0 0 2px var(--mm-bg, var(--background-primary));
+  width: 28px;
+  height: 18px;
+  transform: translate(-50%, -50%) scale(var(--mm-handle-scale, 1));
+  background: transparent;
   cursor: ns-resize;
   opacity: 0;
   pointer-events: none;
+  touch-action: none;
   transition: opacity 0.12s;
 }
+.mm-range-handle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 8px;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  border-radius: 4px;
+  background: var(--mm-selection);
+  opacity: 0.9;
+  box-shadow: 0 0 0 2px var(--mm-bg, var(--background-primary));
+  pointer-events: none;
+}
 .mm-range-handle[data-orient="h"] {
+  width: 18px;
+  height: 28px;
+  cursor: ew-resize;
+}
+.mm-range-handle[data-orient="h"]::after {
   width: 8px;
   height: 18px;
-  margin: -9px 0 0 -4px;
-  cursor: ew-resize;
 }
 .mm-range-handle.is-active,
 .mm-range-handle:hover {
-  opacity: 0.9;
+  opacity: 1;
   pointer-events: auto;
+}
+/* 范围选框模式：白边蓝芯小方格（普通概要、概要主题、外框与跨分支概要统一外观） */
+.gg-mm-root.is-range-frame .mm-range-handle::after,
+.gg-mm-root.is-range-frame .mm-range-handle[data-orient="h"]::after {
+  width: 8px;
+  height: 8px;
+  border-radius: 1.5px;
+  border: 1.5px solid #ffffff;
+  background: var(--mm-selection);
+  opacity: 1;
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--mm-selection) 45%, transparent), 0 1px 2px rgba(0, 0, 0, 0.18);
+  transition: transform 0.1s;
+}
+.gg-mm-root.is-range-frame .mm-range-handle:hover::after {
+  transform: translate(-50%, -50%) scale(1.22);
+}
+.is-mobile .mm-range-handle {
+  width: 36px;
+  height: 28px;
+}
+.is-mobile .mm-range-handle[data-orient="h"] {
+  width: 28px;
+  height: 36px;
+}
+@media (pointer: coarse) {
+  .mm-range-handle {
+    width: 36px;
+    height: 28px;
+  }
+  .mm-range-handle[data-orient="h"] {
+    width: 28px;
+    height: 36px;
+  }
 }
 .gg-mm-root.is-range-dragging,
 .gg-mm-root.is-range-dragging * { cursor: ns-resize !important; }
@@ -1229,6 +1279,15 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
   position: absolute;
   left: 0;
   top: 0;
+  pointer-events: none;
+}
+/* 范围选框模式下的普通概要细选框（放在 overlay 层，排除出导出） */
+.mm-summary-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: calc(1.5px * var(--mm-inv-k, 1)) solid color-mix(in srgb, var(--mm-selection) 88%, transparent);
+  border-radius: 6px;
+  background: transparent;
   pointer-events: none;
 }
 .mm-drop-indicator {

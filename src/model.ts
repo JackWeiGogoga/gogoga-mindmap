@@ -579,6 +579,7 @@ export function setGroupRange(start: MindNode, kind: GroupKind, from: number, to
     const g = start.summary!;
     start.summary = undefined;
     next.summary = { ...g, span };
+    if (g.topic) g.topic.topicOf = next;
   }
   return next;
 }

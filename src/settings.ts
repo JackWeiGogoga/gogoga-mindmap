@@ -22,6 +22,7 @@ import { colorKey, colorNameIn, type ColorNames, moveColorName, withColorName } 
 import { cleanLayout, MENU_ITEMS, type MenuPlace, placeOf } from "./menu-layout";
 import { maxHeading } from "./heading-limit";
 import { type BarItem, EMBED_TOOLBAR_DEFAULT, encodeLayout, isSep, mergeLayout, moveItem, moveTo, nodebarDefault, sameAsDefault, TOOLBAR_DEFAULT } from "./bar-layout";
+import { DEFAULT_SUMMARY_RANGE_STYLE, type SummaryRangeStyle } from "./summary-range";
 
 /** 嵌入的脑图选了「自定义」就用自己那份按钮清单，否则和打开的脑图一样 */
 export function embedToolbarLayout(s: MindMapSettings): BarItem[] {
@@ -108,6 +109,8 @@ export interface MindMapSettings {
   crossGuides: boolean;
   /** 跨分支概要：鼠标停在概要文字或手柄上时，标出括住的节点（默认开；单击选中时总会标） */
   crossHover: boolean;
+  /** 概要范围调整手柄样式：括弧端点（默认）/ 范围选框 */
+  summaryRangeStyle: SummaryRangeStyle;
   /** 触屏上的折叠按钮：一直显示（默认）/ 只在选中和已折叠时显示 */
   touchToggles: "always" | "selected";
   /** 新建的节点自带名字「主题1」，不写字也留着（默认关） */
@@ -456,6 +459,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   widthHandleOnHover: false,
   crossGuides: true,
   crossHover: true,
+  summaryRangeStyle: DEFAULT_SUMMARY_RANGE_STYLE,
   touchToggles: "always",
   newNodeName: false,
   numberByTyping: true,
@@ -557,6 +561,7 @@ export class MindMapSettingTab extends PluginSettingTab {
       case "relStroke":
       case "crossGuides":
       case "crossHover":
+      case "summaryRangeStyle":
       case "levelColors":
       case "levelColorTarget":
       case "pdfBorder":
@@ -749,6 +754,13 @@ export class MindMapSettingTab extends PluginSettingTab {
         toggle("widthHandleOnHover", t("settings.widthHandleOnHover.name"), t("settings.widthHandleOnHover.desc"), ["width", "宽度", "手柄"]),
         toggle("crossGuides", t("settings.crossGuides.name"), t("settings.crossGuides.desc"), ["summary", "概要", "跨分支", "虚线", "括号"]),
         toggle("crossHover", t("settings.crossHover.name"), t("settings.crossHover.desc"), ["summary", "概要", "跨分支", "悬停", "高亮", "括号"]),
+        dropdown(
+          "summaryRangeStyle",
+          t("settings.summaryRangeStyle.name"),
+          t("settings.summaryRangeStyle.desc"),
+          { brace: t("settings.summaryRangeStyle.brace"), frame: t("settings.summaryRangeStyle.frame") },
+          ["summary", "range", "handle", "frame", "brace", "概要", "范围", "手柄", "选框", "括号", "括弧"],
+        ),
         toggle("newNodeName", t("settings.newNodeName.name"), t("settings.newNodeName.desc"), ["new node", "新建", "默认名字", "主题1"]),
         toggle("numberByTyping", t("settings.autoNumber.name"), t("settings.autoNumber.desc"), ["number", "编号", "序号", "有序列表"]),
         toggle("strikeDoneTasks", t("settings.strikeDoneTasks.name"), t("settings.strikeDoneTasks.desc"), ["task", "任务", "删除线", "strikethrough"]),

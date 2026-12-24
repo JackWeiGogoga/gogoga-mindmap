@@ -648,6 +648,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       centerOnSelect: () => this.plugin.settings.centerOnSelect,
       crossGuides: () => this.plugin.settings.crossGuides,
       crossHover: () => this.plugin.settings.crossHover,
+      summaryRangeStyle: () => this.plugin.settings.summaryRangeStyle,
       presentLeaves: () => this.plugin.settings.presentLeaves,
       virtualize: () => this.plugin.settings.virtualize !== false,
       sizeCache: { take: () => this.takeSizes(), changed: () => this.sizesChanged() },

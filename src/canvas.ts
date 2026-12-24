@@ -7,6 +7,7 @@ import { imagePosOf, layoutImageSide, withImagePos, type ImagePos } from "./img-
 import { boxGap, dragEdgePath, dropLink, nearReach } from "./drop-near";
 import { childSide, dropSlot, nodeZone, slotGaps } from "./drop-slot";
 import { anchorMap, crossCovered, crossProblem, ownerStructure, type PlacedCross } from "./cross-summary";
+import { DEFAULT_SUMMARY_RANGE_STYLE, rangeZoomScale, resolveRangeEnds, summaryFrameBounds, type SummaryRangeStyle } from "./summary-range";
 import { tablePan } from "./table-pan";
 import { BAR_MARGIN, dragBar, fromFraction, inBarZone, nearestEdge, toFraction } from "./bar-drag";
 import { SETTLE_STEP, settleWatch } from "./settle";
@@ -491,6 +492,8 @@ export interface CanvasOptions {
   crossGuides?: () => boolean;
   /** 跨分支概要：悬停时标出括住的节点（没给就标；单击选中总会标） */
   crossHover?: () => boolean;
+  /** 概要范围调整手柄样式：括弧端点 / 范围选框（没给就默认括弧端点） */
+  summaryRangeStyle?: () => SummaryRangeStyle;
   /** 演示模式：叶子也各占一步 */
   presentLeaves?: () => boolean;
   /** 左下角的缩略图：自动（大图才显示）/ 总是 / 从不 */
@@ -1078,9 +1081,12 @@ export class MindMapCanvas {
   private summaryPaths: SVGPathElement[] = [];
   /** 外框 / 概要两端的范围手柄（池子按序号复用） */
   private rangeHandles: HTMLElement[] = [];
-  private rangeHandleInfo = new WeakMap<HTMLElement, { kind: GroupKind; start: MindNode; end: "start" | "end" }>();
-  /** 鼠标停在哪个概要文字上：它的范围手柄跟着显示 */
+  private rangeHandleInfo = new WeakMap<HTMLElement, { kind: GroupKind; start: MindNode; end: "start" | "end"; span: number }>();
+  /** 范围选框模式下的概要细选框（挂在 overlay 层，天然排除出导出） */
+  private summaryFrames: HTMLElement[] = [];
+  /** 鼠标停在哪个概要 / 外框上：它的范围手柄跟着显示 */
   private hoverGroup: MindNode | null = null;
+  private hoverGroupKind: GroupKind = "summary";
   private summaryLabels = new Map<string, HTMLElement>();
   private summaryStart = new WeakMap<HTMLElement, MindNode>();
   private editingSummary: MindNode | null = null;
@@ -1094,7 +1100,7 @@ export class MindMapCanvas {
   private hoverXNow: MindNode | null = null;
   private xsumPaths: SVGPathElement[] = [];
   private xsumHandles: HTMLElement[] = [];
-  private xsumHandleInfo = new WeakMap<HTMLElement, { start: MindNode; node: MindNode }>();
+  private xsumHandleInfo = new WeakMap<HTMLElement, { start: MindNode; node: MindNode; span: number }>();
   private editingX: MindNode | null = null;
   /** 单击跨级概要文字选中的那个（起点节点）；它的手柄显示出来 */
   private activeX: MindNode | null = null;
@@ -1364,6 +1370,8 @@ export class MindMapCanvas {
     this.overlay.className = "mm-overlay";
     this.viewport.append(this.svg, this.nodesEl, this.overlay);
     this.el.append(this.viewport);
+    this.el.classList.toggle("is-range-frame", this.isSummaryFrameMode());
+    this.syncRangeZoom();
     this.buildToolbar();
     this.setToolbarHidden(!!opts.toolbarHidden?.());
     this.bindEvents();
@@ -2176,12 +2184,21 @@ export class MindMapCanvas {
       this.tip(this.editToggle, editable ? t("canvas.doneEditing") : t("canvas.editEmbedded"), "toolbar");
       this.editToggle.classList.toggle("is-active", editable);
     }
-    if (!editable) this.select(null);
+    if (!editable) {
+      this.select(null);
+      window.clearTimeout(this.hoverTimer);
+      window.clearTimeout(this.hoverXTimer);
+      this.activeGroup = null;
+      this.hoverGroup = null;
+      this.activeX = null;
+      this.hoverX = null;
+      this.hoverXNow = null;
+    }
     // 节点里的表格跟着切只读 / 可编辑（重建编辑器）
     if (this.doc && this.tableEds.size) {
       this.render();
       this.reflow();
-    }
+    } else if (this.layout) this.drawRangeHandles();
     this.positionNodebar();
     this.opts.onEditableChange?.(editable);
   }
@@ -5220,17 +5237,80 @@ export class MindMapCanvas {
    * 每个外框、概要在括住范围的两头各放一个小手柄，拖到哪个兄弟上范围就伸缩到哪。
    * 平时看不见：选中了里面的节点、或鼠标停在概要文字 / 手柄上时才显示
    */
+  private isSummaryFrameMode(): boolean {
+    return (this.opts.summaryRangeStyle?.() ?? DEFAULT_SUMMARY_RANGE_STYLE) === "frame";
+  }
+
+  /** 当前唯一选中的若是概要主题，返回它所属概要的起始节点 */
+  private selectedSummaryTopicStart(): MindNode | null {
+    if (!this.opts.editable || this.present || this.drag || this.selected.size !== 1) return null;
+    const only = this.selected.values().next().value;
+    return only && isSummaryTopic(only) ? (only.topicOf ?? null) : null;
+  }
+
+  /** 范围选框模式下，当前应当画出细选框的普通概要起始节点 */
+  private activeSummaryStart(): MindNode | null {
+    if (!this.opts.editable || !this.isSummaryFrameMode() || this.present || this.drag) return null;
+    if (this.rangeDragging) return this.rangeDraggingKind === "summary" ? this.rangeDragging : null;
+    if (this.activeGroup && this.activeKind === "summary") return this.activeGroup;
+    const topicStart = this.selectedSummaryTopicStart();
+    if (topicStart) return topicStart;
+    if (this.hoverGroup && this.hoverGroupKind === "summary") return this.hoverGroup;
+    return null;
+  }
+
+  private syncSummaryFrames(): void {
+    const start = this.activeSummaryStart();
+    const segs = start && this.layout ? this.layout.summaries.filter((sm) => sm.start === start) : [];
+    segs.forEach((sm, i) => {
+      let el = this.summaryFrames[i];
+      if (!el) {
+        el = createDiv({ cls: "mm-summary-frame" });
+        this.overlay.append(el);
+        this.summaryFrames.push(el);
+      }
+      const box = summaryFrameBounds(sm.inner);
+      el.setCssStyles({
+        display: "",
+        left: `${round2(box.x)}px`,
+        top: `${round2(box.y)}px`,
+        width: `${round2(box.w)}px`,
+        height: `${round2(box.h)}px`,
+      });
+    });
+    for (let i = segs.length; i < this.summaryFrames.length; i++) {
+      if (this.summaryFrames[i].style.display !== "none") this.summaryFrames[i].setCssStyles({ display: "none" });
+    }
+  }
+
+  /** O(1) 缩放反缩放：只更新 overlay 与当前激活态手柄的变量，避免在根容器写入引发大范围样式重算 */
+  private syncRangeZoom(): void {
+    this.overlay.setCssProps({ "--mm-inv-k": String(rangeZoomScale(this.k).lineInv) });
+    for (const el of this.rangeHandles) {
+      if (!el.classList.contains("is-active") || el.style.display === "none") continue;
+      const info = this.rangeHandleInfo.get(el);
+      el.setCssProps({ "--mm-handle-scale": String(rangeZoomScale(this.k, info?.span).handleInv) });
+    }
+    for (const el of this.xsumHandles) {
+      if (!el.classList.contains("is-active") || el.style.display === "none") continue;
+      const info = this.xsumHandleInfo.get(el);
+      el.setCssProps({ "--mm-handle-scale": String(rangeZoomScale(this.k, info?.span).handleInv) });
+    }
+  }
+
   private drawRangeHandles(): void {
     const layout = this.layout!;
+    const frameMode = this.isSummaryFrameMode();
+    this.el.classList.toggle("is-range-frame", frameMode);
     let n = 0;
-    const place = (kind: GroupKind, start: MindNode, end: "start" | "end", x: number, y: number, horizontal: boolean) => {
+    const place = (kind: GroupKind, start: MindNode, end: "start" | "end", x: number, y: number, horizontal: boolean, span: number) => {
       let el = this.rangeHandles[n];
       if (!el) {
         el = this.createRangeHandle();
         this.rangeHandles.push(el);
       }
       n++;
-      this.rangeHandleInfo.set(el, { kind, start, end });
+      this.rangeHandleInfo.set(el, { kind, start, end, span });
       el.dataset.orient = horizontal ? "h" : "v";
       el.setCssStyles({ display: "", left: `${round2(x)}px`, top: `${round2(y)}px` });
     };
@@ -5242,7 +5322,7 @@ export class MindMapCanvas {
         g.segs.push({ rect, side, members });
       };
       for (const b of layout.boxes) if (!b.frame) add("box", b.start, b, b.side, b.members);
-      for (const sm of layout.summaries) add("summary", sm.start, sm.brace, sm.side, sm.members);
+      for (const sm of layout.summaries) add("summary", sm.start, frameMode ? summaryFrameBounds(sm.inner) : sm.brace, sm.side, sm.members);
       for (const g of groups) {
         const sibs = g.start.parent?.children ?? [];
         const [from, to] = groupRange(g.start, g.kind);
@@ -5250,29 +5330,37 @@ export class MindMapCanvas {
         const last = sibs[to];
         const segStart = g.segs.find((x) => x.members.includes(first)) ?? g.segs[0];
         const segEnd = g.segs.find((x) => x.members.includes(last)) ?? g.segs[g.segs.length - 1];
-        const ends = (seg: (typeof g.segs)[number]) => {
-          const { x, y, w, h } = seg.rect;
-          const horizontal = seg.side === "down" || seg.side === "up";
-          const a = horizontal ? { x, y: y + h / 2 } : { x: x + w / 2, y };
-          const b = horizontal ? { x: x + w, y: y + h / 2 } : { x: x + w / 2, y: y + h };
-          return { a, b, horizontal };
-        };
-        // 哪一头离第一个 / 最后一个成员近，手柄就放哪头（左侧、向下等结构不用逐个分情况）
-        const near = (node: MindNode, e: ReturnType<typeof ends>) => {
-          const p = layout.placed.get(node.id);
-          if (!p) return e.a;
-          const cx = p.x + p.w / 2;
-          const cy = p.y + p.h / 2;
-          return Math.hypot(e.a.x - cx, e.a.y - cy) <= Math.hypot(e.b.x - cx, e.b.y - cy) ? e.a : e.b;
-        };
-        const es = ends(segStart);
-        const pStart = near(first, es);
+        let pStart: { x: number; y: number };
         let pEnd: { x: number; y: number };
-        const ee = ends(segEnd);
-        if (segEnd === segStart) pEnd = pStart === es.a ? es.b : es.a;
-        else pEnd = near(last, ee);
-        place(g.kind, g.start, "start", pStart.x, pStart.y, es.horizontal);
-        place(g.kind, g.start, "end", pEnd.x, pEnd.y, ee.horizontal);
+        let startHoriz: boolean;
+        let endHoriz: boolean;
+        let startSpan: number;
+        let endSpan: number;
+        if (segEnd === segStart) {
+          const r = resolveRangeEnds(segStart.rect, segStart.side, layout.placed.get(first.id), layout.placed.get(last.id));
+          pStart = r.start;
+          pEnd = r.end;
+          startHoriz = r.horizontal;
+          endHoriz = r.horizontal;
+          startSpan = r.horizontal ? segStart.rect.w : segStart.rect.h;
+          endSpan = startSpan;
+        } else {
+          const sibIndex = (node: MindNode) => sibs.indexOf(node);
+          const startSorted = [...segStart.members].sort((x, y) => sibIndex(x) - sibIndex(y));
+          const endSorted = [...segEnd.members].sort((x, y) => sibIndex(x) - sibIndex(y));
+          const startOther = startSorted[startSorted.length - 1];
+          const endOther = endSorted[0];
+          const rs = resolveRangeEnds(segStart.rect, segStart.side, layout.placed.get(first.id), startOther && startOther !== first ? layout.placed.get(startOther.id) : undefined);
+          const re = resolveRangeEnds(segEnd.rect, segEnd.side, endOther && endOther !== last ? layout.placed.get(endOther.id) : undefined, layout.placed.get(last.id));
+          pStart = rs.start;
+          pEnd = endOther && endOther !== last ? re.end : segEnd.side === "left" ? re.start : re.end;
+          startHoriz = rs.horizontal;
+          endHoriz = re.horizontal;
+          startSpan = rs.horizontal ? segStart.rect.w : segStart.rect.h;
+          endSpan = re.horizontal ? segEnd.rect.w : segEnd.rect.h;
+        }
+        place(g.kind, g.start, "start", pStart.x, pStart.y, startHoriz, startSpan);
+        place(g.kind, g.start, "end", pEnd.x, pEnd.y, endHoriz, endSpan);
       }
     }
     for (let i = n; i < this.rangeHandles.length; i++) {
@@ -5281,28 +5369,39 @@ export class MindMapCanvas {
     this.syncRangeHandles();
   }
 
-  /** 选中了外框 / 概要里的节点、或鼠标停在它的概要文字上，它的手柄才显示 */
+  /** 选中了概要 / 概要主题 / 外框、或悬停在其文字或手柄上时，显示对应手柄（及范围选框） */
   private syncRangeHandles(): void {
+    const canEdit = this.opts.editable && !this.present && !this.drag;
+    const topicStart = this.selectedSummaryTopicStart();
     for (const el of this.rangeHandles) {
       const info = this.rangeHandleInfo.get(el);
       if (!info || el.style.display === "none") continue;
-      const on = this.hoverGroup === info.start || this.rangeDragging === info.start || this.activeGroup === info.start;
+      const on =
+        canEdit &&
+        ((this.hoverGroup === info.start && this.hoverGroupKind === info.kind) ||
+          (this.rangeDragging === info.start && this.rangeDraggingKind === info.kind) ||
+          (this.activeGroup === info.start && this.activeKind === info.kind) ||
+          (info.kind === "summary" && topicStart === info.start));
       el.classList.toggle("is-active", on);
     }
-    const active = this.rangeDragging ?? this.activeGroup;
-    for (const [id, el] of this.summaryLabels) el.classList.toggle("is-active", active?.id === id);
-    const ax = this.xDragging ?? this.activeX;
+    const activeSummary = canEdit ? (this.rangeDragging ? (this.rangeDraggingKind === "summary" ? this.rangeDragging : null) : this.activeKind === "summary" ? this.activeGroup : null) : null;
+    const activeBox = canEdit ? (this.rangeDragging ? (this.rangeDraggingKind === "box" ? this.rangeDragging : null) : this.activeKind === "box" ? this.activeGroup : null) : null;
+    for (const [id, el] of this.summaryLabels) el.classList.toggle("is-active", activeSummary?.id === id);
+    const ax = canEdit ? (this.xDragging ?? this.activeX) : null;
     for (const [id, el] of this.xsumLabels) el.classList.toggle("is-active", ax?.id === id);
-    this.syncCrossCovered(ax ?? (this.opts.crossHover?.() === false ? null : this.hoverXNow));
+    this.syncCrossCovered(ax ?? (!canEdit || this.opts.crossHover?.() === false ? null : this.hoverXNow));
     for (const el of this.xsumHandles) {
       const info = this.xsumHandleInfo.get(el);
       if (!info || el.style.display === "none") continue;
-      el.classList.toggle("is-active", info.start === this.hoverX || info.start === ax);
+      el.classList.toggle("is-active", canEdit && (info.start === this.hoverX || info.start === ax));
     }
-    for (const rect of this.boxRects) rect.classList.toggle("is-active", !!active && rect.dataset.start === active.id && rect.style.display !== "none");
+    for (const rect of this.boxRects) rect.classList.toggle("is-active", !!activeBox && rect.dataset.start === activeBox.id && rect.style.display !== "none");
+    this.syncSummaryFrames();
+    this.syncRangeZoom();
   }
 
   private rangeDragging: MindNode | null = null;
+  private rangeDraggingKind: GroupKind = "box";
   /** 正在拖的东西来自备注弹窗 */
   private dragFromPopover = false;
   /** 单击概要文字 / 外框里的空白处选中的那个外框或概要（起始节点）；点别处、选中节点就取消 */
@@ -5321,10 +5420,11 @@ export class MindMapCanvas {
   private hoverTimer = 0;
 
   /** 离开时晚一点再藏：从概要文字挪到括号端点的手柄上要经过一段空白 */
-  private setHoverGroup(start: MindNode | null): void {
+  private setHoverGroup(start: MindNode | null, kind: GroupKind = "summary"): void {
     window.clearTimeout(this.hoverTimer);
     if (start) {
       this.hoverGroup = start;
+      this.hoverGroupKind = kind;
       this.syncRangeHandles();
       return;
     }
@@ -5349,7 +5449,10 @@ export class MindMapCanvas {
       ev.preventDefault();
       ev.stopPropagation();
     });
-    el.addEventListener("pointerenter", () => this.setHoverGroup(this.rangeHandleInfo.get(el)?.start ?? null));
+    el.addEventListener("pointerenter", () => {
+      const info = this.rangeHandleInfo.get(el);
+      this.setHoverGroup(info?.start ?? null, info?.kind ?? "summary");
+    });
     el.addEventListener("pointerleave", () => this.setHoverGroup(null));
     this.nodesEl.append(el);
     return el;
@@ -5371,6 +5474,7 @@ export class MindMapCanvas {
     const doc = this.el.ownerDocument;
     let changed = false;
     this.rangeDragging = start;
+    this.rangeDraggingKind = kind;
     const dragCls = horizontal ? "is-range-dragging-h" : "is-range-dragging";
     this.el.classList.add(dragCls);
     const branchBounds = (node: MindNode): Bounds | null => {
@@ -5440,6 +5544,8 @@ export class MindMapCanvas {
       wentCross = true;
       this.rangeDragging = null;
       this.activeGroup = null;
+      window.clearTimeout(this.hoverTimer);
+      this.hoverGroup = null;
       this.xDragging = a;
       this.activeX = a;
       return true;
@@ -5462,6 +5568,7 @@ export class MindMapCanvas {
         start = fixedNode;
         start.summary = { ...orig!, span: 1 };
         this.rangeDragging = start;
+        this.rangeDraggingKind = "summary";
         changed = true;
         this.render();
       }
@@ -5494,7 +5601,13 @@ export class MindMapCanvas {
       this.rangeDragging = null;
       this.el.classList.remove(dragCls);
       if (cross) this.xDragging = null;
-      else this.activeGroup = start;
+      else if (kind === "summary" && start.summary?.topic) {
+        this.activeGroup = null;
+        if (this.selected.size !== 1 || !this.selected.has(start.summary.topic)) this.select(start.summary.topic);
+      } else {
+        this.activeGroup = start;
+        this.activeKind = kind;
+      }
       if (wentCross) {
         this.pruneRels();
         this.render();
@@ -5694,7 +5807,7 @@ export class MindMapCanvas {
       this.notify();
     });
     el.addEventListener("pointerdown", (ev) => ev.stopPropagation());
-    el.addEventListener("pointerenter", () => this.setHoverGroup(this.summaryStart.get(el) ?? null));
+    el.addEventListener("pointerenter", () => this.setHoverGroup(this.summaryStart.get(el) ?? null, "summary"));
     el.addEventListener("pointerleave", () => this.setHoverGroup(null));
     // 单击不选中括住的节点：选中会弹出节点工具栏，常常正好盖在概要上，双击的第二下就点到工具栏去了。
     // 改成选中概要本身：高亮出来，两端出现范围手柄
@@ -5853,6 +5966,7 @@ export class MindMapCanvas {
             [c.a, x + w / 2, y],
             [c.b, x + w / 2, y + bh],
           ];
+      const span = horizontal ? c.brace.w : c.brace.h;
       for (const [node, hx, hy] of ends) {
         let hd = this.xsumHandles[h];
         if (!hd) {
@@ -5860,7 +5974,7 @@ export class MindMapCanvas {
           this.xsumHandles.push(hd);
         }
         h++;
-        this.xsumHandleInfo.set(hd, { start: c.start, node });
+        this.xsumHandleInfo.set(hd, { start: c.start, node, span });
         hd.dataset.orient = horizontal ? "h" : "v";
         hd.setCssStyles({ display: "", left: `${round2(hx)}px`, top: `${round2(hy)}px` });
       }
@@ -7290,6 +7404,7 @@ export class MindMapCanvas {
     this.updateZoomLabel();
     this.positionNodebar();
     this.positionMapReview();
+    this.syncRangeZoom();
     if (!keepPopover) this.closePopover();
     this.opts.onViewChange?.(this.getViewState());
   }
@@ -8858,6 +8973,7 @@ export class MindMapCanvas {
     this.el.classList.add("is-presenting");
     this.scheduleMinimap();
     this.select(null);
+    this.syncRangeHandles();
     this.el.focus({ preventScroll: true });
     this.applyPresent(true);
   }
@@ -8879,6 +8995,7 @@ export class MindMapCanvas {
     p.bar.remove();
     this.el.classList.remove("is-presenting", "is-present-all");
     this.scheduleMinimap();
+    this.syncRangeHandles();
     for (const el of this.el.querySelectorAll(".is-present-on, .is-present-ring")) el.classList.remove("is-present-on", "is-present-ring");
     if (!p.prevZen) this.setZen(false);
     else this.zenExitLabel(false);
@@ -11323,6 +11440,7 @@ export class MindMapCanvas {
     this.drawPanels();
     this.collectLive();
     this.el.classList.add("is-dragging-node");
+    this.syncRangeHandles();
     this.positionNodebar();
     this.updateDrag(ev);
   }
@@ -11823,6 +11941,7 @@ export class MindMapCanvas {
     }
     this.el.classList.remove("is-dragging-node", "is-over-target");
     this.drag = null;
+    this.syncRangeHandles();
     if (live) {
       this.endLive(live);
       // 没挪动（触屏长按后直接松手、拖出去又拖回来）：什么都不改，正好在能挂上去的位置也不挂
@@ -15273,11 +15392,18 @@ export class MindMapCanvas {
     return this.primary && this.selected.has(this.primary) && !this.isFileRoot(this.primary) ? this.primary : null;
   }
 
-  /** 鼠标指着的节点变了：悬停调宽度打开时把手柄挪过去 */
+  /** 鼠标指着的节点变了：悬停调宽度打开时把手柄挪过去；移到概要主题上时也显示对应范围手柄 */
   private setHoverNode(node: MindNode | null): void {
+    const prev = this.hoverNode;
     this.hoverNode = node;
     // 同一个节点也要看一下：开关刚打开时鼠标可能本来就停在节点上；手柄没变时 updateWidthHandle 什么都不做
     if (this.opts.widthHandleOnHover?.()) this.updateWidthHandle();
+    const canEdit = this.opts.editable && !this.present && !this.drag;
+    if (canEdit && node && isSummaryTopic(node) && node.topicOf) {
+      this.setHoverGroup(node.topicOf, "summary");
+    } else if (prev && isSummaryTopic(prev) && prev !== node) {
+      this.setHoverGroup(null);
+    }
   }
 
   /**

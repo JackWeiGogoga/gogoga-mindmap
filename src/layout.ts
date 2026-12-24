@@ -199,6 +199,8 @@ export interface PlacedSummary {
   start: MindNode;
   members: MindNode[];
   side: Side;
+  /** 被概括分支（连同外框、标注、备注）的包围盒 */
+  inner: Bounds;
   /** 括号所占的矩形；right / tree 朝右开口在左，left 镜像，down 横着画在下方 */
   brace: Bounds;
   /** 文字的位置；同一个概要在思维导图里被左右拆开时只有第一段有文字。概要主题没有文字框（为 null） */
@@ -671,7 +673,7 @@ export function layoutTree(
     for (const x of sub.callouts) addCallout(x.node, at(x), x.dir);
     for (const x of sub.notes) addNote(x.node, at(x), x.far);
     for (const x of sub.boxes) branchBoxes.push(at(x));
-    for (const x of sub.summaries) branchSummaries.push({ ...x, brace: at(x.brace), label: x.label && at(x.label) });
+    for (const x of sub.summaries) branchSummaries.push({ ...x, inner: at(x.inner), brace: at(x.brace), label: x.label && at(x.label) });
     for (const sp of allSpines(sub)) nestedSpines.push(moveSpine(sp, mapX, cy));
     // 整块（含主轴、外框、概要）都算进这个分支的范围：外层外框、后面的兄弟按它让开
     branchExtra.set(n.id, at(sub.bounds));
@@ -827,7 +829,7 @@ export function layoutTree(
       let extra: Bounds | null = null;
       for (const x of sub.boxes) extra = union(extra, at(x));
       for (const x of sub.summaries) {
-        branchSummaries.push({ ...x, side: flip(x.side), brace: { ...x.brace, ...at(x.brace) }, label: x.label && { ...x.label, ...at(x.label) } });
+        branchSummaries.push({ ...x, side: flip(x.side), inner: at(x.inner), brace: { ...x.brace, ...at(x.brace) }, label: x.label && { ...x.label, ...at(x.label) } });
         extra = union(union(extra, at(x.brace)), x.label ? at(x.label) : null);
       }
       if (extra) branchExtra.set(c.id, extra);
@@ -956,7 +958,7 @@ export function layoutTree(
       let extra: Bounds | null = null;
       for (const x of sub.boxes) extra = union(extra, at(x));
       for (const x of sub.summaries) {
-        branchSummaries.push({ ...x, brace: { ...x.brace, ...at(x.brace) }, label: x.label && { ...x.label, ...at(x.label) } });
+        branchSummaries.push({ ...x, inner: at(x.inner), brace: { ...x.brace, ...at(x.brace) }, label: x.label && { ...x.label, ...at(x.label) } });
         extra = union(union(extra, at(x.brace)), x.label ? at(x.label) : null);
       }
       if (extra) branchExtra.set(c.id, extra);
@@ -1295,6 +1297,7 @@ export function layoutTree(
       summaries.push({
         ...x,
         side: flip(x.side),
+        inner: { ...x.inner, x: mx(x.inner.x, x.inner.w), y: x.inner.y + dy },
         brace: { ...x.brace, x: mx(x.brace.x, x.brace.w), y: x.brace.y + dy },
         label: x.label && { ...x.label, x: mx(x.label.x, x.label.w), y: x.label.y + dy },
       });
@@ -1302,7 +1305,7 @@ export function layoutTree(
     return { x: mx(sb.x, sb.w), y: sb.y + dy, w: sb.w, h: sb.h };
   }
   function placeSummary(run: Run, inner: Bounds, ls: Size | null): PlacedSummary {
-    const base = { start: run.start, members: run.members, side: run.side };
+    const base = { start: run.start, members: run.members, side: run.side, inner: { ...inner } };
     if (run.side === "down") {
       const brace = { x: inner.x, y: inner.y + inner.h + SUMMARY_GAP, w: inner.w, h: BRACE_W };
       const label = ls && { x: inner.x + inner.w / 2 - ls.w / 2, y: brace.y + BRACE_W + SUMMARY_LABEL_GAP, w: ls.w, h: ls.h };
@@ -1464,6 +1467,7 @@ function addFloats(main: LayoutResult, floats: MindNode[], ...[measure, opts, me
       main.summaries.push({
         ...s,
         side: flip(s.side),
+        inner: { ...s.inner, x: mx(s.inner.x, s.inner.w), y: s.inner.y + dy },
         brace: { ...s.brace, x: mx(s.brace.x, s.brace.w), y: s.brace.y + dy },
         label: s.label && { ...s.label, x: mx(s.label.x, s.label.w), y: s.label.y + dy },
       });
@@ -1611,9 +1615,9 @@ function mirrorUp(r: LayoutResult, root: MindNode): LayoutResult {
     const b = inBlock(x.start);
     if (b) {
       const dy = shift.get(b)!;
-      return { ...x, brace: moveBy(x.brace, dy), label: x.label && moveBy(x.label, dy) };
+      return { ...x, inner: moveBy(x.inner, dy), brace: moveBy(x.brace, dy), label: x.label && moveBy(x.label, dy) };
     }
-    return { ...x, side: upSide(x.side), brace: { ...x.brace, y: flipY(x.brace) }, label: x.label && { ...x.label, y: flipY(x.label) } };
+    return { ...x, side: upSide(x.side), inner: { ...x.inner, y: flipY(x.inner) }, brace: { ...x.brace, y: flipY(x.brace) }, label: x.label && { ...x.label, y: flipY(x.label) } };
   });
   const spines = r.spines?.map((sp) => {
     const b = spineBlock(sp);

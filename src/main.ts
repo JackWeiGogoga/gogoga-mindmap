@@ -83,6 +83,7 @@ import { NUM_STYLES } from "./model";
 import { fillTemplate, foldPlan, frontmatterValue, lineOfPath, parseMarkdown, parseNodeColors, pathAtLine, promoteRoot, RootRule, serializeMarkdown, setFrontmatterValue, withFrontmatter } from "./markdown";
 import { cleanColorNames, useColorNames } from "./color-names";
 import { DEFAULT_LEVEL_COLORS, DEFAULT_SETTINGS, embedToolbarLayout, indentString, MindMapSettings, MindMapSettingTab, SavedViewport } from "./settings";
+import { normalizeSummaryRangeStyle } from "./summary-range";
 import { BACKGROUND_KEY, edgeFromFrontmatter, isThemeId } from "./theme";
 import { customThemeCss, getCustomTheme, normalizeCustomTheme, PREVIEW_ID, setCustomThemes } from "./custom-theme";
 import { MindMapView, useFallbackViewType, VIEW_TYPE_MINDMAP, VIEW_TYPE_MINDMAP_FALLBACK } from "./view";
@@ -690,6 +691,7 @@ export default class MindMapPlugin extends Plugin {
     if (side !== "mindmap" && side !== "all" && side !== "off") this.settings.markdownSideButton = side === false ? "off" : "mindmap";
     if (!EXPORT_LOCATIONS.includes(this.settings.exportLocation)) this.settings.exportLocation = DEFAULT_SETTINGS.exportLocation;
     if (typeof this.settings.exportFolder !== "string") this.settings.exportFolder = "";
+    this.settings.summaryRangeStyle = normalizeSummaryRangeStyle(raw.summaryRangeStyle);
     // 手机上分享导出时留下的临时文件：分享面板关掉后用不着了，启动时清掉
     if (Platform.isMobileApp) void clearExportTmp(this.app, this.exportTmpDir());
     this.fileState = new FileStateStore(this.app.vault.adapter, `${this.manifest.dir}/state.json`);
@@ -3356,6 +3358,7 @@ export default class MindMapPlugin extends Plugin {
       centerOnSelect: () => this.settings.centerOnSelect,
       crossGuides: () => this.settings.crossGuides,
       crossHover: () => this.settings.crossHover,
+      summaryRangeStyle: () => this.settings.summaryRangeStyle,
       colorLegend: () => this.settings.colorLegend,
       hideSyntax: () => this.settings.hideSyntax,
       widthHandleOnHover: () => this.settings.widthHandleOnHover,
