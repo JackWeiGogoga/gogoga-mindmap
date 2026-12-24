@@ -4,9 +4,13 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.53.1] - 2026-12-24
+
 ### Fixed
 - Fixed an issue where image viewer buttons could be covered by Obsidian 1.16+ UI: native top and bottom bars now hide automatically on mobile when native interface is enabled, close and rotate buttons clear the titlebar and window controls on Windows and Linux, and zoom/double-click positioning stays aligned when offset below the titlebar.
 - Fixed an issue where selected text while editing a node blended into the node background and was hard to distinguish (covered across all built-in and custom themes, light and dark modes, colored nodes, as well as outline, summary, relationship, and boundary labels).
+- Fixed two cases where clicking a link in a node, summary, note, or embedded table could unintentionally recenter the source mind map: clicking a link no longer triggers "Center node on click", and narrowing the pane (such as opening a split pane) after restoring a viewport no longer pulls the source map back to its old center (the clicked node is still brought into view only if the split covers it).
+- Embedded tables in mind maps include the mobile sticky-header fix from `gogoga-table` 0.64.2: when floating navigation (or auto-hide fixed navigation) is enabled on mobile, sticky headers clear the top navigation buttons instead of overlapping them.
 
 ## [1.53.0] - 2026-12-23
 
@@ -2073,7 +2077,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.1...HEAD
+[1.53.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.0...1.53.1
 [1.53.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.1...1.53.0
 [1.52.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.0...1.52.1
 [1.52.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.51.0...1.52.0

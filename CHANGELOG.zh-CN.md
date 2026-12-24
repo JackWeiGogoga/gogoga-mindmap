@@ -4,9 +4,13 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.53.1] - 2026-12-24
+
 ### 修复
 - 修复在 Obsidian 1.16 及以上版本中看大图时，按钮可能被官方界面遮挡的问题：手机端开启原生界面时自动隐藏顶部和底部原生栏，Windows/Linux 下关闭和旋转按钮会自动避开标题栏与窗口控制按钮，并修正标题栏偏移下的缩放定位。
 - 修复编辑节点文字时全选或框选的选区底色与节点背景接近、不易分辨的问题（覆盖全部内置与自定义主题、明暗模式、彩色节点及大纲/概要/关联线/外框标题）。
+- 修复点击节点、概要、备注或内置表格里的链接跳转后，源脑图仍可能意外重定位的问题：点击链接时不再触发「选中节点时自动居中」，恢复视口后因分屏等操作导致画布变窄时也不再把源脑图拉回旧中心（节点被分屏遮挡时仍会按需带回视野）。
+- 脑图内置表格同步 `gogoga-table` 0.64.2 移动端表头吸顶修复：手机端开启「悬浮导航」或固定顶栏自动隐藏后恢复显示时，嵌入表格的表头吸顶会自动避开顶部导航按钮。
 
 ## [1.53.0] - 2026-12-23
 
@@ -2073,7 +2077,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.1...HEAD
+[1.53.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.0...1.53.1
 [1.53.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.1...1.53.0
 [1.52.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.0...1.52.1
 [1.52.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.51.0...1.52.0

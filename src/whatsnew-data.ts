@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.53.1",
+  "date": "2026-12-24",
+  "zh": "### 修复\n- 修复在 Obsidian 1.16 及以上版本中看大图时，按钮可能被官方界面遮挡的问题：手机端开启原生界面时自动隐藏顶部和底部原生栏，Windows/Linux 下关闭和旋转按钮会自动避开标题栏与窗口控制按钮，并修正标题栏偏移下的缩放定位。\n- 修复编辑节点文字时全选或框选的选区底色与节点背景接近、不易分辨的问题（覆盖全部内置与自定义主题、明暗模式、彩色节点及大纲/概要/关联线/外框标题）。\n- 修复点击节点、概要、备注或内置表格里的链接跳转后，源脑图仍可能意外重定位的问题：点击链接时不再触发「选中节点时自动居中」，恢复视口后因分屏等操作导致画布变窄时也不再把源脑图拉回旧中心（节点被分屏遮挡时仍会按需带回视野）。\n- 脑图内置表格同步 `gogoga-table` 0.64.2 移动端表头吸顶修复：手机端开启「悬浮导航」或固定顶栏自动隐藏后恢复显示时，嵌入表格的表头吸顶会自动避开顶部导航按钮。",
+  "en": "### Fixed\n- Fixed an issue where image viewer buttons could be covered by Obsidian 1.16+ UI: native top and bottom bars now hide automatically on mobile when native interface is enabled, close and rotate buttons clear the titlebar and window controls on Windows and Linux, and zoom/double-click positioning stays aligned when offset below the titlebar.\n- Fixed an issue where selected text while editing a node blended into the node background and was hard to distinguish (covered across all built-in and custom themes, light and dark modes, colored nodes, as well as outline, summary, relationship, and boundary labels).\n- Fixed two cases where clicking a link in a node, summary, note, or embedded table could unintentionally recenter the source mind map: clicking a link no longer triggers \"Center node on click\", and narrowing the pane (such as opening a split pane) after restoring a viewport no longer pulls the source map back to its old center (the clicked node is still brought into view only if the split covers it).\n- Embedded tables in mind maps include the mobile sticky-header fix from `gogoga-table` 0.64.2: when floating navigation (or auto-hide fixed navigation) is enabled on mobile, sticky headers clear the top navigation buttons instead of overlapping them."
+ },
+ {
   "version": "1.53.0",
   "date": "2026-12-23",
   "zh": "### 新增\n- 节点编辑框支持块引用补全：输入 `[[笔记^`、`[[笔记#^` 或当前笔记的 `[[#^` / `[[^` 会弹出块候选列表，可按正文内容或已有 `^id` 筛选；选中已有 `^id` 的块时直接复用，无标识时按 Obsidian 原生规则自动补上 `^id`；标题节点的独立 `^id` 也不会产生假备注图标。\n- 在笔记里把折叠按钮放到右侧（#95）：脑图笔记用 Markdown 打开时（实时预览和阅读视图），新增「在笔记里把折叠按钮放到右侧」开关（默认关闭），在标题和有子级的列表行最右侧常显折叠/展开按钮，替代平时隐藏在左侧、容易误触的指示器；复用 Obsidian 原生折叠状态，不影响源码模式、代码块、表格和普通笔记。\n\n### 改进\n- 脑图内置表格同步 `gogoga-table` 最新触屏交互与修复：手机和平板上长按单元格里的链接会打开单元格菜单并支持拖动框选多个单元格，短按仍照常打开链接；触屏轻点列手柄或行手柄时避免同一次点击误触发菜单命令，且菜单会避开手柄位置弹出；手动调过行高的表格（包括多图表格和第 1 列）拖动列宽边线可正常缩窄列宽；同时合入内置表格宽表吸顶相关修复。\n\n### 修复\n- 修复节点编辑框双链补全时，光标后已有 `|别名]]`（如 `[[笔记#|别名]]`、`[[笔记^|别名]]`）选中候选后丢失原有别名或残余多余括号的问题，现在会完整保留原有别名。\n- 修复在展开的备注卡片进入所见即所得编辑后，按回车继续新增多行时编辑框未自动向下长高而提前出现滚动条的问题。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-16",
   "zh": "### 新增\n- 节点里的表格可以隐藏列（跟上表格插件 0.59.0）：列菜单「隐藏这一列」，选着几列时右键「隐藏这几列」。隐藏后节点跟着变窄，表头边线上留一个小标记，点一下就显示回来。格子里的内容都还在笔记里，只是不显示。\n\n### 改进\n- 只读的脑图和背诵模式里，单击节点表格里的图片就打开看大图，能在这张表看得见的图片之间左右切换。\n- 画布上显示的备注里有表格时，单击表格里的图片也打开看大图，能在整张表的图片之间左右切换。",
   "en": "### Added\n- Tables in nodes can hide columns (matching gogoga Table 0.59.0): **Hide this column** in the column menu, or right-click a selection that spans several columns and choose **Hide these columns**. The node gets narrower, and a small mark on that header border shows the columns again with one click. The cells stay in the note; they just aren't shown.\n\n### Improved\n- In a read-only map and in recite mode, a single click on an image in a node's table opens it large, and you can step through the table's visible images.\n- When a note shown on the canvas has a table, a single click on an image in it opens it large too, stepping through the images in that table."
- },
- {
-  "version": "1.46.0",
-  "date": "2026-12-16",
-  "zh": "### 改进\n- 脑图里的表格跟上表格插件 0.58.0：节点表格左上角菜单的列宽选「撑满」时，表格注释里也会记上撑满（`\"fit\":1`），「撑满」按钮一直亮着。这篇笔记用装了表格插件 0.58.0 的编辑器打开时，这张表会跟着页面宽度放大缩小。节点里、备注面板里的表格和以前一样，按存的列宽显示。",
-  "en": "### Changed\n- Tables in mind maps follow gogoga Table 0.58.0: choosing **Fit** under Widths in a node table's menu now also marks the table as Fit (`\"fit\":1` in its comment), and the Fit button stays lit. If the note is opened in the editor with gogoga Table 0.58.0, that table keeps filling the page as it gets wider or narrower. Inside nodes and in the note panel, tables look the same as before and keep their saved widths."
  }
 ];
