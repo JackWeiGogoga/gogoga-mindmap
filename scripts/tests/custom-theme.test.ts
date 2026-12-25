@@ -19,6 +19,8 @@ test("自定义主题样式表：按层级出规则，颜色标记和手动宽�
   assert.match(css, /\.mm-edge\[data-depth="2"\] \{ stroke: #7f77dd; stroke-width: 2px; \}/);
   assert.ok(!/\.mm-edge\[data-depth="0"\]/.test(css), "中心主题没有入线");
   assert.match(css, /\.gg-mm-node\[data-depth="2"\]:not\(\.is-underline\) \{ border-radius: 6px; border: none; \}/);
+  assert.match(css, /\.gg-mm-root\[data-custom="custom-abc"\] \.gg-mm-node\[data-depth="1"\]:not\(\.is-underline\) \{ --mm-border-default: #534ab7; \}/);
+  assert.match(css, /\.gg-mm-root\[data-custom="custom-abc"\] \.gg-mm-node\[data-depth="1"\]:not\(\.is-underline\):is\(\.has-border, \.has-no-border\) \{ border: none; \}/);
   // 深浅色共用一条规则，最近的主题容器决定使用哪套取值。
   assert.ok(css.includes(`background: var(--gg-mm-if-light, #cecbf6) var(--gg-mm-if-dark, ${darkVariant("#cecbf6", "fill")}); color: var(--gg-mm-if-light, #26215c) var(--gg-mm-if-dark, ${darkVariant("#26215c", "text")});`));
   assert.doesNotMatch(css, /\.theme-dark/);

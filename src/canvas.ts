@@ -85,6 +85,8 @@ import {
   REL_ARROWS,
   type RelStroke,
   REL_STROKES,
+  BORDER_WIDTHS,
+  DEFAULT_BORDER_WIDTH,
 } from "./model";
 import {
   allSpines,
@@ -128,7 +130,7 @@ import { dropEmptyColors, type InlineFormat } from "./format";
 import { applyFormat } from "./format-apply";
 import { formatLines } from "./note-lines";
 import type { LiveNoteEditor, LiveNoteEditorOptions } from "./live-note-editor";
-import { type ColorKind, type ColorMemory, createColorSplit, createPalette, paintColor, refreshColorSplit, THEME_HIGHLIGHT } from "./color-palette";
+import { type ColorKind, type ColorMemory, createColorSplit, createPalette, paintColor, pushRecent, refreshColorSplit, THEME_HIGHLIGHT } from "./color-palette";
 import { colorName, colorNamesNow, legendEntries, type NamedColorKind } from "./color-names";
 import { colorFormat, createFormatBar, highlightFormat } from "./format-bar";
 import { colorTitle, formatBarText } from "./format-bar-text";
@@ -1138,6 +1140,8 @@ export class MindMapCanvas {
   private noteLinks: SVGPathElement[] = [];
   private noteEls = new Map<string, HTMLElement>();
   private notePdfOutlines = new WeakMap<HTMLElement, HTMLElement>();
+  private noteBorderOutlines = new WeakMap<HTMLElement, HTMLElement>();
+  private recentBorderColors: string[] = [];
   private noteNode = new WeakMap<HTMLElement, MindNode>();
   private notesExpanded = false;
   /** 每条展开备注单独的状态，按节点 id 记（改名、挪动时跟着节点走）；写出时换算成文字路径 */
@@ -2600,6 +2604,9 @@ export class MindMapCanvas {
       const sig = [
         contentSig,
         node.color ?? "",
+        node.borderColor ?? "",
+        node.borderWidth ?? "",
+        node.borderStyle ?? "",
         node.width ?? "",
         node.textScale ?? "",
         underline ? "u" : "",
@@ -2609,8 +2616,9 @@ export class MindMapCanvas {
         this.selected.has(node) ? "s" : "",
         this.search?.matches.has(node) ? (this.search.list[this.search.index] === node ? "M" : "m") : "",
       ].join("\u0001");
-      // 尺寸签名：内容加上会改变大小的外观（颜色、宽度、文字缩放、下划线、层级），选中、搜索、分支配色不改大小
-      const sizeKey = [contentSig, node.color ?? "", node.width ?? "", node.textScale ?? "", underline ? "u" : (role ?? ""), Math.min(rel, 3), this.recite ? "r" : ""].join("\u0001");
+      // 尺寸签名：内容加上会改变大小的外观（颜色、边框覆盖、宽度、文字缩放、下划线、层级），选中、搜索、分支配色不改大小
+      const hasBorder = node.borderStyle || node.borderColor || node.borderWidth ? "b" : "";
+      const sizeKey = [contentSig, node.color ?? "", hasBorder, node.width ?? "", node.textScale ?? "", underline ? "u" : (role ?? ""), Math.min(rel, 3), this.recite ? "r" : ""].join("\u0001");
       return { rel, branch, role, underline, nt, num, prog, progText, progBelow, contentSig, sig, sizeKey };
     };
     const build = (node: MindNode, d: ReturnType<typeof describe>) => {
@@ -2671,8 +2679,23 @@ export class MindMapCanvas {
         if (target !== "text") el.classList.add("has-level-color");
         if (target !== "bg") el.classList.add("has-level-text");
       }
-      // PDF++ 标注颜色的外框（设置里）：自己设过颜色的节点不动
-      const pdf = color ? null : (nodeDecor.pdfBorder?.(node.text) ?? null);
+      // 节点自定义边框（优先于 PDF++ 外框和主题默认边框）
+      const hasBorderOverride = !!(node.borderStyle || node.borderColor || node.borderWidth);
+      if (node.borderStyle === "none") {
+        el.classList.add("has-no-border");
+      } else if (hasBorderOverride) {
+        el.classList.add("has-border");
+        const bc = node.borderColor
+          ? (COLOR_NAMES as readonly string[]).includes(node.borderColor)
+            ? `var(--mm-bc-${node.borderColor})`
+            : node.borderColor
+          : "var(--mm-border-default)";
+        el.style.setProperty("--mm-nb-c", bc);
+        el.style.setProperty("--mm-nb-w", `${node.borderWidth ?? DEFAULT_BORDER_WIDTH}px`);
+        el.style.setProperty("--mm-nb-s", node.borderStyle ?? "solid");
+      }
+      // PDF++ 标注颜色的外框（设置里）：自己设过颜色或边框的节点不动
+      const pdf = color || hasBorderOverride ? null : (nodeDecor.pdfBorder?.(node.text) ?? null);
       if (pdf) {
         el.style.setProperty("--mm-pdf-border", pdf);
         el.classList.add("has-pdf-border");
@@ -3599,7 +3622,7 @@ export class MindMapCanvas {
       if (!node) continue;
       const tier = Math.min(node.depth - base.depth, 3) + this.tierKind(node);
       if (this.tierMetrics.has(tier)) continue;
-      if (node.textScale || el.matches(".has-width, .has-image, .has-table, .has-num, .has-frame, .has-progress-below") || el.querySelector(".mm-progress, .mm-math, .mm-toggle.is-folded")) continue;
+      if (node.textScale || el.matches(".has-width, .has-image, .has-table, .has-num, .has-frame, .has-progress-below, .has-border, .has-no-border") || el.querySelector(".mm-progress, .mm-math, .mm-toggle.is-folded")) continue;
       const label = el.querySelector<HTMLElement>(".mm-label");
       if (!label || !label.textContent) continue;
       const cs = getComputedStyle(el);
@@ -13987,6 +14010,212 @@ export class MindMapCanvas {
     this.notify();
   }
 
+  /** 边框颜色名换成算好的 CSS 颜色（菜单在脑图外面，拿不到 --mm-bc-* 变量） */
+  private borderSwatchCss(c: string): string {
+    if (c.startsWith("#") || !(COLOR_NAMES as readonly string[]).includes(c)) return c;
+    return getComputedStyle(this.el).getPropertyValue(`--mm-bc-${c}`).trim() || c;
+  }
+
+  private rememberBorderColor(c: string): void {
+    this.recentBorderColors = pushRecent(this.recentBorderColors, c);
+  }
+
+  private setBorderDefault(): void {
+    const nodes = this.textScaleTargets();
+    if (!this.opts.editable || !nodes.length) return;
+    let changed = false;
+    for (const n of nodes) {
+      if (n.borderStyle !== undefined || n.borderColor !== undefined || n.borderWidth !== undefined) {
+        n.borderStyle = undefined;
+        n.borderColor = undefined;
+        n.borderWidth = undefined;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    this.render();
+    this.notify();
+  }
+
+  private setBorderNone(): void {
+    const nodes = this.textScaleTargets();
+    if (!this.opts.editable || !nodes.length) return;
+    let changed = false;
+    for (const n of nodes) {
+      if (n.borderStyle !== "none" || n.borderColor !== undefined || n.borderWidth !== undefined) {
+        n.borderStyle = "none";
+        n.borderColor = undefined;
+        n.borderWidth = undefined;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    this.render();
+    this.notify();
+  }
+
+  private setBorderStyle(style: "solid" | "dashed"): void {
+    const nodes = this.textScaleTargets();
+    if (!this.opts.editable || !nodes.length) return;
+    let changed = false;
+    for (const n of nodes) {
+      const next = style === "solid" && (n.borderColor || n.borderWidth) ? undefined : style;
+      if (n.borderStyle !== next) {
+        n.borderStyle = next;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    this.render();
+    this.notify();
+  }
+
+  private setBorderWidth(width: number): void {
+    const nodes = this.textScaleTargets();
+    if (!this.opts.editable || !nodes.length) return;
+    let changed = false;
+    for (const n of nodes) {
+      const nextStyle = n.borderStyle === "none" ? undefined : n.borderStyle;
+      if (n.borderStyle !== nextStyle) {
+        n.borderStyle = nextStyle;
+        changed = true;
+      }
+      const nextWidth = width === DEFAULT_BORDER_WIDTH && (n.borderColor || nextStyle) ? undefined : width;
+      if (n.borderWidth !== nextWidth) {
+        n.borderWidth = nextWidth;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    this.render();
+    this.notify();
+  }
+
+  private applyBorderColorTo(nodes: MindNode[], color: string | null): void {
+    if (!this.opts.editable || !nodes.length) return;
+    let changed = false;
+    for (const n of nodes) {
+      if (color === null) {
+        if (n.borderColor !== undefined) {
+          n.borderColor = undefined;
+          changed = true;
+        }
+      } else {
+        if (n.borderStyle === "none") {
+          n.borderStyle = undefined;
+          changed = true;
+        }
+        if (n.borderColor !== color) {
+          n.borderColor = color;
+          changed = true;
+        }
+      }
+    }
+    if (!changed) return;
+    this.render();
+    this.notify();
+  }
+
+  private setBorderColor(color: string | null): void {
+    this.applyBorderColorTo(this.textScaleTargets(), color);
+  }
+
+  private openBorderColorPalette(node: MindNode): void {
+    this.textColorMenu?.remove();
+    this.textColorMenu = null;
+    const targets = this.textScaleTargets();
+    if (!this.opts.editable || !targets.length) return this.fileRootNotice();
+    const current = targets.every((n) => n.borderStyle !== "none" && !!n.borderColor) && new Set(targets.map((n) => n.borderColor)).size === 1
+      ? targets[0].borderColor
+      : undefined;
+    let close = () => undefined as void;
+    const pal = createPalette(this.el.ownerDocument, {
+      text: paletteText(),
+      current,
+      common: this.nodeColors(),
+      recent: this.recentBorderColors,
+      alpha: false,
+      defaultAlpha: 100,
+      paint: (b, c) => {
+        b.style.background = (COLOR_NAMES as readonly string[]).includes(c) ? `var(--mm-bc-${c}, ${c})` : c;
+      },
+      label: (c) => colorLabel(c),
+      noneLabel: t("canvas.defaultBorderColor"),
+      onPick: (c) => {
+        close();
+        if (c !== null) this.rememberBorderColor(c);
+        this.applyBorderColorTo(targets, c);
+        this.el.focus({ preventScroll: true });
+      },
+      onCustom: () => (c) => {
+        this.rememberBorderColor(c);
+        this.applyBorderColorTo(targets, c);
+        this.el.focus({ preventScroll: true });
+      },
+      tip: (b, text) => this.tip(b, text),
+    });
+    pal.dataset.kind = "border";
+    pal.classList.add("mm-node-palette", "mm-border-palette");
+    const anchor = this.els.get(node.id) ?? (this.primary ? this.els.get(this.primary.id) : null);
+    if (anchor) {
+      close = this.showNodePanel(pal, anchor);
+      return;
+    }
+    this.el.append(pal);
+    pal.style.left = `${Math.max(4, Math.round((this.el.clientWidth - pal.offsetWidth) / 2))}px`;
+    pal.style.top = `${Math.max(4, Math.round((this.el.clientHeight - pal.offsetHeight) / 2))}px`;
+    const cleanup = this.dismissOnOutside(pal, () => close());
+    close = () => {
+      pal.remove();
+      if (this.textColorMenu === pal) this.textColorMenu = null;
+      cleanup();
+    };
+    this.textColorMenu = pal;
+  }
+
+  private borderMenuEntries(node: MindNode): MenuEntry[] {
+    const targets = this.textScaleTargets();
+    const allDefault = targets.every((n) => !n.borderStyle && !n.borderColor && !n.borderWidth);
+    const allNone = targets.every((n) => n.borderStyle === "none");
+    const allActive = targets.every((n) => !!(n.borderStyle || n.borderColor || n.borderWidth) && n.borderStyle !== "none");
+    const styles = allActive ? new Set(targets.map((n) => n.borderStyle ?? "solid")) : null;
+    const wholeStyle = styles?.size === 1 ? [...styles][0] : null;
+    const widths = allActive ? new Set(targets.map((n) => n.borderWidth ?? DEFAULT_BORDER_WIDTH)) : null;
+    const wholeWidth = widths?.size === 1 ? [...widths][0] : null;
+    const colors = allActive ? new Set(targets.map((n) => n.borderColor ?? "")) : null;
+    const wholeColor = colors?.size === 1 ? [...colors][0] : null;
+    return [
+      { title: t("menu.borderDefault"), icon: "rotate-ccw", checked: allDefault, run: () => this.setBorderDefault() },
+      { title: t("menu.borderNone"), icon: "circle-off", checked: allNone, run: () => this.setBorderNone() },
+      { separator: true },
+      {
+        title: t("menu.borderColor"),
+        icon: "palette",
+        submenu: [
+          { title: t("canvas.defaultBorderColor"), icon: "circle-off", checked: wholeColor === "", run: () => this.setBorderColor(null) },
+          ...this.nodeColors().map((c): MenuEntry => ({
+            title: colorLabel(c),
+            icon: "circle",
+            swatch: this.borderSwatchCss(c),
+            checked: wholeColor === c,
+            run: () => this.setBorderColor(c),
+          })),
+          { separator: true },
+          { title: t("menu.borderColorMore"), icon: "pipette", run: () => this.openBorderColorPalette(node) },
+        ],
+      },
+      { separator: true },
+      { title: t("rel.stroke.solid"), icon: "minus", checked: wholeStyle === "solid", run: () => this.setBorderStyle("solid") },
+      { title: t("rel.stroke.dashed"), icon: "ellipsis", checked: wholeStyle === "dashed", run: () => this.setBorderStyle("dashed") },
+      { separator: true },
+      ...BORDER_WIDTHS.map((w): MenuEntry => ({
+        title: t(`borderWidth.${w}` as Key),
+        checked: wholeWidth === w,
+        run: () => this.setBorderWidth(w),
+      })),
+    ];
+  }
+
   /**
    * 「样式应用到」的目标：同一层 = 整张图（聚焦时是聚焦的分支）里和它同一层的节点；整个分支 = 它下面所有节点。
    * 都不含它自己；概要主题、用文件名当中心主题的不算（后者存不下标记）
@@ -14019,6 +14248,18 @@ export class MindMapCanvas {
     for (const n of targets) {
       if (n.color !== from.color) {
         n.color = from.color;
+        changed = true;
+      }
+      if (n.borderColor !== from.borderColor) {
+        n.borderColor = from.borderColor;
+        changed = true;
+      }
+      if (n.borderWidth !== from.borderWidth) {
+        n.borderWidth = from.borderWidth;
+        changed = true;
+      }
+      if (n.borderStyle !== from.borderStyle) {
+        n.borderStyle = from.borderStyle;
         changed = true;
       }
       if (n.textScale !== from.textScale) {
@@ -14533,6 +14774,13 @@ export class MindMapCanvas {
         icon: "a-large-small",
         ...(this.textScaleTargets().length ? {} : { disabled: true, why: t("why.fileRootSize") }),
         submenu: !this.textScaleTargets().length ? undefined : FONT_SIZES.map((v): MenuEntry => ({ title: t(`fontSize.${v}`), checked: size === v, run: () => this.setTextScale(v) })),
+      });
+      more.push({
+        id: "nodeBorder",
+        title: t("menu.border"),
+        icon: "square",
+        ...(this.textScaleTargets().length ? {} : { disabled: true, why: t("why.fileRoot") }),
+        submenu: !this.textScaleTargets().length ? undefined : this.borderMenuEntries(node),
       });
       // 把这个节点的颜色、整段文字颜色、文字大小套到同一层 / 整个分支（B 站 mamu22222）
       const level = this.styleTargets(node, "level");
@@ -16572,6 +16820,35 @@ export class MindMapCanvas {
     outline.classList.toggle("is-center", placed.card !== undefined && this.isCenter(node));
   }
 
+  /** 画一圈跨过接缝的节点自定义边框，让它随备注移动、隐藏和导出，不描标题与备注之间的接缝。 */
+  private drawNoteBorderOutline(note: HTMLElement, placed: Placed, joined: boolean): void {
+    const { node } = placed;
+    const nodeEl = joined && !node.hidden ? this.els.get(node.id) : undefined;
+    const active = !!nodeEl?.classList.contains("has-border");
+    let outline = this.noteBorderOutlines.get(note);
+    if (!active) {
+      if (outline) {
+        outline.remove();
+        this.noteBorderOutlines.delete(note);
+      }
+      return;
+    }
+    if (!outline) {
+      outline = note.createSpan({ cls: "mm-note-border-outline", attr: { "aria-hidden": "true" } });
+      this.noteBorderOutlines.set(note, outline);
+    }
+    const top = `${-round2(placed.h)}px`;
+    if (outline.style.top !== top) outline.style.top = top;
+    for (const prop of ["--mm-nb-c", "--mm-nb-w", "--mm-nb-s"]) {
+      const val = nodeEl!.style.getPropertyValue(prop);
+      if (outline.style.getPropertyValue(prop) !== val) {
+        if (val) outline.style.setProperty(prop, val);
+        else outline.style.removeProperty(prop);
+      }
+    }
+    outline.classList.toggle("is-center", placed.card !== undefined && this.isCenter(node));
+  }
+
   private drawNotes(): void {
     const layout = this.layout!;
     const joined = (p: Placed) => p.card !== undefined || (!!p.panel && !p.panel.frame);
@@ -16603,6 +16880,7 @@ export class MindMapCanvas {
         if (!el.classList.contains("is-panel-note")) el.classList.add("is-panel-note");
       } else if (this.noteNatural.delete(el)) el.classList.remove("is-panel-note");
       this.drawNotePdfOutline(el, p, isJoined);
+      this.drawNoteBorderOutline(el, p, isJoined);
       el.classList.toggle("is-frame-note", !!p.panel?.frame);
       this.updateNoteFade(el);
       if (!c.far) continue;

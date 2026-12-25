@@ -180,6 +180,10 @@ function tierRules(sel: string, t: TierStyle, depth: number, theme: CustomTheme)
     `${node} { font-size: calc(${t.fontSize}px * var(--mm-font-scale, 1) * var(--mm-text-scale, 1)); font-weight: ${t.bold ? 600 : 400}; font-style: ${t.italic ? "italic" : "normal"}; }`,
     `${node}:not(.is-underline) { border-radius: ${t.radius}px; border: ${border}; }`,
   ];
+  if (t.borderStyle !== "none" && !t.underline) {
+    out.push(`${node}:not(.is-underline) { --mm-border-default: ${col(t.borderColor, "stroke")}; }`);
+    out.push(`${node}:not(.is-underline):is(.has-border, .has-no-border) { border: none; }`);
+  }
   // 最大宽度管的是文字在哪儿换行；节点里的表格有自己的「节点里表格的最大宽度」设置，不受它限制（群友反馈：表格大时被卡在这里）
   if (t.maxWidth) out.push(`${node}:not(.has-width):not(.has-table) { max-width: ${t.maxWidth}px; }`);
   // 彩虹分支打开时主主题用分支色填充，这里不抢

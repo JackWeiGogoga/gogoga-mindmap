@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { STRUCTURES } from "../../src/layout";
 import { COLOR_NAMES } from "../../src/markdown";
-import { BRANCH_LAYOUTS, NUM_STYLES, REL_ARROWS, REL_SHAPES, REL_STROKES } from "../../src/model";
+import { BORDER_STYLES, BRANCH_LAYOUTS, NUM_STYLES, REL_ARROWS, REL_SHAPES, REL_STROKES } from "../../src/model";
 
 // docs/format.md（和中文版）是文件格式的完整说明，SKILL.md 和用户都照它写。
 // 这里从解析器的源码里取出所有认识的标记词、从导出的常量里取出所有取值，逐个查文档里有没有写到：
@@ -80,6 +80,7 @@ for (const path of DOCS) {
       ["关联线 line=", REL_SHAPES],
       ["关联线 arrow=", REL_ARROWS],
       ["关联线 stroke=", REL_STROKES],
+      ["节点边框 bs=", BORDER_STYLES],
     ];
     // 单独写成 `值`，或者连着键写成 `键=值` 都算
     const hasValue = (v: string) => tokens.has(v) || [...tokens].some((t) => t.endsWith(`=${v}`));
