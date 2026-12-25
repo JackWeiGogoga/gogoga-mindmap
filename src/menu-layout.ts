@@ -55,6 +55,7 @@ export const MENU_ITEMS: MenuItemDef[] = [
   { id: "reveal", place: "more", label: "menu.revealInMarkdown" },
   { id: "textColor", place: "more", label: "menu.textColor" },
   { id: "fontSize", place: "more", label: "menu.fontSize" },
+  { id: "nodeBorder", place: "more", label: "menu.border" },
   { id: "applyStyle", place: "more", label: "menu.applyStyle" },
 ];
 

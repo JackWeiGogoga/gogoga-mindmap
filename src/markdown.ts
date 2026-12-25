@@ -15,7 +15,7 @@
 import { fontSizeOk } from "./table/core/table";
 import { normalizeBreaks } from "./paste-link";
 import { headingRe, maxHeading } from "./heading-limit";
-import { attachSummaryTopics, type BranchLayout, type CrossSummary, isBranchLayout, inheritsHierarchy, isNumStyle, type NumStyle, numberLabel, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, BOX_ANCHOR_RE, FRAME_ANCHOR_RE, type RelHolder, Boundary, createNode, findByPath, FloatPos, type FloatFrame, HiddenSpan, unifyFrames, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes, toHeading } from "./model";
+import { attachSummaryTopics, type BorderStyle, borderWidthOk, type BranchLayout, type CrossSummary, isBorderStyle, isBranchLayout, inheritsHierarchy, isNumStyle, type NumStyle, numberLabel, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, BOX_ANCHOR_RE, FRAME_ANCHOR_RE, type RelHolder, Boundary, createNode, findByPath, FloatPos, type FloatFrame, HiddenSpan, unifyFrames, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes, toHeading } from "./model";
 import { groupRange } from "./model";
 
 export const COLOR_NAMES = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"] as const;
@@ -83,6 +83,9 @@ export const DEFAULT_STYLE: DocStyle = {
 
 interface Marker {
   color?: string;
+  borderColor?: string;
+  borderWidth?: number;
+  borderStyle?: BorderStyle;
   folded: boolean;
   box?: Boundary;
   summary?: Summary;
@@ -241,6 +244,14 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
     } else if (/^cc=/.test(lower) && ((COLOR_NAMES as readonly string[]).includes(lower.slice(3)) || HEX_RE.test(lower.slice(3)))) {
       const c = lower.slice(3);
       marker.calloutColor = c.startsWith("#") || (COLOR_NAMES as readonly string[]).includes(c) ? c : `#${c}`;
+    } else if (/^bc=/.test(lower) && ((COLOR_NAMES as readonly string[]).includes(lower.slice(3)) || HEX_RE.test(lower.slice(3)))) {
+      // 边框颜色：不接受 none，无边框统一用 bs=none
+      const c = lower.slice(3);
+      marker.borderColor = (COLOR_NAMES as readonly string[]).includes(c) || c.startsWith("#") ? c : `#${c}`;
+    } else if (/^bw=\d+(?:\.\d{1,2})?$/.test(lower) && borderWidthOk(Number(lower.slice(3)))) {
+      marker.borderWidth = Number(lower.slice(3));
+    } else if (/^bs=/.test(lower) && isBorderStyle(lower.slice(3))) {
+      marker.borderStyle = lower.slice(3) as BorderStyle;
     } else if (/^summary-topic=\d{1,3}$/.test(lower)) {
       marker.summaryTopic = Math.max(1, Number(lower.slice(14)));
     } else if (/^xsw=\d{1,6}$/.test(lower)) {
@@ -289,6 +300,11 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
   if (xsw && marker.xsummary) marker.xsummary.width = xsw;
   // cc= 只跟着 callout 出现才算数
   if (!marker.callout) delete marker.calloutColor;
+  // bs=none 是无边框的唯一规范表示，同时清掉颜色和粗细
+  if (marker.borderStyle === "none") {
+    delete marker.borderColor;
+    delete marker.borderWidth;
+  }
   // x= / y= 只跟着 float 出现；单独出现说明不是我们的标记，整段当普通文字
   if (!isFloat && (fx !== undefined || fy !== undefined)) return { text: text.trimEnd(), marker: { folded: false } };
   if (isFloat) marker.float = { x: fx ?? 0, y: fy ?? 0 };
@@ -323,6 +339,13 @@ function splitBoxLinks(marker: Marker, ids: string[], under: string[]): void {
 function mergeMarker(a: Marker, b: Marker): Marker {
   const out: Marker = { ...a };
   for (const [k, v] of Object.entries(b) as [keyof Marker, Marker[keyof Marker]][]) if (v !== undefined && k !== "folded") (out as unknown as Record<string, unknown>)[k] = v;
+  if (b.borderStyle === undefined && (b.borderColor !== undefined || b.borderWidth !== undefined) && out.borderStyle === "none") {
+    delete out.borderStyle;
+  }
+  if (out.borderStyle === "none") {
+    delete out.borderColor;
+    delete out.borderWidth;
+  }
   out.folded = a.folded || b.folded;
   return out;
 }
@@ -332,12 +355,19 @@ const spanOf = (g: { span: number; raw?: HiddenSpan }) => (g.raw && g.raw.visibl
 
 /** noTopic：概要主题单独复制出去时不带 summary-topic（粘到别处就是普通节点） */
 export function formatMarker(
-  node: Pick<MindNode, "color" | "folded" | "box" | "summary" | "width" | "textScale" | "imgSide" | "side" | "layout" | "review" | "reviewId" | "float" | "frame" | "callout" | "calloutColor" | "hidden" | "table" | "progress" | "numbered" | "numStyle" | "anchor" | "rels" | "xsummary" | "topicOf" | "topicSpan"> & { children?: MindNode[] },
+  node: Pick<MindNode, "color" | "borderColor" | "borderWidth" | "borderStyle" | "folded" | "box" | "summary" | "width" | "textScale" | "imgSide" | "side" | "layout" | "review" | "reviewId" | "float" | "frame" | "callout" | "calloutColor" | "hidden" | "table" | "progress" | "numbered" | "numStyle" | "anchor" | "rels" | "xsummary" | "topicOf" | "topicSpan"> & { children?: MindNode[] },
   noTopic = false,
   frameTitle = true,
 ): string {
   const parts: string[] = [];
   if (node.color) parts.push(node.color.startsWith("#") ? node.color.slice(1) : node.color);
+  if (node.borderStyle === "none") {
+    parts.push("bs=none");
+  } else {
+    if (node.borderColor) parts.push(`bc=${node.borderColor.startsWith("#") ? node.borderColor.slice(1) : node.borderColor}`);
+    if (node.borderWidth) parts.push(`bw=${node.borderWidth}`);
+    if (node.borderStyle) parts.push(`bs=${node.borderStyle}`);
+  }
   if (node.folded) parts.push("fold");
   if (node.hidden) parts.push("hide");
   if (node.table) parts.push("table");
@@ -917,6 +947,9 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
         seenRoot = true;
         root.text = text;
         root.color = marker.color;
+        root.borderColor = marker.borderColor;
+        root.borderWidth = marker.borderWidth;
+        root.borderStyle = marker.borderStyle;
         root.folded = marker.folded;
         root.foldId = fid.foldId;
         root.blockId = blockId;
@@ -950,7 +983,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
       } else {
         while (headingStack.length > 1 && headingStack[headingStack.length - 1].level >= tok.level) headingStack.pop();
         const parent = headingStack[headingStack.length - 1];
-        const node = createNode({ parent, kind: "heading", level: tok.level, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, imgSide: marker.imgSide, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, frame: marker.frame, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, progress: marker.progress, numbered: marker.num, numStyle: marker.numStyle, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, blockId, foldId: fid.foldId });
+        const node = createNode({ parent, kind: "heading", level: tok.level, text, color: marker.color, borderColor: marker.borderColor, borderWidth: marker.borderWidth, borderStyle: marker.borderStyle, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, imgSide: marker.imgSide, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, frame: marker.frame, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, progress: marker.progress, numbered: marker.num, numStyle: marker.numStyle, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, blockId, foldId: fid.foldId });
         if (markerGap) node.markerGap = markerGap;
         parent.children.push(node);
         headingStack.push(node);
@@ -981,7 +1014,7 @@ export function parseMarkdown(src: string, opts: ParseOptions = {}): MindDoc {
         blockId = undefined;
         marker.folded = true;
       }
-      const node = createNode({ parent, kind: "list", level: 0, text, color: marker.color, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, imgSide: marker.imgSide, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, frame: marker.frame, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, progress: marker.progress, numbered: marker.num, numStyle: marker.numStyle, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, bullet: tok.bullet, blockId, foldId });
+      const node = createNode({ parent, kind: "list", level: 0, text, color: marker.color, borderColor: marker.borderColor, borderWidth: marker.borderWidth, borderStyle: marker.borderStyle, folded: marker.folded, box: marker.box, summary: marker.summary, width: marker.width, textScale: marker.textScale, imgSide: marker.imgSide, side: marker.side, layout: marker.layout, review: marker.review, reviewId: marker.reviewId, float: marker.float, frame: marker.frame, callout: marker.callout, calloutColor: marker.calloutColor, hidden: marker.hidden, table: marker.table, progress: marker.progress, numbered: marker.num, numStyle: marker.numStyle, anchor: marker.anchor, rels: marker.rels, xsummary: marker.xsummary, topicSpan: marker.summaryTopic, bullet: tok.bullet, blockId, foldId });
       if (/\S {2,}$/.test(tok.text)) node.hardBreak = true;
       // 父节点的子节点后面先来了一段文字、接着又来列表项：那段文字夹在两个列表项之间，是这一项的前置段落
       const pending = tailBuf.get(parent);

@@ -130,6 +130,9 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 | `red` `orange` `yellow` `green` `teal` `blue` `purple` `pink` `gray` | Node color, follows the theme and dark mode |
 | `none` | No background: the node is see-through and shows the canvas behind it. Leave the color out to get the theme's default color for that level |
 | `a3e5a2` (6- or 3-digit hex, no `#`) | Fixed color. No `#`, because Obsidian indexes `#a3e5a2` inside a comment as a tag; `#` is still accepted when reading |
+| `bc=blue` / `bc=3b82f6` | Node border color: a color name (darkened/lightened automatically for contrast in light/dark mode) or a 6- or 3-digit hex without `#` (`#` is accepted when reading); `none` is not accepted. Color alone defaults to a `1.5px` solid border |
+| `bw=2` | Node border width in pixels (0.5–4, up to two decimals; the menu offers 1, 1.5, 2, 3). Uses the default border color when `bc=` is omitted |
+| `bs=solid` / `bs=dashed` / `bs=none` | Node border style: solid, dashed or no border. `bs=none` is the canonical way to turn a border off; it suppresses both the theme's border and any PDF++ outline, and omits `bc=` and `bw=` |
 | `fold` | Collapsed: children are hidden until opened |
 | `w=240` | Fixed width in pixels (60–4000); text wraps |
 | `fs=1.15` | Text size of this node, as a multiple of the theme's size (0.5–3, up to two decimals); its children aren't affected. The menu offers 0.75, 0.85, 1.15 and 1.3 |

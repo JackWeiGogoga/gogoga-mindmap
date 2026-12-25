@@ -76,6 +76,12 @@ export interface MindNode {
   hardBreak?: boolean;
   /** 颜色名或 #hex，来自 %%red%% 这类标记 */
   color?: string;
+  /** 节点边框颜色：颜色名或 #hex（%%bc=red%% / %%bc=3b82f6%%），不接受 none */
+  borderColor?: string;
+  /** 节点边框粗细（px，0.5–4，%%bw=2%%）；默认 1.5 */
+  borderWidth?: number;
+  /** 节点边框线型（%%bs=solid|dashed|none%%）；none 为无边框（压掉主题自带边框和 PDF++ 外框） */
+  borderStyle?: BorderStyle;
   /** 折叠状态，用 %%fold%% 持久化 */
   folded: boolean;
   /** 外框：框住本节点及其后 span-1 个兄弟（连同各自的分支），用 %%box%% / %%box=3 "标题"%% 持久化 */
@@ -215,6 +221,20 @@ export const REL_ARROWS: RelArrow[] = ["end", "both", "none"];
 export type RelStroke = "dashed" | "solid";
 export const REL_STROKES: RelStroke[] = ["dashed", "solid"];
 
+export type BorderStyle = "solid" | "dashed" | "none";
+export const BORDER_STYLES: readonly BorderStyle[] = ["solid", "dashed", "none"];
+export const BORDER_WIDTHS = [1, 1.5, 2, 3] as const;
+export const BORDER_MIN_WIDTH = 0.5;
+export const BORDER_MAX_WIDTH = 4;
+export const DEFAULT_BORDER_WIDTH = 1.5;
+
+export function isBorderStyle(v: unknown): v is BorderStyle {
+  return typeof v === "string" && (BORDER_STYLES as readonly string[]).includes(v);
+}
+export function borderWidthOk(v: number): boolean {
+  return Number.isFinite(v) && v >= BORDER_MIN_WIDTH && v <= BORDER_MAX_WIDTH;
+}
+
 export interface FloatPos {
   x: number;
   y: number;
@@ -317,6 +337,9 @@ export function createNode(init: Partial<MindNode> & { parent: MindNode | null }
     lead: init.lead ?? "",
     hardBreak: init.hardBreak,
     color: init.color,
+    borderStyle: init.borderStyle,
+    borderColor: init.borderStyle === "none" ? undefined : init.borderColor,
+    borderWidth: init.borderStyle === "none" ? undefined : init.borderWidth,
     folded: init.folded ?? false,
     box: init.box,
     summary: init.summary,
@@ -1053,6 +1076,9 @@ export function cloneTree(node: MindNode, parent: MindNode | null = null): MindN
     lead: node.lead,
     hardBreak: node.hardBreak,
     color: node.color,
+    borderColor: node.borderColor,
+    borderWidth: node.borderWidth,
+    borderStyle: node.borderStyle,
     folded: node.folded,
     box: node.box && { ...node.box, ...cloneLinks(node.box) },
     summary: node.summary && { ...node.summary },

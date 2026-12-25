@@ -510,6 +510,15 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-node.has-level-text.is-underline { color: var(--mm-level); }
 /* PDF++ 标注颜色的外框（设置里）：用 outline，不占位置、不改排版，选中框照常 */
 .gg-mm-node.has-pdf-border { outline: 2px solid var(--mm-pdf-border); outline-offset: 0; }
+/* 节点自定义边框（bc= / bw= / bs=）：outline 不占盒模型、不改排版，导出 SVG/PNG/PDF 自动带出。
+   设了自定义边框或无边框（bs=none）时压掉主题自带的 border；隐藏节点保留自己的半透明虚线框 */
+.gg-mm-root .gg-mm-node:is(.has-border, .has-no-border) {
+  border: none;
+}
+.gg-mm-root .gg-mm-node.has-border:not(.is-hidden-node) {
+  outline: var(--mm-nb-w, 1.5px) var(--mm-nb-s, solid) var(--mm-nb-c, var(--mm-border-default));
+  outline-offset: 0;
+}
 
 .gg-mm-node[data-depth="1"] {
   --mm-node-link-color: var(--mm-main-link-color);
@@ -557,6 +566,13 @@ body { --gg-mm-styles-loaded: 1; }
 }
 .gg-mm-node.is-editing {
   box-shadow: 0 0 0 2px var(--mm-bg), 0 0 0 4px var(--mm-selection);
+}
+.gg-mm-node.has-border:not(.is-hidden-node):hover:not(.is-selected):not(.is-editing) {
+  box-shadow: 0 0 0 calc(var(--mm-nb-w, 1.5px) + 2px) color-mix(in srgb, var(--mm-selection) 40%, transparent);
+}
+.gg-mm-node.has-border:not(.is-hidden-node).is-selected,
+.gg-mm-node.has-border:not(.is-hidden-node).is-editing {
+  box-shadow: 0 0 0 calc(var(--mm-nb-w, 1.5px) + 1.5px) var(--mm-bg), 0 0 0 calc(var(--mm-nb-w, 1.5px) + 3.5px) var(--mm-selection);
 }
 
 .mm-label {
@@ -766,7 +782,8 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-root .mm-quick-row button.mm-quick-toggle.is-on::after { left: 16px; }
 /* 画布背景：只列适合当底色的颜色，其他颜色用「自定义…」 */
 .mm-bg-palette .mm-palette-grid { display: none; }
-.mm-bg-palette .mm-palette-swatch.is-current { outline: 2px solid var(--interactive-accent, #7b6cd9); outline-offset: 1px; }
+.mm-bg-palette .mm-palette-swatch.is-current,
+.mm-border-palette .mm-palette-swatch.is-current { outline: 2px solid var(--interactive-accent, #7b6cd9); outline-offset: 1px; }
 /* 别写成「div + div」：最右一段是裸标签的相邻兄弟规则会配到画布里每个节点，之后每拆一个节点浏览器都把整张图的样式重算一遍
    （5000 个节点的框图平移每帧 80 多毫秒都花在这上面）。画布里用到的规则，+、~ 右边都要带类名 */
 .mm-tool-settings-common { margin-top: 10px; }
@@ -792,6 +809,98 @@ body { --gg-mm-styles-loaded: 1; }
 @media (pointer: coarse) {
   .gg-mm-root .mm-size-menu button.mm-size-chip { width: 40px; height: 40px; }
 }
+/* 节点边框按钮色条 + 紧凑面板（浮动工具栏可选按钮，默认关闭） */
+.mm-nodebar .mm-tool[data-tool="nodeBorder"].has-border-color .mm-nb-bar { stroke: var(--mm-nb-btn-color); }
+.mm-palette.mm-border-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 244px;
+  padding: 8px 10px;
+}
+.mm-border-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mm-border-row.is-mode { gap: 6px; }
+.mm-border-row.is-colors { align-items: flex-start; }
+.mm-border-label {
+  flex: none;
+  width: 32px;
+  font-size: 12px;
+  color: var(--text-muted, #888);
+  line-height: 24px;
+}
+.mm-border-chips {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+.gg-mm-root .mm-border-menu button.mm-border-chip {
+  all: unset;
+  box-sizing: border-box;
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-normal, #1f1f1f);
+  background: var(--background-modifier-hover, rgba(0, 0, 0, 0.04));
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gg-mm-root .mm-border-menu button.mm-border-chip:hover {
+  background: var(--background-modifier-hover, rgba(0, 0, 0, 0.09));
+}
+.gg-mm-root .mm-border-menu button.mm-border-chip:focus-visible {
+  outline: 2px solid var(--interactive-accent, #7b6cd9);
+}
+.gg-mm-root .mm-border-menu button.mm-border-chip.is-current {
+  box-shadow: inset 0 0 0 1.5px var(--interactive-accent, #7b6cd9);
+  color: var(--interactive-accent, #7b6cd9);
+  background: color-mix(in srgb, var(--interactive-accent, #7b6cd9) 10%, transparent);
+}
+.mm-border-line {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 1.5px solid currentColor;
+}
+.mm-border-line.is-dashed { border-top-style: dashed; }
+.mm-border-swatches {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding-top: 2px;
+}
+.mm-border-menu .mm-palette-swatch.is-current {
+  outline: 2px solid var(--interactive-accent, #7b6cd9);
+  outline-offset: 1px;
+}
+.gg-mm-root .mm-border-menu button.mm-border-more {
+  all: unset;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 12px;
+  letter-spacing: 1px;
+  line-height: 20px;
+  color: var(--text-muted, #888);
+  cursor: pointer;
+}
+.gg-mm-root .mm-border-menu button.mm-border-more:hover {
+  background: var(--background-modifier-hover, rgba(0, 0, 0, 0.06));
+  color: var(--text-normal, #1f1f1f);
+}
 /* 格式栏「拆分」的下拉：一列拆分方式 */
 .mm-palette.mm-split-menu { width: auto; min-width: 200px; padding: 4px; }
 .mm-palette.mm-split-menu button.mm-split-item { all: unset; background: transparent; box-shadow: none; box-sizing: border-box; display: block; width: 100%; padding: 6px 10px; border-radius: 6px; font-size: 13px; color: var(--text-normal, #1f1f1f); cursor: pointer; white-space: nowrap; }
@@ -811,6 +920,16 @@ body { --gg-mm-styles-loaded: 1; }
   --mm-c-purple: var(--gg-mm-if-light, #d4b5f5) var(--gg-mm-if-dark, #5a3e82);
   --mm-c-pink: var(--gg-mm-if-light, #f8b8da) var(--gg-mm-if-dark, #7a3860);
   --mm-c-gray: var(--gg-mm-if-light, #dcdce2) var(--gg-mm-if-dark, #45454e);
+  --mm-bc-red: var(--gg-mm-if-light, #e03e3e) var(--gg-mm-if-dark, #f07070);
+  --mm-bc-orange: var(--gg-mm-if-light, #d97706) var(--gg-mm-if-dark, #ff9f43);
+  --mm-bc-yellow: var(--gg-mm-if-light, #b88200) var(--gg-mm-if-dark, #f5c842);
+  --mm-bc-green: var(--gg-mm-if-light, #1f9d55) var(--gg-mm-if-dark, #51cf66);
+  --mm-bc-teal: var(--gg-mm-if-light, #0ca678) var(--gg-mm-if-dark, #38d9a9);
+  --mm-bc-blue: var(--gg-mm-if-light, #2f80ed) var(--gg-mm-if-dark, #60a5fa);
+  --mm-bc-purple: var(--gg-mm-if-light, #7048e8) var(--gg-mm-if-dark, #b197fc);
+  --mm-bc-pink: var(--gg-mm-if-light, #d6336c) var(--gg-mm-if-dark, #f472b6);
+  --mm-bc-gray: var(--gg-mm-if-light, #868e96) var(--gg-mm-if-dark, #9aa0a6);
+  --mm-border-default: var(--mm-bc-gray);
 }
 .mm-palette.mm-settings-palette { position: fixed; z-index: var(--layer-menu, 65); }
 .setting-item-control.mm-color-list-ctl { flex: 1 1 auto; max-width: 420px; flex-direction: column; align-items: flex-end; gap: 6px; }
@@ -967,7 +1086,8 @@ body { --gg-mm-styles-loaded: 1; }
   padding: 2px 6px 5px;
 }
 .gg-mm-node.is-underline.is-selected,
-.gg-mm-node.is-underline.is-editing {
+.gg-mm-node.is-underline.is-editing,
+.gg-mm-node.is-underline.has-border:not(.is-hidden-node) {
   border-radius: 4px;
 }
 
@@ -986,7 +1106,12 @@ body { --gg-mm-styles-loaded: 1; }
 /* 选中、悬停的格子浮到邻格上面，选中框不被盖住 */
 .gg-mm-root .gg-mm-node.is-cell:hover,
 .gg-mm-root .gg-mm-node.is-cell.is-selected,
-.gg-mm-root .gg-mm-node.is-cell.is-editing { z-index: 1; }
+.gg-mm-root .gg-mm-node.is-cell.is-editing { z-index: 2; }
+.gg-mm-root .gg-mm-node.is-cell:not([data-panel]):not(.is-note-card).has-border:not(.is-hidden-node) {
+  outline: var(--mm-nb-w, 1.5px) var(--mm-nb-s, solid) var(--mm-nb-c, var(--mm-border-default));
+  outline-offset: -1px;
+  z-index: 1;
+}
 /* 折叠按钮压在格子朝子节点那条边线的正中，没有短线 */
 .gg-mm-node.is-cell:where(:not(.is-note-card)) .mm-toggle { --mm-toggle-off: -8px; top: 50%; }
 .gg-mm-node.is-cell:where(:not(.is-note-card)) .mm-toggle::before { display: none; }
@@ -1030,7 +1155,7 @@ body { --gg-mm-styles-loaded: 1; }
   .gg-mm-root .gg-mm-node[data-panel="card"].has-level-text:not(.has-color) { color: oklch(from var(--mm-level) var(--mm-card-text-l) min(c, var(--mm-card-text-c)) h) !important; }
 }
 .gg-mm-root .gg-mm-node[data-panel].has-table { padding-left: 6px; padding-right: 6px; }
-.gg-mm-root .gg-mm-node.is-cell[data-panel]:not(.has-pdf-border):not(.is-hidden-node) {
+.gg-mm-root .gg-mm-node.is-cell[data-panel]:not(.has-pdf-border):not(.has-border):not(.has-no-border):not(.is-hidden-node) {
   outline: 1px solid var(--mm-card-bg);
   outline-offset: -1px;
 }
@@ -1056,7 +1181,7 @@ body { --gg-mm-styles-loaded: 1; }
 }
 .gg-mm-root .mm-note-card:is(.is-panel-note, .is-frame-note) .mm-note-card-fold { background: var(--mm-card-body); }
 /* 不填充的卡片：边线用中性的浅灰，和备注之间留一条线 */
-.gg-mm-root .gg-mm-node.is-cell[data-panel].is-card-nofill:not(.has-pdf-border):not(.is-hidden-node) { outline-color: color-mix(in srgb, var(--mm-line) 40%, transparent); }
+.gg-mm-root .gg-mm-node.is-cell[data-panel].is-card-nofill:not(.has-pdf-border):not(.has-border):not(.has-no-border):not(.is-hidden-node) { outline-color: color-mix(in srgb, var(--mm-line) 40%, transparent); }
 .gg-mm-root .mm-note-card.is-panel-note.is-card-nofill { border-color: color-mix(in srgb, var(--mm-line) 40%, transparent); }
 /* 别的结构里标题和展开的备注连成的卡片（设置「展开的备注」）：样式就是上面框图的卡片，这里只补不同的地方。
    自定义主题按层级写的圆角、最大宽度优先级更高，会把标题条变窄、和备注之间露出缺口，所以带 !important；
@@ -1067,9 +1192,11 @@ body { --gg-mm-styles-loaded: 1; }
 }
 /* 中心主题：标题照旧是实心主色、主题自己的边框和圆角，只是下面两个角改直、接上备注 */
 .gg-mm-root .gg-mm-node.is-cell.is-note-card[data-depth="0"]:not([data-panel]) {
-  border: var(--mm-root-border);
   outline: none;
   border-radius: var(--mm-root-radius) var(--mm-root-radius) 0 0 !important;
+}
+.gg-mm-root .gg-mm-node.is-cell.is-note-card[data-depth="0"]:not([data-panel]):not(.has-border):not(.has-no-border) {
+  border: var(--mm-root-border);
 }
 /* 框图叶卡片收起备注后用节点的 PDF++ 外框，表格格子仍用格线。 */
 .gg-mm-root .gg-mm-node.is-cell[data-panel="card"].has-pdf-border:not(.has-panel-note, .is-hidden-node) {
@@ -1091,6 +1218,31 @@ body { --gg-mm-styles-loaded: 1; }
   pointer-events: none;
 }
 .mm-note-card.is-panel-note > .mm-note-pdf-outline.is-center {
+  border-top-left-radius: var(--mm-root-radius);
+  border-top-right-radius: var(--mm-root-radius);
+}
+.gg-mm-root .gg-mm-node.is-cell[data-panel="card"].has-border:not(.has-panel-note, .is-hidden-node) {
+  outline: var(--mm-nb-w, 1.5px) var(--mm-nb-s, solid) var(--mm-nb-c, var(--mm-border-default));
+  outline-offset: 0;
+}
+.gg-mm-root .gg-mm-node.is-cell[data-panel].has-no-border:not(.is-hidden-node) {
+  outline: none;
+}
+/* 拼合卡片：节点自定义边框画在整张卡片外圈，标题不单独描接缝 */
+.gg-mm-root .gg-mm-node.is-cell:is(.has-border, .has-no-border):is(.is-note-card, [data-panel="card"].has-panel-note):not(.is-hidden-node) {
+  outline: none;
+}
+.mm-note-card.is-panel-note > .mm-note-border-outline {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: -1px;
+  outline: var(--mm-nb-w, 1.5px) var(--mm-nb-s, solid) var(--mm-nb-c, var(--mm-border-default));
+  outline-offset: 0;
+  border-radius: 6px;
+  pointer-events: none;
+}
+.mm-note-card.is-panel-note > .mm-note-border-outline.is-center {
   border-top-left-radius: var(--mm-root-radius);
   border-top-right-radius: var(--mm-root-radius);
 }
@@ -2494,6 +2646,7 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 .gg-mm-root[data-theme="business"] {
   --mm-card-accent: var(--mm-main-bg);
   --mm-line: var(--gg-mm-if-light, #64748b) var(--gg-mm-if-dark, #7d8da3);
+  --mm-border-default: var(--gg-mm-if-light, #64748b) var(--gg-mm-if-dark, #94a3b8);
   --mm-root-bg: var(--gg-mm-if-light, #1e3a5f) var(--gg-mm-if-dark, #24405f);
   --mm-root-fg: #ffffff;
   --mm-main-bg: var(--gg-mm-if-light, #2b6cb0) var(--gg-mm-if-dark, #2c5282);
@@ -2516,6 +2669,7 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 /* ---------- 暖阳：橙调，大圆角 ---------- */
 .gg-mm-root[data-theme="warm"] {
   --mm-line: var(--gg-mm-if-light, #a3714f) var(--gg-mm-if-dark, #c08d6a);
+  --mm-border-default: var(--gg-mm-if-light, #a3714f) var(--gg-mm-if-dark, #c08d6a);
   --mm-root-bg: var(--gg-mm-if-light, #c2410c) var(--gg-mm-if-dark, #9a3412);
   --mm-root-fg: #fff7ed;
   --mm-main-bg: var(--gg-mm-if-light, #fed7aa) var(--gg-mm-if-dark, #57320f);
@@ -2560,6 +2714,7 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 /* ---------- 森林：绿调分支 ---------- */
 .gg-mm-root[data-theme="forest"] {
   --mm-line: var(--gg-mm-if-light, #4d7c0f) var(--gg-mm-if-dark, #7aa04a);
+  --mm-border-default: var(--gg-mm-if-light, #4d7c0f) var(--gg-mm-if-dark, #7aa04a);
   --mm-root-bg: var(--gg-mm-if-light, #14532d) var(--gg-mm-if-dark, #1a4d33);
   --mm-root-fg: #ecfdf5;
   --mm-node-bg: var(--gg-mm-if-light, #f0fdf4) var(--gg-mm-if-dark, #1f2c22);

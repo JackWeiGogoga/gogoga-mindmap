@@ -64,6 +64,7 @@ One `%%…%%` comment per node holds all its markers, separated by spaces, for e
 |---|---|
 | `red` `orange` `yellow` `green` `teal` `blue` `purple` `pink` `gray`, or a hex color without `#` like `a3e5a2` | Node color |
 | `none` | No background (transparent node). Omit the color for the theme's default |
+| `bc=blue` / `bc=3b82f6`, `bw=2`, `bs=solid` / `bs=dashed` / `bs=none` | Node border: color (name or hex without `#`, `none` not accepted), width in px (0.5–4; default 1.5), and style (`solid`, `dashed`, or `none`). `bs=none` removes the theme border and PDF++ outline and omits `bc=`/`bw=` |
 | `fold` | Collapsed: children are hidden until clicked |
 | `num` | Number this node's children (1. 2. 3.). Only needed when the children are headings; list children are numbered by writing them as an ordered list |
 | `num=A` | Number the children in a style: `1`, `A` (A. B. C.), `a`, `I` (I. II. III.), `i`, or `1.1` (hierarchical 1 / 1.1 / 1.1.1 through every level below). Case matters. List children are still written as an ordered list `1.` `2.` `3.`; the style is only this marker on the parent |
