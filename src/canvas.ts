@@ -7,7 +7,20 @@ import { imagePosOf, layoutImageSide, withImagePos, type ImagePos } from "./img-
 import { boxGap, dragEdgePath, dropLink, nearReach } from "./drop-near";
 import { childSide, dropSlot, nodeZone, slotGaps } from "./drop-slot";
 import { anchorMap, crossCovered, crossProblem, ownerStructure, type PlacedCross } from "./cross-summary";
-import { DEFAULT_SUMMARY_RANGE_STYLE, rangeZoomScale, resolveRangeEnds, summaryFrameBounds, type SummaryRangeStyle } from "./summary-range";
+import {
+  DEFAULT_SUMMARY_RANGE_STYLE,
+  liveRangeRect,
+  pickCrossTarget,
+  pickSiblingIndex,
+  rangeZoomScale,
+  resolveRangeEnds,
+  SUMMARY_FRAME_PAD,
+  summaryFrameBounds,
+  unionBounds,
+  type CrossCandidate,
+  type SiblingSlot,
+  type SummaryRangeStyle,
+} from "./summary-range";
 import { tablePan } from "./table-pan";
 import { BAR_MARGIN, dragBar, fromFraction, inBarZone, nearestEdge, toFraction } from "./bar-drag";
 import { SETTLE_STEP, settleWatch } from "./settle";
@@ -392,6 +405,11 @@ export interface DroppedFile {
 
 /** 手机键盘上方的工具条：在主界面里，但点它不算离开脑图 */
 const MOBILE_BARS = ".mobile-toolbar, .mobile-navbar";
+
+export interface ActiveGroupPath {
+  kind: "box" | "summary" | "cross";
+  path: string;
+}
 
 export interface CanvasOptions {
   /** 现在是不是在操作这张脑图：同一个窗口里别的标签页是活动页时返回 false，按键和粘贴就不归画布。不给就总是归画布 */
@@ -1082,6 +1100,17 @@ export class MindMapCanvas {
   /** 外框 / 概要两端的范围手柄（池子按序号复用） */
   private rangeHandles: HTMLElement[] = [];
   private rangeHandleInfo = new WeakMap<HTMLElement, { kind: GroupKind; start: MindNode; end: "start" | "end"; span: number }>();
+  /** 拖动期间的实时预览状态（松手即清空并做轻吸合） */
+  private rangePreview: {
+    kind: GroupKind;
+    start: MindNode;
+    rect: Bounds;
+    handlePos: { x: number; y: number };
+    end: "start" | "end";
+    horizontal: boolean;
+  } | null = null;
+  private rangeSnapTimer = 0;
+  private pendingActiveGroup: ActiveGroupPath | null = null;
   /** 范围选框模式下的概要细选框（挂在 overlay 层，天然排除出导出） */
   private summaryFrames: HTMLElement[] = [];
   /** 鼠标停在哪个概要 / 外框上：它的范围手柄跟着显示 */
@@ -1492,6 +1521,21 @@ export class MindMapCanvas {
     const focusPath = this.focusRoot ? pathOf(this.focusRoot) : null;
     const relFrom = this.relFrom;
     const relPath = relFrom ? pathOf(relFrom.node) : null;
+    const groupEndPath = (n: MindNode, kind: GroupKind): string | null => {
+      const [, to] = groupRange(n, kind);
+      const endNode = n.parent?.children[to];
+      return endNode ? pathOf(endNode) : null;
+    };
+    const activeGroupSnap = this.activeGroup
+      ? { path: pathOf(this.activeGroup), endPath: groupEndPath(this.activeGroup, this.activeKind), kind: this.activeKind }
+      : null;
+    const hoverGroupSnap = this.hoverGroup
+      ? { path: pathOf(this.hoverGroup), endPath: groupEndPath(this.hoverGroup, this.hoverGroupKind), kind: this.hoverGroupKind }
+      : null;
+    const activeXPath = this.activeX ? pathOf(this.activeX) : null;
+    const hoverXPath = this.hoverX ? pathOf(this.hoverX) : null;
+    const hoverXNowPath = this.hoverXNow ? pathOf(this.hoverXNow) : null;
+    const topicEndPath = this.primary && isSummaryTopic(this.primary) && this.primary.topicOf ? groupEndPath(this.primary.topicOf, "summary") : null;
     this.doc = doc;
     this.boxAnchors = this.boxAnchorIds();
     // 连线连到一半：起点换成新文档里的同一个节点，没有了就取消（不然连好的线存不进去）
@@ -1508,6 +1552,41 @@ export class MindMapCanvas {
     this.selected = new Set(paths.map((p) => findByPath(doc.root, p)).filter((n): n is MindNode => !!n));
     this.primary = primaryPath !== null ? findByPath(doc.root, primaryPath) : null;
     if (this.primary && !this.selected.has(this.primary)) this.primary = null;
+    const groupSibs = (parent: MindNode) => (!parent.parent ? parent.children.filter((c) => !c.float) : parent.children);
+    if (topicEndPath !== null && !this.primary) {
+      const endNode = findByPath(doc.root, topicEndPath);
+      const cov = endNode?.parent ? summaryGroups(groupSibs(endNode.parent)).get(endNode.id) : undefined;
+      if (cov?.summary?.topic) {
+        this.selected = new Set([cov.summary.topic]);
+        this.primary = cov.summary.topic;
+      }
+    }
+    const resolveGroup = (snap: { path: string; endPath: string | null; kind: GroupKind } | null): MindNode | null => {
+      if (!snap) return null;
+      const direct = findByPath(doc.root, snap.path);
+      if (direct && (snap.kind === "summary" ? !!direct.summary : this.hasBox(direct))) return direct;
+      if (snap.endPath !== null) {
+        const endNode = findByPath(doc.root, snap.endPath);
+        if (endNode?.parent) {
+          const sibs = groupSibs(endNode.parent);
+          const cov = (snap.kind === "summary" ? summaryGroups(sibs) : boxGroups(sibs)).get(endNode.id);
+          if (cov) return cov;
+        }
+      }
+      return null;
+    };
+    const resolveCross = (p: string | null): MindNode | null => {
+      if (p === null) return null;
+      const n = findByPath(doc.root, p);
+      return n?.xsummary ? n : null;
+    };
+    this.activeGroup = resolveGroup(activeGroupSnap);
+    if (this.activeGroup && activeGroupSnap) this.activeKind = activeGroupSnap.kind;
+    this.hoverGroup = resolveGroup(hoverGroupSnap);
+    if (this.hoverGroup && hoverGroupSnap) this.hoverGroupKind = hoverGroupSnap.kind;
+    this.activeX = resolveCross(activeXPath);
+    this.hoverX = resolveCross(hoverXPath);
+    this.hoverXNow = resolveCross(hoverXNowPath);
     this.render();
     if (this.search) this.runSearch(this.search.input.value, false);
     // 第一次打开：重启时可能在样式、字体还没就绪时就排了版，过一会儿核对一下尺寸
@@ -1769,6 +1848,29 @@ export class MindMapCanvas {
 
   getSelectedPath(): string | null {
     return this.primary ? pathOf(this.primary) : null;
+  }
+
+  getActiveGroupPath(): ActiveGroupPath | null {
+    if (this.activeGroup) return { kind: this.activeKind, path: pathOf(this.activeGroup) };
+    if (this.activeX) return { kind: "cross", path: pathOf(this.activeX) };
+    return null;
+  }
+
+  restoreActiveGroup(state: ActiveGroupPath | null): void {
+    if (!state) return;
+    if (!this.doc || !this.layout) {
+      this.pendingActiveGroup = state;
+      return;
+    }
+    const node = findByPath(this.doc.root, state.path);
+    if (!node) return;
+    if (!this.nodeById.has(node.id)) {
+      this.pendingActiveGroup = state;
+      return;
+    }
+    if (state.kind === "cross" && node.xsummary) this.activateCross(node);
+    else if (state.kind === "summary" && node.summary) this.activateGroup(node, "summary");
+    else if (state.kind === "box" && this.hasBox(node)) this.activateGroup(node, "box");
   }
 
   /** 正在恢复以前的选中，不是用户点的：分屏联动不让旁边的笔记跟着跳 */
@@ -2340,6 +2442,7 @@ export class MindMapCanvas {
     if (this.retryTimer !== null) window.clearTimeout(this.retryTimer);
     if (this.notifyTimer !== null) window.clearTimeout(this.notifyTimer);
     if (this.reflowTimer !== null) window.clearTimeout(this.reflowTimer);
+    this.clearRangeSnap();
     this.cancelTapCenter();
     this.clearViewAnchor();
     this.stopPanAnim();
@@ -2524,6 +2627,11 @@ export class MindMapCanvas {
       const path = this.pendingSelectPath;
       this.pendingSelectPath = null;
       this.selectPath(path);
+    }
+    if (this.pendingActiveGroup !== null) {
+      const ag = this.pendingActiveGroup;
+      this.pendingActiveGroup = null;
+      this.restoreActiveGroup(ag);
     }
     if (this.pendingReveal !== null && this.layout) {
       const path = this.pendingReveal;
@@ -5398,6 +5506,106 @@ export class MindMapCanvas {
     for (const rect of this.boxRects) rect.classList.toggle("is-active", !!activeBox && rect.dataset.start === activeBox.id && rect.style.display !== "none");
     this.syncSummaryFrames();
     this.syncRangeZoom();
+    this.applyRangePreview();
+  }
+
+  private clearRangeSnap(): void {
+    if (this.rangeSnapTimer) {
+      window.clearTimeout(this.rangeSnapTimer);
+      this.rangeSnapTimer = 0;
+    }
+    for (const el of this.summaryFrames) el.classList.remove("is-snapping");
+    for (const el of this.rangeHandles) el.classList.remove("is-snapping");
+  }
+
+  private triggerRangeSnap(): void {
+    this.clearRangeSnap();
+    for (const el of this.summaryFrames) if (el.style.display !== "none") el.classList.add("is-snapping");
+    for (const el of this.rangeHandles) if (el.classList.contains("is-active") && el.style.display !== "none") el.classList.add("is-snapping");
+    this.rangeSnapTimer = window.setTimeout(() => this.clearRangeSnap(), 160);
+  }
+
+  /** 将拖动期的实时预览应用到被拖手柄及对应选框/括弧/外框（零闪动覆盖吸附态） */
+  private applyRangePreview(): void {
+    const pv = this.rangePreview;
+    if (!pv) {
+      for (const el of this.rangeHandles) el.classList.remove("is-dragging");
+      for (const el of this.summaryFrames) el.classList.remove("is-dragging");
+      return;
+    }
+    for (const el of this.rangeHandles) {
+      const info = this.rangeHandleInfo.get(el);
+      const hit = !!info && info.kind === pv.kind && info.start === pv.start && info.end === pv.end && el.style.display !== "none";
+      el.classList.toggle("is-dragging", hit);
+      if (hit) el.setCssStyles({ left: `${round2(pv.handlePos.x)}px`, top: `${round2(pv.handlePos.y)}px` });
+    }
+    if (pv.kind === "summary") {
+      if (this.isSummaryFrameMode()) {
+        const segs = this.layout?.summaries.filter((sm) => sm.start === pv.start) ?? [];
+        const frameEl = this.summaryFrames[0];
+        if (segs.length === 1 && frameEl && frameEl.style.display !== "none") {
+          frameEl.classList.add("is-dragging");
+          frameEl.setCssStyles({
+            left: `${round2(pv.rect.x)}px`,
+            top: `${round2(pv.rect.y)}px`,
+            width: `${round2(pv.rect.w)}px`,
+            height: `${round2(pv.rect.h)}px`,
+          });
+        }
+      } else if (this.layout) {
+        const hits = this.layout.summaries.filter((sm) => sm.start === pv.start);
+        if (hits.length === 1) {
+          const idx = this.layout.summaries.indexOf(hits[0]);
+          const path = this.summaryPaths[idx];
+          if (path && path.style.display !== "none") {
+            const d = MindMapCanvas.bracePath({ brace: pv.rect, side: hits[0].side });
+            if (path.getAttribute("d") !== d) path.setAttribute("d", d);
+          }
+        }
+      }
+    } else if (pv.kind === "box" && this.layout) {
+      const hits = this.layout.boxes.filter((bx) => !bx.frame && bx.start === pv.start);
+      if (hits.length === 1) {
+        const idx = this.layout.boxes.indexOf(hits[0]);
+        const rect = this.boxRects[idx];
+        if (rect && rect.style.display !== "none") {
+          rect.setAttribute("x", String(round2(pv.rect.x)));
+          rect.setAttribute("y", String(round2(pv.rect.y)));
+          rect.setAttribute("width", String(round2(pv.rect.w)));
+          rect.setAttribute("height", String(round2(pv.rect.h)));
+        }
+      }
+    }
+  }
+
+  /** 拖动期轻量重排：仅变更普通范围时跳过全图 rebuild 与全量尺寸测量，大纲刷新推迟到松手 */
+  private reflowGroupRange(kind: GroupKind, oldStart: MindNode, newStart: MindNode): void {
+    if (!this.doc || !this.layout || !this.layoutArgs || this.naturalSizes.size !== this.els.size) {
+      this.render();
+      return;
+    }
+    if (kind === "summary" && newStart.summary?.topic) {
+      const topic = newStart.summary.topic;
+      const sibs = newStart.parent?.children ?? [newStart];
+      const [from, to] = groupRange(newStart, "summary");
+      const last = sibs[to] ?? sibs[from] ?? newStart;
+      if (topic.kind !== last.kind || topic.level !== last.level) {
+        this.render();
+        return;
+      }
+      fixTopics(this.doc.root);
+    }
+    if (kind === "summary" && !newStart.summary?.topic && oldStart !== newStart) {
+      const el = this.summaryLabels.get(oldStart.id);
+      if (el) {
+        this.summaryLabels.delete(oldStart.id);
+        this.summaryLabels.set(newStart.id, el);
+        this.summaryStart.set(el, newStart);
+      }
+    }
+    const base = this.focusRoot ?? this.doc.root;
+    this.layout = layoutMap(base, ...this.layoutArgs);
+    this.drawLayout();
   }
 
   private rangeDragging: MindNode | null = null;
@@ -5440,6 +5648,7 @@ export class MindMapCanvas {
     el.addEventListener("pointerdown", (ev) => {
       ev.stopPropagation();
       ev.preventDefault();
+      this.el.focus({ preventScroll: true });
       if (ev.button !== 0) return;
       const info = this.rangeHandleInfo.get(el);
       if (info && this.opts.editable) this.dragGroupRange(info, el.dataset.orient === "h");
@@ -5463,7 +5672,9 @@ export class MindMapCanvas {
    * 拖的时候实时重排，松手才写回；渲染会换掉手柄元素，所以监听挂在 document 上
    */
   private dragGroupRange(info: { kind: GroupKind; start: MindNode; end: "start" | "end" }, horizontal: boolean): void {
+    this.clearRangeSnap();
     if (this.editing) this.commitEdit();
+    this.closePopover();
     const kind = info.kind;
     let start = info.start;
     const sibs = start.parent?.children;
@@ -5472,27 +5683,30 @@ export class MindMapCanvas {
     const fixed = info.end === "start" ? to0 : from0;
     const { lo, hi } = groupLimits(start, kind);
     const doc = this.el.ownerDocument;
+    const win = this.el.win;
+    const hostRect = this.el.getBoundingClientRect();
+    const toWorldFast = (cx: number, cy: number) => ({
+      x: (cx - hostRect.left - this.tx) / this.k,
+      y: (cy - hostRect.top - this.ty) / this.k,
+    });
+    const initHandleEl = this.rangeHandles.find((el) => {
+      const h = this.rangeHandleInfo.get(el);
+      return !!h && h.kind === kind && h.start === start && h.end === info.end && el.style.display !== "none";
+    });
+    const initX = initHandleEl ? parseFloat(initHandleEl.style.left) || 0 : 0;
+    const initY = initHandleEl ? parseFloat(initHandleEl.style.top) || 0 : 0;
+    const anchorCross = horizontal ? initY : initX;
     let changed = false;
+    let moved = false;
+    let currentBest = info.end === "start" ? from0 : to0;
     this.rangeDragging = start;
     this.rangeDraggingKind = kind;
     const dragCls = horizontal ? "is-range-dragging-h" : "is-range-dragging";
     this.el.classList.add(dragCls);
-    const branchBounds = (node: MindNode): Bounds | null => {
-      let b: Bounds | null = null;
-      walkMap(node, (m) => {
-        const q = this.layout?.placed.get(m.id);
-        if (!q) return;
-        const p = outerBox(q);
-        if (!b) b = { x: p.x, y: p.y, w: p.w, h: p.h };
-        else {
-          const x = Math.min(b.x, p.x);
-          const y = Math.min(b.y, p.y);
-          b = { x, y, w: Math.max(b.x + b.w, p.x + p.w) - x, h: Math.max(b.y + b.h, p.y + p.h) - y };
-        }
-      });
-      return b;
-    };
-    // 概要的手柄拖出这一组兄弟、落到别的分支的节点上：变成跨级概要（另一头是不动的那个兄弟），拖回来再变回普通概要。
+    const frameMode = this.isSummaryFrameMode();
+    const gapMain = this.layoutGaps?.gapMain ?? DEFAULT_LAYOUT.gapMain;
+    const hysteresis = kind === "box" || !!start.summary?.topic ? 0.25 : 0.18;
+    // 概要的手柄拖出这一组兄弟、明确落到别的分支的节点上：变成跨级概要（另一头是不动的那个兄弟），拖回来再变回普通概要。
     // 带概要主题的、括住隐藏节点的不变（跨级概要存不下）
     const parent = start.parent!;
     const fixedNode = sibs[fixed];
@@ -5504,24 +5718,50 @@ export class MindMapCanvas {
     let wentCross = false;
     const order = new Map<MindNode, number>();
     if (orig && this.doc) walkMap(this.doc.root, (n) => order.set(n, order.size));
-    const pickCross = (wx: number, wy: number): MindNode | null => {
-      if (!orig) return null;
-      const okNode = (n: MindNode) =>
-        !!n.parent && n !== parent && !isAncestor(parent, n) && !isAncestor(n, parent) && !isSummaryTopic(n) && !this.crossWhy(fixedNode, n);
-      const placed = [...(this.layout?.placed.values() ?? [])];
-      for (const q of placed) if (wx >= q.x && wx <= q.x + q.w && wy >= q.y && wy <= q.y + q.h) return okNode(q.node) ? q.node : null;
-      let best: MindNode | null = null;
-      let bestD = 40 / this.k;
-      for (const q of placed) {
-        if (!okNode(q.node)) continue;
-        const d = Math.hypot(Math.max(q.x - wx, 0, wx - (q.x + q.w)), Math.max(q.y - wy, 0, wy - (q.y + q.h)));
-        if (d < bestD) {
-          bestD = d;
-          best = q.node;
-        }
+    const okNode = (n: MindNode) =>
+      !!n.parent && n !== parent && !isAncestor(parent, n) && !isAncestor(n, parent) && !isSummaryTopic(n) && !this.crossWhy(fixedNode, n);
+    let siblingSlots: SiblingSlot[] = [];
+    let siblingUnion: Bounds | null = null;
+    let crossCandidates: CrossCandidate<MindNode>[] = [];
+    const buildCaches = () => {
+      const layout = this.layout;
+      if (!layout) {
+        siblingSlots = [];
+        siblingUnion = null;
+        crossCandidates = [];
+        return;
       }
-      return best;
+      // 预先归集标注、备注与非自由主题外框，避免每帧全量扫描并对齐 layout.ts 的 sm.inner
+      const extras = new Map<string, Bounds[]>();
+      const pushExtra = (id: string, b: Bounds) => {
+        const arr = extras.get(id);
+        if (arr) arr.push(b);
+        else extras.set(id, [b]);
+      };
+      for (const c of layout.callouts) pushExtra(c.node.id, c);
+      for (const nt of layout.notes) pushExtra(nt.node.id, nt);
+      for (const bx of layout.boxes) if (!bx.frame) pushExtra(bx.start.id, bx);
+      const fullBranchBounds = (node: MindNode): Bounds | null => {
+        const list: Bounds[] = [];
+        walkMap(node, (m) => {
+          const q = layout.placed.get(m.id);
+          if (q) list.push(outerBox(q));
+          const ex = extras.get(m.id);
+          if (ex) list.push(...ex);
+        });
+        return unionBounds(list);
+      };
+      const slots: SiblingSlot[] = [];
+      for (let i = lo; i <= hi; i++) {
+        const b = fullBranchBounds(sibs[i]);
+        if (!b) continue;
+        slots.push({ index: i, bounds: b, side: layout.placed.get(sibs[i].id)?.side });
+      }
+      siblingSlots = slots;
+      siblingUnion = unionBounds(slots.map((s) => s.bounds));
+      crossCandidates = orig ? [...layout.placed.values()].map((q) => ({ node: q.node, box: { x: q.x, y: q.y, w: q.w, h: q.h }, ok: okNode(q.node) })) : [];
     };
+    buildCaches();
     /** 把正在拖的跨级概要撤掉（换目标或拖回兄弟里时） */
     const dropCross = () => {
       if (!cross) return;
@@ -5542,6 +5782,7 @@ export class MindMapCanvas {
       cross = n;
       xOwner = a;
       wentCross = true;
+      this.rangePreview = null;
       this.rangeDragging = null;
       this.activeGroup = null;
       window.clearTimeout(this.hoverTimer);
@@ -5550,70 +5791,158 @@ export class MindMapCanvas {
       this.activeX = a;
       return true;
     };
-    const move = (ev: PointerEvent) => {
-      const p = this.toWorld(ev.clientX, ev.clientY);
-      const xn = pickCross(p.x, p.y);
-      if (xn) {
-        if (xn !== cross && toCross(xn)) {
-          changed = true;
-          this.render();
+    const applyMove = (pt: { clientX: number; clientY: number }) => {
+      const p = toWorldFast(pt.clientX, pt.clientY);
+      if (orig) {
+        const xn = pickCrossTarget(crossCandidates, siblingUnion, p, horizontal, {
+          inCross: !!cross,
+          currentCross: cross,
+          gapMain,
+          zoom: this.k,
+        });
+        if (xn) {
+          this.rangePreview = null;
+          if (xn !== cross && toCross(xn)) {
+            changed = true;
+            this.render();
+            buildCaches();
+          }
+          return;
         }
-        return;
       }
+      const best = pickSiblingIndex(siblingSlots, p, horizontal, cross ? undefined : currentBest, hysteresis);
+      if (best < 0) return;
+      const [a, b] = [Math.min(best, fixed), Math.max(best, fixed)];
       if (cross) {
-        // 拖回这一组兄弟：变回普通概要，先只括住不动的那一个，下面再按指针伸开
+        // 拖回同父兄弟：直接按最终范围一次性切回普通概要，避免两次全量 render
         dropCross();
         this.xDragging = null;
         this.activeX = null;
-        start = fixedNode;
-        start.summary = { ...orig!, span: 1 };
+        start = sibs[a];
+        start.summary = { ...orig!, span: b - a + 1 };
         this.rangeDragging = start;
         this.rangeDraggingKind = "summary";
+        currentBest = best;
         changed = true;
         this.render();
-      }
-      let best = -1;
-      let bestD = Infinity;
-      for (let k = lo; k <= hi; k++) {
-        const b = branchBounds(sibs[k]);
-        if (!b) continue;
-        const dx = Math.max(b.x - p.x, 0, p.x - (b.x + b.w));
-        const dy = Math.max(b.y - p.y, 0, p.y - (b.y + b.h));
-        const d = Math.hypot(dx, dy);
-        if (d < bestD) {
-          bestD = d;
-          best = k;
+        buildCaches();
+      } else {
+        const [ca, cb] = groupRange(start, kind);
+        if (a !== ca || b !== cb) {
+          const prevStart = start;
+          start = setGroupRange(start, kind, a, b);
+          this.rangeDragging = start;
+          currentBest = best;
+          changed = true;
+          this.reflowGroupRange(kind, prevStart, start);
+          buildCaches();
         }
       }
-      if (best < 0) return;
-      const [a, b] = [Math.min(best, fixed), Math.max(best, fixed)];
-      const [ca, cb] = groupRange(start, kind);
-      if (a === ca && b === cb) return;
-      start = setGroupRange(start, kind, a, b);
-      this.rangeDragging = start;
-      changed = true;
-      this.render();
+      const fixedSlot = siblingSlots.find((s) => s.index === fixed);
+      let snappedRect: Bounds | null = null;
+      let segSide = horizontal ? "down" : "right";
+      let pad = 0;
+      if (kind === "summary") {
+        const segs = this.layout?.summaries.filter((sm) => sm.start === start) ?? [];
+        if (segs.length === 1) {
+          snappedRect = frameMode ? summaryFrameBounds(segs[0].inner) : segs[0].brace;
+          segSide = segs[0].side;
+          pad = frameMode ? SUMMARY_FRAME_PAD : 0;
+        }
+      } else {
+        const segs = this.layout?.boxes.filter((bx) => !bx.frame && bx.start === start) ?? [];
+        if (segs.length === 1) {
+          snappedRect = segs[0];
+          segSide = segs[0].side;
+          pad = BOX_PAD;
+        }
+      }
+      if (snappedRect && fixedSlot && siblingUnion && this.layout) {
+        const live = liveRangeRect(snappedRect, fixedSlot.bounds, siblingUnion, p, horizontal, pad);
+        const [curFrom, curTo] = groupRange(start, kind);
+        const ends = resolveRangeEnds(snappedRect, segSide, this.layout.placed.get(sibs[curFrom].id), this.layout.placed.get(sibs[curTo].id));
+        const startIsMin = horizontal ? ends.start.x <= ends.end.x : ends.start.y <= ends.end.y;
+        const activeLogicalEnd: "start" | "end" = live.activeEdge === "min" ? (startIsMin ? "start" : "end") : startIsMin ? "end" : "start";
+        let crossCoord: number;
+        if (kind === "summary" && !frameMode) {
+          crossCoord = horizontal ? live.rect.y + live.rect.h / 2 : live.rect.x + live.rect.w / 2;
+        } else {
+          const crossMin = horizontal ? live.rect.y : live.rect.x;
+          const crossMax = horizontal ? live.rect.y + live.rect.h : live.rect.x + live.rect.w;
+          crossCoord = crossMax - crossMin >= 12 ? Math.max(crossMin + 6, Math.min(crossMax - 6, anchorCross)) : (crossMin + crossMax) / 2;
+        }
+        const handlePos = horizontal ? { x: live.handleCoord, y: crossCoord } : { x: crossCoord, y: live.handleCoord };
+        this.rangePreview = { kind, start, rect: live.rect, handlePos, end: activeLogicalEnd, horizontal };
+        this.applyRangePreview();
+      } else {
+        this.rangePreview = null;
+      }
     };
-    const up = () => {
+    let rafId: number | null = null;
+    let pendingPt: { clientX: number; clientY: number } | null = null;
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerType === "mouse" && ev.buttons === 0) {
+        up(ev);
+        return;
+      }
+      moved = true;
+      pendingPt = { clientX: ev.clientX, clientY: ev.clientY };
+      if (rafId === null) {
+        rafId = win.requestAnimationFrame(() => {
+          rafId = null;
+          const pt = pendingPt;
+          pendingPt = null;
+          if (pt) applyMove(pt);
+        });
+      }
+    };
+    const up = (ev: PointerEvent) => {
       doc.removeEventListener("pointermove", move);
       doc.removeEventListener("pointerup", up);
       doc.removeEventListener("pointercancel", up);
+      if (rafId !== null) {
+        win.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (ev.type === "pointerup" && moved) {
+        const finalPt = pendingPt ?? { clientX: ev.clientX, clientY: ev.clientY };
+        pendingPt = null;
+        applyMove(finalPt);
+      } else {
+        pendingPt = null;
+      }
+      const hadPreview = !!this.rangePreview;
+      this.rangePreview = null;
       this.rangeDragging = null;
       this.el.classList.remove(dragCls);
+      if (hadPreview && this.layout) {
+        if (kind === "summary" && !frameMode) this.drawSummaries();
+        else if (kind === "box") this.drawBoxes();
+        this.triggerRangeSnap();
+      }
       if (cross) this.xDragging = null;
       else if (kind === "summary" && start.summary?.topic) {
+        window.clearTimeout(this.hoverTimer);
+        this.hoverGroup = null;
         this.activeGroup = null;
         if (this.selected.size !== 1 || !this.selected.has(start.summary.topic)) this.select(start.summary.topic);
       } else {
-        this.activeGroup = start;
-        this.activeKind = kind;
+        window.clearTimeout(this.hoverTimer);
+        this.hoverGroup = null;
+        this.activateGroup(start, kind);
       }
       if (wentCross) {
         this.pruneRels();
         this.render();
+      } else {
+        this.drawRangeHandles();
       }
-      this.syncRangeHandles();
-      if (changed) this.notify();
+      if (changed) {
+        this.scheduleMinimap();
+        this.positionNodebar();
+        this.opts.onRender?.();
+        this.notify();
+      }
     };
     doc.addEventListener("pointermove", move);
     doc.addEventListener("pointerup", up);
@@ -9632,6 +9961,27 @@ export class MindMapCanvas {
     // 横向时间轴里朝上长的主主题：折叠按钮在节点上面，工具栏放到按钮上方，不然盖住按钮点不到
     const toggle = this.layout?.placed.get(this.primary!.id)?.side === "up" ? this.els.get(this.primary!.id)?.querySelector(".mm-toggle") : null;
     if (toggle) above = Math.min(above, toggle.getBoundingClientRect().top - this.el.getBoundingClientRect().top);
+    // 选中概要主题时，避让该概要的范围手柄以免挡住拖动热区
+    const topicStart = this.selectedSummaryTopicStart();
+    const topicHandles =
+      topicStart && this.layout
+        ? this.rangeHandles
+            .filter((el) => {
+              const info = this.rangeHandleInfo.get(el);
+              return !!info && info.kind === "summary" && info.start === topicStart && el.style.display !== "none";
+            })
+            .map((el) => ({
+              sx: this.tx + (parseFloat(el.style.left) || 0) * this.k,
+              sy: this.ty + (parseFloat(el.style.top) || 0) * this.k,
+            }))
+        : [];
+    const hw = 16;
+    const hh = 12;
+    for (const h of topicHandles) {
+      if (h.sx + hw > left - 4 && h.sx - hw < left + bw + 4 && h.sy - hh <= above + 4) {
+        above = Math.min(above, h.sy - hh);
+      }
+    }
     // 下面：节点下方挂着展开的备注时放到备注下面，同样不盖住它
     const belowTop = () => {
       let below = r.y + r.height;
@@ -9640,6 +9990,11 @@ export class MindMapCanvas {
         const c = card.getBoundingClientRect();
         const host = this.el.getBoundingClientRect();
         if (c.top - host.top >= below - 1) below = Math.max(below, c.bottom - host.top);
+      }
+      for (const h of topicHandles) {
+        if (h.sx + hw > left - 4 && h.sx - hw < left + bw + 4 && h.sy + hh >= below - 4) {
+          below = Math.max(below, h.sy + hh);
+        }
       }
       return below + 10;
     };

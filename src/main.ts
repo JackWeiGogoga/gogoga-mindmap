@@ -78,7 +78,7 @@ import { NotePickerModal } from "./note-picker";
 import { BlockEditorModal } from "./block-editor";
 import { isStructure } from "./layout";
 import { History } from "./history";
-import { CanvasHost, type CanvasOptions, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, NUM_STYLE_IDS, NUM_STYLE_LABELS, redrawAllCanvases, refreshAllBars, refreshAllRecite, type ReciteOptions, refreshAllNodebars, repositionAllNodebars, restyleAllCanvases, setSpacingScale, syncAllToolbarAuto } from "./canvas";
+import { CanvasHost, type ActiveGroupPath, type CanvasOptions, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, NUM_STYLE_IDS, NUM_STYLE_LABELS, redrawAllCanvases, refreshAllBars, refreshAllRecite, type ReciteOptions, refreshAllNodebars, repositionAllNodebars, restyleAllCanvases, setSpacingScale, syncAllToolbarAuto } from "./canvas";
 import { NUM_STYLES } from "./model";
 import { fillTemplate, foldPlan, frontmatterValue, lineOfPath, parseMarkdown, parseNodeColors, pathAtLine, promoteRoot, RootRule, serializeMarkdown, setFrontmatterValue, withFrontmatter } from "./markdown";
 import { cleanColorNames, useColorNames } from "./color-names";
@@ -3127,6 +3127,7 @@ export default class MindMapPlugin extends Plugin {
         current = next;
         state.lastSource = next;
         state.selected = canvas.getSelectedPath();
+        state.activeGroup = canvas.getActiveGroupPath();
         state.view = canvas.getViewState();
         state.viewAuto = !canvas.hasUserView();
         // 写回后代码块会重画：接着用现在的视口，画面别跳
@@ -3279,6 +3280,7 @@ export default class MindMapPlugin extends Plugin {
       const resume = state.resumeChild?.source === normalized ? state.resumeChild : undefined;
       state.resumeChild = undefined;
       canvas.selectPath(resume?.parent ?? state.selected);
+      if (!resume && !state.selected && state.activeGroup) canvas.restoreActiveGroup(state.activeGroup);
       if (state.focused) {
         // 写回后 Obsidian 会把整个代码块重新渲染成新元素，旧画布上的焦点跟着没了；
         // 新元素挂进页面之后再把焦点给它（处理器跑的时候它可能还没进 DOM）
@@ -3301,6 +3303,7 @@ export default class MindMapPlugin extends Plugin {
       }
       child.register(() => {
         state.selected = canvas.getSelectedPath();
+        state.activeGroup = canvas.getActiveGroupPath();
         state.view = canvas.getViewState();
         state.viewAuto = !canvas.hasUserView();
         if (wrap.contains(wrap.ownerDocument.activeElement)) state.focused = true;
@@ -4302,6 +4305,7 @@ interface BlockState {
   /** 下一次重画是编辑写回引起的：接着用记下的视口 */
   keepView: boolean;
   selected: string | null;
+  activeGroup?: ActiveGroupPath | null;
   editable: boolean;
   /** 重新渲染前画布有焦点：新画布接着拿焦点，键盘操作不断 */
   focused: boolean;

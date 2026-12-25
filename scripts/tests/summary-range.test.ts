@@ -5,11 +5,18 @@ import { BRACE_W, DEFAULT_LAYOUT, layoutMap, SUMMARY_GAP, type Bounds, type Stru
 import { isSummaryTopic, setGroupRange, type MindNode } from "../../src/model";
 import {
   DEFAULT_SUMMARY_RANGE_STYLE,
+  liveRangeRect,
   normalizeSummaryRangeStyle,
+  pickCrossTarget,
+  pickSiblingIndex,
   rangeZoomScale,
   resolveRangeEnds,
+  SUMMARY_CROSS_KEEP_PAD,
   SUMMARY_FRAME_PAD,
   summaryFrameBounds,
+  unionBounds,
+  type CrossCandidate,
+  type SiblingSlot,
 } from "../../src/summary-range";
 
 const measure = (n: MindNode) => ({ w: 24 + [...n.text].length * 9, h: n.depth === 0 ? 52 : n.depth === 1 ? 34 : 28 });
@@ -229,4 +236,107 @@ test("思维导图跨左右两半的概要拆成两段，inner 各自对齐本�
       assert.ok(contains(sm.inner, res.placed.get(m.id)!));
     }
   }
+});
+
+test("pickSiblingIndex：宽窄子树交替双向不跳格、横向、双侧拆分与边界迟滞", () => {
+  // 宽 - 窄 - 宽 纵向布局，沿右侧 x=300 垂直拖动必须依次命中 0 -> 1 -> 2 -> 1 -> 0
+  const slots: SiblingSlot[] = [
+    { index: 0, bounds: { x: 100, y: 0, w: 220, h: 32 }, side: "right" },
+    { index: 1, bounds: { x: 100, y: 44, w: 48, h: 28 }, side: "right" },
+    { index: 2, bounds: { x: 100, y: 84, w: 220, h: 32 }, side: "right" },
+  ];
+  assert.equal(pickSiblingIndex(slots, { x: 300, y: 16 }, false), 0);
+  assert.equal(pickSiblingIndex(slots, { x: 300, y: 58 }, false), 1);
+  assert.equal(pickSiblingIndex(slots, { x: 300, y: 100 }, false), 2);
+  assert.equal(pickSiblingIndex(slots, { x: 300, y: 58 }, false, 2), 1);
+  assert.equal(pickSiblingIndex(slots, { x: 300, y: 16 }, false, 1), 0);
+
+  // 边界迟滞：刚越过目标边沿 2px 时保持当前兄弟，进入阈值后切换
+  assert.equal(pickSiblingIndex(slots, { x: 300, y: 46 }, false, 0, 0.2), 0);
+  assert.equal(pickSiblingIndex(slots, { x: 300, y: 52 }, false, 0, 0.2), 1);
+  assert.equal(pickSiblingIndex(slots, { x: 300, y: 70 }, false, 2, 0.2), 2);
+  assert.equal(pickSiblingIndex(slots, { x: 300, y: 64 }, false, 2, 0.2), 1);
+
+  // 横向组织结构图
+  const hSlots: SiblingSlot[] = [
+    { index: 0, bounds: { x: 0, y: 100, w: 80, h: 28 }, side: "down" },
+    { index: 1, bounds: { x: 104, y: 100, w: 50, h: 28 }, side: "down" },
+    { index: 2, bounds: { x: 178, y: 100, w: 90, h: 28 }, side: "down" },
+  ];
+  assert.equal(pickSiblingIndex(hSlots, { x: 128, y: 160 }, true), 1);
+  assert.equal(pickSiblingIndex(hSlots, { x: 220, y: 160 }, true), 2);
+
+  // 双侧拆分（mindmap 左右）先按交叉轴归属半边
+  const splitSlots: SiblingSlot[] = [
+    { index: 0, bounds: { x: 200, y: 10, w: 80, h: 28 }, side: "right" },
+    { index: 1, bounds: { x: 200, y: 60, w: 80, h: 28 }, side: "right" },
+    { index: 2, bounds: { x: -280, y: 10, w: 80, h: 28 }, side: "left" },
+    { index: 3, bounds: { x: -280, y: 60, w: 80, h: 28 }, side: "left" },
+  ];
+  assert.equal(pickSiblingIndex(splitSlots, { x: -240, y: 58 }, false), 3);
+  assert.equal(pickSiblingIndex(splitSlots, { x: 240, y: 15 }, false), 0);
+});
+
+test("pickCrossTarget：同父容差、深层间隙防误升与跨分支进出迟滞", () => {
+  const sibUnion = unionBounds([
+    { x: 100, y: 100, w: 80, h: 28 },
+    { x: 100, y: 140, w: 80, h: 28 },
+  ])!;
+  const cands: CrossCandidate<string>[] = [
+    { node: "cousin-down", box: { x: 100, y: 180, w: 80, h: 28 }, ok: true },
+    { node: "cousin-far", box: { x: 100, y: 240, w: 80, h: 28 }, ok: true },
+    { node: "blocked", box: { x: 220, y: 140, w: 80, h: 28 }, ok: false },
+  ];
+  const baseOpts = { inCross: false, currentCross: null, gapMain: 40, zoom: 0.8 };
+
+  // 选框下沿 +4px / 上沿 -4px 绝不误升跨分支
+  assert.equal(pickCrossTarget(cands, sibUnion, { x: 140, y: 172 }, false, baseOpts), null);
+  assert.equal(pickCrossTarget(cands, sibUnion, { x: 140, y: 96 }, false, baseOpts), null);
+  // 深层分支 12px 间隙轻动 2px 绝不误升跨分支
+  assert.equal(pickCrossTarget(cands, sibUnion, { x: 140, y: 174 }, false, { ...baseOpts, gapMain: 12 }), null);
+  assert.ok(SUMMARY_CROSS_KEEP_PAD >= 12);
+
+  // 明确落入其他分支节点矩形内部命中
+  assert.equal(pickCrossTarget(cands, sibUnion, { x: 140, y: 190 }, false, baseOpts), "cousin-down");
+  // 不可做跨分支的目标节点返回 null
+  assert.equal(pickCrossTarget(cands, sibUnion, { x: 250, y: 150 }, false, baseOpts), null);
+  // 已进入跨分支后经过间隙保持黏性，不闪烁退回
+  assert.equal(
+    pickCrossTarget(cands, sibUnion, { x: 140, y: 222 }, false, { inCross: true, currentCross: "cousin-down", gapMain: 40, zoom: 1 }),
+    "cousin-down",
+  );
+  // 回到同父兄弟带内（+SUMMARY_FRAME_PAD）退出跨分支
+  assert.equal(
+    pickCrossTarget(cands, sibUnion, { x: 140, y: 170 }, false, { inCross: true, currentCross: "cousin-down", gapMain: 40, zoom: 1 }),
+    null,
+  );
+});
+
+test("liveRangeRect：实时拉伸夹紧、反转与横向模式", () => {
+  const snapped: Bounds = { x: 96, y: 96, w: 88, h: 76 };
+  const fixed: Bounds = { x: 100, y: 100, w: 80, h: 28 };
+  const limit: Bounds = { x: 100, y: 40, w: 80, h: 200 };
+
+  // 向下连续拉伸
+  const mid = liveRangeRect(snapped, fixed, limit, { x: 140, y: 190 }, false, SUMMARY_FRAME_PAD);
+  assert.equal(mid.activeEdge, "max");
+  assert.equal(mid.rect.y, 96);
+  assert.equal(mid.rect.y + mid.rect.h, 190);
+  assert.equal(mid.handleCoord, 190);
+
+  // 超出合法区间下界时夹紧
+  const clamped = liveRangeRect(snapped, fixed, limit, { x: 140, y: 400 }, false, SUMMARY_FRAME_PAD);
+  assert.equal(clamped.rect.y + clamped.rect.h, 244);
+
+  // 越过固定兄弟上沿发生反转
+  const flipped = liveRangeRect(snapped, fixed, limit, { x: 140, y: 60 }, false, SUMMARY_FRAME_PAD);
+  assert.equal(flipped.activeEdge, "min");
+  assert.equal(flipped.rect.y, 60);
+  assert.equal(flipped.rect.y + flipped.rect.h, 132);
+
+  // 横向模式
+  const hLive = liveRangeRect({ x: 96, y: 80, w: 88, h: 12 }, { x: 100, y: 20, w: 50, h: 28 }, { x: 20, y: 20, w: 220, h: 28 }, { x: 210, y: 86 }, true, SUMMARY_FRAME_PAD);
+  assert.equal(hLive.activeEdge, "max");
+  assert.equal(hLive.rect.x, 96);
+  assert.equal(hLive.rect.x + hLive.rect.w, 210);
 });
