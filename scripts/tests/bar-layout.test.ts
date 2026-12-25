@@ -5,7 +5,7 @@ import { mergeLayout, moveItem, moveTo, NODEBAR_DEFAULT, nodebarDefault, sameAsD
 test("没存过：就是默认清单，可选按钮默认不显示", () => {
   const l = mergeLayout(undefined, NODEBAR_DEFAULT);
   assert.equal(l.length, NODEBAR_DEFAULT.length);
-  assert.deepEqual(l.filter((x) => !x.on).map((x) => x.id), ["fontSize", "media", "rel", "table", "fold", "moveUp", "moveDown"]);
+  assert.deepEqual(l.filter((x) => !x.on).map((x) => x.id), ["fontSize", "nodeBorder", "media", "rel", "table", "fold", "moveUp", "moveDown"]);
   assert.ok(sameAsDefault(l, NODEBAR_DEFAULT));
 });
 
@@ -17,6 +17,11 @@ test("手机上默认多开「插入图片或视频」（#40），顺序和电�
   const old = NODEBAR_DEFAULT.filter((id) => id !== "!media");
   assert.equal(mergeLayout(old, nodebarDefault(true)).find((x) => x.id === "media")?.on, true);
   assert.equal(mergeLayout(old, nodebarDefault(false)).find((x) => x.id === "media")?.on, false);
+  // 节点边框：桌面和手机默认都关闭，老清单合并时紧跟在 fontSize 后面
+  assert.equal(m.find((x) => x.id === "nodeBorder")?.on, false);
+  const oldNoBorder = NODEBAR_DEFAULT.filter((id) => id !== "!nodeBorder");
+  const withBorder = mergeLayout(oldNoBorder, NODEBAR_DEFAULT);
+  assert.deepEqual(withBorder[withBorder.findIndex((x) => x.id === "fontSize") + 1], { id: "nodeBorder", on: false });
 });
 
 test("存的清单：认不得的丢掉、重复的去掉、新加的按默认位置插回去", () => {

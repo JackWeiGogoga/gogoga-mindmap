@@ -818,6 +818,8 @@ const ICONS: Record<string, string> = {
   textColor: '<svg viewBox="0 0 24 24"><path d="m6 16 6-12 6 12M8.5 11h7"/><path class="mm-tc-bar" d="M4 20h16" stroke-width="3"/></svg>',
   // 文字大小：一大一小两个 A
   fontSize: '<svg viewBox="0 0 24 24"><path d="m2 19 6-14 6 14M4.2 14h7.6"/><path d="m14.5 19 3.5-8 3.5 8M15.8 16.2h4.4"/></svg>',
+  // 节点边框：圆角方框 + 底部色条（浮动工具栏按钮上按当前节点边框色上色）
+  nodeBorder: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="14" rx="3" stroke-width="2"/><path class="mm-nb-bar" d="M4 21h16" stroke-width="2.5"/></svg>',
   // 浮动工具栏的可选按钮：关联线（带箭头的虚线弧）、表格、折叠
   rel: '<svg viewBox="0 0 24 24"><path d="M4 18C4 9 11 5 19 6" stroke-dasharray="3 3"/><path d="m15 3 4 3-3 4"/></svg>',
   table: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>',
@@ -8576,6 +8578,7 @@ export class MindMapCanvas {
     split("textColor", "text");
     split("highlight", "bg");
     tool("fontSize", "fontSize", t("bar.fontSize"), () => this.toggleSizeMenu(tools.get("fontSize")!));
+    tool("nodeBorder", "nodeBorder", t("bar.nodeBorder"), () => this.toggleBorderMenu(tools.get("nodeBorder")!));
     tool("child", "child", t("canvas.addChildTip", { key: "Tab" }), () => this.addChildToSelected());
     tool("sibling", "sibling", t("canvas.addSiblingTip", { key: sc("Enter") }), () => this.addSiblingToSelected(false));
     tool("marker", "marker", t("canvas.markersTip"), () => this.toggleMarkerPicker());
@@ -9629,6 +9632,7 @@ export class MindMapCanvas {
       this.el.append(this.nodebar);
     }
     this.paintThemeSwatch();
+    this.paintBorderTool();
     // 正拖着，位置跟着指针走
     if (this.nodebarDragging) return;
     const r = this.screenRectOf(this.primary!);
@@ -14120,7 +14124,35 @@ export class MindMapCanvas {
     this.applyBorderColorTo(this.textScaleTargets(), color);
   }
 
-  private openBorderColorPalette(node: MindNode): void {
+  private borderState(targets: MindNode[]) {
+    const allDefault = targets.every((n) => !n.borderStyle && !n.borderColor && !n.borderWidth);
+    const allNone = targets.every((n) => n.borderStyle === "none");
+    const allActive = targets.every((n) => !!(n.borderStyle || n.borderColor || n.borderWidth) && n.borderStyle !== "none");
+    const styles = allActive ? new Set(targets.map((n) => n.borderStyle ?? "solid")) : null;
+    const wholeStyle = styles?.size === 1 ? [...styles][0] : null;
+    const widths = allActive ? new Set(targets.map((n) => n.borderWidth ?? DEFAULT_BORDER_WIDTH)) : null;
+    const wholeWidth = widths?.size === 1 ? [...widths][0] : null;
+    const colors = allActive ? new Set(targets.map((n) => n.borderColor ?? "")) : null;
+    const wholeColor = colors?.size === 1 ? [...colors][0] : null;
+    return { allDefault, allNone, allActive, wholeStyle, wholeWidth, wholeColor };
+  }
+
+  private paintBorderTool(): void {
+    const btn = this.nodebar?.querySelector<HTMLElement>('.mm-tool[data-tool="nodeBorder"]');
+    if (!btn) return;
+    const targets = this.textScaleTargets();
+    const { allActive, wholeColor } = targets.length ? this.borderState(targets) : { allActive: false, wholeColor: null };
+    if (allActive && wholeColor) {
+      const css = (COLOR_NAMES as readonly string[]).includes(wholeColor) ? `var(--mm-bc-${wholeColor})` : wholeColor;
+      btn.style.setProperty("--mm-nb-btn-color", css);
+      btn.classList.add("has-border-color");
+    } else {
+      btn.style.removeProperty("--mm-nb-btn-color");
+      btn.classList.remove("has-border-color");
+    }
+  }
+
+  private openBorderColorPalette(node: MindNode, anchorEl?: HTMLElement): void {
     this.textColorMenu?.remove();
     this.textColorMenu = null;
     const targets = this.textScaleTargets();
@@ -14156,7 +14188,7 @@ export class MindMapCanvas {
     });
     pal.dataset.kind = "border";
     pal.classList.add("mm-node-palette", "mm-border-palette");
-    const anchor = this.els.get(node.id) ?? (this.primary ? this.els.get(this.primary.id) : null);
+    const anchor = anchorEl ?? this.els.get(node.id) ?? (this.primary ? this.els.get(this.primary.id) : null);
     if (anchor) {
       close = this.showNodePanel(pal, anchor);
       return;
@@ -14175,15 +14207,7 @@ export class MindMapCanvas {
 
   private borderMenuEntries(node: MindNode): MenuEntry[] {
     const targets = this.textScaleTargets();
-    const allDefault = targets.every((n) => !n.borderStyle && !n.borderColor && !n.borderWidth);
-    const allNone = targets.every((n) => n.borderStyle === "none");
-    const allActive = targets.every((n) => !!(n.borderStyle || n.borderColor || n.borderWidth) && n.borderStyle !== "none");
-    const styles = allActive ? new Set(targets.map((n) => n.borderStyle ?? "solid")) : null;
-    const wholeStyle = styles?.size === 1 ? [...styles][0] : null;
-    const widths = allActive ? new Set(targets.map((n) => n.borderWidth ?? DEFAULT_BORDER_WIDTH)) : null;
-    const wholeWidth = widths?.size === 1 ? [...widths][0] : null;
-    const colors = allActive ? new Set(targets.map((n) => n.borderColor ?? "")) : null;
-    const wholeColor = colors?.size === 1 ? [...colors][0] : null;
+    const { allDefault, allNone, wholeStyle, wholeWidth, wholeColor } = this.borderState(targets);
     return [
       { title: t("menu.borderDefault"), icon: "rotate-ccw", checked: allDefault, run: () => this.setBorderDefault() },
       { title: t("menu.borderNone"), icon: "circle-off", checked: allNone, run: () => this.setBorderNone() },
@@ -14271,6 +14295,129 @@ export class MindMapCanvas {
     if (!changed) return;
     this.render();
     this.notify();
+  }
+
+  /** 浮动工具栏的「节点边框」紧凑面板：默认/无边框、线型、粗细、颜色 + 更多颜色色板 */
+  private toggleBorderMenu(anchor: HTMLElement): void {
+    const was = this.textColorMenu?.dataset.kind;
+    this.textColorMenu?.remove();
+    this.textColorMenu = null;
+    if (was === "borderMenu" || !this.opts.editable || !this.selected.size) return;
+    if (!this.textScaleTargets().length) return this.fileRootNotice();
+    const menu = createDiv({ cls: "mm-palette mm-node-palette mm-border-menu", attr: { role: "group", "aria-label": t("bar.nodeBorder") } });
+    menu.dataset.kind = "borderMenu";
+    // 按下时不抢焦点；每次点击后把焦点还给画布，保证 ⌘Z 撤销立即可用
+    menu.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+    });
+    menu.addEventListener("mousedown", (ev) => ev.preventDefault());
+
+    const refocus = () => this.el.focus({ preventScroll: true });
+    const modeRow = menu.createDiv({ cls: "mm-border-row is-mode" });
+    const defaultBtn = modeRow.createEl("button", { cls: "mm-border-chip", text: t("menu.borderDefault"), attr: { type: "button" } });
+    defaultBtn.dataset.action = "default";
+    const noneBtn = modeRow.createEl("button", { cls: "mm-border-chip", text: t("menu.borderNone"), attr: { type: "button" } });
+    noneBtn.dataset.action = "none";
+
+    const styleRow = menu.createDiv({ cls: "mm-border-row" });
+    styleRow.createSpan({ cls: "mm-border-label", text: t("border.style") });
+    const styleChips = styleRow.createDiv({ cls: "mm-border-chips" });
+    const styleBtns = (["solid", "dashed"] as const).map((s) => {
+      const b = styleChips.createEl("button", { cls: "mm-border-chip", attr: { type: "button" } });
+      b.dataset.style = s;
+      b.createSpan({ cls: `mm-border-line is-${s}` });
+      b.createSpan({ text: t(`rel.stroke.${s}`) });
+      return { style: s, el: b };
+    });
+
+    const widthRow = menu.createDiv({ cls: "mm-border-row" });
+    widthRow.createSpan({ cls: "mm-border-label", text: t("border.width") });
+    const widthChips = widthRow.createDiv({ cls: "mm-border-chips" });
+    const widthBtns = BORDER_WIDTHS.map((w) => {
+      const b = widthChips.createEl("button", { cls: "mm-border-chip", text: `${w}px`, attr: { type: "button" } });
+      b.dataset.width = String(w);
+      this.tip(b, t(`borderWidth.${w}` as Key));
+      return { width: w, el: b };
+    });
+
+    const colorRow = menu.createDiv({ cls: "mm-border-row is-colors" });
+    colorRow.createSpan({ cls: "mm-border-label", text: t("menu.borderColor") });
+    const swatches = colorRow.createDiv({ cls: "mm-border-swatches" });
+    const colorBtns: { color: string; el: HTMLElement }[] = [];
+    const addSwatch = (color: string | null) => {
+      const b = swatches.createEl("button", { cls: "mm-palette-swatch", attr: { type: "button" } });
+      const key = color ?? "";
+      b.dataset.color = key;
+      const title = color ? colorLabel(color) : t("canvas.defaultBorderColor");
+      b.setAttribute("aria-label", title);
+      this.tip(b, title);
+      if (!color) b.classList.add("is-none");
+      else b.style.background = (COLOR_NAMES as readonly string[]).includes(color) ? `var(--mm-bc-${color}, ${color})` : color;
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this.setBorderColor(color);
+        sync();
+        refocus();
+      });
+      colorBtns.push({ color: key, el: b });
+    };
+    addSwatch(null);
+    for (const c of this.nodeColors()) addSwatch(c);
+    const moreBtn = swatches.createEl("button", { cls: "mm-border-more", text: "···", attr: { type: "button" } });
+    moreBtn.dataset.action = "more-colors";
+    moreBtn.setAttribute("aria-label", t("menu.borderColorMore"));
+    this.tip(moreBtn, t("menu.borderColorMore"));
+
+    const setActive = (el: HTMLElement, on: boolean) => {
+      el.classList.toggle("is-current", on);
+      el.setAttribute("aria-pressed", String(on));
+    };
+    const sync = () => {
+      const st = this.borderState(this.textScaleTargets());
+      setActive(defaultBtn, st.allDefault);
+      setActive(noneBtn, st.allNone);
+      for (const x of styleBtns) setActive(x.el, st.wholeStyle === x.style);
+      for (const x of widthBtns) setActive(x.el, st.wholeWidth === x.width);
+      for (const x of colorBtns) setActive(x.el, st.wholeColor === x.color);
+      this.paintBorderTool();
+    };
+
+    defaultBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.setBorderDefault();
+      sync();
+      refocus();
+    });
+    noneBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.setBorderNone();
+      sync();
+      refocus();
+    });
+    for (const x of styleBtns) {
+      x.el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this.setBorderStyle(x.style);
+        sync();
+        refocus();
+      });
+    }
+    for (const x of widthBtns) {
+      x.el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this.setBorderWidth(x.width);
+        sync();
+        refocus();
+      });
+    }
+    const close = this.showNodePanel(menu, anchor, anchor);
+    moreBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      close();
+      if (this.primary) this.openBorderColorPalette(this.primary, anchor);
+    });
+    sync();
   }
 
   /** 浮动工具栏的「文字大小」：一排大小不同的 A，点一个就换，再点按钮收起 */
