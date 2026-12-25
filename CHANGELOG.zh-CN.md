@@ -4,6 +4,11 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.55.0] - 2026-12-25
+
+### 新增
+- 支持为单个节点单独设置边框：在节点右键「更多 → 边框」里可设置边框颜色（含 9 种深浅色自适应命名色及自定义颜色）、粗细（1 / 1.5 / 2 / 3px）、线型（实线 / 虚线）与「无边框」（可覆盖主题自带边框与 PDF++ 标注色外框），展开备注时自动画在整张卡片外圈，导出 SVG / PNG / PDF 时自动保留；并可在「设置 → 工具栏与颜色 → 浮动工具栏的按钮」中开启默认关闭的「节点边框」按钮与快捷面板。
+
 ### 修复
 - 优化概要范围手柄拖动体验并修复松手后范围选框消失的问题：拖动期间支持跟手实时预览与松手轻吸合，减少重排开销，修复拖到首尾外沿或深层分支轻动时误切跨分支、宽窄子树交替跳过窄节点、以及撤销或代码块脑图写回后选框丢失的问题。
 
@@ -2089,7 +2094,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.54.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.55.0...HEAD
+[1.55.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.54.0...1.55.0
 [1.54.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.1...1.54.0
 [1.53.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.0...1.53.1
 [1.53.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.1...1.53.0

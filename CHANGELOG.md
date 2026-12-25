@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.55.0] - 2026-12-25
+
+### Added
+- Added per-node border styling: right-click a node and open **More → Border** to set border color (including 9 theme-adaptive named colors and custom colors), width (1 / 1.5 / 2 / 3px), style (solid / dashed), or **No border** (which overrides both theme borders and PDF++ highlight outlines). When a note is expanded as a combined card, the border wraps around the whole card, and borders are preserved when exporting to SVG, PNG, or PDF. You can also enable the optional **Node border** button (off by default) and its compact panel in **Settings → Toolbars and colors → Floating toolbar buttons**.
+
 ### Fixed
 - Improved summary range handle dragging and fixed the range frame disappearing after release: added live drag preview with gentle snap-back and lightweight drag-time reflow, and fixed accidental cross-branch upgrades near sibling edges or nested branches, skipping narrow siblings between wider subtrees, and losing the active frame after undo or code-block write-back.
 
@@ -2089,7 +2094,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.54.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.55.0...HEAD
+[1.55.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.54.0...1.55.0
 [1.54.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.1...1.54.0
 [1.53.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.0...1.53.1
 [1.53.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.52.1...1.53.0
