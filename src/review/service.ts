@@ -10,13 +10,15 @@ import { type MindDoc, pathOf } from "../model";
 import { blankBeforeNodeTables } from "../node-table";
 import { DEFAULT_REVIEW_PREFS, makeScheduler, type ReviewPrefs } from "./core/schedule";
 import { type CardRef, type Counts, countsOf, plan, type ScopeDeck } from "./core/session";
-import { ReviewStore } from "./core/store";
+import { parseDeck, ReviewStore, type StoreIO } from "./core/store";
 import { assignReviewIds, deckIdOf, extractCards, type MapCard, newReviewId, REVIEW_KEY } from "./mindmap-cards";
 
 export interface ReviewHost {
   app: App;
   /** 插件文件夹（.obsidian/plugins/gogoga-mindmap） */
   dir: string;
+  /** 自定义存储（如随 data.json 一起被 Obsidian Sync 同步）；省略则沿用 review/<id>.json */
+  storeIO?: StoreIO;
   prefs(): ReviewPrefs;
   rootRule(): RootRule;
   style(): { maxHeadingLevel: number; indent: string };
@@ -42,6 +44,8 @@ export interface Scope {
 
 export class ReviewService {
   readonly store: ReviewStore;
+  private readonly legacyDir: string;
+  private readonly usesCustomStore: boolean;
   private cache = new Map<string, ParsedDeck>();
   private sched: FSRS | null = null;
   private schedKey = "";
@@ -52,17 +56,21 @@ export class ReviewService {
   constructor(private host: ReviewHost) {
     const adapter = host.app.vault.adapter;
     const dir = normalizePath(`${host.dir}/review`);
-    this.store = new ReviewStore({
-      read: async (name) => {
-        const p = `${dir}/${name}`;
-        return (await adapter.exists(p)) ? adapter.read(p) : null;
+    this.legacyDir = dir;
+    this.usesCustomStore = Boolean(host.storeIO);
+    this.store = new ReviewStore(
+      host.storeIO ?? {
+        read: async (name) => {
+          const p = `${dir}/${name}`;
+          return (await adapter.exists(p)) ? adapter.read(p) : null;
+        },
+        write: async (name, text) => {
+          if (!(await adapter.exists(dir))) await adapter.mkdir(dir);
+          await adapter.write(`${dir}/${name}`, text);
+        },
+        list: async () => ((await adapter.exists(dir)) ? (await adapter.list(dir)).files.map((f) => f.split("/").pop() ?? f) : []),
       },
-      write: async (name, text) => {
-        if (!(await adapter.exists(dir))) await adapter.mkdir(dir);
-        await adapter.write(`${dir}/${name}`, text);
-      },
-      list: async () => ((await adapter.exists(dir)) ? (await adapter.list(dir)).files.map((f) => f.split("/").pop() ?? f) : []),
-    });
+    );
   }
 
   prefs(): ReviewPrefs {
@@ -79,9 +87,56 @@ export class ReviewService {
     return this.sched;
   }
 
+  /** 使用自定义存储时，把旧 review/<id>.json 合并迁移过来，完成后改名为 .migrated */
+  async migrateLegacy(): Promise<boolean> {
+    if (!this.usesCustomStore) return false;
+    const adapter = this.host.app.vault.adapter;
+    if (!(await adapter.exists(this.legacyDir))) return false;
+    let migrated = false;
+    const listed = await adapter.list(this.legacyDir);
+    for (const full of listed.files) {
+      const name = full.split("/").pop() ?? full;
+      if (!name.endsWith(".json")) continue;
+      const id = name.slice(0, -5);
+      const src = normalizePath(`${this.legacyDir}/${name}`);
+      const text = await adapter.read(src);
+      const parsed = parseDeck(text, "");
+      await this.store.merge(id, parsed);
+      let dest = normalizePath(`${this.legacyDir}/${name}.migrated`);
+      try {
+        if (await adapter.exists(dest)) dest = normalizePath(`${this.legacyDir}/${name}.${Date.now()}.migrated`);
+        await adapter.rename(src, dest);
+      } catch (e) {
+        console.warn("gogoga Mind Map: failed to rename migrated legacy review file", src, e);
+      }
+      migrated = true;
+    }
+    return migrated;
+  }
+
   /** 读一遍复习数据文件夹，记下每个牌组对应的笔记（启动时调一次） */
   async loadIndex(): Promise<void> {
+    await this.migrateLegacy();
     for (const [id, path] of await this.store.index()) this.byPath.set(path, id);
+  }
+
+  /** 外部存储更新后刷新已缓存牌组与路径索引，有变化就通知界面重算 */
+  async refreshFromStore(): Promise<boolean> {
+    const storeChanged = await this.store.refresh();
+    const index = await this.store.index();
+    let indexChanged = false;
+    const nextByPath = new Map<string, string>();
+    for (const [id, path] of index) {
+      nextByPath.set(path, id);
+      if (this.byPath.get(path) !== id) indexChanged = true;
+    }
+    if (nextByPath.size !== this.byPath.size) indexChanged = true;
+    if (indexChanged) this.byPath = nextByPath;
+    if (storeChanged || indexChanged) {
+      this.changed();
+      return true;
+    }
+    return false;
   }
 
   /** 这篇笔记以前用过的牌组 id（没用过返回 null） */

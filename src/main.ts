@@ -90,6 +90,7 @@ import { MindMapView, useFallbackViewType, VIEW_TYPE_MINDMAP, VIEW_TYPE_MINDMAP_
 import { ReviewService } from "./review/service";
 import { ReviewView, VIEW_TYPE_REVIEW } from "./review/view";
 import { DEFAULT_REVIEW_PREFS } from "./review/core/schedule";
+import { parseDeck, type DeckData } from "./review/core/store";
 import { REVIEW_KEY } from "./review/mindmap-cards";
 import { isReciteBold, mediaKind, parseAnswerMarker, parseCustomMarkers, setAnswerMarker, setCustomMarkers, setImageMaxWidth, setReciteBold } from "./inline";
 import type { Extension } from "@codemirror/state";
@@ -293,6 +294,10 @@ export default class MindMapPlugin extends Plugin {
   diag: Diag | null = null;
   /** 间隔复习：牌组、复习数据、状态栏的数字 */
   review!: ReviewService;
+  /** 随 data.json 同步的复习牌组数据（和 settings 分开，避免污染设置对象） */
+  private reviewData: Record<string, DeckData> = {};
+  private reviewDataSnapshot = "{}";
+  private dataWriteChain: Promise<void> = Promise.resolve();
   private reviewStatus: HTMLElement | null = null;
   private reviewTimer = 0;
   /** PDF 自动摘录：同一时间只有一张脑图接 PDF++ 复制的内容 */
@@ -647,8 +652,11 @@ export default class MindMapPlugin extends Plugin {
         if (f instanceof TFile) this.removeBlockStates(f.path);
       }),
     );
-    // 别的设备同步过来改了 state.json：切回 Obsidian 时读回来，打开着的脑图跟上
-    const refreshState = () => void this.fileState.refresh().then((changed) => changed && this.applyFileState());
+    // 别的设备同步过来改了 state.json 或 data.json：切回 Obsidian 时读回来，打开着的脑图与复习数据跟上
+    const refreshState = () => {
+      void this.fileState.refresh().then((changed) => changed && this.applyFileState());
+      void this.refreshReviewDataFromDisk();
+    };
     this.registerDomEvent(window, "focus", refreshState);
     this.registerEvent(this.app.workspace.on("window-open", (win) => this.registerDomEvent(win.win, "focus", refreshState)));
     this.register(() => void this.fileState.flush());
@@ -676,8 +684,11 @@ export default class MindMapPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    const raw = ((await this.loadData()) as (Partial<MindMapSettings> & LegacyFileState) | null) ?? {};
+    const raw = ((await this.loadData()) as (Partial<MindMapSettings> & LegacyFileState & { reviewData?: unknown }) | null) ?? {};
+    this.reviewData = this.parseReviewDataMap(raw.reviewData);
+    this.reviewDataSnapshot = JSON.stringify(this.reviewData);
     this.settings = { ...DEFAULT_SETTINGS, ...raw };
+    delete (this.settings as MindMapSettings & { reviewData?: unknown }).reviewData;
     // 复习选项是嵌套的：缺的项用默认值补上，也别和默认值共用一个对象
     this.settings.review = { ...DEFAULT_REVIEW_PREFS, ...(raw.review ?? {}) };
     // 嵌套的对象要自己一份，不能和默认值共用（记颜色时会改它）
@@ -1177,8 +1188,47 @@ export default class MindMapPlugin extends Plugin {
     },
   };
 
+  private parseReviewDataMap(raw: unknown): Record<string, DeckData> {
+    const out: Record<string, DeckData> = {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+    for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+      out[id] = parseDeck(JSON.stringify(v), "");
+    }
+    return out;
+  }
+
+  private persistData(): Promise<void> {
+    const next = this.dataWriteChain.then(async () => {
+      const payload: Record<string, unknown> = { ...this.settings };
+      if (Object.keys(this.reviewData).length) payload.reviewData = this.reviewData;
+      this.reviewDataSnapshot = JSON.stringify(this.reviewData);
+      await this.saveData(payload);
+    });
+    this.dataWriteChain = next.catch(() => undefined);
+    return next;
+  }
+
+  private refreshReviewDataFromDisk(): Promise<void> {
+    const next = this.dataWriteChain.then(async () => {
+      const raw = (await this.loadData()) as { reviewData?: unknown } | null;
+      const parsed = this.parseReviewDataMap(raw?.reviewData);
+      const snap = JSON.stringify(parsed);
+      if (snap === this.reviewDataSnapshot) return;
+      this.reviewData = parsed;
+      this.reviewDataSnapshot = snap;
+      await this.review?.refreshFromStore();
+    });
+    this.dataWriteChain = next.catch(() => undefined);
+    return next;
+  }
+
+  async onExternalSettingsChange(): Promise<void> {
+    await this.refreshReviewDataFromDisk();
+  }
+
   async saveSettings(): Promise<void> {
-    await this.saveData(this.settings);
+    return this.persistData();
   }
 
   /** 嵌入的脑图记住的位置（#90）：设置选了「上次的位置」才有 */
@@ -2412,6 +2462,18 @@ export default class MindMapPlugin extends Plugin {
     this.review = new ReviewService({
       app: this.app,
       dir: this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`,
+      storeIO: {
+        read: async (name) => {
+          const id = name.endsWith(".json") ? name.slice(0, -5) : name;
+          return id in this.reviewData ? JSON.stringify(this.reviewData[id]) : null;
+        },
+        write: async (name, text) => {
+          const id = name.endsWith(".json") ? name.slice(0, -5) : name;
+          this.reviewData[id] = parseDeck(text, "");
+          await this.persistData();
+        },
+        list: async () => Object.keys(this.reviewData).map((id) => `${id}.json`),
+      },
       prefs: () => this.settings.review,
       rootRule: () => this.rootRule(),
       style: () => ({ maxHeadingLevel: this.settings.headingsOnly ? maxHeading() : this.settings.maxHeadingLevel, indent: indentString(this.settings.indent) }),
