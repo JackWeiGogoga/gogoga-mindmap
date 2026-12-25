@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Fixed
+- Improved summary range handle dragging and fixed the range frame disappearing after release: added live drag preview with gentle snap-back and lightweight drag-time reflow, and fixed accidental cross-branch upgrades near sibling edges or nested branches, skipping narrow siblings between wider subtrees, and losing the active frame after undo or code-block write-back.
+
 ## [1.54.0] - 2026-12-24
 
 ### Added
