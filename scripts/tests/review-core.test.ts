@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { answer, dayEnd, dayNumber, DEFAULT_REVIEW_PREFS, formatInterval, makeScheduler, parseSteps, previewAll, Rating, State, type CardRecord } from "../../src/review/core/schedule";
 import { countsOf, Session, type ScopeDeck } from "../../src/review/core/session";
-import { emptyDeck, parseDeck, ReviewStore, todayCounts } from "../../src/review/core/store";
+import { emptyDeck, parseDeck, reconcileFingerprints, ReviewStore, todayCounts, type DeckData } from "../../src/review/core/store";
 
 const P = DEFAULT_REVIEW_PREFS;
 const F = makeScheduler(P);
@@ -154,4 +154,42 @@ test("复习数据：坏文件当空的；读写排队", async () => {
   store.forget("abc");
   const again = await store.deck("abc", "x.md");
   assert.equal(again.cards.c0.st, State.Learning);
+});
+
+test("reconcileFingerprints：改答案错字按上下文指纹迁移，改题干错字按答案指纹迁移，歧义不迁", () => {
+  const rec = answer(F, null, NOW, Rating.Good);
+  const deckData: DeckData = {
+    v: 1,
+    path: "a.md",
+    cards: {
+      "t:old1:0": rec,
+      "t:old2:0": rec,
+      "p:amb1": rec,
+      "p:amb2": rec,
+    },
+    log: [{ c: "t:old1:0", t: NOW, r: 3, st: State.New }],
+    fp: {
+      "t:old1:0": ["ctxA", "ansA"],
+      "t:old2:0": ["ctxB", "ansB"],
+      "p:amb1": ["ctxSame", "ansSame"],
+      "p:amb2": ["ctxSame", "ansSame"],
+    },
+  };
+  const changed = reconcileFingerprints(deckData, [
+    // 修了答案里的错字：ctxA 相同、ansA 变了
+    { id: "t:new1:0", ctxFp: "ctxA", ansFp: "ansA_fixed" },
+    // 修了题干/其他列的错字：ctxB 变了、ansB 相同
+    { id: "t:new2:0", ctxFp: "ctxB_fixed", ansFp: "ansB" },
+    // 歧义：两个孤儿指纹完全相同，不迁移
+    { id: "p:newAmb", ctxFp: "ctxSame", ansFp: "ansSame" },
+  ]);
+  assert.equal(changed, true);
+  assert.equal(deckData.cards["t:new1:0"]?.st, State.Learning);
+  assert.equal(deckData.cards["t:old1:0"], undefined);
+  assert.equal(deckData.log[0].c, "t:new1:0");
+  assert.equal(deckData.cards["t:new2:0"]?.st, State.Learning);
+  assert.equal(deckData.cards["t:old2:0"], undefined);
+  assert.equal(deckData.cards["p:newAmb"], undefined);
+  assert.ok(deckData.cards["p:amb1"]);
+  assert.ok(deckData.cards["p:amb2"]);
 });

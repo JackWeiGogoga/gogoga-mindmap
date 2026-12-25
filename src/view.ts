@@ -936,8 +936,11 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     if (!deckId) return;
     const svc = this.plugin.review;
     const data = await svc.store.deck(deckId, file.path);
-    const cards = extractCards(doc).filter((c) => c.id && (branch === null || under(pathOf(c.node), branch)));
-    const kindOf = new Map(cards.map((c) => [c.id!, c.kind]));
+    const cards = extractCards(doc).filter(
+      (c): c is typeof c & { kind: "cloze" | "choice" | "answer" } =>
+        Boolean(c.id) && c.kind !== "table" && c.kind !== "note" && (branch === null || under(pathOf(c.node), branch)),
+    );
+    const kindOf = new Map<string, "cloze" | "choice" | "answer">(cards.map((c) => [c.id!, c.kind]));
     const session = new Session([{ deckId, data, cards: cards.map((c) => ({ deckId, id: c.id!, order: c.order })) }], svc.prefs(), svc.scheduler(), Date.now(), false);
     const units = { m: t("review.unitM"), h: t("review.unitH"), d: t("review.unitD"), mo: t("review.unitMo"), y: t("review.unitY") };
     let shownAt = Date.now();

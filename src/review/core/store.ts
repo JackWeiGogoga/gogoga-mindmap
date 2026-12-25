@@ -24,6 +24,8 @@ export interface DeckData {
   path: string;
   cards: Record<string, CardRecord>;
   log: LogEntry[];
+  /** 零侵入锚点卡片（t:/p:）的双指纹：[上下文指纹, 答案指纹]，用于在改错别字后无损继承排期 */
+  fp?: Record<string, [string, string]>;
 }
 
 export interface StoreIO {
@@ -43,15 +45,106 @@ export function parseDeck(text: string | null, path: string): DeckData {
   if (!text) return emptyDeck(path);
   try {
     const raw = JSON.parse(text) as Partial<DeckData>;
+    let fp: Record<string, [string, string]> | undefined;
+    if (raw.fp && typeof raw.fp === "object" && !Array.isArray(raw.fp)) {
+      const cleaned: Record<string, [string, string]> = {};
+      for (const [k, v] of Object.entries(raw.fp)) {
+        if (Array.isArray(v) && typeof v[0] === "string" && typeof v[1] === "string") cleaned[k] = [v[0], v[1]];
+      }
+      if (Object.keys(cleaned).length) fp = cleaned;
+    }
     return {
       v: 1,
       path: typeof raw.path === "string" ? raw.path : path,
       cards: raw.cards && typeof raw.cards === "object" ? raw.cards : {},
       log: Array.isArray(raw.log) ? raw.log.filter((e) => e && typeof e.c === "string" && typeof e.t === "number") : [],
+      ...(fp ? { fp } : {}),
     };
   } catch {
     return emptyDeck(path);
   }
+}
+
+function isAnchorId(id: string): boolean {
+  return id.startsWith("t:") || id.startsWith("p:");
+}
+
+function prefixOf(id: string): string {
+  return id.slice(0, 2);
+}
+
+/**
+ * 双指纹软迁移：当用户修改了表格行/正文段落里的错别字导致新锚点 ID 未命中旧 key 时，
+ * 按「同前缀（t:/p:）且严格一对一唯一」先匹配上下文指纹、再匹配答案指纹，将旧排期与日志迁移至新 key。
+ */
+export function reconcileFingerprints(deck: DeckData, active: { id: string; ctxFp: string; ansFp: string }[]): boolean {
+  if (!active.length) return false;
+  const activeIds = new Set(active.map((a) => a.id));
+  const unmatchedActive = active.filter((a) => !(a.id in deck.cards));
+  const fpMap = deck.fp ?? {};
+  const orphans = Object.keys(deck.cards).filter((id) => isAnchorId(id) && !activeIds.has(id) && id in fpMap);
+  let changed = false;
+
+  const migratePair = (oldId: string, a: { id: string; ctxFp: string; ansFp: string }) => {
+    deck.cards[a.id] = deck.cards[oldId];
+    delete deck.cards[oldId];
+    for (const e of deck.log) {
+      if (e.c === oldId) e.c = a.id;
+    }
+    if (deck.fp) {
+      delete deck.fp[oldId];
+      deck.fp[a.id] = [a.ctxFp, a.ansFp];
+    } else {
+      deck.fp = { [a.id]: [a.ctxFp, a.ansFp] };
+    }
+    changed = true;
+  };
+
+  const remActive = new Set(unmatchedActive);
+  const remOrphans = new Set(orphans);
+
+  const runPass = (pickIndex: 0 | 1) => {
+    if (!remActive.size || !remOrphans.size) return;
+    const activeByKey = new Map<string, { id: string; ctxFp: string; ansFp: string }[]>();
+    const orphanByKey = new Map<string, string[]>();
+    for (const a of remActive) {
+      const k = `${prefixOf(a.id)}|${pickIndex === 0 ? a.ctxFp : a.ansFp}`;
+      const list = activeByKey.get(k);
+      if (list) list.push(a);
+      else activeByKey.set(k, [a]);
+    }
+    for (const oldId of remOrphans) {
+      const k = `${prefixOf(oldId)}|${fpMap[oldId][pickIndex]}`;
+      const list = orphanByKey.get(k);
+      if (list) list.push(oldId);
+      else orphanByKey.set(k, [oldId]);
+    }
+    for (const [k, aList] of activeByKey) {
+      const oList = orphanByKey.get(k);
+      if (aList.length !== 1 || !oList || oList.length !== 1) continue;
+      const a = aList[0];
+      const oldId = oList[0];
+      migratePair(oldId, a);
+      remActive.delete(a);
+      remOrphans.delete(oldId);
+    }
+  };
+
+  // 第 1 轮：严格唯一的上下文指纹（修复答案错字）
+  runPass(0);
+  // 第 2 轮：严格唯一的答案指纹（修复题干/其他列错字）
+  runPass(1);
+
+  // 同步当前已存在卡片的指纹记录
+  for (const a of active) {
+    if (!(a.id in deck.cards)) continue;
+    const cur = deck.fp?.[a.id];
+    if (!cur || cur[0] !== a.ctxFp || cur[1] !== a.ansFp) {
+      (deck.fp ??= {})[a.id] = [a.ctxFp, a.ansFp];
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 export class ReviewStore {

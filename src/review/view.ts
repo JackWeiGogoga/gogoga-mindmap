@@ -13,7 +13,7 @@ import { clozeSelector, taskState } from "../inline";
 import { dayNumber, formatInterval, type Grade, Rating, State } from "./core/schedule";
 import { Session } from "./core/session";
 import { todayCounts } from "./core/store";
-import { crumbOf, displayText, isMultiChoice, type MapCard } from "./mindmap-cards";
+import { cardCrumb, displayText, hasCloze, isMultiChoice, plain, type MapCard } from "./mindmap-cards";
 import type { ReviewService, Scope as ReviewScope } from "./service";
 
 export const VIEW_TYPE_REVIEW = "gogoga-mindmap-review";
@@ -21,8 +21,9 @@ export const VIEW_TYPE_REVIEW = "gogoga-mindmap-review";
 export interface ReviewViewHost {
   service: ReviewService;
   settings(): { reviewTimer: boolean; reviewCrumb: boolean };
-  /** 在脑图里打开这张图，选中 rv 是 id 的节点 */
-  openNode(file: TFile, reviewId: string | undefined, path: string): Promise<void>;
+  /** 在脑图（或普通 Markdown 笔记）里打开这张图，定位到对应节点/行 */
+  openNode(file: TFile, reviewId: string | undefined, path: string, searchHint?: string): Promise<void>;
+  isMindMap(file: TFile): boolean;
   openSettings(): void;
 }
 
@@ -261,7 +262,8 @@ export class ReviewView extends ItemView {
     } else el.createDiv({ cls: "ggmm-rv-msg", text: t("review.doneTitle") });
     const row = el.createDiv({ cls: "ggmm-rv-btns" });
     if (scope.files.length === 1) {
-      const open = row.createEl("button", { cls: "mod-muted", text: t("review.openMap") });
+      const openLabel = this.host.isMindMap(scope.files[0]) ? t("review.openMap") : t("review.openNote");
+      const open = row.createEl("button", { cls: "mod-muted", text: openLabel });
       open.addEventListener("click", () => void this.host.openNode(scope.files[0], undefined, scope.branch ?? ""));
     }
     const back = row.createEl("button", { cls: "mod-muted", text: t("review.backHome") });
@@ -315,9 +317,7 @@ export class ReviewView extends ItemView {
     const top = wrap.createDiv({ cls: "ggmm-rv-top" });
     const crumb = top.createDiv({ cls: "ggmm-rv-crumb" });
     if (this.host.settings().reviewCrumb) {
-      // 中心主题 › … › 上级；问答卡的正面就是上级，路径到上级的上级
-      const parts = crumbOf(hit.card.node);
-      if (hit.card.kind === "answer") parts.pop();
+      const parts = cardCrumb(hit.card);
       crumb.setText(parts.join(" › "));
       crumb.addEventListener("click", () => void this.openCurrent());
     }
@@ -412,12 +412,25 @@ export class ReviewView extends ItemView {
     if (bot) this.renderBar(bot);
   }
 
+  private recordFingerprint(deckId: string, refId: string, card: MapCard): void {
+    const payload = card.table ?? card.para;
+    if (!payload) return;
+    const deck = this.host.service.store.cached(deckId);
+    if (!deck) return;
+    (deck.fp ??= {})[refId] = [payload.ctxFp, payload.ansFp];
+  }
+
   private async grade(g: Grade): Promise<void> {
     const s = this.session;
     if (!s?.current || !this.shown) return;
+    const hit = this.current();
+    const refId = s.current.ref.id;
     const now = Date.now();
     const deckId = s.grade(g, now, Math.min(now - this.cardStart, 60_000));
-    if (deckId) await this.host.service.store.save(deckId);
+    if (deckId) {
+      if (hit) this.recordFingerprint(deckId, refId, hit.card);
+      await this.host.service.store.save(deckId);
+    }
     this.host.service.changed();
     await this.renderStudy();
   }
@@ -425,8 +438,13 @@ export class ReviewView extends ItemView {
   private async setAside(how: "bury" | "suspend"): Promise<void> {
     const s = this.session;
     if (this.screen.kind !== "study" || !s?.current) return;
+    const hit = this.current();
+    const refId = s.current.ref.id;
     const deckId = s.setAside(how, Date.now());
-    if (deckId) await this.host.service.store.save(deckId);
+    if (deckId) {
+      if (hit) this.recordFingerprint(deckId, refId, hit.card);
+      await this.host.service.store.save(deckId);
+    }
     new Notice(t(how === "bury" ? "review.buried" : "review.suspended"));
     this.host.service.changed();
     await this.renderStudy();
@@ -454,12 +472,20 @@ export class ReviewView extends ItemView {
   private async openCurrent(): Promise<void> {
     const hit = this.current();
     if (!hit) return;
-    await this.host.openNode(hit.file, hit.card.node.reviewId, pathOf(hit.card.node));
+    let hint: string | undefined;
+    if (hit.card.table) {
+      hint = hit.card.table.cells.map((c) => plain(c)).find((s) => s.length > 0)?.slice(0, 24);
+    } else if (hit.card.para) {
+      hint = plain(hit.card.para.markdown).slice(0, 24);
+    }
+    await this.host.openNode(hit.file, hit.card.node.reviewId, pathOf(hit.card.node), hint);
   }
 
   private moreMenu(ev: MouseEvent): void {
     const m = new Menu();
-    m.addItem((i) => i.setTitle(`${t("review.menuOpen")}  E`).setIcon("network").onClick(() => void this.openCurrent()));
+    const hit = this.current();
+    const openLabel = hit && !this.host.isMindMap(hit.file) ? t("review.openNote") : t("review.menuOpen");
+    m.addItem((i) => i.setTitle(`${openLabel}  E`).setIcon(hit && !this.host.isMindMap(hit.file) ? "file-text" : "network").onClick(() => void this.openCurrent()));
     m.addSeparator();
     m.addItem((i) => i.setTitle(`${t("review.menuBury")}  -`).setIcon("eye-off").onClick(() => void this.setAside("bury")));
     m.addItem((i) => i.setTitle(`${t("review.menuSuspend")}  @`).setIcon("pause").onClick(() => void this.setAside("suspend")));
@@ -558,6 +584,76 @@ export class ReviewView extends ItemView {
       await this.md(q, displayText(n.text), file.path);
       for (const m of q.querySelectorAll(clozeSelector())) m.addClass(back ? "ggmm-rv-reveal" : "ggmm-rv-mask");
       if (back && n.note) await this.extra(body, n.note, file.path);
+    } else if (card.kind === "table" && card.table) {
+      const { headers, cells, clozeIndex, cellIndex } = card.table;
+      const isMobile = el.ownerDocument.body.classList.contains("is-mobile") || Platform.isMobile;
+      const useKV = isMobile || headers.length > 4;
+      const cellEls: HTMLElement[] = [];
+      const renderCell = async (target: HTMLElement, text: string, idx: number) => {
+        await this.md(target, text.replace(/\n/g, "<br>"), file.path);
+        cellEls[idx] = target;
+      };
+      if (useKV) {
+        const kv = body.createDiv({ cls: "ggmm-rv-kv" });
+        let titleCount = 0;
+        if (cells.length > 1 && !hasCloze(cells[0] ?? "")) {
+          const c0Plain = plain(cells[0] ?? "").trim();
+          const isShortLabel = /^(?:\d+|考点[一二三四五六七八九十\d]+|第[一二三四五六七八九十\d]+[章条节项]?)$/.test(c0Plain);
+          if (cells.length > 2 && isShortLabel && !hasCloze(cells[1] ?? "")) titleCount = 2;
+          else titleCount = 1;
+        }
+        if (titleCount > 0) {
+          const titleEl = kv.createDiv({ cls: "ggmm-rv-kv-title" });
+          for (let i = 0; i < titleCount; i++) {
+            const span = titleEl.createSpan({ cls: i === 0 && titleCount === 2 ? "ggmm-rv-kv-idx" : "ggmm-rv-kv-name" });
+            await renderCell(span, cells[i] ?? "", i);
+          }
+        }
+        for (let i = titleCount; i < cells.length; i++) {
+          const row = kv.createDiv({ cls: `ggmm-rv-kv-row${i === cellIndex ? " is-target" : ""}` });
+          row.createDiv({ cls: "ggmm-rv-kv-key", text: headers[i] || `列 ${i + 1}` });
+          const val = row.createDiv({ cls: "ggmm-rv-kv-val" });
+          await renderCell(val, cells[i] ?? "", i);
+        }
+      } else {
+        const wrap = body.createDiv({ cls: "ggmm-rv-table-wrap" });
+        const table = wrap.createEl("table", { cls: "ggmm-rv-table" });
+        const thead = table.createEl("thead");
+        const hr = thead.createEl("tr");
+        for (let i = 0; i < headers.length; i++) {
+          const th = hr.createEl("th");
+          await this.md(th, (headers[i] ?? "").replace(/\n/g, "<br>"), file.path);
+        }
+        const tbody = table.createEl("tbody");
+        const tr = tbody.createEl("tr");
+        for (let i = 0; i < cells.length; i++) {
+          const td = tr.createEl("td", { cls: i === cellIndex ? "is-target" : "" });
+          await renderCell(td, cells[i] ?? "", i);
+        }
+      }
+      const sel = clozeSelector();
+      let seenIdx = 0;
+      for (const cellEl of cellEls) {
+        if (!cellEl) continue;
+        const all = [...cellEl.querySelectorAll<HTMLElement>(sel)];
+        const topLevel = all.filter((node) => {
+          let p = node.parentElement;
+          while (p && p !== cellEl) {
+            if (p.matches(sel)) return false;
+            p = p.parentElement;
+          }
+          return true;
+        });
+        for (const m of topLevel) {
+          if (seenIdx === clozeIndex) m.addClass(back ? "ggmm-rv-reveal" : "ggmm-rv-mask");
+          else m.addClass("ggmm-rv-other-cloze");
+          seenIdx++;
+        }
+      }
+    } else if (card.kind === "note" && card.para) {
+      const q = body.createDiv({ cls: "ggmm-rv-q ggmm-rv-note-q" });
+      await this.md(q, card.para.markdown, file.path);
+      for (const m of q.querySelectorAll(clozeSelector())) m.addClass(back ? "ggmm-rv-reveal" : "ggmm-rv-mask");
     } else if (card.kind === "answer") {
       const parent = n.parent as MindNode;
       const q = body.createDiv({ cls: "ggmm-rv-q" });

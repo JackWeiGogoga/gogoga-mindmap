@@ -10,7 +10,7 @@ import { type MindDoc, pathOf } from "../model";
 import { blankBeforeNodeTables } from "../node-table";
 import { DEFAULT_REVIEW_PREFS, makeScheduler, type ReviewPrefs } from "./core/schedule";
 import { type CardRef, type Counts, countsOf, plan, type ScopeDeck } from "./core/session";
-import { ReviewStore } from "./core/store";
+import { reconcileFingerprints, ReviewStore } from "./core/store";
 import { assignReviewIds, deckIdOf, extractCards, type MapCard, newReviewId, REVIEW_KEY } from "./mindmap-cards";
 
 export interface ReviewHost {
@@ -167,15 +167,17 @@ export class ReviewService {
       if (parsed.deckId && !dupDeck && !needCards) continue;
       await this.host.app.vault.process(file, (text) => {
         const doc = this.parse(text, file);
-        let changed = assignReviewIds(doc);
+        const bodyChanged = assignReviewIds(doc);
         let deckId = deckIdOf(doc.frontmatter);
-        if (!deckId || ids.get(deckId) !== file.path) {
+        const deckChanged = !deckId || ids.get(deckId) !== file.path;
+        if (deckChanged) {
           deckId = newReviewId(new Set(ids.keys()));
           ids.set(deckId, file.path);
           doc.frontmatter = setFrontmatterValue(doc.frontmatter, REVIEW_KEY, deckId);
-          changed = true;
         }
-        if (!changed) return text;
+        if (!bodyChanged && !deckChanged) return text;
+        // 正文无需写 %%rv=%% 时只改 frontmatter，保持普通笔记中的 Mermaid/Callout/表格原样不动
+        if (!bodyChanged) return replaceFrontmatterValue(text, REVIEW_KEY, deckId);
         const next = serializeMarkdown(doc);
         return blankBeforeNodeTables(preserveFormat(text, next, (s) => serializeMarkdown(this.parse(s, file))));
       });
@@ -191,7 +193,9 @@ export class ReviewService {
     let cards = 0;
     await this.host.app.vault.process(file, (text) => {
       const doc = this.parse(text, file);
+      let hadBranchReview = false;
       const clear = (n: MindDoc["root"]) => {
+        if (n.review) hadBranchReview = true;
         n.review = undefined;
         n.children.forEach(clear);
         if (n.summary?.topic) clear(n.summary.topic);
@@ -200,9 +204,13 @@ export class ReviewService {
       if (on) {
         const id = deckIdOf(doc.frontmatter) || this.previousDeck(file.path) || newReviewId(new Set(this.byPath.values()));
         doc.frontmatter = setFrontmatterValue(doc.frontmatter, REVIEW_KEY, id);
-        assignReviewIds(doc);
+        const bodyChanged = assignReviewIds(doc);
         cards = extractCards(doc).length;
-      } else doc.frontmatter = setFrontmatterValue(doc.frontmatter, REVIEW_KEY, null);
+        if (!bodyChanged && !hadBranchReview) return replaceFrontmatterValue(text, REVIEW_KEY, id);
+      } else {
+        doc.frontmatter = setFrontmatterValue(doc.frontmatter, REVIEW_KEY, null);
+        if (!hadBranchReview) return replaceFrontmatterValue(text, REVIEW_KEY, null);
+      }
       const next = serializeMarkdown(doc);
       return blankBeforeNodeTables(preserveFormat(text, next, (s) => serializeMarkdown(this.parse(s, file))));
     });
@@ -225,12 +233,18 @@ export class ReviewService {
         if (data.path !== file.path) data.path = file.path;
       }
       const cards: CardRef[] = [];
+      const anchorCards: { id: string; ctxFp: string; ansFp: string }[] = [];
       for (const c of p.cards) {
         if (scope.branch !== undefined && !under(pathOf(c.node), scope.branch)) continue;
         const id = c.id ?? `tmp-${c.order}`;
         cards.push({ deckId, id, order: c.order });
         byKey.set(`${deckId}|${id}`, { file, card: c });
+        if (p.deckId && c.id) {
+          const payload = c.table ?? c.para;
+          if (payload) anchorCards.push({ id: c.id, ctxFp: payload.ctxFp, ansFp: payload.ansFp });
+        }
       }
+      if (p.deckId && anchorCards.length && reconcileFingerprints(data, anchorCards)) void this.store.save(p.deckId);
       decks.push({ deckId, data, cards });
     }
     return { decks, byKey };
@@ -275,5 +289,18 @@ export function under(path: string, branch: string): boolean {
 function frontmatterOf(app: App, f: TFile): string {
   const v: unknown = app.metadataCache.getFileCache(f)?.frontmatter?.[REVIEW_KEY];
   return `---\n${REVIEW_KEY}: ${typeof v === "string" ? v : String(v)}\n---`;
+}
+
+const FM_BLOCK_RE = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+
+function replaceFrontmatterValue(content: string, key: string, value: string | null): string {
+  const m = FM_BLOCK_RE.exec(content);
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  const fm = m ? m[0].replace(/\r?\n$/, "").replace(/\r\n/g, "\n") : "";
+  const rest = m ? content.slice(m[0].length) : content;
+  const nextFm = setFrontmatterValue(fm, key, value);
+  if (!nextFm) return rest;
+  const formatted = nextFm.replace(/\n/g, eol);
+  return `${formatted}${eol}${m ? "" : eol}${rest}`;
 }
 
