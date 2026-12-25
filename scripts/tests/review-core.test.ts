@@ -3,9 +3,9 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answer, dayEnd, dayNumber, DEFAULT_REVIEW_PREFS, formatInterval, makeScheduler, parseSteps, previewAll, Rating, State, type CardRecord } from "../../src/review/core/schedule";
+import { answer, dayEnd, dayNumber, DEFAULT_REVIEW_PREFS, formatInterval, makeScheduler, parseSteps, previewAll, Rating, State, type CardRecord, type Grade } from "../../src/review/core/schedule";
 import { countsOf, Session, type ScopeDeck } from "../../src/review/core/session";
-import { emptyDeck, parseDeck, ReviewStore, todayCounts } from "../../src/review/core/store";
+import { emptyDeck, mergeDeck, parseDeck, ReviewStore, todayCounts } from "../../src/review/core/store";
 
 const P = DEFAULT_REVIEW_PREFS;
 const F = makeScheduler(P);
@@ -154,4 +154,106 @@ test("复习数据：坏文件当空的；读写排队", async () => {
   store.forget("abc");
   const again = await store.deck("abc", "x.md");
   assert.equal(again.cards.c0.st, State.Learning);
+});
+
+test("mergeDeck：合并两台设备的互不重叠卡片、重叠卡片取较新记录、日志去重升序", () => {
+  const c0Local = answer(F, null, NOW - 2 * DAY, Rating.Good);
+  const c0Remote = answer(F, c0Local, NOW - DAY, Rating.Easy);
+  const c1Local = answer(F, null, NOW - HOUR_MS, Rating.Hard);
+  const c2Remote = answer(F, null, NOW - MIN, Rating.Again);
+  const local = {
+    v: 1 as const,
+    path: "old.md",
+    cards: { c0: c0Local, c1: c1Local },
+    log: [
+      { c: "c0", t: NOW - 2 * DAY, r: Rating.Good as Grade, st: State.New },
+      { c: "c1", t: NOW - HOUR_MS, r: Rating.Hard as Grade, st: State.New },
+    ],
+  };
+  const remote = {
+    v: 1 as const,
+    path: "new.md",
+    cards: { c0: c0Remote, c2: c2Remote },
+    log: [
+      { c: "c0", t: NOW - 2 * DAY, r: Rating.Good as Grade, st: State.New },
+      { c: "c0", t: NOW - DAY, r: Rating.Easy as Grade, st: State.Learning },
+      { c: "c2", t: NOW - MIN, r: Rating.Again as Grade, st: State.New },
+    ],
+  };
+  const merged = mergeDeck(local, remote);
+  assert.equal(merged.path, "new.md");
+  assert.deepEqual(Object.keys(merged.cards).sort(), ["c0", "c1", "c2"]);
+  assert.equal(merged.cards.c0.lr, c0Remote.lr);
+  assert.equal(merged.cards.c0.reps, c0Remote.reps);
+  assert.equal(merged.cards.c1.lr, c1Local.lr);
+  assert.equal(merged.cards.c2.lr, c2Remote.lr);
+  assert.equal(merged.log.length, 4);
+  assert.deepEqual(
+    merged.log.map((e) => e.t),
+    [NOW - 2 * DAY, NOW - DAY, NOW - HOUR_MS, NOW - MIN],
+  );
+
+  // 同时间戳时按 reps 更大者胜出
+  const tieMerged = mergeDeck(
+    { v: 1, path: "a.md", cards: { x: { ...c0Local, lr: NOW, reps: 2 } }, log: [] },
+    { v: 1, path: "a.md", cards: { x: { ...c0Local, lr: NOW, reps: 5 } }, log: [] },
+  );
+  assert.equal(tieMerged.cards.x.reps, 5);
+});
+
+const HOUR_MS = 3_600_000;
+
+test("ReviewStore.merge：首次合入写一次，重复合入相同数据不再写", async () => {
+  const files = new Map<string, string>();
+  let writes = 0;
+  const store = new ReviewStore({
+    read: async (n) => files.get(n) ?? null,
+    write: async (n, t) => {
+      writes++;
+      files.set(n, t);
+    },
+    list: async () => [...files.keys()],
+  });
+  const incoming = {
+    v: 1 as const,
+    path: "deck.md",
+    cards: { c0: answer(F, null, NOW, Rating.Good) },
+    log: [{ c: "c0", t: NOW, r: Rating.Good as Grade, st: State.New }],
+  };
+  assert.equal(await store.merge("d1", incoming), true);
+  assert.equal(writes, 1);
+  assert.equal(await store.merge("d1", incoming), false);
+  assert.equal(writes, 1);
+});
+
+test("ReviewStore.refresh：原地更新缓存对象且保留引用，后续 save 仍能写回", async () => {
+  const files = new Map<string, string>();
+  const store = new ReviewStore({
+    read: async (n) => files.get(n) ?? null,
+    write: async (n, t) => void files.set(n, t),
+    list: async () => [...files.keys()],
+  });
+  const ref = await store.deck("d1", "deck.md");
+  assert.equal(await store.refresh(), false);
+
+  const synced = {
+    v: 1 as const,
+    path: "deck.md",
+    cards: { c0: answer(F, null, NOW, Rating.Easy) },
+    log: [{ c: "c0", t: NOW, r: Rating.Easy, st: State.New }],
+  };
+  files.set("d1.json", JSON.stringify(synced));
+
+  assert.equal(await store.refresh(), true);
+  assert.equal(store.cached("d1"), ref);
+  assert.equal(ref.cards.c0.st, State.Review);
+  assert.equal(ref.log.length, 1);
+  assert.equal(await store.refresh(), false);
+
+  // 持有原引用的 Session 评分后调用 save 仍能正常写回
+  ref.cards.c1 = answer(F, null, NOW, Rating.Good);
+  await store.save("d1");
+  const persisted = parseDeck(files.get("d1.json") ?? null, "deck.md");
+  assert.equal(persisted.cards.c0.st, State.Review);
+  assert.equal(persisted.cards.c1.st, State.Learning);
 });

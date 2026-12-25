@@ -1,6 +1,6 @@
 /**
- * 复习数据：一个牌组（一张脑图）一个 JSON，放在插件文件夹的 review/ 下，按牌组 id 命名（改名、挪文件夹不受影响）。
- * 每复习一张只改这一个文件，两台设备同一天复习不同的图不会冲突。读写交给宿主（Obsidian 的 adapter），单测里用内存。
+ * 复习数据：默认按牌组 id 存进主插件数据（data.json 的 reviewData）或宿主提供的 StoreIO，
+ * 让 Obsidian Sync 等仅同步标准插件文件的方案也能跨设备同步。未提供 StoreIO 时兼容旧的 review/<id>.json。
  */
 import { type CardRecord, dayNumber, State, type Grade } from "./schedule";
 
@@ -54,6 +54,59 @@ export function parseDeck(text: string | null, path: string): DeckData {
   }
 }
 
+function latestLogTime(log: LogEntry[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const e of log) {
+    const prev = out.get(e.c);
+    if (prev === undefined || e.t > prev) out.set(e.c, e.t);
+  }
+  return out;
+}
+
+/** 合并两份同一牌组的数据（如多设备同步或旧文件迁移）：记录按时间戳去重并升序排列，卡片状态取较新的记录 */
+export function mergeDeck(local: DeckData, remote: DeckData): DeckData {
+  const seen = new Set<string>();
+  const log: LogEntry[] = [];
+  for (const e of [...local.log, ...remote.log]) {
+    const key = `${e.c}|${e.t}|${e.r}|${e.st}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    log.push({ ...e });
+  }
+  log.sort((a, b) => a.t - b.t);
+  if (log.length > MAX_LOG) log.splice(0, log.length - MAX_LOG);
+
+  const localLogT = latestLogTime(local.log);
+  const remoteLogT = latestLogTime(remote.log);
+  const keys = new Set([...Object.keys(local.cards), ...Object.keys(remote.cards)]);
+  const cards: Record<string, CardRecord> = {};
+  for (const id of keys) {
+    const a = local.cards[id];
+    const b = remote.cards[id];
+    if (!a) {
+      cards[id] = { ...b };
+      continue;
+    }
+    if (!b) {
+      cards[id] = { ...a };
+      continue;
+    }
+    const ta = a.lr ?? localLogT.get(id) ?? 0;
+    const tb = b.lr ?? remoteLogT.get(id) ?? 0;
+    if (ta !== tb) cards[id] = { ...(tb > ta ? b : a) };
+    else if (a.reps !== b.reps) cards[id] = { ...(b.reps > a.reps ? b : a) };
+    else if (a.due !== b.due) cards[id] = { ...(b.due > a.due ? b : a) };
+    else cards[id] = { ...b };
+  }
+
+  return {
+    v: 1,
+    path: remote.path || local.path,
+    cards,
+    log,
+  };
+}
+
 export class ReviewStore {
   private decks = new Map<string, DeckData>();
   private loading = new Map<string, Promise<DeckData>>();
@@ -103,6 +156,34 @@ export class ReviewStore {
       if (d.path) out.set(id, d.path);
     }
     return out;
+  }
+
+  /** 合并外部或旧文件里的牌组数据（原地更新缓存对象，不破坏正在进行的 Session 引用）；有变化才写回 */
+  async merge(id: string, incoming: DeckData): Promise<boolean> {
+    const cur = await this.deck(id, incoming.path);
+    const merged = mergeDeck(cur, incoming);
+    if (JSON.stringify(merged) === JSON.stringify(cur)) return false;
+    cur.path = merged.path;
+    cur.cards = merged.cards;
+    cur.log = merged.log;
+    await this.save(id);
+    return true;
+  }
+
+  /** 检查已缓存牌组在存储里是否被外部改动（如同步进来）：原地更新缓存对象，避免中断 Session */
+  async refresh(): Promise<boolean> {
+    let changed = false;
+    for (const [id, cur] of this.decks) {
+      const text = await this.io.read(`${id}.json`);
+      const fresh = parseDeck(text, cur.path);
+      if (JSON.stringify(fresh) !== JSON.stringify(cur)) {
+        cur.path = fresh.path;
+        cur.cards = fresh.cards;
+        cur.log = fresh.log;
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   /** 文件被别处改了（同步进来）：扔掉缓存，下次重读 */
