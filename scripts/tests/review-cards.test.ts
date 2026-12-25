@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseMarkdown, serializeMarkdown } from "../../src/markdown";
 import { setReciteBold } from "../../src/inline";
-import { assignReviewIds, crumbOf, deckIdOf, displayText, extractCards, hasCloze, isMultiChoice } from "../../src/review/mindmap-cards";
+import { assignReviewIds, cardCrumb, crumbOf, deckIdOf, displayText, extractCards, hasCloze, isMultiChoice } from "../../src/review/mindmap-cards";
 
 const MAP = `---
 mindmap: true
@@ -117,4 +117,77 @@ test("开了「加粗也遮」：加粗也出填空卡；没开不算", () => {
     setReciteBold(false);
   }
   assert.deepEqual(extractCards(doc).map((c) => c.kind), ["cloze"]);
+});
+
+test("行内代码里的 ==...== 不算挖空", () => {
+  assert.ok(!hasCloze("用法示例：`==考点==`"));
+  assert.ok(!hasCloze("``==考点==``"));
+  assert.ok(hasCloze("示例 `==a==` 以及真正的 ==b=="));
+});
+
+test("表格逐空拆卡、正文段落抽卡、面包屑与防误抽护栏", () => {
+  const src = `---
+mindmap-review: t12345
+---
+
+# 专题
+
+## 节点对比
+
+| 事件 | 时间 | 地点 | 意义 |
+| --- | --- | --- | --- |
+| 会宁会师 | ==1936 年 10 月 9 日== | ==甘肃会宁== | ==三大主力会师节点之一== |
+
+普通段落考点：==甲==和==乙==。
+
+> [!info] 说明
+> 这里的 \`==示例==\` 和 ==引用内容== 都不应抽卡。
+
+\`\`\`md
+==代码块里的也不抽==
+\`\`\`
+
+- 已有卡片节点 ==丙==
+  背面备注里的 ==不应重复抽==
+
+  | 附表 | 值 |
+  | --- | --- |
+  | x | ==背面附表也不抽== |
+
+- 普通列表项
+
+列表后的尾部段落：==丁==。
+`;
+  const doc = parse(src);
+  const cards = extractCards(doc);
+  const tableCards = cards.filter((c) => c.kind === "table");
+  const noteCards = cards.filter((c) => c.kind === "note");
+  const clozeCards = cards.filter((c) => c.kind === "cloze");
+
+  assert.equal(tableCards.length, 3);
+  assert.deepEqual(
+    tableCards.map((c) => [c.table!.cellIndex, c.table!.clozeIndex]),
+    [
+      [1, 0],
+      [2, 1],
+      [3, 2],
+    ],
+  );
+  assert.equal(new Set(tableCards.map((c) => c.id)).size, 3);
+  assert.ok(tableCards.every((c) => c.id?.startsWith("t:")));
+  assert.deepEqual(cardCrumb(tableCards[0]), ["专题", "节点对比"]);
+
+  assert.equal(noteCards.length, 2);
+  assert.ok(noteCards.every((c) => c.id?.startsWith("p:")));
+  assert.match(noteCards[0].para!.markdown, /普通段落考点/);
+  assert.match(noteCards[1].para!.markdown, /列表后的尾部段落/);
+
+  assert.equal(clozeCards.length, 1);
+  assert.match(clozeCards[0].node.text, /已有卡片节点/);
+
+  // assignReviewIds 只给节点卡补 rv，不改动表格/段落
+  assert.equal(assignReviewIds(doc), true);
+  const out = serializeMarkdown(doc);
+  assert.equal([...out.matchAll(/%%rv=[a-z0-9]{6}%%/g)].length, 1);
+  assert.ok(!/\|[^|\n]*%%rv=/.test(out));
 });

@@ -3221,6 +3221,22 @@ body.mm-strike-done .gg-mm-root:not(.is-recite) .mm-label.has-done-task { text-d
 .ggmm-rv-body .ggmm-rv-mask { color: transparent !important; background: none !important; border-bottom: 2px solid var(--interactive-accent); border-radius: 0; padding: 0 2px; }
 .ggmm-rv-body .ggmm-rv-mask * { visibility: hidden; }
 .ggmm-rv-body .ggmm-rv-reveal { font-weight: 600; }
+.ggmm-rv-body .ggmm-rv-other-cloze { background: none !important; color: inherit !important; font-weight: inherit; }
+.ggmm-rv-note-q { text-align: left; }
+/* 表格行卡：桌面窄表用 2 行微型表，手机端或宽表（>4 列）自动切 KV 竖排卡片 */
+.ggmm-rv-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; }
+.ggmm-rv-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.78em; line-height: 1.55; }
+.ggmm-rv-table th, .ggmm-rv-table td { border: 1px solid var(--background-modifier-border); padding: 10px 12px; vertical-align: top; overflow-wrap: anywhere; }
+.ggmm-rv-table th { background: var(--background-secondary); font-weight: 600; color: var(--text-muted); }
+.ggmm-rv-table td.is-target { background: color-mix(in srgb, var(--interactive-accent) 6%, transparent); }
+.ggmm-rv-kv { width: 100%; max-width: 640px; margin: 0 auto; text-align: left; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; }
+.ggmm-rv-kv-title { font-weight: 600; font-size: 0.95em; line-height: 1.45; padding-bottom: 8px; border-bottom: 1px solid var(--background-modifier-border); display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; overflow-wrap: anywhere; }
+.ggmm-rv-kv-idx { color: var(--text-muted); font-size: 0.85em; font-weight: 500; }
+.ggmm-rv-kv-row { padding: 8px 12px; border: 1px solid var(--background-modifier-border); border-radius: 8px; background: var(--background-primary); box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere; }
+.ggmm-rv-kv-row.is-target { border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border)); background: color-mix(in srgb, var(--interactive-accent) 6%, var(--background-primary)); }
+.ggmm-rv-kv-key { font-size: 0.68em; font-weight: 600; color: var(--text-muted); margin-bottom: 3px; line-height: 1.3; }
+.ggmm-rv-kv-val { font-size: 0.88em; line-height: 1.6; overflow-wrap: anywhere; }
+.ggmm-rv-kv-val p, .ggmm-rv-kv-title p, .ggmm-rv-table td p, .ggmm-rv-table th p { margin: 0; }
 /* 选择题 */
 .ggmm-rv-quiz { text-align: left; max-width: 560px; margin: 0 auto; }
 .ggmm-rv-stem { margin-bottom: 14px; }

@@ -2425,7 +2425,8 @@ export default class MindMapPlugin extends Plugin {
         new ReviewView(leaf, {
           service: this.review,
           settings: () => this.settings,
-          openNode: (file, rv, path) => this.openReviewNode(file, rv, path),
+          openNode: (file, rv, path, hint) => this.openReviewNode(file, rv, path, hint),
+          isMindMap: (file) => this.isMindMapFile(file.path),
           openSettings: () => this.openOwnSettings(),
         }),
     );
@@ -2492,12 +2493,12 @@ export default class MindMapPlugin extends Plugin {
 
   private reviewKnown = new Set<string>();
 
-  /** 命令作用的脑图：当前开着的笔记，是脑图（脑图视图里，或 frontmatter 标了 mindmap）才算 */
+  /** 命令作用的笔记：脑图视图里的文件，或任意打开着的 Markdown 文件 */
   private reviewTarget(): TFile | null {
     const view = this.app.workspace.getActiveViewOfType(MindMapView);
     if (view?.file) return view.file;
     const file = this.app.workspace.getActiveFile();
-    return file && file.extension === "md" && this.isMindMapFile(file.path) ? file : null;
+    return file && file.extension === "md" ? file : null;
   }
 
   /** 整张图加入 / 移出复习：脑图开着就走画布（能撤销），没开就直接改笔记 */
@@ -2550,8 +2551,43 @@ export default class MindMapPlugin extends Plugin {
     return n.text.replace(/[*_=~`<>]/g, "").slice(0, 30);
   }
 
-  /** 复习时按「编辑」：在脑图里打开这张图，选中这道题（已经开着就切过去） */
-  private async openReviewNode(file: TFile, reviewId: string | undefined, path: string): Promise<void> {
+  /** 复习时按「编辑」：脑图笔记在脑图里定位节点，普通 Markdown 笔记直接用编辑器打开并滚到对应行 */
+  private async openReviewNode(file: TFile, reviewId: string | undefined, path: string, searchHint?: string): Promise<void> {
+    if (!this.isMindMapFile(file.path)) {
+      let leaf = this.app.workspace.getLeavesOfType("markdown").find((l) => l.view instanceof MarkdownView && l.view.file === file);
+      if (!leaf) {
+        leaf = this.app.workspace.getLeaf("tab");
+        await leaf.openFile(file, { active: true });
+      }
+      await this.app.workspace.revealLeaf(leaf);
+      this.app.workspace.setActiveLeaf(leaf, { focus: true });
+      const view = leaf.view;
+      if (!(view instanceof MarkdownView)) return;
+      const text = view.editor.getValue();
+      let line = path ? lineOfPath(text, path, this.rootRule()) : 0;
+      if (line === null) line = 0;
+      if (searchHint) {
+        const lines = text.split("\n");
+        const needle = searchHint.trim();
+        if (needle) {
+          for (let i = line; i < lines.length; i++) {
+            if (lines[i].includes(needle)) {
+              line = i;
+              break;
+            }
+          }
+        }
+      }
+      if (view.getMode() === "preview") {
+        this.revealPreviewLine(view, line, { flash: true });
+      } else {
+        view.editor.setCursor({ line, ch: 0 });
+        view.editor.focus();
+        const cm = (view.editor as unknown as { cm?: EditorView }).cm;
+        if (cm) view.containerEl.win.setTimeout(() => scrollEditorLineToCenter(cm, line), 30);
+      }
+      return;
+    }
     let leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP).find((l) => l.view instanceof MindMapView && l.view.file === file);
     if (!leaf) {
       leaf = this.app.workspace.getLeaf("tab");
@@ -2869,8 +2905,7 @@ export default class MindMapPlugin extends Plugin {
           .setIcon("columns-2")
           .onClick(() => void this.openSideBySide(file, shown ?? undefined)),
       );
-    // 间隔复习：脑图笔记才有。加入了的给「复习这张图」「移出」，没加入的给「加入」
-    if (!isMap) return;
+    // 间隔复习：所有 Markdown 笔记都可加入复习（表格行卡与正文段落卡同样支持）
     if (this.review.isDeck(file.path)) {
       menu.addItem((item) => item.setTitle(t("menu.fileReviewStudy")).setIcon("layers").onClick(() => void this.openReview({ file, branch: null })));
       menu.addItem((item) => item.setTitle(t("menu.fileReviewRemove")).setIcon("x").onClick(() => void this.setReviewFor(file, false)));
