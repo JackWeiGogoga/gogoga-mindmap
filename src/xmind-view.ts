@@ -49,6 +49,7 @@ export class XmindView extends FileView {
       structure: this.plugin.settings.defaultStructure,
       theme: this.plugin.settings.defaultTheme,
       editable: false,
+      noteHoverPreview: () => this.plugin.settings.noteHoverPreview,
       host: this.plugin.canvasHost(() => this.file?.path ?? "", this),
     });
   }
