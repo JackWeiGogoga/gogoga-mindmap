@@ -36,6 +36,8 @@ export function isFloatTopic(n: MindNode): boolean {
   return !!(n.float && n.parent && !n.parent.parent);
 }
 
+export type NodeSide = "left" | "right" | "up" | "down";
+
 /**
  * 不再是自由主题了（挂回树里、粘贴、变成概要主题）：去掉位置，左右分布也跟着去掉，
  * 子节点固定在哪一边的 left / right 没用了，一起清掉，免得笔记里留下没用的标记
@@ -46,7 +48,7 @@ export function clearFloat(n: MindNode): void {
   n.frame = undefined;
   if (n.layout !== "mindmap") return;
   n.layout = undefined;
-  for (const c of n.children) c.side = undefined;
+  for (const c of n.children) if (c.side === "left" || c.side === "right") c.side = undefined;
 }
 
 /**
@@ -98,7 +100,7 @@ export interface MindNode {
    * 思维导图结构里主主题、纵向时间轴（左右两侧）里主主题的子节点固定在哪一边；%%left%% / %%right%%，
    * 没有就按数量自动分（见 layout.ts 的 splitSides / splitBoth）
    */
-  side?: "left" | "right";
+  side?: NodeSide;
   /**
    * 这个分支自己的结构（混合结构）：子节点按它排，不跟随上级；%%layout=fishbone%%。
    * 没有就跟随上级。中心主题的结构在 frontmatter（mindmap-structure），不用这个
@@ -558,7 +560,7 @@ export function groupRange(start: MindNode, kind: GroupKind): [number, number] {
 }
 
 /** 外框 / 概要能伸到的兄弟下标范围 [lo, hi]：不越过同一层里同类的其他外框 / 概要 */
-export function groupLimits(start: MindNode, kind: GroupKind): { lo: number; hi: number } {
+export function groupLimits(start: MindNode, kind: GroupKind, sameGroup?: (a: MindNode, b: MindNode) => boolean): { lo: number; hi: number } {
   const sibs = start.parent?.children ?? [start];
   const me = sibs.indexOf(start);
   let lo = 0;
@@ -568,6 +570,11 @@ export function groupLimits(start: MindNode, kind: GroupKind): { lo: number; hi:
   if (floatAt(me)) return { lo: me, hi: me };
   for (let i = 0; i < sibs.length; i++) {
     if (i !== me && floatAt(i)) {
+      if (i < me) lo = Math.max(lo, i + 1);
+      else hi = Math.min(hi, i - 1);
+      continue;
+    }
+    if (i !== me && sameGroup && !sameGroup(start, sibs[i])) {
       if (i < me) lo = Math.max(lo, i + 1);
       else hi = Math.min(hi, i - 1);
       continue;
@@ -585,10 +592,10 @@ export function groupLimits(start: MindNode, kind: GroupKind): { lo: number; hi:
  * 把 start 上的外框 / 概要改成括住兄弟 [from, to]（含两端，超出同类邻居的部分收回来），
  * 标题、文字、宽度不变；起点变了标记就挪到新的起始节点上。返回新的起始节点
  */
-export function setGroupRange(start: MindNode, kind: GroupKind, from: number, to: number): MindNode {
+export function setGroupRange(start: MindNode, kind: GroupKind, from: number, to: number, sameGroup?: (a: MindNode, b: MindNode) => boolean): MindNode {
   const sibs = start.parent?.children;
   if (!sibs || !start[kind]) return start;
-  const { lo, hi } = groupLimits(start, kind);
+  const { lo, hi } = groupLimits(start, kind, sameGroup);
   const a = Math.max(lo, Math.min(from, to));
   const b = Math.min(hi, Math.max(from, to));
   if (a > b) return start;

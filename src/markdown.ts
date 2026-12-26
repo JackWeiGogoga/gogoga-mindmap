@@ -15,7 +15,7 @@
 import { fontSizeOk } from "./table/core/table";
 import { normalizeBreaks } from "./paste-link";
 import { headingRe, maxHeading } from "./heading-limit";
-import { attachSummaryTopics, type BorderStyle, borderWidthOk, type BranchLayout, type CrossSummary, isBorderStyle, isBranchLayout, inheritsHierarchy, isNumStyle, type NumStyle, numberLabel, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, BOX_ANCHOR_RE, FRAME_ANCHOR_RE, type RelHolder, Boundary, createNode, findByPath, FloatPos, type FloatFrame, HiddenSpan, unifyFrames, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes, toHeading } from "./model";
+import { attachSummaryTopics, type BorderStyle, borderWidthOk, type BranchLayout, type CrossSummary, isBorderStyle, isBranchLayout, inheritsHierarchy, isNumStyle, type NodeSide, type NumStyle, numberLabel, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, BOX_ANCHOR_RE, FRAME_ANCHOR_RE, type RelHolder, Boundary, createNode, findByPath, FloatPos, type FloatFrame, HiddenSpan, unifyFrames, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes, toHeading } from "./model";
 import { groupRange } from "./model";
 
 export const COLOR_NAMES = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"] as const;
@@ -92,7 +92,7 @@ interface Marker {
   width?: number;
   textScale?: number;
   imgSide?: boolean;
-  side?: "left" | "right";
+  side?: NodeSide;
   layout?: BranchLayout;
   review?: boolean;
   reviewId?: string;
@@ -265,7 +265,7 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
       marker.textScale = Number(lower.slice(3));
     } else if (lower === "img=side") {
       marker.imgSide = true;
-    } else if (lower === "left" || lower === "right") {
+    } else if (lower === "left" || lower === "right" || lower === "up" || lower === "down") {
       marker.side = lower;
     } else if (/^layout=/.test(lower)) {
       const v = lower.slice(7);

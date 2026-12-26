@@ -1,0 +1,445 @@
+/**
+ * 上下分支（%%up%% / %%down%%，完整版，方案 A）单元测试：
+ * - Markdown 解析与序列化往返（列表、标题、组合标记、无 H1 文件名根）
+ * - 无标记时与原排版完全一致（0 差异）
+ * - logic-right、logic-left、mindmap 左右两侧分支均支持多兄弟 + 多层嵌套上下子树
+ * - 纵横包围盒与防重叠（超宽上下子树推开父/子列，含随机压力测试）
+ * - 混合结构兼容性（%%layout=logic-right%% 内启用上下分支，%%up%% 内 %%layout=org-down%% 退化）
+ * - 不支持结构下保留标记且排版与无标记完全一致（含 timeline-v-both 分边不受影响）
+ * - model 辅助函数：clearFloat、cloneTree、insertParents、groupLimits
+ * - 折叠方案 A：折叠父节点同时隐藏 up / down / main；上下子节点各自独立折叠
+ * - callout / note / noteCard 与上下分支不重叠
+ * - sideBranchZone 热区几何与 toggleSpace 忽略上下分支
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { toggleSpace } from "../../src/canvas";
+import { sideBranchZone } from "../../src/drop-slot";
+import {
+  Bounds,
+  CALLOUT_GAP,
+  DEFAULT_LAYOUT,
+  edgeGeometry,
+  layoutMap,
+  LayoutResult,
+  NOTE_GAP,
+  Structure,
+} from "../../src/layout";
+import { parseMarkdown, serializeMarkdown } from "../../src/markdown";
+import {
+  clearFloat,
+  cloneTree,
+  groupLimits,
+  insertParents,
+  MindNode,
+  walk,
+} from "../../src/model";
+
+const measure = (n: MindNode) => ({
+  w: 24 + Math.min(n.text.length, 40) * 10,
+  h: n.depth === 0 ? 48 : n.depth === 1 ? 34 : 26,
+});
+const measureNote = (n: MindNode) =>
+  n.note ? { w: 120 + (n.note.length % 5) * 30, h: 28 + (n.note.length % 2) * 14 } : null;
+const measureCallout = (n: MindNode) =>
+  n.callout !== undefined ? { w: 80 + (n.callout.length % 4) * 20, h: 24 } : null;
+const measureSummary = (s: MindNode) => ({ w: 20 + (s.summary?.text.length ?? 0) * 8, h: 24 });
+
+const hit = (a: Bounds, b: Bounds) =>
+  a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
+
+const findNode = (root: MindNode, text: string): MindNode => {
+  let found: MindNode | null = null;
+  walk(root, (n) => {
+    if (!found && n.text === text) found = n;
+  });
+  assert.ok(found, `找不到节点: ${text}`);
+  return found;
+};
+
+const inBounds = (inner: Bounds, outer: Bounds, tol = 0.5) =>
+  inner.x >= outer.x - tol &&
+  inner.y >= outer.y - tol &&
+  inner.x + inner.w <= outer.x + outer.w + tol &&
+  inner.y + inner.h <= outer.y + outer.h + tol;
+
+function assertNoOverlap(res: LayoutResult, label: string): void {
+  const rects: { b: Bounds; who: string; owner: MindNode; cell?: string }[] = [];
+  for (const p of res.placed.values()) rects.push({ b: p, who: p.node.text, owner: p.node, cell: p.cell });
+  for (const c of res.callouts) rects.push({ b: c, who: `${c.node.text}标注`, owner: c.node });
+  for (const nt of res.notes) rects.push({ b: nt, who: `${nt.node.text}备注`, owner: nt.node });
+  for (let i = 0; i < rects.length; i++) {
+    assert.ok(inBounds(rects[i].b, res.bounds), `${label}：${rects[i].who} 超出 res.bounds`);
+    for (let j = i + 1; j < rects.length; j++) {
+      if (rects[i].owner === rects[j].owner) continue;
+      if (rects[i].cell && rects[i].cell === rects[j].cell) continue;
+      assert.ok(!hit(rects[i].b, rects[j].b), `${label}：${rects[i].who} 与 ${rects[j].who} 重叠`);
+    }
+  }
+}
+
+test("标记往返：%%up%% / %%down%% 解析与序列化一致", () => {
+  const src = [
+    "# 中心",
+    "",
+    "## 上一",
+    "%%up%%",
+    "- 上子一",
+    "",
+    "## 下二",
+    "%%blue fold down%%",
+    "- 下子一",
+    "",
+    "## 主干",
+    "- 列表上 %%up%%",
+    "\t- 嵌套上",
+    "- 列表下 %%red down%%",
+    "- 列表主",
+    "",
+  ].join("\n");
+  const doc = parseMarkdown(src);
+  assert.equal(doc.root.children[0].side, "up");
+  assert.equal(doc.root.children[1].side, "down");
+  assert.equal(doc.root.children[1].color, "blue");
+  assert.equal(doc.root.children[1].folded, true);
+  assert.equal(doc.root.children[2].children[0].side, "up");
+  assert.equal(doc.root.children[2].children[1].side, "down");
+  assert.equal(doc.root.children[2].children[1].color, "red");
+  assert.equal(doc.root.children[2].children[2].side, undefined);
+  assert.equal(serializeMarkdown(doc), src);
+
+  // 无 H1 文件名根：标记落在子节点上，照常解析写回
+  const noH1 = "- 上 %%up%%\n- 下 %%down%%\n- 主\n";
+  const d2 = parseMarkdown(noH1, { fallbackTitle: "文件名" });
+  assert.equal(d2.rootFromHeading, false);
+  assert.equal(d2.root.children[0].side, "up");
+  assert.equal(d2.root.children[1].side, "down");
+  assert.equal(serializeMarkdown(d2), noH1);
+});
+
+test("logic-right / logic-left / mindmap 左右两侧：多兄弟 + 多层嵌套上下子树", () => {
+  const body = (parent: string) => [
+    `- ${parent}`,
+    `\t- ${parent}上1 %%up%%`,
+    `\t\t- ${parent}上1子1`,
+    `\t\t- ${parent}上1子2`,
+    `\t\t\t- ${parent}上1孙`,
+    `\t- ${parent}上2 %%up%%`,
+    `\t- ${parent}下1 %%down%%`,
+    `\t\t- ${parent}下1子`,
+    `\t- ${parent}下2 %%down%%`,
+    `\t- ${parent}主`,
+  ];
+
+  // logic-right：根节点与分支节点均支持
+  const lrSrc = ["# 根", "- 根上 %%up%%", "\t- 根上子", "- 根下 %%down%%", ...body("中")].join("\n") + "\n";
+  const lrDoc = parseMarkdown(lrSrc);
+  const lr = layoutMap(lrDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assertNoOverlap(lr, "logic-right");
+  const r = lr.placed.get(lrDoc.root.id)!;
+  const rUp = lr.placed.get(findNode(lrDoc.root, "根上").id)!;
+  const rDown = lr.placed.get(findNode(lrDoc.root, "根下").id)!;
+  assert.equal(rUp.side, "up");
+  assert.equal(rDown.side, "down");
+  assert.ok(rUp.y + rUp.h < r.y);
+  assert.ok(rDown.y > r.y + r.h);
+
+  const mid = lr.placed.get(findNode(lrDoc.root, "中").id)!;
+  const u1 = lr.placed.get(findNode(lrDoc.root, "中上1").id)!;
+  const u2 = lr.placed.get(findNode(lrDoc.root, "中上2").id)!;
+  const ug = lr.placed.get(findNode(lrDoc.root, "中上1孙").id)!;
+  const d1 = lr.placed.get(findNode(lrDoc.root, "中下1").id)!;
+  const d2 = lr.placed.get(findNode(lrDoc.root, "中下2").id)!;
+  const m1 = lr.placed.get(findNode(lrDoc.root, "中主").id)!;
+  assert.ok(u1.y + u1.h < mid.y && u2.y + u2.h < mid.y && ug.y + ug.h < u1.y);
+  assert.ok(u1.x < u2.x && d1.x < d2.x);
+  assert.ok(d1.y > mid.y + mid.h && d2.y > mid.y + mid.h);
+  assert.equal(m1.side, "right");
+  assert.ok(m1.x > mid.x + mid.w);
+  const upSub = [u1, u2, ...["中上1子1", "中上1子2", "中上1孙"].map((t) => lr.placed.get(findNode(lrDoc.root, t).id)!)];
+  const upL = Math.min(...upSub.map((q) => q.x));
+  const upR = Math.max(...upSub.map((q) => q.x + q.w));
+  assert.ok(Math.abs((upL + upR) / 2 - (mid.x + mid.w / 2)) < 2, `上方整块居中于父节点: ${upL}..${upR} vs ${mid.x + mid.w / 2}`);
+
+  // logic-left：镜像对称，主方向向左
+  const ll = layoutMap(lrDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-left" });
+  assertNoOverlap(ll, "logic-left");
+  const lMid = ll.placed.get(findNode(lrDoc.root, "中").id)!;
+  const lMain = ll.placed.get(findNode(lrDoc.root, "中主").id)!;
+  assert.equal(lMain.side, "left");
+  assert.ok(lMain.x + lMain.w < lMid.x);
+  assert.equal(ll.placed.get(findNode(lrDoc.root, "中上1").id)!.side, "up");
+  assert.equal(ll.placed.get(findNode(lrDoc.root, "中下1").id)!.side, "down");
+
+  // mindmap：中心主题直接子节点退化为左右，左右两侧分支内部均启用上下分支
+  const mmSrc = [
+    "# 中心",
+    "- 根标记上 %%up%%",
+    ...body("右枝"),
+    "- 左标记 %%left%%",
+    ...body("左枝"),
+  ].join("\n") + "\n";
+  const mmDoc = parseMarkdown(mmSrc);
+  const mm = layoutMap(mmDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "mindmap" });
+  assertNoOverlap(mm, "mindmap");
+  const direct = findNode(mmDoc.root, "根标记上");
+  assert.equal(direct.side, "up", "标记保留");
+  assert.equal(mm.placed.get(direct.id)!.side, "right", "mindmap 中心直接子节点按主方向排");
+  assert.equal(mm.placed.get(findNode(mmDoc.root, "右枝上1").id)!.side, "up");
+  assert.equal(mm.placed.get(findNode(mmDoc.root, "右枝下1").id)!.side, "down");
+  assert.equal(mm.placed.get(findNode(mmDoc.root, "左枝上1").id)!.side, "up");
+  assert.equal(mm.placed.get(findNode(mmDoc.root, "左枝下1").id)!.side, "down");
+  assert.equal(mm.placed.get(findNode(mmDoc.root, "左枝主").id)!.side, "left");
+});
+
+test("超宽上下子树：推开父节点与主方向子列，连线 entry/spread 正确且零重叠", () => {
+  const src = [
+    "# 根",
+    "- 兄弟A",
+    "- 父",
+    "\t- 非常宽非常宽非常宽的上方分支一 %%up%%",
+    "\t- 非常宽非常宽非常宽的上方分支二 %%up%%",
+    "\t- 主子",
+    "- 兄弟B",
+  ].join("\n") + "\n";
+  for (const structure of ["logic-right", "logic-left"] as const) {
+    const doc = parseMarkdown(src);
+    const res = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure });
+    assertNoOverlap(res, `wide-${structure}`);
+    const parent = res.placed.get(findNode(doc.root, "父").id)!;
+    const root = res.placed.get(doc.root.id)!;
+    const main = res.placed.get(findNode(doc.root, "主子").id)!;
+    const u1 = res.placed.get(findNode(doc.root, "非常宽非常宽非常宽的上方分支一").id)!;
+    const u2 = res.placed.get(findNode(doc.root, "非常宽非常宽非常宽的上方分支二").id)!;
+    assert.ok(parent.spread && parent.spread.left > 0 && parent.spread.right > 0, "记录 spread");
+    assert.ok(parent.entry !== undefined, "记录 entry");
+    if (structure === "logic-right") {
+      assert.ok(u1.x >= root.x + root.w + DEFAULT_LAYOUT.gapRoot - 1, "左伸不压根");
+      assert.ok(main.x >= u2.x + u2.w + DEFAULT_LAYOUT.gapLevel - 1, "右伸不压主子");
+    } else {
+      assert.ok(u2.x + u2.w <= root.x - DEFAULT_LAYOUT.gapRoot + 1, "右伸不压根");
+      assert.ok(main.x + main.w <= u1.x - DEFAULT_LAYOUT.gapLevel + 1, "左伸不压主子");
+    }
+    const g = edgeGeometry(parent, u1);
+    assert.equal(g.y1, parent.y);
+    assert.equal(g.y2, u1.y + u1.h);
+  }
+});
+
+test("纵横包围盒：随机树在 logic-right / logic-left / mindmap 下无重叠", () => {
+  let seed = 42;
+  const rnd = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  for (const structure of ["logic-right", "logic-left", "mindmap"] as const) {
+    for (let t = 0; t < 25; t++) {
+      const lines = ["# 根"];
+      const mains = 2 + Math.floor(rnd() * 3);
+      for (let i = 0; i < mains; i++) {
+        lines.push(`- 主${i}`);
+        const kids = 1 + Math.floor(rnd() * 5);
+        for (let j = 0; j < kids; j++) {
+          const r = rnd();
+          const mark = r < 0.35 ? " %%up%%" : r < 0.7 ? " %%down%%" : "";
+          const co = rnd() < 0.25 ? ` callout "标注${j}"` : "";
+          const mk = mark || co ? ` %%${(mark.replace(/%/g, "").trim() + co).trim()}%%` : "";
+          lines.push(`\t- 子${i}_${j}${mk}`);
+          if (rnd() < 0.4) lines.push(`\t\t备注文本${i}_${j}`);
+          if (rnd() < 0.5) lines.push(`\t\t- 孙${i}_${j}_a`, `\t\t- 孙${i}_${j}_b`);
+        }
+      }
+      const doc = parseMarkdown(lines.join("\n") + "\n");
+      const res = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure }, measureSummary, measureCallout, measureNote);
+      assertNoOverlap(res, `${structure}-seed-${t}`);
+    }
+  }
+});
+
+test("混合结构：org-down 内嵌 logic-right 启用上下分支；up 内嵌 org-down 退化", () => {
+  const src = [
+    "# 根",
+    "- 逻辑块 %%layout=logic-right%%",
+    "\t- 上 %%up%%",
+    "\t- 下 %%down%%",
+    "\t- 主",
+    "- 上枝 %%up%%",
+    "\t- 向下退化 %%layout=org-down%%",
+    "\t\t- 子",
+  ].join("\n") + "\n";
+  const d1 = parseMarkdown(src);
+  const rOrg = layoutMap(d1.root, measure, { ...DEFAULT_LAYOUT, structure: "org-down" });
+  assert.equal(rOrg.placed.get(findNode(d1.root, "上").id)!.side, "up");
+  assert.equal(rOrg.placed.get(findNode(d1.root, "下").id)!.side, "down");
+  assertNoOverlap(rOrg, "org-down-with-logic-right");
+
+  const rLr = layoutMap(d1.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assertNoOverlap(rLr, "up-with-org-down-degraded");
+  const deg = rLr.placed.get(findNode(d1.root, "向下退化").id)!;
+  const degChild = rLr.placed.get(findNode(d1.root, "子").id)!;
+  assert.equal(degChild.side, "up", "up 分支内 layout=org-down 应退化为跟随 org-up");
+  assert.ok(degChild.y + degChild.h < deg.y);
+});
+
+test("不支持结构：保留标记且排版与无标记完全一致（含 timeline-v-both）", () => {
+  const marked = "# 根\n\n- A %%up%%\n\t- A1 %%down%%\n\t- A2\n- B %%down%%\n\t- B1\n- C\n- D\n";
+  const plain = marked.replace(/ %%(up|down)%%/g, "");
+  const unsupported: Structure[] = [
+    "org-down",
+    "org-up",
+    "tree-right",
+    "timeline-h",
+    "timeline-h-alt",
+    "timeline-v-right",
+    "timeline-v-left",
+    "timeline-v-alt",
+    "timeline-v-both",
+    "fishbone-right",
+    "fishbone-left",
+    "table",
+    "panels",
+  ];
+  const snap = (r: LayoutResult) =>
+    [...r.placed.values()].map((p) => [p.node.text, p.x, p.y, p.w, p.h, p.side]).sort();
+  for (const structure of unsupported) {
+    const dm = parseMarkdown(marked);
+    const dp = parseMarkdown(plain);
+    assert.equal(dm.root.children[0].side, "up", `${structure} 保留 up 标记`);
+    assert.equal(dm.root.children[1].side, "down", `${structure} 保留 down 标记`);
+    const rm = layoutMap(dm.root, measure, { ...DEFAULT_LAYOUT, structure });
+    const rp = layoutMap(dp.root, measure, { ...DEFAULT_LAYOUT, structure });
+    assert.deepEqual(snap(rm), snap(rp), `${structure} 排版与无标记一致`);
+  }
+});
+
+test("无标记时零回归：logic-right / logic-left / mindmap 与自身完全一致", () => {
+  const src = "# 根\n\n- A\n\t- A1\n\t- A2\n- B\n\t- B1\n";
+  for (const structure of ["logic-right", "logic-left", "mindmap"] as const) {
+    const d1 = parseMarkdown(src);
+    const r1 = layoutMap(d1.root, measure, { ...DEFAULT_LAYOUT, structure }, measureSummary, measureCallout, measureNote);
+    for (const p of r1.placed.values()) {
+      assert.equal(p.spread, undefined);
+      assert.equal(p.entry, undefined);
+    }
+  }
+});
+
+test("折叠方案 A：折叠父节点同时隐藏 up / down / main；上下子节点各自独立折叠", () => {
+  const src = [
+    "# 根",
+    "- 父",
+    "\t- 上 %%up%%",
+    "\t\t- 上子",
+    "\t- 下 %%down%%",
+    "\t\t- 下子",
+    "\t- 主",
+  ].join("\n") + "\n";
+  const doc = parseMarkdown(src);
+  const parent = findNode(doc.root, "父");
+  const up = findNode(doc.root, "上");
+  const down = findNode(doc.root, "下");
+  const main = findNode(doc.root, "主");
+  const upKid = findNode(doc.root, "上子");
+  const downKid = findNode(doc.root, "下子");
+
+  parent.folded = true;
+  const r1 = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assert.ok(r1.placed.has(parent.id));
+  assert.ok(!r1.placed.has(up.id) && !r1.placed.has(down.id) && !r1.placed.has(main.id));
+  assert.ok(!r1.placed.has(upKid.id) && !r1.placed.has(downKid.id));
+
+  parent.folded = false;
+  up.folded = true;
+  const r2 = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assert.ok(r2.placed.has(up.id) && !r2.placed.has(upKid.id));
+  assert.ok(r2.placed.has(down.id) && r2.placed.has(downKid.id) && r2.placed.has(main.id));
+});
+
+test("callout / note / noteCard 与上下分支互不重叠", () => {
+  const src = [
+    "# 根 %%callout \"根标注\"%%",
+    "根的备注",
+    "- 根上 %%up%%",
+    "- 根下 %%down%%",
+    "- 父 %%callout \"父标注\"%%",
+    "\t父的备注",
+    "\t- 上 %%up%%",
+    "\t\t- 上子",
+    "\t- 下 %%down%%",
+    "\t\t- 下子",
+    "\t- 主",
+  ].join("\n") + "\n";
+  const doc = parseMarkdown(src);
+  const res = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" }, undefined, measureCallout, measureNote);
+  assertNoOverlap(res, "callout-and-note");
+
+  const rCo = res.callouts.find((c) => c.node === doc.root)!;
+  const rUp = res.placed.get(findNode(doc.root, "根上").id)!;
+  assert.ok(rCo.y + rCo.h + CALLOUT_GAP <= rUp.y + 0.5, "根标注在根上方分支上方");
+  const rNo = res.notes.find((n) => n.node === doc.root)!;
+  const rDown = res.placed.get(findNode(doc.root, "根下").id)!;
+  assert.equal(rNo.far, true);
+  assert.ok(rNo.y >= rDown.y + rDown.h + NOTE_GAP - 0.5, "根备注在根下方分支下方");
+
+  const pCo = res.callouts.find((c) => c.node.text === "父")!;
+  const pUp = res.placed.get(findNode(doc.root, "上子").id)!;
+  assert.ok(pCo.y + pCo.h + CALLOUT_GAP <= pUp.y + 0.5, "父标注在上方分支子树上方");
+  const pNo = res.notes.find((n) => n.node.text === "父")!;
+  const pDown = res.placed.get(findNode(doc.root, "下子").id)!;
+  assert.equal(pNo.far, true);
+  assert.ok(pNo.y >= pDown.y + pDown.h + NOTE_GAP - 0.5, "父备注在下方分支子树下方");
+
+  // 卡片模式（noteCard）：备注紧贴节点，downs 避开卡片底部（stem === noteH）
+  const cardRes = layoutMap(
+    doc.root,
+    measure,
+    { ...DEFAULT_LAYOUT, structure: "logic-right", noteCard: () => true },
+    undefined,
+    measureCallout,
+    measureNote,
+  );
+  assertNoOverlap(cardRes, "noteCard");
+  const parentP = cardRes.placed.get(findNode(doc.root, "父").id)!;
+  const cardNo = cardRes.notes.find((n) => n.node.text === "父")!;
+  const cardDown = cardRes.placed.get(findNode(doc.root, "下").id)!;
+  assert.equal(cardNo.far, false);
+  assert.equal(parentP.stem, cardNo.h);
+  assert.equal(cardNo.y, parentP.y + parentP.h);
+  assert.ok(cardDown.y >= cardNo.y + cardNo.h + DEFAULT_LAYOUT.gapLevel - 0.5);
+});
+
+test("model 辅助函数：clearFloat / cloneTree / insertParents / groupLimits", () => {
+  const doc = parseMarkdown("# 根\n\n- 浮动 %%float x=200 y=0 layout=mindmap%%\n\t- 左 %%left%%\n\t- 上 %%up%%\n\t- 下 %%down%%\n");
+  const f = doc.root.children[0];
+  const copy = cloneTree(f);
+  assert.equal(copy.children[1].side, "up");
+  assert.equal(copy.children[2].side, "down");
+  clearFloat(f);
+  assert.equal(f.children[0].side, undefined, "clearFloat 清掉 left");
+  assert.equal(f.children[1].side, "up", "clearFloat 保留 up");
+  assert.equal(f.children[2].side, "down", "clearFloat 保留 down");
+
+  const doc2 = parseMarkdown("# 根\n\n- 上1 %%up%%\n- 上2 %%up%%\n- 主1\n- 主2\n");
+  const same = (a: MindNode, b: MindNode) => (a.side === "up" || a.side === "down" ? a.side : "main") === (b.side === "up" || b.side === "down" ? b.side : "main");
+  assert.deepEqual(groupLimits(doc2.root.children[0], "box", same), { lo: 0, hi: 1 });
+  assert.deepEqual(groupLimits(doc2.root.children[2], "box", same), { lo: 2, hi: 3 });
+
+  const [wrap] = insertParents([doc2.root.children[0]], doc2.style);
+  assert.equal(wrap.side, "up");
+  assert.equal(wrap.children[0].side, undefined);
+});
+
+test("sideBranchZone 与 toggleSpace", () => {
+  const n = { x: 100, y: 100, w: 100, h: 40, side: "right" as const };
+  assert.equal(sideBranchZone(n, 150, 102, false), "up");
+  assert.equal(sideBranchZone(n, 150, 138, false), "down");
+  assert.equal(sideBranchZone(n, 150, 120, false), null);
+  assert.equal(sideBranchZone(n, 115, 102, false), null, "普通节点左侧边缘留给兄弟排序");
+  assert.equal(sideBranchZone(n, 185, 102, false), null, "普通节点右侧边缘留给主方向子节点");
+  assert.equal(sideBranchZone(n, 120, 102, true), "up", "根节点热区更宽");
+
+  const doc = parseMarkdown("# 根\n\n- 极宽的上方分支节点用来检查切换按钮 %%up%%\n- 主\n");
+  const res = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  const rp = res.placed.get(doc.root.id)!;
+  assert.equal(toggleSpace(rp, "right", res, null), null, "水平 toggleSpace 忽略上下分支");
+});

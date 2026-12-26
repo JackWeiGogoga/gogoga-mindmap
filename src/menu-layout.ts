@@ -49,6 +49,7 @@ export const MENU_ITEMS: MenuItemDef[] = [
   { id: "hide", place: "more", label: "menu.hideNode" },
   { id: "progress", place: "more", label: "menu.progressSum" },
   { id: "branchLayout", place: "more", label: "menu.branchLayout" },
+  { id: "branchSide", place: "more", label: "menu.branchSide" },
   { id: "float", place: "more", label: "menu.toFloat" },
   { id: "nodeTable", place: "more", label: "menuLayout.nodeTable" },
   { id: "nodeLink", place: "more", label: "menu.copyNodeLink" },
