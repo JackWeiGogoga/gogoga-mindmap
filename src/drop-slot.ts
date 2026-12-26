@@ -41,6 +41,20 @@ export function nodeZone(p: Bounds & { side: Side }, wx: number, wy: number): Zo
   return off < band ? "before" : off > len - band ? "after" : "child";
 }
 
+/**
+ * 水平主轴节点正上方 / 正下方边缘热区：拖到这里将节点挂为上方分支（up）或下方分支（down）。
+ * 普通节点只取横向中间 30%–70%，避免压到靠父节点侧（前/后兄弟）和靠子节点侧（主方向子节点）的热区
+ */
+export function sideBranchZone(p: Bounds & { side: Side }, wx: number, wy: number, isRoot: boolean): "up" | "down" | null {
+  if (p.w <= 0 || p.h <= 0) return null;
+  const fx = (wx - p.x) / p.w;
+  if (isRoot ? fx < 0.15 || fx > 0.85 : fx < 0.3 || fx > 0.7) return null;
+  const band = Math.min(Math.max(p.h * 0.25, 6), 12);
+  if (wy >= p.y && wy <= p.y + band) return "up";
+  if (wy >= p.y + p.h - band && wy <= p.y + p.h) return "down";
+  return null;
+}
+
 /** 没有子节点的结构根，子节点往哪边长；左右分布、时间轴、鱼骨图要看拖到哪、挂在哪，推不出来返回 null */
 export function childSide(s: Structure): Side | null {
   switch (s) {
