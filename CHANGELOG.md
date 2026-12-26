@@ -6,6 +6,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ### Fixed
 - Spaced review (#100): fixed horizontal overflow on narrow mobile screens where the 4th rating button was pushed off-screen, and improved text and image wrapping in review cards.
+- Fixed an issue in the standalone spaced review view where enabling the timer could leave stale timers running across consecutive ratings, buries, or card switches, and where switching cards or closing the view could skip unloading per-card rendered components or write stale async render results back onto the current card.
+- Fixed an issue where pressing `Cmd/Ctrl+K` to insert a link (as well as `Cmd/Ctrl+B` and `Cmd/Ctrl+I`) inside a mind map node table or note table was intercepted by the outer mind map, and where pressing `Cmd/Ctrl+K` inside an embedded mind map could leak through to the host note.
+- Fixed editable summary labels showing a pointer cursor, empty canvas areas still showing a grab cursor in left-drag marquee selection mode, and hovering or clicking a summary brace passing through to the canvas underneath: hovering a summary brace now shows the default arrow cursor and reveals its range handles, and clicking selects the summary directly.
 
 ## [1.55.0] - 2026-12-25
 
