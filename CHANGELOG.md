@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Fixed
+- Spaced review (#100): fixed horizontal overflow on narrow mobile screens where the 4th rating button was pushed off-screen, and improved text and image wrapping in review cards.
+
 ## [1.55.0] - 2026-12-25
 
 ### Added
