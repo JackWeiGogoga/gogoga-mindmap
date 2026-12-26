@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Custom theme width alignment now offers three modes (off, same level, same parent), so sibling topics under different parents no longer force each other wider; existing theme toggles and legacy fixed-width settings migrate automatically.
+
 ### Fixed
 - Spaced review (#100): fixed horizontal overflow on narrow mobile screens where the 4th rating button was pushed off-screen, and improved text and image wrapping in review cards.
 - Fixed an issue in the standalone spaced review view where enabling the timer could leave stale timers running across consecutive ratings, buries, or card switches, and where switching cards or closing the view could skip unloading per-card rendered components or write stale async render results back onto the current card.
