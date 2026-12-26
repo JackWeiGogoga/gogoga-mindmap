@@ -1,6 +1,6 @@
 import { App, Modal, Setting } from "obsidian";
 import { MindMapCanvas } from "./canvas";
-import { CustomTheme, PREVIEW_ID, setPreviewTheme, Spacing, TierStyle, toHex } from "./custom-theme";
+import { AlignMode, CustomTheme, normalizeCustomTheme, PREVIEW_ID, setPreviewTheme, Spacing, TierStyle, toHex } from "./custom-theme";
 import { t } from "./i18n";
 import { parseMarkdown } from "./markdown";
 import { EdgeStyle, isUnderlineAt, THEME_LIST, themeShortLabel, ThemeName, THEMES } from "./theme";
@@ -66,7 +66,7 @@ export function themeFromBase(base: ThemeName, name: string, id: string): Custom
         borderWidth: borderStyle === "none" ? 1 : parseFloat(cs.borderTopWidth) || 1,
         borderColor: borderStyle === "none" ? "#8a8a8a" : toHex(cs.borderTopColor),
         maxWidth: null,
-        align: false,
+        align: "none",
         lineColor: ps.stroke && ps.stroke !== "none" ? toHex(ps.stroke) : "#2b2b2b",
         lineWidth: parseFloat(ps.strokeWidth) || 1.5,
       });
@@ -94,7 +94,7 @@ export class CustomThemeModal extends Modal {
     private onSave: (theme: CustomTheme) => void,
   ) {
     super(app);
-    this.draft = structuredClone(theme);
+    this.draft = normalizeCustomTheme(structuredClone(theme));
   }
 
   onOpen(): void {
@@ -366,11 +366,18 @@ export class CustomThemeModal extends Modal {
     new Setting(el)
       .setName(t("customTheme.align"))
       .setDesc(t("customTheme.alignDesc"))
-      .addToggle((x) =>
-        x.setValue(tier.align).onChange((v) => {
-          tier.align = v;
-          this.changed();
-        }),
+      .addDropdown((x) =>
+        x
+          .addOptions({
+            none: t("customTheme.align.none"),
+            level: t("customTheme.align.level"),
+            sibling: t("customTheme.align.sibling"),
+          })
+          .setValue(tier.align)
+          .onChange((v) => {
+            tier.align = v as AlignMode;
+            this.changed();
+          }),
       );
     if (this.tier > 0) {
       color(new Setting(el).setName(t("customTheme.lineColor")), () => tier.lineColor, (v) => (tier.lineColor = v));
