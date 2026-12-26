@@ -1063,9 +1063,9 @@ export class MindMapCanvas {
   /** 背诵模式下点开了的答案节点 */
   private revealedAnswers = new Set<string>();
   private reciteDown: { x: number; y: number } | null = null;
-  /** 撤掉同层对齐之前量到的宽高；对齐在它的基础上算 */
+  /** 撤掉宽度对齐之前量到的宽高；对齐在它的基础上算 */
   private naturalSizes = new Map<string, Size>();
-  /** 被同层对齐写过 style.width 的节点 */
+  /** 被宽度对齐写过 style.width 的节点 */
   private alignedEls = new Set<HTMLElement>();
   /** 表格结构里撑满格子的节点（is-cell）：量自然尺寸前要先撤掉 */
   private cellEls = new Set<HTMLElement>();
@@ -2781,6 +2781,7 @@ export class MindMapCanvas {
           el.replaceChildren();
         }
         el.removeAttribute("style");
+        this.alignedEls.delete(el);
         el.removeAttribute("data-color");
         el.removeAttribute("data-branch");
         el.removeAttribute("data-panel");
@@ -3211,7 +3212,7 @@ export class MindMapCanvas {
       return;
     }
     this.styleSizes = null;
-    // 同层对齐写上去的宽度先撤掉再量，不然放宽了最大宽度也看不出来；没变就原样写回去
+    // 宽度对齐写上去的宽度先撤掉再量，不然放宽了最大宽度也看不出来；没变就原样写回去
     const aligned = [...this.alignedEls].map((el) => [el, el.style.width] as const);
     for (const [el] of aligned) el.setCssStyles({ width: "" });
     const cells = [...this.cellEls];
@@ -3261,27 +3262,34 @@ export class MindMapCanvas {
   }
 
   /**
-   * 自定义主题的「同层对齐」：同一层（相对当前根的深度）里，没手动拖过宽度、不是图片节点的，
-   * 统一成这一层最宽那个的自然宽度。只会变宽、不会变窄，所以换行不变，高度直接沿用
+   * 自定义主题的「宽度对齐」：没手动拖过宽度、不是图片、不是框图的节点，
+   * 按该档模式（level 同层 / sibling 同父级）统一成同组最宽那个的自然宽度。
+   * 只会变宽、不会变窄，所以换行不变，高度直接沿用
    */
   private alignWidths(base: MindNode): void {
     const tiers = alignedTiers(this.opts.theme);
-    if (!tiers) return;
-    const byDepth = new Map<number, { el: HTMLElement | undefined; id: string }[]>();
+    if (!tiers) {
+      for (const el of this.alignedEls) if (!el.classList.contains("has-width")) el.setCssStyles({ width: "" });
+      this.alignedEls.clear();
+      return;
+    }
+    const groups = new Map<string, { el: HTMLElement | undefined; id: string }[]>();
     walkMap(base, (n) => {
       // 框图按列等宽，不按层级对齐
       if (this.panelRole.has(n)) return;
       const el = this.els.get(n.id);
-      // 大图里没建 DOM 的节点也要算进同一层（不然对齐宽度跟着视口变），按节点数据判断有没有设宽度、是不是图片
+      // 大图里没建 DOM 的节点也要算进同组（不然对齐宽度跟着视口变），按节点数据判断有没有设宽度、是不是图片
       if (el ? el.classList.contains("has-width") || el.classList.contains("has-image") : !this.virtual || !this.nodeById.has(n.id) || !!n.width || /!\[/.test(n.text)) return;
       const rel = n.depth - base.depth;
-      if (!tiers[tierOf(rel)]) return;
-      const list = byDepth.get(rel) ?? [];
+      const mode = tiers[tierOf(rel)];
+      if (mode === "none") return;
+      const key = mode === "sibling" ? `${rel}:${n.parent?.id ?? ""}` : String(rel);
+      const list = groups.get(key) ?? [];
       list.push({ el, id: n.id });
-      byDepth.set(rel, list);
+      groups.set(key, list);
     });
     const natural = (id: string) => this.naturalSizes.get(id) ?? this.baseSizes.get(id);
-    for (const list of byDepth.values()) {
+    for (const list of groups.values()) {
       const max = Math.max(...list.map((x) => natural(x.id)?.w ?? 0));
       for (const { el, id } of list) {
         const size = natural(id);
@@ -3312,12 +3320,12 @@ export class MindMapCanvas {
     if (remeasure && this.naturalSizes.size === this.els.size) {
       const el = this.els.get(remeasure.id);
       if (el) {
-        if (this.alignedEls.delete(el)) el.setCssStyles({ width: "" });
+        if (this.alignedEls.delete(el) && !el.classList.contains("has-width")) el.setCssStyles({ width: "" });
         if (this.cellEls.delete(el)) el.classList.remove("is-cell");
         this.naturalSizes.set(remeasure.id, { w: el.offsetWidth, h: el.offsetHeight });
       }
     } else {
-      for (const el of this.alignedEls) el.setCssStyles({ width: "" });
+      for (const el of this.alignedEls) if (!el.classList.contains("has-width")) el.setCssStyles({ width: "" });
       this.alignedEls.clear();
       for (const el of this.cellEls) el.classList.remove("is-cell");
       this.cellEls.clear();
@@ -3859,7 +3867,7 @@ export class MindMapCanvas {
         changed = true;
       }
       if (!changed) {
-        // 尺寸和排版用的一样：同层对齐的宽度直接写上（不用重新排）
+        // 尺寸和排版用的一样：宽度对齐的宽度直接写上（不用重新排）
         for (const [id, el] of made) {
           const used = this.sizes.get(id);
           const nat = this.naturalSizes.get(id);
@@ -16247,6 +16255,7 @@ export class MindMapCanvas {
       if (!r.moved && Math.abs(dx) < 1) return;
       r.moved = true;
       for (const g of r.group) {
+        this.alignedEls.delete(g.el);
         g.el.classList.add("has-width");
         g.el.style.width = `${Math.round(w)}px`;
       }

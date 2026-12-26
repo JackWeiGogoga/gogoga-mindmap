@@ -1,10 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { customThemeCss, darkVariant, normalizeCustomTheme, type CustomTheme, type TierStyle } from "../../src/custom-theme";
+import {
+  alignedTiers,
+  customThemeCss,
+  darkVariant,
+  normalizeAlign,
+  normalizeCustomTheme,
+  PREVIEW_ID,
+  setCustomThemes,
+  setPreviewTheme,
+  type CustomTheme,
+  type TierStyle,
+} from "../../src/custom-theme";
 
 const tier = (o: Partial<TierStyle> = {}): TierStyle => ({
   fontSize: 14, bold: false, italic: false, color: "#26215c", fill: "#cecbf6", underline: false, radius: 6,
-  borderStyle: "solid", borderWidth: 1, borderColor: "#534ab7", maxWidth: null, align: false, lineColor: "#7f77dd", lineWidth: 2, ...o,
+  borderStyle: "solid", borderWidth: 1, borderColor: "#534ab7", maxWidth: null, align: "none", lineColor: "#7f77dd", lineWidth: 2, ...o,
 });
 const theme: CustomTheme = {
   id: "custom-abc", name: "t", base: "snow", edge: "elbow", sharp: false, dashed: false, branchColors: false, spacing: "normal",
@@ -46,12 +57,90 @@ test("旧版固定宽度迁移成最大宽度 + 同层对齐；没设过的保�
   }) } as unknown as CustomTheme;
   const n = normalizeCustomTheme(legacy);
   assert.equal(n.tiers[1].maxWidth, 200);
-  assert.equal(n.tiers[1].align, true);
+  assert.equal(n.tiers[1].align, "level");
   assert.equal(n.tiers[2].maxWidth, null);
-  assert.equal(n.tiers[2].align, false);
+  assert.equal(n.tiers[2].align, "none");
   assert.ok(!("width" in n.tiers[1]));
-  // 已是新格式的不动
+  // 已是新格式的不动（含 none / level / sibling）
+  const withModes: CustomTheme = {
+    ...theme,
+    tiers: [tier({ align: "none" }), tier({ align: "level" }), tier({ align: "sibling" }), tier({ align: "none" })],
+  };
   assert.deepEqual(normalizeCustomTheme(theme), theme);
+  assert.deepEqual(normalizeCustomTheme(withModes), withModes);
+});
+
+test("对齐模式迁移：兼容旧 boolean、显式 false 与老 width 共存、非法值兜底", () => {
+  assert.equal(normalizeAlign(true), "level");
+  assert.equal(normalizeAlign(false), "none");
+  assert.equal(normalizeAlign(undefined), "none");
+  assert.equal(normalizeAlign(undefined, 200), "level");
+  assert.equal(normalizeAlign(false, 200), "none");
+  assert.equal(normalizeAlign("sibling"), "sibling");
+  assert.equal(normalizeAlign("level"), "level");
+  assert.equal(normalizeAlign("none"), "none");
+  assert.equal(normalizeAlign("invalid"), "none");
+  assert.equal(normalizeAlign("invalid", 180), "level");
+
+  const legacyBool = {
+    ...theme,
+    tiers: [
+      { ...tier(), align: true },
+      { ...tier(), align: false, width: 200 },
+      { ...tier(), align: undefined },
+      { ...tier(), align: "sibling" },
+    ],
+  } as unknown as CustomTheme;
+  const n = normalizeCustomTheme(legacyBool);
+  assert.deepEqual(n.tiers.map((x) => x.align), ["level", "none", "none", "sibling"]);
+  assert.equal(n.tiers[1].maxWidth, 200);
+  assert.ok(!("width" in n.tiers[1]));
+});
+
+test("alignedTiers：全 none/内置主题返回 null，区分 level 与 sibling，兼容未迁移 boolean 和预览主题", () => {
+  try {
+    setCustomThemes([]);
+    setPreviewTheme(null);
+    assert.equal(alignedTiers("snow"), null);
+    assert.equal(alignedTiers("custom-missing"), null);
+
+    const allNone: CustomTheme = { ...theme, id: "custom-none" };
+    const mixed: CustomTheme = {
+      ...theme,
+      id: "custom-mixed",
+      tiers: [tier({ align: "none" }), tier({ align: "level" }), tier({ align: "sibling" }), tier({ align: "none" })],
+    };
+    const siblingOnly: CustomTheme = {
+      ...theme,
+      id: "custom-sib",
+      tiers: [tier({ align: "none" }), tier({ align: "none" }), tier({ align: "sibling" }), tier({ align: "none" })],
+    };
+    const rawLegacyFalse = {
+      ...theme,
+      id: "custom-leg-false",
+      tiers: theme.tiers.map((t) => ({ ...t, align: false })),
+    } as unknown as CustomTheme;
+    const rawLegacyTrue = {
+      ...theme,
+      id: "custom-leg-true",
+      tiers: theme.tiers.map((t, i) => ({ ...t, align: i === 2 })),
+    } as unknown as CustomTheme;
+
+    setCustomThemes([allNone, mixed, siblingOnly, rawLegacyFalse, rawLegacyTrue]);
+    assert.equal(alignedTiers("custom-none"), null);
+    assert.deepEqual(alignedTiers("custom-mixed"), ["none", "level", "sibling", "none"]);
+    assert.deepEqual(alignedTiers("custom-sib"), ["none", "none", "sibling", "none"]);
+    assert.equal(alignedTiers("custom-leg-false"), null);
+    assert.deepEqual(alignedTiers("custom-leg-true"), ["none", "none", "level", "none"]);
+
+    setPreviewTheme(siblingOnly);
+    assert.deepEqual(alignedTiers(PREVIEW_ID), ["none", "none", "sibling", "none"]);
+    setPreviewTheme(null);
+    assert.equal(alignedTiers(PREVIEW_ID), null);
+  } finally {
+    setCustomThemes([]);
+    setPreviewTheme(null);
+  }
 });
 
 test("画布背景（#51）：设了就写 --mm-bg，深色模式自动推一个深底；没设不出规则", () => {

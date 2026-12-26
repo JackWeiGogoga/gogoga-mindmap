@@ -5,13 +5,16 @@
  * 落地方式：画布根元素仍挂内置主题的 data-theme（配色兜底），另挂 data-custom="<id>"；
  * 这里生成一段样式表（浅色 + 自动推算的深色）注入页面，用更高的选择器优先级盖掉对应部分。
  * 节点颜色标记（has-color）、手动拖出来的宽度（has-width）、每篇的连线设置仍然优先。
- * 「同层对齐」靠量出来的宽度，CSS 做不到，由画布在布局时处理（alignedTiers）。
+ * 「宽度对齐（同层 / 同父级）」靠量出来的宽度，CSS 做不到，由画布在布局时处理（alignedTiers）。
  */
 
 import { cardAccent, selectionToneOn } from "./panel-colors";
 import type { EdgeStyle, ThemeName } from "./theme";
 
 export type Spacing = "compact" | "normal" | "loose";
+
+/** 宽度对齐方式：不对齐 / 同层对齐 / 同父级对齐 */
+export type AlignMode = "none" | "level" | "sibling";
 
 export interface TierStyle {
   fontSize: number;
@@ -28,8 +31,8 @@ export interface TierStyle {
   borderColor: string;
   /** 最大宽度：内容短就按内容，超过就在这里换行；null 为沿用默认上限 */
   maxWidth: number | null;
-  /** 同层对齐：这一层的节点统一成同层最宽那个的实际宽度 */
-  align: boolean;
+  /** 宽度对齐：不对齐 / 同层统一成最宽那个的宽度 / 只在同一父节点下的兄弟间统一 */
+  align: AlignMode;
   /** 连到这一层的线；中心主题这一档不用 */
   lineColor: string;
   lineWidth: number;
@@ -80,28 +83,37 @@ export function getCustomTheme(id: string): CustomTheme | undefined {
   return registry.find((t) => t.id === id);
 }
 
+/** 兼容旧存档里的 boolean（true→level，false→none）以及更早期的固定宽度 width 字段 */
+export function normalizeAlign(v: unknown, legacyWidth?: number | null): AlignMode {
+  if (v === "level" || v === "sibling" || v === "none") return v;
+  if (v === true) return "level";
+  if (v === false) return "none";
+  return legacyWidth ? "level" : "none";
+}
+
 /**
  * 旧版的「固定宽度」（width）换成「最大宽度 + 同层对齐」：最接近原来整齐的效果，
- * 只是短内容的层不再被撑到那么宽
+ * 只是短内容的层不再被撑到那么宽；同时兼容旧存档里 boolean 类型的 align
  */
 export function normalizeCustomTheme(theme: CustomTheme): CustomTheme {
-  // 存档里可能是旧格式：有 width、没有 maxWidth / align
-  const tiers = theme.tiers.map((t: Partial<TierStyle> & { width?: number | null }): TierStyle => {
-    const { width: legacy, ...rest } = t;
+  // 存档里可能是旧格式：有 width、没有 maxWidth / align，或 align 是 boolean
+  const tiers = theme.tiers.map((t: Partial<Omit<TierStyle, "align">> & { align?: unknown; width?: number | null }): TierStyle => {
+    const { width: legacy, align, ...rest } = t;
     return {
-      ...(rest as TierStyle),
+      ...(rest as Omit<TierStyle, "align">),
       maxWidth: rest.maxWidth ?? legacy ?? null,
-      align: rest.align ?? !!legacy,
+      align: normalizeAlign(align, legacy),
     };
   });
   return { ...theme, tiers };
 }
 
-/** 哪几档开了同层对齐；不是自定义主题就没有 */
-export function alignedTiers(themeId: string): boolean[] | null {
+/** 哪几档开了宽度对齐（同层 / 同父级）；不是自定义主题或全是不对齐就返回 null */
+export function alignedTiers(themeId: string): AlignMode[] | null {
   const th = getCustomTheme(themeId);
-  if (!th || !th.tiers.some((t) => t.align)) return null;
-  return th.tiers.map((t) => t.align);
+  if (!th) return null;
+  const modes = th.tiers.map((t) => normalizeAlign(t.align));
+  return modes.some((m) => m !== "none") ? modes : null;
 }
 
 export function newCustomThemeId(): string {
