@@ -768,6 +768,11 @@ export function syncAllToolbarAuto(): void {
   for (const c of liveCanvases) c.syncToolbarAuto();
 }
 
+/** 鼠标左键拖动模式改了：开着的脑图同步框选光标状态 */
+export function syncAllMarquee(): void {
+  for (const c of liveCanvases) c.syncMarquee();
+}
+
 /** 浮动工具栏的位置改了（拖动、恢复）：只挪位置，不重建 */
 export function repositionAllNodebars(): void {
   for (const c of liveCanvases) c.positionNodebar();
@@ -1104,6 +1109,8 @@ export class MindMapCanvas {
   private editingBox: MindNode | null = null;
   private summaryLayer!: SVGGElement;
   private summaryPaths: SVGPathElement[] = [];
+  private summaryHits: SVGPathElement[] = [];
+  private summaryHitInfo = new WeakMap<SVGPathElement, MindNode>();
   /** 外框 / 概要两端的范围手柄（池子按序号复用） */
   private rangeHandles: HTMLElement[] = [];
   private rangeHandleInfo = new WeakMap<HTMLElement, { kind: GroupKind; start: MindNode; end: "start" | "end"; span: number }>();
@@ -1135,6 +1142,8 @@ export class MindMapCanvas {
   /** 指针此刻停在哪个跨级概要的文字 / 手柄上（hoverX 离开后还要留一会儿给手柄用） */
   private hoverXNow: MindNode | null = null;
   private xsumPaths: SVGPathElement[] = [];
+  private xsumHits: SVGPathElement[] = [];
+  private xsumHitInfo = new WeakMap<SVGPathElement, MindNode>();
   private xsumHandles: HTMLElement[] = [];
   private xsumHandleInfo = new WeakMap<HTMLElement, { start: MindNode; node: MindNode; span: number }>();
   private editingX: MindNode | null = null;
@@ -1409,6 +1418,7 @@ export class MindMapCanvas {
     this.viewport.append(this.svg, this.nodesEl, this.overlay);
     this.el.append(this.viewport);
     this.el.classList.toggle("is-range-frame", this.isSummaryFrameMode());
+    this.syncMarquee();
     this.syncRangeZoom();
     this.buildToolbar();
     this.setToolbarHidden(!!opts.toolbarHidden?.());
@@ -2095,7 +2105,18 @@ export class MindMapCanvas {
   redrawAll(): void {
     this.elSigs = new WeakMap();
     this.elContent = new WeakMap();
+    this.syncMarquee();
     this.render();
+  }
+
+  /** 根据 leftDrag 设置同步空白画布光标状态（框选模式显示箭头） */
+  syncMarquee(): void {
+    this.el.classList.toggle("is-marquee", !!this.opts.marqueeDrag?.());
+  }
+
+  private clearPan(): void {
+    this.pan = null;
+    this.el.classList.remove("is-panning");
   }
 
   /** 设置里改了工具栏的按钮：主工具栏重建，浮动工具栏下次显示时按新的清单建 */
@@ -2460,8 +2481,9 @@ export class MindMapCanvas {
     this.stopPanAnim();
     if (this.touchPress) window.clearTimeout(this.touchPress.timer);
     for (const d of this.disposers) d();
+    this.clearPan();
     this.el.replaceChildren();
-    this.el.classList.remove("gg-mm-root");
+    this.el.classList.remove("gg-mm-root", "is-marquee", "is-panning");
     this.crumbs = null;
     this.structureMenu = null;
     this.themeMenu = null;
@@ -2472,6 +2494,8 @@ export class MindMapCanvas {
     this.markerPicker = null;
     this.markerPickerCleanup = null;
     this.edgePaths = [];
+    this.summaryHits = [];
+    this.xsumHits = [];
     for (const c of [...this.outsideCleanups]) c();
     this.toolbarTips = [];
   }
@@ -5591,6 +5615,8 @@ export class MindMapCanvas {
           if (path && path.style.display !== "none") {
             const d = MindMapCanvas.bracePath({ brace: pv.rect, side: hits[0].side });
             if (path.getAttribute("d") !== d) path.setAttribute("d", d);
+            const hit = this.summaryHits[idx];
+            if (hit && hit.style.display !== "none" && hit.getAttribute("d") !== d) hit.setAttribute("d", d);
           }
         }
       }
@@ -6279,6 +6305,44 @@ export class MindMapCanvas {
     return el;
   }
 
+  private createCrossHit(): SVGPathElement {
+    const hit = createSvg("path");
+    hit.setAttribute("class", "mm-summary-hit is-cross");
+    hit.addEventListener("pointerenter", () => {
+      const start = this.xsumHitInfo.get(hit);
+      if (start) this.setHoverX(start);
+    });
+    hit.addEventListener("pointerleave", () => this.setHoverX(null));
+    hit.addEventListener("pointerdown", (ev) => {
+      if (!this.opts.editable || (ev.button !== 0 && ev.button !== 2)) return;
+      ev.stopPropagation();
+      if (this.editing) this.commitEdit();
+      this.closePopover();
+      this.el.focus({ preventScroll: true });
+    });
+    hit.addEventListener("click", (ev) => {
+      const start = this.xsumHitInfo.get(hit);
+      if (!start || !this.opts.editable || this.editingX === start) return;
+      ev.stopPropagation();
+      this.activateCross(start);
+    });
+    hit.addEventListener("dblclick", (ev) => {
+      const start = this.xsumHitInfo.get(hit);
+      if (!start || !this.opts.editable) return;
+      ev.stopPropagation();
+      this.editSummary(start, false, true);
+    });
+    hit.addEventListener("contextmenu", (ev) => {
+      const start = this.xsumHitInfo.get(hit);
+      if (!start || !this.opts.editable || this.editingX === start) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.showContextMenu(this.crossMenuEntries(start), ev);
+    });
+    this.summaryLayer.append(hit);
+    return hit;
+  }
+
   private drawCrosses(): void {
     const list = this.layout!.crosses ?? [];
     const shown = new Set<string>();
@@ -6295,6 +6359,15 @@ export class MindMapCanvas {
       if (path.getAttribute("d") !== d) path.setAttribute("d", d);
       if (path.style.display) path.setCssStyles({ display: "" });
       path.dataset.start = c.start.id;
+      let hit = this.xsumHits[i];
+      if (!hit) {
+        hit = this.createCrossHit();
+        this.xsumHits.push(hit);
+      }
+      this.xsumHitInfo.set(hit, c.start);
+      hit.dataset.start = c.start.id;
+      if (hit.getAttribute("d") !== d) hit.setAttribute("d", d);
+      if (hit.style.display) hit.setCssStyles({ display: "" });
       // 括号离边界节点远时，两个开口各引一条虚线回到边界节点，看得出括到哪里为止
       let guide = this.xsumGuides[i];
       if (!guide) {
@@ -6341,6 +6414,9 @@ export class MindMapCanvas {
     });
     for (let i = list.length; i < this.xsumPaths.length; i++) {
       if (!this.xsumPaths[i].style.display) this.xsumPaths[i].setCssStyles({ display: "none" });
+    }
+    for (let i = list.length; i < this.xsumHits.length; i++) {
+      if (!this.xsumHits[i].style.display) this.xsumHits[i].setCssStyles({ display: "none" });
     }
     for (let i = list.length; i < this.xsumGuides.length; i++) {
       if (!this.xsumGuides[i].style.display) this.xsumGuides[i].setCssStyles({ display: "none" });
@@ -7180,6 +7256,46 @@ export class MindMapCanvas {
     return `M${r(open)},${r(y)} Q${r(xm)},${r(y)} ${r(xm)},${r(y + q)} L${r(xm)},${r(mid - q)} Q${r(xm)},${r(mid)} ${r(tip)},${r(mid)} Q${r(xm)},${r(mid)} ${r(xm)},${r(mid + q)} L${r(xm)},${r(y + h - q)} Q${r(xm)},${r(y + h)} ${r(open)},${r(y + h)}`;
   }
 
+  private createSummaryHit(): SVGPathElement {
+    const hit = createSvg("path");
+    hit.setAttribute("class", "mm-summary-hit");
+    hit.addEventListener("pointerenter", () => {
+      const start = this.summaryHitInfo.get(hit);
+      if (start) this.setHoverGroup(start, "summary");
+    });
+    hit.addEventListener("pointerleave", () => this.setHoverGroup(null));
+    hit.addEventListener("pointerdown", (ev) => {
+      if (!this.opts.editable || (ev.button !== 0 && ev.button !== 2)) return;
+      ev.stopPropagation();
+      if (this.editing) this.commitEdit();
+      this.closePopover();
+      this.el.focus({ preventScroll: true });
+    });
+    hit.addEventListener("click", (ev) => {
+      const start = this.summaryHitInfo.get(hit);
+      if (!start || !this.opts.editable) return;
+      ev.stopPropagation();
+      if (start.summary?.topic) this.select(start.summary.topic, "replace");
+      else if (this.editingSummary !== start) this.activateGroup(start, "summary");
+    });
+    hit.addEventListener("dblclick", (ev) => {
+      const start = this.summaryHitInfo.get(hit);
+      if (!start || !this.opts.editable) return;
+      ev.stopPropagation();
+      if (start.summary?.topic) this.editTopic(start.summary.topic);
+      else this.editSummary(start);
+    });
+    hit.addEventListener("contextmenu", (ev) => {
+      const start = this.summaryHitInfo.get(hit);
+      if (!start || !this.opts.editable || this.editingSummary === start) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.showContextMenu(this.summaryMenuEntries(start), ev);
+    });
+    this.summaryLayer.append(hit);
+    return hit;
+  }
+
   private drawSummaries(): void {
     const list = this.layout!.summaries;
     // 表格、框图里不画概要：没排进去的文字框藏起来，不然停在左上角
@@ -7200,6 +7316,16 @@ export class MindMapCanvas {
       const d = MindMapCanvas.bracePath(s);
       if (path.getAttribute("d") !== d) path.setAttribute("d", d);
       if (path.style.display) path.setCssStyles({ display: "" });
+      let hit = this.summaryHits[i];
+      if (!hit) {
+        hit = this.createSummaryHit();
+        this.summaryHits.push(hit);
+      }
+      this.summaryHitInfo.set(hit, s.start);
+      this.partOwner.set(hit, s.start.id);
+      hit.dataset.start = s.start.id;
+      if (hit.getAttribute("d") !== d) hit.setAttribute("d", d);
+      if (hit.style.display) hit.setCssStyles({ display: "" });
       if (!s.label) return;
       const el = this.summaryLabels.get(s.start.id);
       if (!el) return;
@@ -7208,6 +7334,9 @@ export class MindMapCanvas {
     });
     for (let i = list.length; i < this.summaryPaths.length; i++) {
       if (!this.summaryPaths[i].style.display) this.summaryPaths[i].setCssStyles({ display: "none" });
+    }
+    for (let i = list.length; i < this.summaryHits.length; i++) {
+      if (!this.summaryHits[i].style.display) this.summaryHits[i].setCssStyles({ display: "none" });
     }
   }
 
@@ -10254,7 +10383,7 @@ export class MindMapCanvas {
       if (this.pointers.size === 2) {
         const [a, b] = [...this.pointers.values()];
         this.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), k: this.k };
-        this.pan = null;
+        this.clearPan();
         this.pendingDrag = null;
         this.cancelTouchPress();
         return;
@@ -10387,6 +10516,7 @@ export class MindMapCanvas {
         scroll.el.scrollLeft = scroll.left - dx;
         return;
       }
+      this.el.classList.add("is-panning");
       this.panTo(this.pan.tx + dx, this.pan.ty + dy);
     });
 
@@ -10411,7 +10541,7 @@ export class MindMapCanvas {
       if (touchMenu && this.drag && ev.type === "pointerup") {
         this.endDrag(false);
         this.cancelTouchPress();
-        this.pan = null;
+        this.clearPan();
         if (el.hasPointerCapture(ev.pointerId)) el.releasePointerCapture(ev.pointerId);
         this.contextMenuAt(touchMenu.ev, touchMenu.node ?? undefined);
         return;
@@ -10465,7 +10595,7 @@ export class MindMapCanvas {
       }
       if (this.pan) {
         const { moved, onNode, button, menuNode } = this.pan;
-        this.pan = null;
+        this.clearPan();
         if (button === 2) {
           const menu = this.pendingMenu;
           this.pendingMenu = null;
@@ -10493,7 +10623,7 @@ export class MindMapCanvas {
         const at = ev.target instanceof Element ? ev.target : ev.target.parentElement;
         if (!at?.closest(".mm-note-card")) return;
         this.noteSelectAt = performance.now();
-        if (this.pan?.card) this.pan = null;
+        if (this.pan?.card) this.clearPan();
       },
       { capture: true },
     );
@@ -12034,7 +12164,7 @@ export class MindMapCanvas {
         if (el) live.parts.push(el);
       }
     }
-    for (const list of [this.edgePaths, [...this.panelRects.values()], this.boxRects, this.summaryPaths, this.calloutTails, this.noteLinks]) {
+    for (const list of [this.edgePaths, [...this.panelRects.values()], this.boxRects, this.summaryPaths, this.summaryHits, this.calloutTails, this.noteLinks]) {
       for (const el of list) if (ids.has(this.partOwner.get(el) ?? "")) live.parts.push(el);
     }
     for (const el of this.rangeHandles) if (ids.has(this.rangeHandleInfo.get(el)?.start.id ?? "")) live.parts.push(el);
@@ -14952,7 +15082,7 @@ export class MindMapCanvas {
     this.cancelTouchPress();
     this.touchMenu = null;
     if (this.drag) this.endDrag(false);
-    this.pan = null;
+    this.clearPan();
     this.pinch = null;
     for (const id of this.pointers.keys()) if (this.el.hasPointerCapture(id)) this.el.releasePointerCapture(id);
     this.pointers.clear();
@@ -14998,7 +15128,7 @@ export class MindMapCanvas {
     if (!tp) return;
     window.clearTimeout(tp.timer);
     this.touchPress = null;
-    this.pan = null;
+    this.clearPan();
     this.touchPressSelect(tp.node, tp.ev);
     if (this.opts.editable && tp.node.depth > 0) {
       this.startDrag(tp.node, tp.ev);

@@ -163,7 +163,7 @@ export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}):
       return `<rect x="${a("x")}" y="${a("y")}" width="${a("width")}" height="${a("height")}" rx="${a("rx")}" fill="${cs.fill}" fill-opacity="${cs.fillOpacity}" stroke="${cs.stroke}" stroke-opacity="${cs.strokeOpacity}" stroke-width="${cs.strokeWidth}" stroke-dasharray="${cs.strokeDasharray}"/>`;
     });
   // 连线和概要的括号；用不上的 path 只是藏起来（display: none）留着复用，不能导出去
-  const paths = [...edges.querySelectorAll<SVGPathElement>("path")].filter((p) => p.style.display !== "none" && !p.classList.contains("is-peek") && !p.classList.contains("mm-rel-hit") && !p.classList.contains("mm-rel-draft")).map((p) => {
+  const paths = [...edges.querySelectorAll<SVGPathElement>("path")].filter((p) => p.style.display !== "none" && !p.classList.contains("is-peek") && !p.classList.contains("mm-rel-hit") && !p.classList.contains("mm-summary-hit") && !p.classList.contains("mm-rel-draft")).map((p) => {
     const cs = getComputedStyle(p);
     const d = p.getAttribute("d") ?? "";
     const dash = cs.strokeDasharray && cs.strokeDasharray !== "none" ? ` stroke-dasharray="${cs.strokeDasharray}"` : "";
