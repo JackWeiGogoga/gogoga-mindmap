@@ -140,6 +140,7 @@ import { readableOn, selectionToneOn } from "./panel-colors";
 import { outerBox, panelFrame, type PanelRole, panelRoles, solidBox } from "./layout-panels";
 import { panelDrop, panelStep } from "./panel-geometry";
 import { dropEmptyColors, type InlineFormat } from "./format";
+import { mapInlineFormatToTable } from "./table-hotkeys";
 import { applyFormat } from "./format-apply";
 import { formatLines } from "./note-lines";
 import type { LiveNoteEditor, LiveNoteEditorOptions } from "./live-note-editor";
@@ -209,6 +210,8 @@ import { anchorOf, clampPopover, linkSegment, placeByAnchor, type PopRect } from
 export interface CanvasHost {
   /** 嵌入的图拿到焦点时，截下会和画布按键撞车的 Obsidian 全局热键交给 onKey；返回注销函数 */
   claimKeys?: (el: HTMLElement, onKey: (ev: KeyboardEvent) => void) => () => void;
+  /** 焦点进入节点表格或备注表格时压入快捷键作用域，返回卸载函数 */
+  attachTable?: (editor: TableEditor) => () => void;
   /** 渲染节点备注（Obsidian 里用 MarkdownRenderer），缺省为纯文本 */
   renderNote?: (el: HTMLElement, markdown: string) => void | Promise<void>;
   /**
@@ -1187,7 +1190,7 @@ export class MindMapCanvas {
   /** 备注里的图片、公式晚到会把卡片撑大，尺寸一变就重新排版 */
   private noteRo: ResizeObserver | null = null;
   /** 节点框里的表格（%%table%%）：按节点 id 记着编辑器和它显示的那张表的 Markdown */
-  private tableEds = new Map<string, { ed: TableEditor; src: string; node: MindNode }>();
+  private tableEds = new Map<string, { ed: TableEditor; src: string; node: MindNode; releaseKeys?: () => void }>();
   /** 这一轮渲染里节点编号 → 节点（事件里按编号现查当前的节点；按元素找节点也用它） */
   private nodeById = new Map<string, MindNode>();
   /** 正在拖右下角改大小的那条备注：松手前还没记进 cardState，重新布局时按它来，不然会被改回旧尺寸、一闪一闪 */
@@ -1350,7 +1353,7 @@ export class MindMapCanvas {
   /** 正在编辑备注时：格式命令、快捷键改的是备注里选中的字，不是节点 */
   private noteFormat: ((fmt: InlineFormat) => void) | null = null;
   /** 备注卡片、查看备注窗口里画出来的表格（只读）：卡片或窗口没了就销毁 */
-  private noteTableEds = new Set<{ el: HTMLElement; ed: TableEditor }>();
+  private noteTableEds = new Set<{ el: HTMLElement; ed: TableEditor; releaseKeys?: () => void }>();
   /** 正在编辑的节点文字的编辑框（CodeMirror），和 editing 同生同灭 */
   private nodeEditor: InlineEditor | null = null;
   /** 正在编辑的标注的编辑框：文字颜色、高亮、加粗这些格式也能用在标注上（群里反馈） */
@@ -2441,7 +2444,10 @@ export class MindMapCanvas {
     this.ro?.disconnect();
     this.noteRo?.disconnect();
     for (const id of [...this.tableEds.keys()]) this.dropTable(id);
-    for (const t of this.noteTableEds) t.ed.destroy();
+    for (const t of this.noteTableEds) {
+      t.releaseKeys?.();
+      t.ed.destroy();
+    }
     this.noteTableEds.clear();
     for (const p of this.mapPreviews.values()) p.dispose();
     this.mapPreviews.clear();
@@ -13603,14 +13609,22 @@ export class MindMapCanvas {
 
   // ---------- 搜索 ----------
 
+  private activeTableEditor(): { ed: TableEditor; readonly: boolean } | null {
+    const active = this.el.ownerDocument.activeElement;
+    if (!active) return null;
+    for (const { ed } of this.tableEds.values()) {
+      if (ed.root.contains(active)) return { ed, readonly: !this.opts.editable || this.recite };
+    }
+    for (const { ed } of this.noteTableEds) {
+      if (ed.root.contains(active)) return { ed, readonly: true };
+    }
+    return null;
+  }
+
   openSearch(): void {
     // 焦点在节点里的表格上（选着格子、在编辑）：⌘F 搜这张表，只显示对上的行（gogoga Table #24）
-    const active = this.el.ownerDocument.activeElement;
-    if (active) {
-      for (const { ed } of [...this.tableEds.values(), ...this.noteTableEds]) {
-        if (ed.root.contains(active) && ed.runCommand("search-rows")) return;
-      }
-    }
+    const tbl = this.activeTableEditor();
+    if (tbl && tbl.ed.runCommand("search-rows")) return;
     if (this.search) {
       this.search.input.focus();
       this.search.input.select();
@@ -14240,6 +14254,12 @@ export class MindMapCanvas {
 
   /** 已链接：弹菜单（打开 / 取消链接）；未链接：挑一篇笔记或新建，把标签变成 [[笔记|原文]] */
   async linkSelectedToNote(): Promise<void> {
+    // 焦点在表格里（节点表格或备注表格）：交给表格自己处理，不误弹外层节点链接框
+    const tbl = this.activeTableEditor();
+    if (tbl) {
+      if (!tbl.readonly) tbl.ed.formatCommand("link");
+      return;
+    }
     // 正在编辑：链接选中的那段字（没选中就是整个节点）。⌘K 绑在命令上时也走这里
     if (this.editing) return this.linkEditSelection();
     const node = this.primary;
@@ -15404,6 +15424,13 @@ export class MindMapCanvas {
    */
   formatText(fmt: InlineFormat): void {
     if (!this.opts.editable) return;
+    // 焦点在表格里：转交表格格式命令或直接拦截，不误改外层节点标题
+    const tbl = this.activeTableEditor();
+    if (tbl) {
+      const kind = mapInlineFormatToTable(fmt);
+      if (!tbl.readonly && kind) tbl.ed.formatCommand(kind);
+      return;
+    }
     if (this.noteFormat) {
       this.noteFormat(fmt);
       return;
@@ -16759,7 +16786,8 @@ export class MindMapCanvas {
       onDeleteTable: editable ? () => this.deleteNodeTable(live()) : undefined,
     };
     const ed = new TableEditor(wrap, table, tableHost);
-    this.tableEds.set(id, { ed, src: tableSource(table), node: first });
+    const releaseKeys = host?.attachTable?.(ed);
+    this.tableEds.set(id, { ed, src: tableSource(table), node: first, releaseKeys });
     // 格子里的图片、公式渲染完会变高：节点跟着重新排
     this.noteRo?.observe(wrap);
   }
@@ -16781,6 +16809,7 @@ export class MindMapCanvas {
     this.tableEds.delete(id);
     const wrap = e.ed.root.parentElement;
     if (wrap) this.noteRo?.unobserve(wrap);
+    e.releaseKeys?.();
     e.ed.destroy();
   }
 
@@ -18257,6 +18286,7 @@ export class MindMapCanvas {
     // 换掉了的卡片、关掉的窗口里的表格：销毁（表格编辑器在文档上挂着监听）
     for (const t of this.noteTableEds) {
       if (t.el.isConnected && !body.contains(t.el)) continue;
+      t.releaseKeys?.();
       t.ed.destroy();
       this.noteTableEds.delete(t);
     }
@@ -18337,7 +18367,8 @@ export class MindMapCanvas {
       notice: host?.notice,
     });
     host?.styleNoteTable?.(ed.root);
-    this.noteTableEds.add({ el: wrap, ed });
+    const releaseKeys = host?.attachTable?.(ed);
+    this.noteTableEds.add({ el: wrap, ed, releaseKeys });
   }
 
   /** 备注窗口该开多大：这条备注自己拖过的尺寸，没有就用设置里的「查看备注窗口的默认大小」；都没有是 undefined（按内容 / 编辑框自己的默认） */
