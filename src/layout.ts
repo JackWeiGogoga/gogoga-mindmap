@@ -111,6 +111,12 @@ export interface LayoutOptions {
    * 备注永远紧贴标题，不会放到整个分支下面。不给就和以前完全一样。框图的卡片不看它（见 layout-panels.ts）
    */
   noteCard?: (node: MindNode) => boolean;
+  /** 内部用：禁止节点挂上下分支（时间轴/鱼骨图分支、非水平结构的自由主题） */
+  noSideBranches?: boolean;
+  /** 内部用：上下分支子排版时，外框/概要跨度按父节点完整子节点列表计算 */
+  sideGroup?: boolean;
+  /** 内部用：上下分支第一层到父节点的竖向间距 */
+  sideGapV?: number;
 }
 
 export const DEFAULT_LAYOUT: LayoutOptions = {
@@ -166,6 +172,10 @@ export interface Placed {
    * 不从分支里穿过去
    */
   entry?: number;
+  /**
+   * 上下分支（ups / downs）超出本节点自身左右边界的宽度，供主方向连线避让整块上下分支
+   */
+  spread?: { left: number; right: number };
   /**
    * 表格结构里的格子：值是这张表的根节点 id。节点框撑满 x、y、w、h（不是量出来的大小），和相邻格子边框叠在一起，
    * 同一张表里的格子之间不画连线
@@ -302,7 +312,7 @@ export function branchStructure(layout: BranchLayout, leftward: boolean, floatin
 function branchOptions(opts: LayoutOptions, b: { structure: Structure; leftward: boolean }): LayoutOptions {
   const axis = isTimeline(b.structure) || isFishbone(b.structure);
   const gapRoot = b.structure === "org-down" || b.structure === "org-up" ? Math.ceil((opts.gapLevel + 8) / 0.6) : opts.gapLevel;
-  return { ...opts, structure: b.structure, leftward: b.leftward, upward: false, bothSides: false, gapRoot, gapMain: axis ? opts.gapMain : opts.gapSibling };
+  return { ...opts, structure: b.structure, leftward: b.leftward, upward: false, bothSides: false, noSideBranches: false, sideGroup: false, sideGapV: undefined, gapRoot, gapMain: axis ? opts.gapMain : opts.gapSibling };
 }
 
 /**
@@ -322,6 +332,11 @@ export function growsAgainst(own: BranchLayout, structure: Structure, leftward: 
 function moveEntry(p: Placed, mapX: (x: number) => number, dy: number): { entry?: number } {
   if (p.entry === undefined) return {};
   return { entry: p.side === "down" || p.side === "up" ? p.entry + dy : mapX(p.entry) };
+}
+
+function moveSpread(p: Placed, mirror: boolean): { spread?: { left: number; right: number } } {
+  if (!p.spread) return {};
+  return { spread: mirror ? { left: p.spread.right, right: p.spread.left } : { ...p.spread } };
 }
 
 /** 挪动一段线：先（可选）水平镜像，再平移 */
@@ -367,7 +382,7 @@ export function splitSides(kids: MindNode[]): { right: MindNode[]; left: MindNod
  */
 export function splitBoth(kids: MindNode[]): { right: MindNode[]; left: MindNode[] } {
   const half = Math.ceil(kids.length / 2);
-  const marked = kids.some((k) => k.side);
+  const marked = kids.some((k) => k.side === "left" || k.side === "right");
   const onLeft = (k: MindNode, i: number) => (marked ? k.side === "left" : i >= half);
   return { right: kids.filter((k, i) => !onLeft(k, i)), left: kids.filter(onLeft) };
 }
@@ -380,7 +395,7 @@ export function splitBoth(kids: MindNode[]): { right: MindNode[]; left: MindNode
  */
 export function settleSides(kids: MindNode[], was: ReadonlyMap<MindNode, "left" | "right">): boolean {
   const right = new Set(splitBoth(kids).right);
-  const known = kids.map((k) => k.side ?? was.get(k));
+  const known = kids.map((k) => (k.side === "left" || k.side === "right" ? k.side : undefined) ?? was.get(k));
   let l = known.filter((s) => s === "left").length;
   let r = known.filter((s) => s === "right").length;
   const fresh = known.some((s) => !s);
@@ -395,7 +410,7 @@ export function settleSides(kids: MindNode[], was: ReadonlyMap<MindNode, "left" 
     }
     if (s === "left") k.side = "left";
   });
-  if (!l && kids.length > 1 && !kids.some((k) => k.side)) kids[0].side = "right";
+  if (!l && kids.length > 1 && !kids.some((k) => k.side === "left" || k.side === "right")) kids[0].side = "right";
   return true;
 }
 
@@ -506,7 +521,8 @@ export function layoutTree(
     if (!p || n === root) return undefined;
     let g = groupCache.get(p.id);
     if (!g) {
-      g = boxGroups(childrenOf(p));
+      const sibs = opts.sideGroup && p === root ? (!p.parent ? p.children.filter((c) => !c.float) : p.children) : childrenOf(p);
+      g = boxGroups(sibs);
       groupCache.set(p.id, g);
     }
     return g.get(n.id);
@@ -561,7 +577,8 @@ export function layoutTree(
     if (!p || n === root) return undefined;
     let g = summaryCache.get(p.id);
     if (!g) {
-      g = summaryGroups(childrenOf(p));
+      const sibs = opts.sideGroup && p === root ? (!p.parent ? p.children.filter((c) => !c.float) : p.children) : childrenOf(p);
+      g = summaryGroups(sibs);
       summaryCache.set(p.id, g);
     }
     return g.get(n.id);
@@ -679,6 +696,81 @@ export function layoutTree(
     branchExtra.set(n.id, at(sub.bounds));
   }
 
+  // ---- 上下分支（仅水平主轴结构：logic-right / logic-left，以及 mindmap 左右两侧分支内） ----
+  const sideBranchesOn = (n: MindNode): boolean =>
+    !opts.noSideBranches && (opts.structure === "logic-right" || (opts.structure === "mindmap" && n !== root));
+  interface SideBlock {
+    up: LayoutResult | null;
+    down: LayoutResult | null;
+    downOffset: number;
+    extraLeft: number;
+    extraRight: number;
+    upTop: number;
+    downBot: number;
+  }
+  const sideCache = new Map<string, SideBlock | null>();
+  function sideBlockOf(n: MindNode): SideBlock | null {
+    if (!sideBranchesOn(n) || (n !== root && ownOf(n, false))) return null;
+    if (sideCache.has(n.id)) return sideCache.get(n.id)!;
+    const all = n === root ? (n.folded ? [] : childrenOf(n)) : visibleChildren(n);
+    const ups = all.filter((c) => c.side === "up");
+    const downs = all.filter((c) => c.side === "down");
+    if (!ups.length && !downs.length) {
+      sideCache.set(n.id, null);
+      return null;
+    }
+    const s = sizeOf(n);
+    const downOffset = downs.length && isCard(n) ? rawNote(n)!.h : 0;
+    const subMeasure = (x: MindNode) => (x === n ? s : measure(x));
+    const subCallout = measureCallout ? (x: MindNode) => (x === n ? null : measureCallout(x)) : undefined;
+    const subNote = measureNote ? (x: MindNode) => (x === n ? null : measureNote(x)) : undefined;
+    const subNoteCard = opts.noteCard ? (x: MindNode) => x !== n && opts.noteCard!(x) : undefined;
+    const skipFor = (dir: "up" | "down") => new Set(n.children.filter((c) => (n === root && skip?.has(c)) || c.side !== dir));
+    const sideOpts = (structure: "org-up" | "org-down"): LayoutOptions => ({
+      ...opts,
+      structure,
+      leftward: false,
+      upward: false,
+      bothSides: false,
+      noSideBranches: false,
+      sideGroup: true,
+      sideGapV: opts.gapLevel,
+      gapMain: opts.gapSibling * 2,
+      xpad: undefined,
+      noteCard: subNoteCard,
+    });
+    const up = ups.length ? layoutTree(n, subMeasure, sideOpts("org-up"), measureSummary, skipFor("up"), subCallout, subNote) : null;
+    const down = downs.length ? layoutTree(n, subMeasure, sideOpts("org-down"), measureSummary, skipFor("down"), subCallout, subNote) : null;
+    const spanL = Math.max(s.w / 2, up ? -up.bounds.x : 0, down ? -down.bounds.x : 0);
+    const spanR = Math.max(s.w / 2, up ? up.bounds.x + up.bounds.w : 0, down ? down.bounds.x + down.bounds.w : 0);
+    const upTop = Math.max(s.h / 2, up ? -up.bounds.y : 0, down ? -down.bounds.y : 0);
+    const downBot = Math.max(s.h / 2 + downOffset, down ? down.bounds.y + down.bounds.h + downOffset : 0, up ? up.bounds.y + up.bounds.h : 0);
+    const extraLeft = Math.max(0, spanL - s.w / 2);
+    const extraRight = Math.max(0, spanR - s.w / 2);
+    const block: SideBlock = { up, down, downOffset, extraLeft, extraRight, upTop, downBot };
+    sideCache.set(n.id, block);
+    return block;
+  }
+  function placeSideBlock(n: MindNode, sb: SideBlock, ccx: number, ccy: number): void {
+    const merge = (sub: LayoutResult, dyOff: number) => {
+      const dy = ccy + dyOff;
+      const mapX = (x: number) => x + ccx;
+      const at = <T extends Bounds>(b: T): T => ({ ...b, x: b.x + ccx, y: b.y + dy });
+      for (const q of sub.placed.values()) {
+        if (q.node === n) continue;
+        placed.set(q.node.id, { ...at(q), ...moveEntry(q, mapX, dy), ...(q.bone ? { bone: moveSeg(q.bone, mapX, dy) } : {}) });
+      }
+      for (const x of sub.callouts) addCallout(x.node, at(x), x.dir);
+      for (const x of sub.notes) addNote(x.node, at(x), x.far);
+      for (const x of sub.boxes) branchBoxes.push(at(x));
+      for (const x of sub.summaries) branchSummaries.push({ ...x, inner: at(x.inner), brace: at(x.brace), label: x.label && at(x.label) });
+      for (const sp of allSpines(sub)) nestedSpines.push(moveSpine(sp, mapX, dy));
+      branchExtra.set(n.id, union(branchExtra.get(n.id) ?? null, at(sub.bounds))!);
+    };
+    if (sb.up) merge(sb.up, 0);
+    if (sb.down) merge(sb.down, sb.downOffset);
+  }
+
   const rs = sizeOf(root);
   const vertical = opts.structure === "org-down" || opts.structure === "tree-right" || (isTimeline(opts.structure) && !isTimelineH(opts.structure));
   placed.set(root.id, { node: root, x: -rs.w / 2, y: -rs.h / 2, w: rs.w, h: rs.h, side: "right", stem: vertical ? stemOf(root) : undefined, ...cardOf(root) });
@@ -704,7 +796,15 @@ export function layoutTree(
     // 左侧顺时针：从下往上排，所以堆叠顺序取反。时间轴按先后读，左边也从上往下
     placeColumn(root, opts.bothSides ? left : left.reverse(), "left", 0);
   } else {
-    placeColumn(root, kids, opts.leftward ? "left" : "right", 0);
+    const sb = sideBlockOf(root);
+    if (sb) {
+      const rp = placed.get(root.id)!;
+      if (sb.downOffset) rp.stem = sb.downOffset;
+      if (sb.extraLeft || sb.extraRight) rp.spread = { left: sb.extraLeft, right: sb.extraRight };
+      placeSideBlock(root, sb, 0, 0);
+    }
+    const main = sb ? kids.filter((c) => c.side !== "up" && c.side !== "down") : kids;
+    placeColumn(root, main, opts.leftward ? "left" : "right", 0);
   }
 
   // ---- 时间轴：每个主主题连同分支先单独排好，再沿主轴依次往后放，不和已经放好的部分重叠 ----
@@ -755,7 +855,7 @@ export function layoutTree(
       const other = alt && i % 2 === 1;
       const up = horiz && other;
       const mirror = !horiz && (s === "timeline-v-left" || other);
-      const laid = layoutTree(c, measure, { ...opts, structure: horiz ? "tree-right" : both ? "mindmap" : "logic-right", bothSides: both, gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
+      const laid = layoutTree(c, measure, { ...opts, structure: horiz ? "tree-right" : both ? "mindmap" : "logic-right", bothSides: both, noSideBranches: true, gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
       const sub = mirror ? unmirrorPanels(laid) : laid;
       const own = (n: MindNode) => n === c;
       const mx = (x: number, w: number) => (mirror ? -(x + w) : x);
@@ -817,7 +917,7 @@ export function layoutTree(
         if (own(p.node)) side = horiz ? (up ? "up" : "down") : mirror ? "left" : "right";
         else side = up && p.node.parent === c ? "tree-up" : flip(p.side);
         const bone = p.bone && moveSeg(p.bone, (x) => (mirror ? -x : x) + dx, dy + (own(p.node) ? 0 : restDy));
-        placed.set(p.node.id, { ...p, ...at(p, p.node), ...moveEntry(p, (x) => (mirror ? -x : x) + dx, dy + (own(p.node) ? 0 : restDy)), side, ...(bone ? { bone } : {}) });
+        placed.set(p.node.id, { ...p, ...at(p, p.node), ...moveEntry(p, (x) => (mirror ? -x : x) + dx, dy + (own(p.node) ? 0 : restDy)), ...moveSpread(p, mirror), side, ...(bone ? { bone } : {}) });
       }
       // 子节点全在左边的主主题：折叠按钮也放左边
       if (both && c.children.length && !splitBoth(c.children).right.length) placed.get(c.id)!.toggle = "left";
@@ -997,23 +1097,54 @@ export function layoutTree(
       return own;
     }
     const s = sizeOf(n);
-    const k = visibleChildren(n);
+    const sb = sideBlockOf(n);
+    if (!sb) {
+      const k = visibleChildren(n);
+      const kids = k.length ? extentOfList(k, gapFor(n)) / 2 : 0;
+      const half = Math.max(s.h / 2, kids);
+      let up = half;
+      let wide = false;
+      const co = calloutOf(n);
+      if (co) {
+        wide = co.w > s.w && kids > s.h / 2 + CALLOUT_GAP;
+        up = wide ? half + CALLOUT_GAP + co.h : Math.max(half, s.h / 2 + CALLOUT_GAP + co.h);
+      }
+      // 备注放在节点下面，同样的道理：比节点宽、子节点又排到了备注顶边以下时，放到整个分支的下面
+      let down = half;
+      let noteFar = false;
+      const no = noteOf(n);
+      if (no) {
+        noteFar = no.w > s.w && kids > s.h / 2 + NOTE_GAP;
+        down = noteFar ? half + NOTE_GAP + no.h : Math.max(half, s.h / 2 + noteGap(n) + no.h);
+      }
+      const v = { up, down, kids, wide, noteFar };
+      halfCache.set(n.id, v);
+      return v;
+    }
+    const k = visibleChildren(n).filter((c) => c.side !== "up" && c.side !== "down");
     const kids = k.length ? extentOfList(k, gapFor(n)) / 2 : 0;
-    const half = Math.max(s.h / 2, kids);
-    let up = half;
+    const bodyUp = sb.upTop;
+    const bodyDown = sb.downBot;
+    const halfUp = Math.max(bodyUp, kids);
+    const halfDown = Math.max(bodyDown, kids);
+    let up = halfUp;
     let wide = false;
     const co = calloutOf(n);
     if (co) {
-      wide = co.w > s.w && kids > s.h / 2 + CALLOUT_GAP;
-      up = wide ? half + CALLOUT_GAP + co.h : Math.max(half, s.h / 2 + CALLOUT_GAP + co.h);
+      wide = co.w > s.w && kids > bodyUp + CALLOUT_GAP;
+      up = wide ? halfUp + CALLOUT_GAP + co.h : Math.max(halfUp, bodyUp + CALLOUT_GAP + co.h);
     }
-    // 备注放在节点下面，同样的道理：比节点宽、子节点又排到了备注顶边以下时，放到整个分支的下面
-    let down = half;
+    let down = halfDown;
     let noteFar = false;
     const no = noteOf(n);
     if (no) {
-      noteFar = no.w > s.w && kids > s.h / 2 + NOTE_GAP;
-      down = noteFar ? half + NOTE_GAP + no.h : Math.max(half, s.h / 2 + noteGap(n) + no.h);
+      if (isCard(n)) {
+        down = Math.max(halfDown, s.h / 2 + no.h);
+      } else {
+        const noteWide = no.w > s.w && kids > bodyDown + NOTE_GAP;
+        noteFar = !!sb.down || noteWide;
+        down = noteWide ? halfDown + NOTE_GAP + no.h : Math.max(halfDown, bodyDown + noteGap(n) + no.h);
+      }
     }
     const v = { up, down, kids, wide, noteFar };
     halfCache.set(n.id, v);
@@ -1022,7 +1153,8 @@ export function layoutTree(
   function placeColumn(parent: MindNode, list: MindNode[], side: Side, cy: number): void {
     if (!list.length) return;
     const p = placed.get(parent.id)!;
-    const gapH = depthOf(parent) === 0 ? opts.gapRoot : opts.gapLevel;
+    const pSpread = side === "right" ? (p.spread?.right ?? 0) : side === "left" ? (p.spread?.left ?? 0) : 0;
+    const gapH = (depthOf(parent) === 0 ? opts.gapRoot : opts.gapLevel) + pSpread;
     const gapV = gapFor(parent);
     let y = cy - extentOfList(list, gapV) / 2;
     const { before, after } = boxPads(list);
@@ -1037,27 +1169,39 @@ export function layoutTree(
       const v = halves(c);
       const e = v.up + v.down;
       const ccy = y + v.up;
-      const x = side === "right" ? p.x + p.w + gapH : p.x - gapH - s.w;
       const ob = ownOf(c, side === "left");
       if (ob) {
         // 自己的结构：整块朝父节点的那条边贴着这一列（右边左对齐、左边右对齐）
         placeOwn(c, ob, side === "left" ? p.x - gapH - (ob.rb.x + ob.rb.w) : p.x + p.w + gapH - ob.rb.x, ccy, side);
       } else {
-        placed.set(c.id, { node: c, x, y: ccy - s.h / 2, w: s.w, h: s.h, side, ...cardOf(c) });
+        const sb = sideBlockOf(c);
+        const cShift = sb ? (side === "right" ? sb.extraLeft : side === "left" ? sb.extraRight : 0) : 0;
+        const x = side === "right" ? p.x + p.w + gapH + cShift : p.x - gapH - cShift - s.w;
+        const entry = cShift > 0 ? (side === "right" ? x - cShift : x + s.w + cShift) : undefined;
+        const spread = sb && (sb.extraLeft || sb.extraRight) ? { left: sb.extraLeft, right: sb.extraRight } : undefined;
+        const stem = sb?.downOffset ? sb.downOffset : undefined;
+        placed.set(c.id, { node: c, x, y: ccy - s.h / 2, w: s.w, h: s.h, side, ...(stem ? { stem } : {}), ...(entry !== undefined ? { entry } : {}), ...(spread ? { spread } : {}), ...cardOf(c) });
+        if (sb) placeSideBlock(c, sb, x + s.w / 2, ccy);
         const co = calloutOf(c);
         if (co) {
           // 右侧左对齐、左侧右对齐：气泡不伸到连向父节点的那一侧
           const cx = side === "left" ? x + s.w - co.w : x;
-          const top = v.wide ? ccy - Math.max(s.h / 2, v.kids) : ccy - s.h / 2;
-          addCallout(c, { x: cx, y: top - CALLOUT_GAP - co.h, w: co.w, h: co.h }, "up");
+          const baseTop = sb?.up ? (v.wide ? Math.max(sb.upTop, v.kids) : sb.upTop) : v.wide ? Math.max(s.h / 2, v.kids) : s.h / 2;
+          addCallout(c, { x: cx, y: ccy - baseTop - CALLOUT_GAP - co.h, w: co.w, h: co.h }, "up");
         }
         const no = noteOf(c);
         if (no) {
           const nx = side === "left" ? x + s.w - no.w : x;
-          const bottom = v.noteFar ? ccy + Math.max(s.h / 2, v.kids) : ccy + s.h / 2;
-          addNote(c, { x: nx, y: bottom + noteGap(c), w: no.w, h: no.h }, v.noteFar);
+          if (isCard(c)) {
+            addNote(c, { x: nx, y: ccy + s.h / 2, w: no.w, h: no.h }, false);
+          } else {
+            const noteWide = no.w > s.w && v.kids > (sb ? sb.downBot : s.h / 2) + NOTE_GAP;
+            const baseBot = sb?.down ? (noteWide ? Math.max(sb.downBot, v.kids) : sb.downBot) : v.noteFar ? Math.max(s.h / 2, v.kids) : s.h / 2;
+            addNote(c, { x: nx, y: ccy + baseBot + noteGap(c), w: no.w, h: no.h }, v.noteFar);
+          }
         }
-        placeColumn(c, visibleChildren(c), side, ccy);
+        const mainKids = sb ? visibleChildren(c).filter((k) => k.side !== "up" && k.side !== "down") : visibleChildren(c);
+        placeColumn(c, mainKids, side, ccy);
       }
       y += e + after[i];
       const end = tr.find((r) => r.last === i);
@@ -1107,7 +1251,7 @@ export function layoutTree(
   function layoutDown(parent: MindNode, list: MindNode[]): void {
     if (!list.length) return;
     const p = placed.get(parent.id)!;
-    const gapV = depthOf(parent) === 0 ? Math.round(opts.gapRoot * 0.6) : opts.gapLevel + 8;
+    const gapV = depthOf(parent) === 0 ? (opts.sideGapV ?? Math.round(opts.gapRoot * 0.6)) : opts.gapLevel + 8;
     const gapX = hGapFor(parent);
     const total = list.reduce((sum, c, i) => sum + extentW(c) + (i > 0 ? gapX : 0), 0) + sidePads(list);
     let x = p.x + p.w / 2 - total / 2;
@@ -1288,7 +1432,7 @@ export function layoutTree(
     const mx = (x: number, w: number) => (mirror ? -(x + w) : x) + dx;
     const flip = (s: Side): Side => (mirror && s === "right" ? "left" : s);
     const mapX = (x: number) => (mirror ? -x : x) + dx;
-    for (const p of sub.placed.values()) placed.set(p.node.id, { ...p, x: mx(p.x, p.w), y: p.y + dy, ...moveEntry(p, mapX, dy), side: flip(p.side), ...(p.bone ? { bone: moveSeg(p.bone, mapX, dy) } : {}) });
+    for (const p of sub.placed.values()) placed.set(p.node.id, { ...p, x: mx(p.x, p.w), y: p.y + dy, ...moveEntry(p, mapX, dy), ...moveSpread(p, mirror), side: flip(p.side), ...(p.bone ? { bone: moveSeg(p.bone, mapX, dy) } : {}) });
     for (const sp of allSpines(sub)) nestedSpines.push(moveSpine(sp, mapX, dy));
     for (const x of sub.boxes) boxes.push({ ...x, x: mx(x.x, x.w), y: x.y + dy, side: flip(x.side) });
     for (const c of sub.callouts) callouts.push({ ...c, x: mx(c.x, c.w), y: c.y + dy });
@@ -1344,9 +1488,11 @@ export function layoutTree(
   for (const b of branchBoxes) all = union(all, b)!;
   for (const sm of branchSummaries) all = union(union(all, sm.brace), sm.label)!;
   if (spine?.end) all = union(all, { x: Math.min(spine.end.x1, spine.end.x2), y: Math.min(spine.end.y1, spine.end.y2), w: Math.abs(spine.end.x2 - spine.end.x1), h: Math.abs(spine.end.y2 - spine.end.y1) })!;
+  const rootSb = sideBlockOf(root);
   if (rootCo && opts.structure !== "org-down" && opts.structure !== "tree-right") {
-    const wide = rootCo.w > rs.w && all.y < -rs.h / 2 - CALLOUT_GAP;
-    const bottom = wide ? all.y : -rs.h / 2;
+    const upTop = rootSb?.up ? -rootSb.upTop : -rs.h / 2;
+    const wide = rootCo.w > rs.w && all.y < upTop - CALLOUT_GAP;
+    const bottom = wide ? all.y : upTop;
     const rect = { x: -rootCo.w / 2, y: bottom - CALLOUT_GAP - rootCo.h, w: rootCo.w, h: rootCo.h };
     addCallout(root, rect, "up");
     all = union(all, rect)!;
@@ -1354,11 +1500,19 @@ export function layoutTree(
   // 水平结构：思维导图居中、逻辑图左对齐（子节点都在右边）；太宽会伸到下面的分支那里时放到整张图的最下面
   if (rootNo && !vertical) {
     const nx = opts.structure === "mindmap" ? -rootNo.w / 2 : -rs.w / 2;
-    const far = rootNo.w > rs.w && all.y + all.h > rs.h / 2 + NOTE_GAP;
-    const top = (far ? all.y + all.h : rs.h / 2) + noteGap(root);
-    const rect = { x: nx, y: top, w: rootNo.w, h: rootNo.h };
-    addNote(root, rect, far);
-    all = union(all, rect)!;
+    if (isCard(root)) {
+      const rect = { x: nx, y: rs.h / 2, w: rootNo.w, h: rootNo.h };
+      addNote(root, rect, false);
+      all = union(all, rect)!;
+    } else {
+      const downBot = rootSb?.down ? rootSb.downBot : rs.h / 2;
+      const wide = rootNo.w > rs.w && all.y + all.h > downBot + NOTE_GAP;
+      const far = !!rootSb?.down || wide;
+      const top = (wide ? all.y + all.h : downBot) + noteGap(root);
+      const rect = { x: nx, y: top, w: rootNo.w, h: rootNo.h };
+      addNote(root, rect, far);
+      all = union(all, rect)!;
+    }
   }
   return { placed, boxes, summaries, callouts, notes, bounds: all, ...(spine ? { spine } : {}), ...(nestedSpines.length ? { spines: nestedSpines } : {}) };
 }
@@ -1448,7 +1602,8 @@ function addFloats(main: LayoutResult, floats: MindNode[], ...[measure, opts, me
     const left = opts.structure === "mindmap" && at.x < 0;
     const fl = ownLayout(f);
     const own = fl ? branchStructure(fl, left, true) : null;
-    const laid = layoutTree(f, measure, own ? branchOptions(opts, own) : { ...opts, structure, gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
+    const noSide = !own && (isTimeline(opts.structure) || isFishbone(opts.structure));
+    const laid = layoutTree(f, measure, own ? branchOptions(opts, own) : { ...opts, structure, ...(noSide ? { noSideBranches: true } : {}), gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
     const mirror = !own && left;
     const sub = mirror ? unmirrorPanels(laid) : laid;
     const dx = at.x;
@@ -1457,7 +1612,7 @@ function addFloats(main: LayoutResult, floats: MindNode[], ...[measure, opts, me
     const flip = (side: Side): Side => (mirror && side === "right" ? "left" : side);
     const mapX = (x: number) => (mirror ? -x : x) + dx;
     for (const p of sub.placed.values()) {
-      main.placed.set(p.node.id, { ...p, x: mx(p.x, p.w), y: p.y + dy, ...moveEntry(p, mapX, dy), side: flip(p.side), ...(p.bone ? { bone: moveSeg(p.bone, mapX, dy) } : {}), ...(own && p.node === f ? { toggle: own.toggle } : {}) });
+      main.placed.set(p.node.id, { ...p, x: mx(p.x, p.w), y: p.y + dy, ...moveEntry(p, mapX, dy), ...moveSpread(p, mirror), side: flip(p.side), ...(p.bone ? { bone: moveSeg(p.bone, mapX, dy) } : {}), ...(own && p.node === f ? { toggle: own.toggle } : {}) });
     }
     for (const sp of allSpines(sub)) (main.spines ??= []).push(moveSpine(sp, mapX, dy));
     for (const b of sub.boxes) main.boxes.push({ ...b, x: mx(b.x, b.w), y: b.y + dy, side: flip(b.side) });
