@@ -5,7 +5,7 @@
  * - 复习：内容居中；底栏左「编辑」、中间剩余数和主按钮、右「更多」。空格翻面，翻面后 1–4 评分，空格 = 良好
  * 卡片内容每次从笔记现读，按脑图的样子渲染（Obsidian 的 Markdown 渲染）；填空的高亮遮成横线。
  */
-import { ItemView, MarkdownRenderer, Menu, Modal, Notice, Platform, Scope, setIcon, setTooltip, TFile, type WorkspaceLeaf } from "obsidian";
+import { Component, ItemView, MarkdownRenderer, Menu, Modal, Notice, Platform, Scope, setIcon, setTooltip, TFile, type WorkspaceLeaf } from "obsidian";
 import { t } from "../i18n";
 import { subtreeToList } from "../markdown";
 import { type MindNode, pathOf } from "../model";
@@ -45,6 +45,10 @@ export class ReviewView extends ItemView {
   private cardStart = 0;
   private timer = 0;
   private waitTimer = 0;
+  private insetFrame = 0;
+  private cardComponent: Component | null = null;
+  private cardRenderSeq = 0;
+  private closed = false;
   private collapsed = new Set<string>();
   private unsub: (() => void) | null = null;
   private renderSeq = 0;
@@ -86,6 +90,7 @@ export class ReviewView extends ItemView {
   }
 
   async onOpen(): Promise<void> {
+    this.closed = false;
     this.contentEl.addClass("ggmm-review");
     this.contentEl.tabIndex = -1;
     const ro = new ResizeObserver(() => this.updateInset());
@@ -98,17 +103,44 @@ export class ReviewView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    this.closed = true;
+    this.renderSeq++;
     this.unsub?.();
+    this.unsub = null;
+    this.clearStudy();
+    this.session = null;
+    this.byKey.clear();
+  }
+
+  private clearTimer(): void {
     window.clearInterval(this.timer);
+    this.timer = 0;
     window.clearTimeout(this.waitTimer);
+    this.waitTimer = 0;
+  }
+
+  private clearCard(): void {
+    this.cardRenderSeq++;
+    // Obsidian 的 removeChild 同时卸载子组件及 Markdown 后处理器。
+    if (this.cardComponent) this.removeChild(this.cardComponent);
+    this.cardComponent = null;
+  }
+
+  private clearStudy(): void {
+    this.clearTimer();
+    this.clearCard();
+    window.cancelAnimationFrame(this.insetFrame);
+    this.insetFrame = 0;
   }
 
   /** 从别处打开：复习这张图（可以只要一个分支）、一个文件夹，或回到主页 */
   async show(screen: Screen): Promise<void> {
+    if (this.closed) return;
     this.screen = screen;
+    this.byKey.clear();
     this.session = null;
     await this.render();
-    this.contentEl.focus();
+    if (!this.closed) this.contentEl.focus();
   }
 
   private onPrimary(): void {
@@ -126,9 +158,9 @@ export class ReviewView extends ItemView {
   }
 
   private async render(): Promise<void> {
+    if (this.closed) return;
     const seq = ++this.renderSeq;
-    window.clearInterval(this.timer);
-    window.clearTimeout(this.waitTimer);
+    if (this.screen.kind !== "study") this.clearStudy();
     const el = this.contentEl;
     if (this.screen.kind === "home") {
       const body = createDiv({ cls: "ggmm-rv-home" });
@@ -141,6 +173,7 @@ export class ReviewView extends ItemView {
       if (seq !== this.renderSeq) return;
       el.replaceChildren(body);
     } else await this.renderStudy();
+    if (seq !== this.renderSeq) return;
     (this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.();
   }
 
@@ -272,8 +305,12 @@ export class ReviewView extends ItemView {
 
   private async startStudy(scope: ReviewScope): Promise<void> {
     const svc = this.host.service;
+    const screen = this.screen;
+    if (this.closed) return;
     await svc.ensureIds(scope.files);
+    if (this.closed || screen !== this.screen) return;
     const { decks, byKey } = await svc.scopeDecks(scope);
+    if (this.closed || screen !== this.screen) return;
     // 补 id 之后不该再有临时 id；万一有（笔记读不了），不出这些卡
     for (const d of decks) d.cards = d.cards.filter((c) => !c.id.startsWith("tmp-"));
     this.byKey = byKey;
@@ -286,7 +323,7 @@ export class ReviewView extends ItemView {
     );
     this.screen = { kind: "study", scope };
     await this.render();
-    this.contentEl.focus();
+    if (!this.closed) this.contentEl.focus();
   }
 
   private current(): { file: TFile; card: MapCard } | null {
@@ -296,6 +333,8 @@ export class ReviewView extends ItemView {
   }
 
   private async renderStudy(): Promise<void> {
+    this.clearStudy();
+    if (this.closed) return;
     const s = this.session;
     const el = this.contentEl;
     if (!s) return;
@@ -333,13 +372,14 @@ export class ReviewView extends ItemView {
     const card = wrap.createDiv({ cls: "ggmm-rv-card" });
     const bot = wrap.createDiv({ cls: "ggmm-rv-bot" });
     el.replaceChildren(wrap);
-    await this.renderCard(card, hit, false);
     // 手机上点卡片也能翻面
     card.addEventListener("click", (ev) => {
       if ((ev.target as HTMLElement).closest("a, img")) return;
       if (!this.shown) this.reveal();
     });
-    this.renderBar(bot);
+    const seq = this.cardRenderSeq;
+    await this.renderCard(card, hit, false);
+    if (seq === this.cardRenderSeq) this.renderBar(bot);
   }
 
   /**
@@ -362,7 +402,8 @@ export class ReviewView extends ItemView {
   private renderBar(bot: HTMLElement): void {
     const s = this.session;
     if (!s) return;
-    window.requestAnimationFrame(() => this.updateInset());
+    window.cancelAnimationFrame(this.insetFrame);
+    this.insetFrame = window.requestAnimationFrame(() => this.updateInset());
     bot.empty();
     const edit = bot.createEl("button", { cls: "ggmm-rv-edit", text: t("review.edit") });
     edit.addEventListener("click", () => void this.openCurrent());
@@ -404,7 +445,8 @@ export class ReviewView extends ItemView {
 
   private reveal(): void {
     const hit = this.current();
-    if (!hit || this.shown) return;
+    if (!hit || this.shown || !this.cardComponent) return;
+    this.clearCard();
     this.shown = true;
     const card = this.contentEl.querySelector<HTMLElement>(".ggmm-rv-card");
     const bot = this.contentEl.querySelector<HTMLElement>(".ggmm-rv-bot");
@@ -417,19 +459,14 @@ export class ReviewView extends ItemView {
     if (!s?.current || !this.shown) return;
     const now = Date.now();
     const deckId = s.grade(g, now, Math.min(now - this.cardStart, 60_000));
-    if (deckId) await this.host.service.store.save(deckId);
-    this.host.service.changed();
-    await this.renderStudy();
+    await this.saveAndAdvance(deckId);
   }
 
   private async setAside(how: "bury" | "suspend"): Promise<void> {
     const s = this.session;
     if (this.screen.kind !== "study" || !s?.current) return;
     const deckId = s.setAside(how, Date.now());
-    if (deckId) await this.host.service.store.save(deckId);
-    new Notice(t(how === "bury" ? "review.buried" : "review.suspended"));
-    this.host.service.changed();
-    await this.renderStudy();
+    await this.saveAndAdvance(deckId, t(how === "bury" ? "review.buried" : "review.suspended"));
   }
 
   private async undo(): Promise<void> {
@@ -439,16 +476,19 @@ export class ReviewView extends ItemView {
     s.current = null;
     const done = s.undo();
     if (!done) return;
-    await this.host.service.store.save(done.deckId);
-    this.host.service.changed();
-    const hit = this.current();
-    if (done.grade) new Notice(t("review.undone", { g: t(GRADE_KEYS[done.grade]) }));
+    await this.saveAndAdvance(done.deckId, done.grade ? t("review.undone", { g: t(GRADE_KEYS[done.grade]) }) : undefined);
+  }
+
+  private async saveAndAdvance(deckId: string | null, message?: string): Promise<void> {
+    this.clearStudy();
     this.shown = false;
-    const card = this.contentEl.querySelector<HTMLElement>(".ggmm-rv-card");
-    const bot = this.contentEl.querySelector<HTMLElement>(".ggmm-rv-bot");
-    if (card && hit) await this.renderCard(card, hit, false);
-    this.cardStart = Date.now();
-    if (bot) this.renderBar(bot);
+    const seq = this.cardRenderSeq;
+    if (deckId) await this.host.service.store.save(deckId);
+    this.host.service.changed();
+    if (seq !== this.cardRenderSeq) return;
+    if (message) new Notice(message);
+    // 撤销时 Session.next 会沿用刚恢复的 current，完成页也能回到学习页。
+    await this.renderStudy();
   }
 
   private async openCurrent(): Promise<void> {
@@ -517,7 +557,10 @@ export class ReviewView extends ItemView {
     } else {
       box.createDiv({ cls: "ggmm-rv-title", text: t("review.doneTitle") });
       if (s?.done) box.createDiv({ cls: "ggmm-rv-msg", text: t("review.doneStats", { n: s.done, min: Math.max(1, Math.round(s.spent / 60000)) }) });
-      void this.nextDue().then((when) => box.createDiv({ cls: "ggmm-rv-msg", text: when ? t("review.doneNext", { when }) : t("review.doneNone") }));
+      const seq = this.cardRenderSeq;
+      void this.nextDue().then((when) => {
+        if (seq === this.cardRenderSeq) box.createDiv({ cls: "ggmm-rv-msg", text: when ? t("review.doneNext", { when }) : t("review.doneNone") });
+      });
     }
     const back = box.createEl("button", { text: t("review.backHome") });
     back.addEventListener("click", () => void this.show({ kind: "home" }));
@@ -545,33 +588,49 @@ export class ReviewView extends ItemView {
 
   // ---------- 卡片内容 ----------
 
-  private async md(el: HTMLElement, text: string, path: string): Promise<void> {
-    await MarkdownRenderer.render(this.app, text, el, path, this);
-  }
-
   private async renderCard(el: HTMLElement, hit: { file: TFile; card: MapCard }, back: boolean): Promise<void> {
     const { card, file } = hit;
+    const seq = this.cardRenderSeq;
+    const component = this.cardComponent = this.addChild(new Component());
+    component.register(() => {
+      if (seq === this.cardRenderSeq) this.cardRenderSeq++;
+    });
+    const stale = () => seq !== this.cardRenderSeq;
+    const md = (target: HTMLElement, text: string) => MarkdownRenderer.render(this.app, text, target, file.path, component);
+    const extra = (target: HTMLElement, text: string) => md(target.createDiv({ cls: "ggmm-rv-extra" }), text);
+    // 子节点和备注按缩进列在答案下面。
+    const subtree = async (target: HTMLElement, node: MindNode) => {
+      if (node.note) await extra(target, node.note);
+      if (stale() || !node.children.length) return;
+      await extra(target, node.children.map((c) => subtreeToList(c, "\t", true)).join(""));
+    };
     const n = card.node;
     const body = createDiv({ cls: `ggmm-rv-body is-${card.kind}` });
     if (card.kind === "cloze") {
       const q = body.createDiv({ cls: "ggmm-rv-q" });
-      await this.md(q, displayText(n.text), file.path);
+      await md(q, displayText(n.text));
+      if (stale()) return;
       for (const m of q.querySelectorAll(clozeSelector())) m.addClass(back ? "ggmm-rv-reveal" : "ggmm-rv-mask");
-      if (back && n.note) await this.extra(body, n.note, file.path);
+      if (back && n.note) await extra(body, n.note);
+      if (stale()) return;
     } else if (card.kind === "answer") {
       const parent = n.parent as MindNode;
       const q = body.createDiv({ cls: "ggmm-rv-q" });
-      await this.md(q, displayText(parent.text), file.path);
+      await md(q, displayText(parent.text));
+      if (stale()) return;
       if (back) {
         body.createEl("hr", { cls: "ggmm-rv-hr" });
         const a = body.createDiv({ cls: "ggmm-rv-a" });
-        await this.md(a, displayText(n.text), file.path);
-        await this.subtree(body, n, file.path);
+        await md(a, displayText(n.text));
+        if (stale()) return;
+        await subtree(body, n);
+        if (stale()) return;
       }
     } else {
       const quiz = body.createDiv({ cls: "ggmm-rv-quiz" });
       const stem = quiz.createDiv({ cls: "ggmm-rv-stem" });
-      await this.md(stem, displayText(n.text), file.path);
+      await md(stem, displayText(n.text));
+      if (stale()) return;
       stem.createSpan({ cls: "ggmm-rv-badge", text: t(isMultiChoice(n) ? "review.multi" : "review.single") });
       for (const o of n.children) {
         const state = taskState(o.text);
@@ -581,27 +640,16 @@ export class ReviewView extends ItemView {
         const box = opt.createSpan({ cls: "ggmm-rv-box" });
         if (back && state === "done") setIcon(box, "check");
         const txt = opt.createDiv({ cls: "ggmm-rv-opttext" });
-        await this.md(txt, displayText(o.text), file.path);
-        if (back) await this.subtree(txt, o, file.path);
+        await md(txt, displayText(o.text));
+        if (stale()) return;
+        if (back) await subtree(txt, o);
+        if (stale()) return;
       }
-      if (back && n.note) await this.extra(body, n.note, file.path);
+      if (back && n.note) await extra(body, n.note);
+      if (stale()) return;
     }
     // 读完再换，翻面时不闪
     el.replaceChildren(body);
-  }
-
-  /** 子节点（和备注）按缩进列在答案下面，小一号、灰一点 */
-  private async subtree(el: HTMLElement, n: MindNode, path: string): Promise<void> {
-    if (n.note) await this.extra(el, n.note, path);
-    if (!n.children.length) return;
-    const list = n.children.map((c) => subtreeToList(c, "\t", true)).join("");
-    const box = el.createDiv({ cls: "ggmm-rv-extra" });
-    await this.md(box, list, path);
-  }
-
-  private async extra(el: HTMLElement, note: string, path: string): Promise<void> {
-    const box = el.createDiv({ cls: "ggmm-rv-extra" });
-    await this.md(box, note, path);
   }
 }
 
