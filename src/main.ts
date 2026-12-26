@@ -10,6 +10,7 @@ import { setInlineEditorAddon } from "./inline-editor";
 import { latexSuiteAddon } from "./latex-suite";
 import { MathCache } from "./math-cache";
 import { SizeCacheDB } from "./size-cache";
+import { bindFocusScope, collectTableHotkeys, dispatchTableHotkey, type HotkeyAppLike } from "./table-hotkeys";
 import { hashKey } from "./virtual-core";
 import type { QuickSetting } from "./canvas";
 import {
@@ -30,6 +31,7 @@ import {
   MarkdownView,
   Menu,
   MenuItem,
+  type Modifier,
   moment,
   Notice,
   Platform,
@@ -3799,8 +3801,8 @@ export default class MindMapPlugin extends Plugin {
           onKey(ev);
           return false;
         });
-        // ⌘B / ⌘I 同理：不截的话会交给外面笔记的编辑器去加粗它自己的选区
-        for (const k of ["b", "i"]) {
+        // ⌘B / ⌘I / ⌘K 同理：不截的话会交给外面笔记的编辑器去改它自己的选区或插入 []()
+        for (const k of ["b", "i", "k"]) {
           scope.register(["Mod"], k, (ev) => {
             onKey(ev);
             return false;
@@ -3820,13 +3822,33 @@ export default class MindMapPlugin extends Plugin {
         const onOut = (ev: FocusEvent) => {
           if (!el.contains(ev.relatedTarget as Node | null)) pop();
         };
-        el.addEventListener("focusin", onIn);
+        // 捕获阶段先压入画布作用域，保证焦点直接落入内部表格时表格作用域压在更上层
+        el.addEventListener("focusin", onIn, true);
         el.addEventListener("focusout", onOut);
         return () => {
-          el.removeEventListener("focusin", onIn);
+          el.removeEventListener("focusin", onIn, true);
           el.removeEventListener("focusout", onOut);
           pop();
         };
+      },
+      attachTable: (editor) => {
+        let scope: Scope | null = null;
+        return bindFocusScope(
+          editor.root,
+          () => {
+            if (scope) return;
+            scope = new Scope(this.app.scope);
+            for (const binding of collectTableHotkeys(this.app as unknown as HotkeyAppLike)) {
+              scope.register(binding.modifiers as Modifier[], binding.key, (ev) => dispatchTableHotkey(binding, editor, ev));
+            }
+            this.app.keymap.pushScope(scope);
+          },
+          () => {
+            if (!scope) return;
+            this.app.keymap.popScope(scope);
+            scope = null;
+          },
+        );
       },
       createNoteEditor: (parent, o) => {
         const f = this.app.vault.getAbstractFileByPath(sourcePath());

@@ -101,6 +101,9 @@ body { --gg-mm-styles-loaded: 1; }
   touch-action: none;
   cursor: grab;
 }
+.gg-mm-root.is-marquee { cursor: default; }
+.gg-mm-root.is-panning,
+.gg-mm-root.is-panning * { cursor: grabbing !important; }
 
 .mm-viewport {
   position: absolute;
@@ -141,6 +144,17 @@ body { --gg-mm-styles-loaded: 1; }
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+/* 概要括号的透明加粗命中热区：悬停显示箭头并亮出手柄，单击选中概要 */
+.mm-summary-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+  cursor: default;
+}
+.gg-mm-root:is(.is-dragging-node, .is-carrying, .is-connecting, .is-range-dragging, .is-range-dragging-h, .is-presenting) .mm-summary-hit {
+  pointer-events: none;
 }
 /* 跨分支概要：括号开口引回边界节点的细虚线；悬停 / 选中时括号、虚线变成选中色，括住的节点描一圈 */
 .mm-summary-guide {
@@ -411,7 +425,7 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-root.is-range-dragging-h * { cursor: ew-resize !important; }
 .gg-mm-root.is-range-dragging .mm-nodebar,
 .gg-mm-root.is-range-dragging-h .mm-nodebar { pointer-events: none; }
-.gg-mm-root.is-editable .mm-summary { cursor: pointer; }
+.gg-mm-root.is-editable .mm-summary:not(.is-editing) { cursor: default; }
 .mm-summary.is-active { border-color: var(--mm-selection); box-shadow: 0 0 0 1px var(--mm-selection); }
 .mm-summary.is-editing .mm-summary-text { overflow: visible; text-overflow: clip; }
 /* 编辑时宽度跟着内容走：绝对定位的框默认按最小内容收缩，CodeMirror 的 break-spaces 会一个字折一行（B 站 11-26） */
@@ -5104,6 +5118,7 @@ body.gg-mm-zen-app.is-hidden-frameless:not(.is-fullscreen) .workspace-tabs.mod-t
 
 /* 关联线：手机上手指按不准 12px 的线，点击区加宽；选中后线上方出小工具栏（.mm-relbar 用节点浮动工具栏的样式） */
 .is-mobile .mm-rel-hit { stroke-width: 28; }
+.is-mobile .mm-summary-hit { stroke-width: 28; }
 .is-mobile .mm-relbar .mm-tool { width: 34px; height: 34px; }
 .is-mobile .mm-relbar .mm-tool .mm-icon { font-size: 18px; }
 

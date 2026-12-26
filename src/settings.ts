@@ -15,7 +15,7 @@ import { ConfirmModal, CustomThemeModal, themeFromBase } from "./custom-theme-mo
 import { THEME_LIST, themeShortLabel, type ThemeName } from "./theme";
 import type MindMapPlugin from "./main";
 import type { RelArrow, RelShape, RelStroke } from "./model";
-import { colorLabel, plainColorLabel, redrawAllCanvases, refreshAllBars, refreshAllMinimaps, syncAllToolbarAuto, syncNotesExpandedAll, toolIcon } from "./canvas";
+import { colorLabel, plainColorLabel, redrawAllCanvases, refreshAllBars, refreshAllMinimaps, syncAllMarquee, syncAllToolbarAuto, syncNotesExpandedAll, toolIcon } from "./canvas";
 import { type ColorKind, createPalette, paintColor, THEME_HIGHLIGHT } from "./color-palette";
 import { colorTitle } from "./format-bar-text";
 import { colorKey, colorNameIn, type ColorNames, moveColorName, withColorName } from "./color-names";
@@ -544,6 +544,8 @@ export class MindMapSettingTab extends PluginSettingTab {
       case "maxHeadingLevel":
       case "newMapFormat":
         return p.reloadMaps();
+      case "leftDrag":
+        return syncAllMarquee();
       case "notesExpanded":
         return syncNotesExpandedAll();
       case "markdownSideButton":
