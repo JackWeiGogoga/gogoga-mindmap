@@ -638,6 +638,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       },
       wheelZoom: () => this.plugin.settings.wheelAction === "zoom",
       notePreview: () => this.plugin.settings.notePreview,
+      noteHoverPreview: () => this.plugin.settings.noteHoverPreview,
       noteLiveEdit: () => this.plugin.settings.noteLiveEdit,
       noteEditSize: () => this.plugin.settings.noteEditSize,
       formatBar: () => this.plugin.settings.formatBar,

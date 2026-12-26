@@ -3352,6 +3352,7 @@ export default class MindMapPlugin extends Plugin {
       toolbarPosition: this.settings.toolbarPosition,
       wheelZoom: () => this.settings.wheelAction === "zoom",
       notePreview: () => this.settings.notePreview,
+      noteHoverPreview: () => this.settings.noteHoverPreview,
       noteLiveEdit: () => this.settings.noteLiveEdit,
       noteEditSize: () => this.settings.noteEditSize,
       formatBar: () => this.settings.formatBar,

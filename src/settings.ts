@@ -15,7 +15,7 @@ import { ConfirmModal, CustomThemeModal, themeFromBase } from "./custom-theme-mo
 import { THEME_LIST, themeShortLabel, type ThemeName } from "./theme";
 import type MindMapPlugin from "./main";
 import type { RelArrow, RelShape, RelStroke } from "./model";
-import { colorLabel, plainColorLabel, redrawAllCanvases, refreshAllBars, refreshAllMinimaps, syncAllToolbarAuto, syncNotesExpandedAll, toolIcon } from "./canvas";
+import { colorLabel, plainColorLabel, redrawAllCanvases, refreshAllBars, refreshAllMinimaps, syncAllToolbarAuto, syncNoteHoverPreviewAll, syncNotesExpandedAll, toolIcon } from "./canvas";
 import { type ColorKind, createPalette, paintColor, THEME_HIGHLIGHT } from "./color-palette";
 import { colorTitle } from "./format-bar-text";
 import { colorKey, colorNameIn, type ColorNames, moveColorName, withColorName } from "./color-names";
@@ -49,6 +49,8 @@ export interface MindMapSettings {
   rememberViewport: boolean;
   /** 备注默认展开显示在节点下面（默认关：点图标弹窗看） */
   notesExpanded: boolean;
+  /** 鼠标悬停在备注图标上时自动弹出备注窗口（默认关：点击才弹出） */
+  noteHoverPreview: boolean;
   /** 展开的备注卡片里显示什么（#31）：全部 / 只显示列表项 / 有序列表 / 无序列表；只管显示，不改文件 */
   noteCardShow: "all" | "list" | "ordered" | "unordered";
   /** 展开的备注：单独一个框，还是和标题连成一张卡片 */
@@ -425,6 +427,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   spacingScale: 100,
   fontScale: 100,
   notesExpanded: false,
+  noteHoverPreview: false,
   noteCardStyle: "box",
   noteCardShow: "all",
   noteEditSize: "readable",
@@ -546,6 +549,8 @@ export class MindMapSettingTab extends PluginSettingTab {
         return p.reloadMaps();
       case "notesExpanded":
         return syncNotesExpandedAll();
+      case "noteHoverPreview":
+        return syncNoteHoverPreviewAll();
       case "markdownSideButton":
         return p.syncMapButtons();
       case "canvasCardAs":
@@ -825,6 +830,7 @@ export class MindMapSettingTab extends PluginSettingTab {
         this.sliderWithReset("noteFontSize", t("settings.noteFontSize.name"), t("settings.noteFontSize.desc"), 11, 22, 1, DEFAULT_SETTINGS.noteFontSize, t("settings.resetNoteFontSize"), () => this.plugin.applyDisplayScale()),
         this.sizeSetting("noteMaxHeight", t("settings.noteMaxHeight.name"), t("settings.noteMaxHeight.desc"), 120, 800, t("settings.resetNoteHeight")),
         this.sizeSetting("noteMaxWidth", t("settings.noteMaxWidth.name"), t("settings.noteMaxWidth.desc"), 160, 960, t("settings.resetNoteWidth")),
+        toggle("noteHoverPreview", t("settings.noteHoverPreview.name"), t("settings.noteHoverPreview.desc"), ["hover", "tooltip", "popover", "preview", "悬停", "悬浮", "鼠标", "备注", "预览", "弹窗"]),
         this.notePopoverSetting(),
         this.sizeSetting("tableMaxWidth", t("settings.tableMaxWidth.name"), t("settings.tableMaxWidth.desc"), 320, 4000, t("settings.resetTableWidth")),
         this.sizeSetting("tableMaxHeight", t("settings.tableMaxHeight.name"), t("settings.tableMaxHeight.desc"), 160, 3000, t("settings.resetTableHeight")),

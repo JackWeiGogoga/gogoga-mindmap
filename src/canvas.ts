@@ -205,6 +205,7 @@ import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-l
 import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, canConvertAll, convertAllKinds, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, NO_FILL, normalizeNote, parseClipboard, serializeCopiedNodes, subtreeToList, unescapeNote } from "./markdown";
 import { maxHeading } from "./heading-limit";
 import { anchorOf, clampPopover, linkSegment, placeByAnchor, type PopRect } from "./note-popover-drag";
+import { NoteHoverController, type PopoverMode } from "./note-hover-core";
 
 export interface CanvasHost {
   /** 嵌入的图拿到焦点时，截下会和画布按键撞车的 Obsidian 全局热键交给 onKey；返回注销函数 */
@@ -479,6 +480,8 @@ export interface CanvasOptions {
   noteLiveEdit?: () => boolean;
   /** 在展开的备注卡片上编辑时编辑框的大小（见 settings.noteEditSize） */
   noteEditSize?: () => "readable" | "same";
+  /** 鼠标悬停在备注图标上时自动弹出备注窗口（默认关） */
+  noteHoverPreview?: () => boolean;
   /** 复制节点时剪贴板里不带 %%…%% 标记 */
   copyPlain?: () => boolean;
   /** 选中节点时显示浮动工具栏（关掉后这些操作在右键菜单里） */
@@ -777,6 +780,10 @@ export function refreshAllNodebars(): void {
 
 export function syncNotesExpandedAll(): void {
   for (const c of liveCanvases) c.syncNotesExpanded();
+}
+
+export function syncNoteHoverPreviewAll(): void {
+  for (const c of liveCanvases) c.syncNoteHoverPreview();
 }
 
 const ICONS: Record<string, string> = {
@@ -1326,6 +1333,7 @@ export class MindMapCanvas {
   private partOwner = new WeakMap<Element, string>();
   private marquee: { x: number; y: number; el: HTMLElement; base: Set<MindNode>; moved?: boolean } | null = null;
   private popover: HTMLElement | null = null;
+  private popoverMode: PopoverMode | null = null;
   private popoverSave: (() => void) | null = null;
   /** 拖开的备注弹窗和节点之间的连线、跟着弹窗大小重画连线的观察器（见 armPopover） */
   private popoverLink: HTMLElement | null = null;
@@ -1334,6 +1342,29 @@ export class MindMapCanvas {
   private popoverApply: (() => boolean) | null = null;
   /** 从非溢出备注卡片进入编辑时的自适应高度回调与清理（见 fitCardEditor） */
   private popoverFit: { run: () => void; dispose: () => void } | null = null;
+  private popoverPointerUpOff: (() => void) | null = null;
+  private readonly noteHover = new NoteHoverController({
+    isEnabled: () => !!this.opts.noteHoverPreview?.(),
+    isCanvasBusy: () => this.isBusy() || !!this.drag || !!this.pan || !!this.marquee || !!this.carry || !!this.rangeDragging || !!this.cardDrag || !!this.present?.anim || !!this.mapReview || !!this.relFrom,
+    canPreviewNode: (nodeId) => {
+      const n = this.nodeById.get(nodeId);
+      return !!n && !!this.noteShown(n) && !this.isNoteCardShown(n) && !!this.els.get(nodeId)?.isConnected;
+    },
+    getPopover: () =>
+      this.popover && this.popover.isConnected && this.popover.dataset.id && this.popoverMode
+        ? { nodeId: this.popover.dataset.id, mode: this.popoverMode, editing: this.isPopoverEditing() }
+        : null,
+    isCloseBlocked: () => this.isHoverPopoverCloseBlocked(),
+    openHover: (nodeId) => {
+      const n = this.nodeById.get(nodeId);
+      if (!n || !this.noteShown(n) || this.isNoteCardShown(n)) return;
+      this.toggleNotePopover(n, false, undefined, undefined, "hover");
+    },
+    closeHover: () => {
+      if (this.popover && this.popoverMode === "hover" && !this.isPopoverEditing()) this.closePopover();
+    },
+    promoteToClick: () => this.promoteHoverPopover(),
+  });
   private notifyTimer: number | null = null;
   private ro: ResizeObserver | null = null;
   private retryTimer: number | null = null;
@@ -2347,7 +2378,7 @@ export class MindMapCanvas {
   /** 结束所有进行中的编辑并落到树上；视图卸载或换文档前调用 */
   flush(): void {
     if (this.editing) this.commitEdit(false, false);
-    if (this.popover) this.closePopover();
+    this.closePopover();
     for (const e of [...this.tableEds.values()]) e.ed.flush();
   }
 
@@ -2360,6 +2391,8 @@ export class MindMapCanvas {
    * 不然接着按的 ⌘V、退格都落到脑图上（#64）。正在编辑的文字随失焦提交，选中的节点不变（分屏联动要用）
    */
   releaseFocus(): void {
+    this.noteHover.cancelOpen();
+    if (this.popoverMode === "hover") this.closePopover();
     const active = this.el.ownerDocument.activeElement as HTMLElement | null;
     if (!active || !this.el.contains(active)) return;
     this.away = true;
@@ -2420,6 +2453,8 @@ export class MindMapCanvas {
   }
 
   destroy(): void {
+    this.noteHover.reset();
+    this.closePopover();
     this.cancelRel();
     this.closeToolPanel();
     this.toolbarDragOff?.();
@@ -2931,14 +2966,22 @@ export class MindMapCanvas {
       if (!keepChildren && this.noteShown(node)) {
         const n = icon("note");
         n.classList.add("mm-note-icon");
-        this.tip(n, t("canvas.viewNote"));
+        this.updateNoteIconTip(n, "popover");
         n.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+        n.addEventListener("pointerenter", (ev) => this.noteHover.onIconEnter(live().id, ev.pointerType, ev.buttons));
+        n.addEventListener("pointerleave", (ev) => this.noteHover.onIconLeave(live().id, ev.pointerType));
         n.addEventListener("click", (ev) => {
           ev.stopPropagation();
+          const cur = live();
           // 展开备注时图标管这一条的收起 / 展开；收起时（或卡片按设置没有可显示的）还是弹窗看
           // 固定显示着的也是：点图标收起
-          if ((this.notesExpanded || this.cardState.get(live().id)?.pinned) && this.cardText(live())) this.toggleNoteCard(live());
-          else this.toggleNotePopover(live());
+          if ((this.notesExpanded || this.cardState.get(cur.id)?.pinned) && !this.inTable(cur) && this.cardText(cur)) {
+            this.noteHover.cancelOpen();
+            this.toggleNoteCard(cur);
+            return;
+          }
+          if (this.noteHover.onIconClick(cur.id) === "promoted") return;
+          this.toggleNotePopover(cur);
         });
         el.append(n);
       }
@@ -7854,6 +7897,43 @@ export class MindMapCanvas {
     }
   }
 
+  private clearTip(el: HTMLElement): void {
+    this.tips.delete(el);
+    el.removeAttribute("title");
+    if (this.opts.host?.setTooltip) {
+      this.opts.host.setTooltip(el, "", "top");
+    }
+    el.removeAttribute("aria-label");
+    el.removeAttribute("data-tooltip-position");
+    el.removeAttribute("data-tooltip-delay");
+  }
+
+  private updateNoteIconTip(iconEl: HTMLElement, state: "popover" | "open" | "closed"): void {
+    if (state === "open") {
+      this.tip(iconEl, t("canvas.collapseNote"));
+      return;
+    }
+    if (this.opts.noteHoverPreview?.()) {
+      this.clearTip(iconEl);
+      return;
+    }
+    this.tip(iconEl, state === "popover" ? t("canvas.viewNote") : t("canvas.expandNote"));
+  }
+
+  syncNoteHoverPreview(): void {
+    if (!this.opts.noteHoverPreview?.()) {
+      this.noteHover.reset();
+      if (this.popoverMode === "hover") this.closePopover();
+    }
+    for (const nodeEl of this.els.values()) {
+      const iconEl = nodeEl.querySelector<HTMLElement>(".mm-note-icon");
+      if (!iconEl) continue;
+      const raw = iconEl.dataset.state;
+      const state = raw === "open" || raw === "closed" ? raw : "popover";
+      this.updateNoteIconTip(iconEl, state);
+    }
+  }
+
   /** 工具栏贴着哪条边，提示就往画布里侧弹 */
   private toolbarTipPlacement(): TooltipPlacement {
     switch (this.toolbarPos) {
@@ -9276,7 +9356,7 @@ export class MindMapCanvas {
     bar.addEventListener("dblclick", (ev) => ev.stopPropagation());
     bar.addEventListener("wheel", (ev) => ev.stopPropagation(), { passive: true });
     // 节点上的按下、双击、右键都截下来：点节点是跳过去，不选中、不拖、不编辑；空白处照常能拖着平移
-    const inBar = (ev: Event) => !!(ev.target as HTMLElement).closest?.(".mm-present-bar, .mm-zen-exit");
+    const inBar = (ev: Event) => !!(ev.target as HTMLElement).closest?.(".mm-present-bar, .mm-zen-exit, .mm-popover");
     const onDown = (ev: PointerEvent) => {
       const p = this.present;
       if (!p || inBar(ev) || ev.button > 0) return;
@@ -10229,7 +10309,10 @@ export class MindMapCanvas {
     this.on(el, "pointerdown", (ev) => {
       if (this.opts.embedded) ev.stopPropagation();
       const target = ev.target as HTMLElement;
-      if (target.closest(".gg-mm-toolbar, .mm-popover, .mm-nodebar")) return;
+      if (target.closest(".gg-mm-toolbar, .mm-popover, .mm-nodebar")) {
+        if (!target.closest(".mm-popover")) this.noteHover.cancelOpen();
+        return;
+      }
       // 双击有两条路（原生 dblclick 和 pointerup 自判定），两条都得知道有没有落在挡板上
       this.downOnShield = !!target.closest(".mm-frame-shield");
       this.downOnPreview = target.closest<HTMLElement>(".mm-map-preview")?.dataset.key ?? null;
@@ -10640,10 +10723,30 @@ export class MindMapCanvas {
     // 悬停调宽度：记下鼠标指着哪个节点；按着键（拖动、平移、框选）时不算
     this.on(el, "pointerover", (ev) => {
       if (ev.pointerType === "touch") return;
-      const nodeEl = ev.buttons ? null : (ev.target as HTMLElement).closest<HTMLElement>(".gg-mm-node");
+      const target = ev.target as HTMLElement;
+      if (ev.pointerType === "mouse" && this.popoverMode === "hover" && this.popover) {
+        const popId = this.popover.dataset.id;
+        const ownNodeEl = popId ? this.els.get(popId) : undefined;
+        const ownIcon = ownNodeEl?.querySelector<HTMLElement>(".mm-note-icon");
+        const inside = this.popover.contains(target) || !!ownIcon?.contains(target);
+        this.noteHover.onCanvasPointerActivity(inside, ev.pointerType);
+      }
+      const nodeEl = ev.buttons ? null : target.closest<HTMLElement>(".gg-mm-node");
       this.setHoverNode(nodeEl ? this.nodeFromEl(nodeEl) : null);
     });
-    this.on(el, "pointerleave", () => this.setHoverNode(null));
+    this.on(el, "pointerleave", (ev) => {
+      this.setHoverNode(null);
+      this.noteHover.onCanvasLeave(ev.pointerType);
+    });
+    this.onDoc("keydown", (ev) => {
+      if (ev.key !== "Escape" || ev.isComposing || this.lightbox || this.hasBlockingOverlay()) return;
+      if (this.popoverMode === "hover" && this.popover) {
+        this.noteHover.dismiss();
+        this.closePopover();
+      } else if (this.noteHover.hasPendingOpen()) {
+        this.noteHover.dismiss();
+      }
+    });
 
     // 链接节点的悬停预览：用一个委托监听，元素复用时不会重复绑定；
     // 纯双链节点整个区域（含内边距与内部 <a>）统一传 nodeEl 作 targetEl，并在节点内部移动时不重复触发，避免预览框闪烁
@@ -11209,6 +11312,7 @@ export class MindMapCanvas {
       return;
     }
     if (ev.key === "Escape") {
+      this.noteHover.dismiss();
       this.closePopover();
       this.closeMarkerPicker();
       if (!this.selected.size && this.focusRoot) {
@@ -11776,6 +11880,7 @@ export class MindMapCanvas {
   // ---------- 拖拽 ----------
 
   private startDrag(node: MindNode, ev: PointerEvent, press = this.toWorld(ev.clientX, ev.clientY)): void {
+    this.noteHover.cancelOpen();
     this.touchDrag = false;
     const el = this.els.get(node.id);
     if (!el || !this.doc) return;
@@ -16349,6 +16454,7 @@ export class MindMapCanvas {
     if (!this.els.has(node.id)) return;
     if (!this.opts.editable || this.recite) {
       if (this.popover?.dataset.id !== node.id) this.toggleNotePopover(node);
+      else if (this.popoverMode === "hover") this.promoteHoverPopover();
       return;
     }
     const card = this.noteEls.get(node.id);
@@ -16935,7 +17041,7 @@ export class MindMapCanvas {
         if (icon && icon.dataset.state !== state) {
           icon.dataset.state = state;
           icon.classList.toggle("is-expanded", shown);
-          this.tip(icon, state === "popover" ? t("canvas.viewNote") : shown ? t("canvas.collapseNote") : t("canvas.expandNote"));
+          this.updateNoteIconTip(icon, state);
         }
         if (shown) {
           need.add(n.id);
@@ -17436,6 +17542,7 @@ export class MindMapCanvas {
       if (this.cardOpen(card) === open) continue;
       if (open) this.updateCard(n, this.notesExpanded ? { collapsed: undefined } : { pinned: true });
       else this.updateCard(n, { collapsed: this.notesExpanded ? true : undefined, pinned: undefined });
+      if (open) this.noteHover.cancelOpen();
       if (open && this.popover?.dataset.id === n.id && !this.popover.querySelector("textarea")) this.closePopover();
       changed = true;
     }
@@ -17579,11 +17686,74 @@ export class MindMapCanvas {
 
   // ---------- 备注弹层 ----------
 
+  private isPopoverEditing(): boolean {
+    return !!this.popoverApply || !!this.popover?.querySelector("textarea") || !!this.popover?.classList.contains("is-live");
+  }
+
+  private isNoteCardShown(node: MindNode): boolean {
+    const card = this.cardState.get(node.id);
+    const text = (this.notesExpanded || card?.pinned) && !this.inTable(node) ? this.cardText(node) : "";
+    return !!text && this.cardOpen(card);
+  }
+
+  private hasBlockingOverlay(): boolean {
+    const overlays = this.el.ownerDocument.querySelectorAll<HTMLElement>(".menu, .mm-menu, .modal-container, .popover.hover-popover");
+    for (const ov of overlays) {
+      if (ov.contains(this.el) || !ov.isConnected) continue;
+      const cs = this.el.win.getComputedStyle(ov);
+      if (cs.display !== "none" && cs.visibility !== "hidden") return true;
+    }
+    return false;
+  }
+
+  private isHoverPopoverCloseBlocked(): boolean {
+    const pop = this.popover;
+    if (!pop || !pop.isConnected || this.popoverMode !== "hover" || this.isPopoverEditing()) return true;
+    if (this.lightbox || this.hasBlockingOverlay()) return true;
+    const sel = this.el.ownerDocument.getSelection();
+    if (sel && !sel.isCollapsed && (pop.contains(sel.anchorNode) || pop.contains(sel.focusNode))) return true;
+    if (pop.matches(":hover")) return true;
+    const popId = pop.dataset.id;
+    const ownIcon = popId ? this.els.get(popId)?.querySelector<HTMLElement>(".mm-note-icon") : null;
+    if (ownIcon?.matches(":hover")) return true;
+    return false;
+  }
+
+  private promoteHoverPopover(): void {
+    const pop = this.popover;
+    if (!pop || this.popoverMode !== "hover") return;
+    this.popoverMode = "click";
+    pop.dataset.mode = "click";
+    pop.classList.remove("is-hover");
+    this.clearPopoverPointerUp();
+  }
+
+  private clearPopoverPointerUp(): void {
+    this.popoverPointerUpOff?.();
+    this.popoverPointerUpOff = null;
+  }
+
+  private armPopoverPointerUp(): void {
+    this.clearPopoverPointerUp();
+    const doc = this.el.ownerDocument;
+    const onUp = () => {
+      this.clearPopoverPointerUp();
+      this.noteHover.onPopoverPointerUp();
+    };
+    doc.addEventListener("pointerup", onUp, true);
+    doc.addEventListener("pointercancel", onUp, true);
+    this.popoverPointerUpOff = () => {
+      doc.removeEventListener("pointerup", onUp, true);
+      doc.removeEventListener("pointercancel", onUp, true);
+    };
+  }
+
   /**
    * spot：双击查看中的备注进来时，双击的字在原文里的位置和鼠标的高度。编辑框打开后光标放在那里、那一行留在鼠标原来的高度，
    * 不用在长备注里重新找刚才看到哪
    */
-  private toggleNotePopover(node: MindNode, edit = false, at?: { left: string; top: string; w: number; h: number; scale?: number; noteSize?: number; exact?: boolean; card?: boolean }, spot?: { at: number; y: number }): void {
+  private toggleNotePopover(node: MindNode, edit = false, at?: { left: string; top: string; w: number; h: number; scale?: number; noteSize?: number; exact?: boolean; card?: boolean }, spot?: { at: number; y: number }, mode: PopoverMode = "click"): void {
+    if (mode === "hover" && !this.noteShown(node)) return;
     // 没先看就直接编辑（快捷键、右键菜单、浮动工具条）：先按查看窗口的大小摆好再切成编辑，和查看时一样宽、换行一样
     // （以前直接开 460px 宽，查看窗口是按内容最宽 520px 或记下的大小，宽表格进编辑换行就变了）
     if (edit && !at && node.note && this.popover?.dataset.id !== node.id && this.opts.editable && this.opts.noteLiveEdit?.() && this.opts.host?.createNoteEditor) this.toggleNotePopover(node, false);
@@ -17612,8 +17782,12 @@ export class MindMapCanvas {
     pop.addEventListener("dragstart", () => (this.dragFromPopover = true));
     pop.addEventListener("dragend", () => (this.dragFromPopover = false));
     const editable = this.opts.editable && (edit || !node.note);
+    const effectiveMode: PopoverMode = editable ? "click" : mode;
+    pop.dataset.mode = effectiveMode;
+    if (effectiveMode === "hover") pop.classList.add("is-hover");
     if (editable && this.opts.noteLiveEdit?.() && this.opts.host?.createNoteEditor && this.openLiveNote(node, pop, nodeEl, keep, spot)) {
       this.popover = pop;
+      this.popoverMode = effectiveMode;
       if (!at?.card) this.armPopover(pop, node, nodeEl);
       return;
     }
@@ -17866,6 +18040,23 @@ export class MindMapCanvas {
       }
     } else {
       pop.classList.add("is-view");
+      pop.addEventListener("pointerenter", (ev) => this.noteHover.onPopoverEnter(ev.pointerType));
+      pop.addEventListener("pointerleave", (ev) => this.noteHover.onPopoverLeave(ev.pointerType));
+      pop.addEventListener(
+        "pointerdown",
+        (ev) => {
+          if (this.popover !== pop || this.popoverMode !== "hover") return;
+          const target = ev.target as HTMLElement | null;
+          const r = pop.getBoundingClientRect();
+          const inCorner = ev.clientX >= r.right - 18 && ev.clientY >= r.bottom - 18;
+          const onScrollbar = target === pop && !inCorner && (ev.clientX >= r.left + pop.clientWidth || ev.clientY >= r.top + pop.clientHeight);
+          const inActions = !!target?.closest(".mm-popover-actions");
+          const promote = ev.button === 0 && !onScrollbar && !inActions;
+          this.noteHover.onPopoverPointerDown(promote);
+          if (!promote) this.armPopoverPointerUp();
+        },
+        { capture: true },
+      );
       // 能所见即所得编辑时，查看的边距和编辑时一样（右边留滚动条位置，有表格时左边留手柄位置）：双击进编辑，表格不变窄、换行不变（群友 zhiqiang）
       if (this.opts.editable && this.opts.noteLiveEdit?.() && this.opts.host?.createNoteEditor) {
         pop.classList.add("is-live-twin");
@@ -17927,6 +18118,7 @@ export class MindMapCanvas {
       body.addEventListener("load", () => this.placePopover(pop, nodeEl), true);
     }
     this.popover = pop;
+    this.popoverMode = effectiveMode;
     if (!at?.card) this.armPopover(pop, node, nodeEl);
   }
 
@@ -18430,6 +18622,8 @@ export class MindMapCanvas {
   }
 
   private closePopover(): void {
+    this.noteHover.onPopoverClosed();
+    this.clearPopoverPointerUp();
     if (!this.popover) return;
     const pop = this.popover;
     const save = this.popoverSave;
@@ -18440,6 +18634,7 @@ export class MindMapCanvas {
     this.popoverLink?.remove();
     this.popoverLink = null;
     this.popover = null;
+    this.popoverMode = null;
     this.popoverSave = null;
     this.popoverApply = null;
     pop.remove();

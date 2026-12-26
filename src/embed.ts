@@ -179,6 +179,7 @@ export class MindMapEmbed extends Component {
         toolbarPosition: settings.toolbarPosition,
         wheelZoom: () => settings.wheelAction === "zoom",
         notePreview: () => settings.notePreview,
+        noteHoverPreview: () => settings.noteHoverPreview,
         formatBar: () => settings.formatBar,
         centerOnSelect: () => settings.centerOnSelect,
         crossGuides: () => settings.crossGuides,
