@@ -6,6 +6,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ### Added
 - Custom theme width alignment now offers three modes (off, same level, same parent), so sibling topics under different parents no longer force each other wider; existing theme toggles and legacy fixed-width settings migrate automatically.
+- Added a default-off "Show note on hovering the note icon" setting (`noteHoverPreview`): mouse-only hover preview reusing the note popover, with grace delay to move inside, scroll, copy, or click to pin open, and tooltip suppression while enabled.
+- Added top and bottom side branches for logic maps (rightward/leftward) and horizontal branches of mind maps via the node context menu ("More > Branch direction"): supports multiple siblings, nested subtrees, shared node folding, drag-drop zones, and 4-way navigation (`%%up%%` / `%%down%%`).
 
 ### Fixed
 - Spaced review (#100): fixed horizontal overflow on narrow mobile screens where the 4th rating button was pushed off-screen, and improved text and image wrapping in review cards.
