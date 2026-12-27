@@ -712,3 +712,328 @@ test("多个 up 兄弟及兄弟下嵌套单子节点设自有结构：保持整�
   const nested = layoutMap(nestedDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
   assertNoOverlap(nested, "multi-up-nested-single-own");
 });
+
+function assertHorizontalEdge(parent: Placed, child: Placed, label: string): void {
+  const g = edgeGeometry(parent, child);
+  const pCy = parent.y + parent.h / 2;
+  const cCy = child.y + child.h / 2;
+  assert.ok(Math.abs(pCy - cCy) < 1e-6, `${label}：child cy(${cCy}) !== parent cy(${pCy})`);
+  assert.ok(Math.abs(g.y1 - g.y2) < 1e-6, `${label}：edge y1(${g.y1}) !== y2(${g.y2})`);
+  assert.equal(g.y1, g.y2, `${label}：edge y1/y2 应严格相等`);
+  for (const style of ["curve", "elbow"] as const) {
+    const nums = edgePath(g, style).match(/-?[0-9.]+/g)?.map(Number) ?? [];
+    assert.ok(nums.length >= 4, `${label}：${style} 路径点数不足`);
+    for (let i = 1; i < nums.length; i += 2) {
+      assert.ok(Math.abs(nums[i] - pCy) < 0.02, `${label}：${style} 路径存在偏移 Y=${nums[i]} vs ${pCy}`);
+    }
+  }
+}
+
+test("单链含不对称上下分支：中心 → a → b → e 严格水平，b → c/d 严格垂直，折叠/展开不跳动", () => {
+  const src = [
+    "# 中心",
+    "- a",
+    "\t- b",
+    "\t\t- c %%up layout=logic-right%%",
+    "\t\t\t- c1",
+    "\t\t\t- c2",
+    "\t\t- d %%down%%",
+    "\t\t\t- d1",
+    "\t\t- e",
+  ].join("\n") + "\n";
+  const doc = parseMarkdown(src);
+  const exp = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assertNoOverlap(exp, "spine-expanded");
+
+  const aNode = findNode(doc.root, "a");
+  const bNode = findNode(doc.root, "b");
+  const cNode = findNode(doc.root, "c");
+  const dNode = findNode(doc.root, "d");
+  const eNode = findNode(doc.root, "e");
+  const r = exp.placed.get(doc.root.id)!;
+  const a = exp.placed.get(aNode.id)!;
+  const b = exp.placed.get(bNode.id)!;
+  const c = exp.placed.get(cNode.id)!;
+  const d = exp.placed.get(dNode.id)!;
+  const e = exp.placed.get(eNode.id)!;
+
+  assert.equal(r.y + r.h / 2, a.y + a.h / 2);
+  assert.equal(a.y + a.h / 2, b.y + b.h / 2);
+  assert.equal(b.y + b.h / 2, e.y + e.h / 2);
+  assertHorizontalEdge(r, a, "spine-root-a");
+  assertHorizontalEdge(a, b, "spine-a-b");
+  assertHorizontalEdge(b, e, "spine-b-e");
+  assertVerticalEdge(b, c, "spine-b-c");
+  assertVerticalEdge(b, d, "spine-b-d");
+
+  // 折叠 c：a.y、b.y、e.y、c.x 全部不变
+  cNode.folded = true;
+  const foldC = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assertNoOverlap(foldC, "spine-fold-c");
+  assert.equal(foldC.placed.get(aNode.id)!.y, a.y, "折叠 c 后 a.y 不变");
+  assert.equal(foldC.placed.get(bNode.id)!.y, b.y, "折叠 c 后 b.y 不变");
+  assert.equal(foldC.placed.get(eNode.id)!.y, e.y, "折叠 c 后 e.y 不变");
+  assert.equal(foldC.placed.get(cNode.id)!.x, c.x, "折叠 c 后 c.x 不变");
+  assertHorizontalEdge(foldC.placed.get(aNode.id)!, foldC.placed.get(bNode.id)!, "spine-fold-c-a-b");
+  assertHorizontalEdge(foldC.placed.get(bNode.id)!, foldC.placed.get(eNode.id)!, "spine-fold-c-b-e");
+  assertVerticalEdge(foldC.placed.get(bNode.id)!, foldC.placed.get(cNode.id)!, "spine-fold-c-b-c");
+
+  // 展开 c 后折叠 d（d1 比 b 宽，extraLeft 会收敛使 b/c/d 同步左移）：
+  // a.y、b.y、e.y 全部不变，c/d 相对 b 的水平偏移不变且连线仍严格垂直
+  cNode.folded = false;
+  dNode.folded = true;
+  const foldD = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assertNoOverlap(foldD, "spine-fold-d");
+  const foldDB = foldD.placed.get(bNode.id)!;
+  const foldDC = foldD.placed.get(cNode.id)!;
+  const foldDD = foldD.placed.get(dNode.id)!;
+  assert.equal(foldD.placed.get(aNode.id)!.y, a.y, "折叠 d 后 a.y 不变");
+  assert.equal(foldDB.y, b.y, "折叠 d 后 b.y 不变");
+  assert.equal(foldD.placed.get(eNode.id)!.y, e.y, "折叠 d 后 e.y 不变");
+  assert.equal(foldDC.x - foldDB.x, c.x - b.x, "折叠 d 后 c 相对 b 的水平偏移不变");
+  assert.equal(foldDD.x - foldDB.x, d.x - b.x, "折叠 d 后 d 相对 b 的水平偏移不变");
+  assertHorizontalEdge(foldD.placed.get(aNode.id)!, foldDB, "spine-fold-d-a-b");
+  assertVerticalEdge(foldDB, foldDC, "spine-fold-d-b-c");
+  assertVerticalEdge(foldDB, foldDD, "spine-fold-d-b-d");
+});
+
+test("a 上下有兄弟或双子节点时：a → b 水平不撞兄弟，链式上下分支与双主子节点防重叠", () => {
+  const src = [
+    "# 中心",
+    "- a1",
+    "- a",
+    "\t- b",
+    "\t\t- c %%up layout=logic-right%%",
+    "\t\t\t- c1",
+    "\t\t\t- c2",
+    "\t\t\t- c3",
+    "\t\t- d %%down%%",
+    "\t\t- e",
+    "- a2",
+  ].join("\n") + "\n";
+  const doc = parseMarkdown(src);
+  const res = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assertNoOverlap(res, "siblings-around-a");
+  const a1 = res.placed.get(findNode(doc.root, "a1").id)!;
+  const a2 = res.placed.get(findNode(doc.root, "a2").id)!;
+  const a = res.placed.get(findNode(doc.root, "a").id)!;
+  const b = res.placed.get(findNode(doc.root, "b").id)!;
+  const c = res.placed.get(findNode(doc.root, "c").id)!;
+  const c1 = res.placed.get(findNode(doc.root, "c1").id)!;
+  const d = res.placed.get(findNode(doc.root, "d").id)!;
+  const e = res.placed.get(findNode(doc.root, "e").id)!;
+  assertHorizontalEdge(a, b, "sib-a-b");
+  assertHorizontalEdge(b, e, "sib-b-e");
+  assertVerticalEdge(b, c, "sib-b-c");
+  assertVerticalEdge(b, d, "sib-b-d");
+  assert.ok(a1.y + a1.h < Math.min(c.y, c1.y), "a1 不撞到上方分支 c/c1");
+  assert.ok(a2.y > d.y + d.h, "a2 不撞到下方分支 d");
+
+  // 链式上下分支：a 和 b 都带不对称上下分支，且 a 有兄弟 a1/a2
+  const chainSrc = [
+    "# 中心",
+    "- a1",
+    "- a",
+    "\t- au %%up%%",
+    "\t\t- au1",
+    "\t- b",
+    "\t\t- c %%up layout=logic-right%%",
+    "\t\t\t- c1",
+    "\t\t\t- c2",
+    "\t\t\t- c3",
+    "\t\t- d %%down%%",
+    "\t\t- e",
+    "- a2",
+  ].join("\n") + "\n";
+  const chainDoc = parseMarkdown(chainSrc);
+  const chainRes = layoutMap(chainDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assertNoOverlap(chainRes, "chained-sideblock-siblings");
+  assertHorizontalEdge(chainRes.placed.get(findNode(chainDoc.root, "a").id)!, chainRes.placed.get(findNode(chainDoc.root, "b").id)!, "chained-a-b");
+  assertHorizontalEdge(chainRes.placed.get(findNode(chainDoc.root, "b").id)!, chainRes.placed.get(findNode(chainDoc.root, "e").id)!, "chained-b-e");
+
+  // a 有 2 个主子节点（b 和 b2）：原有防重叠堆叠生效，b → e 仍保持水平
+  const twoSrc = [
+    "# 中心",
+    "- a",
+    "\t- b",
+    "\t\t- c %%up layout=logic-right%%",
+    "\t\t\t- c1",
+    "\t\t\t- c2",
+    "\t\t- d %%down%%",
+    "\t\t- e",
+    "\t- b2",
+  ].join("\n") + "\n";
+  const twoDoc = parseMarkdown(twoSrc);
+  const twoRes = layoutMap(twoDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assertNoOverlap(twoRes, "two-main-children");
+  assertHorizontalEdge(twoRes.placed.get(findNode(twoDoc.root, "b").id)!, twoRes.placed.get(findNode(twoDoc.root, "e").id)!, "two-b-e");
+});
+
+test("logic-left 与 mindmap 左侧分支：单链主线严格水平、b → c/d 垂直、无重叠且折叠不跳动", () => {
+  const llSrc = [
+    "# 中心",
+    "- a",
+    "\t- b",
+    "\t\t- c %%up layout=logic-left%%",
+    "\t\t\t- c1",
+    "\t\t\t- c2",
+    "\t\t- d %%down%%",
+    "\t\t- e",
+  ].join("\n") + "\n";
+  const llDoc = parseMarkdown(llSrc);
+  const ll = layoutMap(llDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-left" });
+  assertNoOverlap(ll, "logic-left-spine");
+  const la = ll.placed.get(findNode(llDoc.root, "a").id)!;
+  const lb = ll.placed.get(findNode(llDoc.root, "b").id)!;
+  const lcNode = findNode(llDoc.root, "c");
+  const lc = ll.placed.get(lcNode.id)!;
+  const ld = ll.placed.get(findNode(llDoc.root, "d").id)!;
+  const le = ll.placed.get(findNode(llDoc.root, "e").id)!;
+  assertHorizontalEdge(ll.placed.get(llDoc.root.id)!, la, "ll-root-a");
+  assertHorizontalEdge(la, lb, "ll-a-b");
+  assertHorizontalEdge(lb, le, "ll-b-e");
+  assertVerticalEdge(lb, lc, "ll-b-c");
+  assertVerticalEdge(lb, ld, "ll-b-d");
+
+  lcNode.folded = true;
+  const llFold = layoutMap(llDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-left" });
+  assertNoOverlap(llFold, "logic-left-spine-fold");
+  assert.equal(llFold.placed.get(findNode(llDoc.root, "a").id)!.y, la.y);
+  assert.equal(llFold.placed.get(findNode(llDoc.root, "b").id)!.y, lb.y);
+  assert.equal(llFold.placed.get(findNode(llDoc.root, "e").id)!.y, le.y);
+  assert.equal(llFold.placed.get(lcNode.id)!.x, lc.x);
+
+  const llSibSrc = ["# 中心", "- a1", "- a", "\t- b", "\t\t- c %%up layout=logic-left%%", "\t\t\t- c1", "\t\t\t- c2", "\t\t- d %%down%%", "\t\t- e", "- a2"].join("\n") + "\n";
+  const llSibDoc = parseMarkdown(llSibSrc);
+  const llSib = layoutMap(llSibDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-left" });
+  assertNoOverlap(llSib, "logic-left-siblings");
+  assertHorizontalEdge(llSib.placed.get(findNode(llSibDoc.root, "a").id)!, llSib.placed.get(findNode(llSibDoc.root, "b").id)!, "ll-sib-a-b");
+
+  // mindmap 左侧单分支与多分支
+  for (const multi of [false, true]) {
+    const mmSrc = [
+      "# 中心",
+      "- 右",
+      ...(multi ? ["- 左1 %%left%%"] : []),
+      "- 左a %%left%%",
+      "\t- 左b",
+      "\t\t- 左c %%up layout=logic-left%%",
+      "\t\t\t- 左c1",
+      "\t\t\t- 左c2",
+      "\t\t- 左d %%down%%",
+      "\t\t- 左e",
+      ...(multi ? ["- 左2 %%left%%"] : []),
+    ].join("\n") + "\n";
+    const mmDoc = parseMarkdown(mmSrc);
+    const mm = layoutMap(mmDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "mindmap" });
+    assertNoOverlap(mm, `mm-left-${multi}`);
+    const ma = mm.placed.get(findNode(mmDoc.root, "左a").id)!;
+    const mb = mm.placed.get(findNode(mmDoc.root, "左b").id)!;
+    const mcNode = findNode(mmDoc.root, "左c");
+    const mc = mm.placed.get(mcNode.id)!;
+    const md = mm.placed.get(findNode(mmDoc.root, "左d").id)!;
+    const me = mm.placed.get(findNode(mmDoc.root, "左e").id)!;
+    assertHorizontalEdge(ma, mb, `mm-left-${multi}-a-b`);
+    assertHorizontalEdge(mb, me, `mm-left-${multi}-b-e`);
+    assertVerticalEdge(mb, mc, `mm-left-${multi}-b-c`);
+    assertVerticalEdge(mb, md, `mm-left-${multi}-b-d`);
+    mcNode.folded = true;
+    const mmFold = layoutMap(mmDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "mindmap" });
+    assertNoOverlap(mmFold, `mm-left-${multi}-fold`);
+    const mfa = mmFold.placed.get(findNode(mmDoc.root, "左a").id)!;
+    const mfb = mmFold.placed.get(findNode(mmDoc.root, "左b").id)!;
+    const mfc = mmFold.placed.get(mcNode.id)!;
+    const mfe = mmFold.placed.get(findNode(mmDoc.root, "左e").id)!;
+    assertHorizontalEdge(mfa, mfb, `mm-left-${multi}-fold-a-b`);
+    assertHorizontalEdge(mfb, mfe, `mm-left-${multi}-fold-b-e`);
+    assertVerticalEdge(mfb, mfc, `mm-left-${multi}-fold-b-c`);
+    if (!multi) {
+      assert.equal(mfa.y, ma.y);
+      assert.equal(mfb.y, mb.y);
+      assert.equal(mfe.y, me.y);
+    }
+  }
+});
+
+test("a/b 带 callout / note / noteCard / box / summary-topic 共存：主线水平、外框完整包裹、零重叠", () => {
+  const src = [
+    "# 中心",
+    "- a1",
+    "- a %%box \"外框A\" callout \"足够宽的父标注用来验证避让上方分支\"%%",
+    "\t足够宽的父节点备注用来验证避让下方分支",
+    "\t- b %%box \"外框B\" callout \"子标注\"%%",
+    "\t\t子节点备注内容",
+    "\t\t- c %%up layout=logic-right%%",
+    "\t\t\t- c1",
+    "\t\t\t- c2",
+    "\t\t- d %%down%%",
+    "\t\t- e",
+    "- a2",
+  ].join("\n") + "\n";
+  const doc = parseMarkdown(src);
+  const res = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" }, measureSummary, measureCallout, measureNote);
+  assertNoOverlap(res, "decorations-spine");
+  const a1 = res.placed.get(findNode(doc.root, "a1").id)!;
+  const a2 = res.placed.get(findNode(doc.root, "a2").id)!;
+  const a = res.placed.get(findNode(doc.root, "a").id)!;
+  const b = res.placed.get(findNode(doc.root, "b").id)!;
+  const c = res.placed.get(findNode(doc.root, "c").id)!;
+  const c1 = res.placed.get(findNode(doc.root, "c1").id)!;
+  const c2 = res.placed.get(findNode(doc.root, "c2").id)!;
+  const d = res.placed.get(findNode(doc.root, "d").id)!;
+  const e = res.placed.get(findNode(doc.root, "e").id)!;
+
+  assertHorizontalEdge(a, b, "deco-a-b");
+  assertHorizontalEdge(b, e, "deco-b-e");
+  assertVerticalEdge(b, c, "deco-b-c");
+  assertVerticalEdge(b, d, "deco-b-d");
+
+  const boxB = res.boxes.find((bx) => bx.start.text === "b")!;
+  const boxA = res.boxes.find((bx) => bx.start.text === "a")!;
+  assert.ok(boxA && boxB, "两个外框都应生成");
+  for (const q of [b, c, c1, c2, d, e]) {
+    assert.ok(inBounds(q, boxB), `${q.node.text} 应在外框B内`);
+    assert.ok(inBounds(q, boxA), `${q.node.text} 应在外框A内`);
+  }
+  assert.ok(!hit(boxA, a1) && !hit(boxA, a2), "外框A不应重叠 a1/a2");
+  const aCo = res.callouts.find((x) => x.node.text === "a")!;
+  const aNo = res.notes.find((x) => x.node.text === "a")!;
+  assert.ok(aCo.y + aCo.h + CALLOUT_GAP <= boxB.y + 0.5, "a 的宽标注应在外框B上方");
+  assert.ok(aNo.y >= boxB.y + boxB.h + NOTE_GAP - 0.5, "a 的宽备注应在外框B下方");
+
+  // 卡片模式（noteCard）下同样保持水平且不重叠
+  const cardRes = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right", noteCard: () => true }, measureSummary, measureCallout, measureNote);
+  assertNoOverlap(cardRes, "decorations-spine-card");
+  assertHorizontalEdge(cardRes.placed.get(findNode(doc.root, "a").id)!, cardRes.placed.get(findNode(doc.root, "b").id)!, "deco-card-a-b");
+  assertHorizontalEdge(cardRes.placed.get(findNode(doc.root, "b").id)!, cardRes.placed.get(findNode(doc.root, "e").id)!, "deco-card-b-e");
+
+  // b 带 summary-topic（较高），且 a 有兄弟 a1/a2
+  const sumSrc = [
+    "# 中心",
+    "- a1",
+    "- a",
+    "\t- b",
+    "\t\t- c %%up layout=logic-right%%",
+    "\t\t\t- c1",
+    "\t\t\t- c2",
+    "\t\t- d %%down%%",
+    "\t\t- e",
+    "\t- 概要主题 %%summary-topic=1%%",
+    "\t\t- 概1",
+    "\t\t- 概2",
+    "\t\t- 概3",
+    "\t\t- 概4",
+    "\t\t- 概5",
+    "\t\t- 概6",
+    "\t\t- 概7",
+    "\t\t- 概8",
+    "- a2",
+  ].join("\n") + "\n";
+  const sumDoc = parseMarkdown(sumSrc);
+  const sumRes = layoutMap(sumDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" }, measureSummary, measureCallout, measureNote);
+  assert.equal(sumRes.summaries.length, 1, "概要主题应挂到 b 上");
+  assert.equal(sumRes.summaries[0].topic?.text, "概要主题");
+  assertNoOverlap(sumRes, "summary-topic-spine");
+  assertHorizontalEdge(sumRes.placed.get(findNode(sumDoc.root, "a").id)!, sumRes.placed.get(findNode(sumDoc.root, "b").id)!, "sum-a-b");
+  assertHorizontalEdge(sumRes.placed.get(findNode(sumDoc.root, "b").id)!, sumRes.placed.get(findNode(sumDoc.root, "e").id)!, "sum-b-e");
+});

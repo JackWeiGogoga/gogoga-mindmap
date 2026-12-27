@@ -437,7 +437,7 @@ export function layoutTree(
   const sizes = new Map<string, Size>();
   const extents = new Map<string, number>();
   /** 水平结构：节点中心往上 / 往下各占多少；组织结构图：往左 / 往右各占多少 */
-  const halfCache = new Map<string, { up: number; down: number; kids: number; wide: boolean; noteFar: boolean }>();
+  const halfCache = new Map<string, { up: number; down: number; kidsUp: number; kidsDown: number; wide: boolean; noteFar: boolean; pinCenter: boolean }>();
   const wHalfCache = new Map<string, { left: number; right: number }>();
   const placed = new Map<string, Placed>();
   /** 相对布局根的深度：聚焦某个分支时它就是根 */
@@ -1087,66 +1087,56 @@ export function layoutTree(
    * 有标注时上半截加高放气泡。气泡比节点宽、而子节点又排到了气泡底边以上时，
    * 贴着节点放会压到连向子节点的线，就放到整个分支的上方（wide），尖角拉长指回节点
    */
-  function halves(n: MindNode): { up: number; down: number; kids: number; wide: boolean; noteFar: boolean } {
+  function halves(n: MindNode): { up: number; down: number; kidsUp: number; kidsDown: number; wide: boolean; noteFar: boolean; pinCenter: boolean } {
     const cached = halfCache.get(n.id);
     if (cached) return cached;
     const ob = ownOf(n, false);
     if (ob) {
-      const own = { up: -ob.rb.y, down: ob.rb.y + ob.rb.h, kids: 0, wide: false, noteFar: false };
+      const own = { up: -ob.rb.y, down: ob.rb.y + ob.rb.h, kidsUp: 0, kidsDown: 0, wide: false, noteFar: false, pinCenter: false };
       halfCache.set(n.id, own);
       return own;
     }
     const s = sizeOf(n);
     const sb = sideBlockOf(n);
-    if (!sb) {
-      const k = visibleChildren(n);
-      const kids = k.length ? extentOfList(k, gapFor(n)) / 2 : 0;
-      const half = Math.max(s.h / 2, kids);
-      let up = half;
-      let wide = false;
-      const co = calloutOf(n);
-      if (co) {
-        wide = co.w > s.w && kids > s.h / 2 + CALLOUT_GAP;
-        up = wide ? half + CALLOUT_GAP + co.h : Math.max(half, s.h / 2 + CALLOUT_GAP + co.h);
-      }
-      // 备注放在节点下面，同样的道理：比节点宽、子节点又排到了备注顶边以下时，放到整个分支的下面
-      let down = half;
-      let noteFar = false;
-      const no = noteOf(n);
-      if (no) {
-        noteFar = no.w > s.w && kids > s.h / 2 + NOTE_GAP;
-        down = noteFar ? half + NOTE_GAP + no.h : Math.max(half, s.h / 2 + noteGap(n) + no.h);
-      }
-      const v = { up, down, kids, wide, noteFar };
-      halfCache.set(n.id, v);
-      return v;
+    const k = sb ? visibleChildren(n).filter((c) => c.side !== "up" && c.side !== "down") : visibleChildren(n);
+    const singlePin = k.length === 1 && halves(k[0]).pinCenter;
+    let kidsUp = 0;
+    let kidsDown = 0;
+    if (singlePin) {
+      const cv = halves(k[0]);
+      const { before, after } = boxPads(k);
+      kidsUp = cv.up + before[0];
+      kidsDown = cv.down + after[0];
+    } else if (k.length) {
+      const kids = extentOfList(k, gapFor(n)) / 2;
+      kidsUp = kids;
+      kidsDown = kids;
     }
-    const k = visibleChildren(n).filter((c) => c.side !== "up" && c.side !== "down");
-    const kids = k.length ? extentOfList(k, gapFor(n)) / 2 : 0;
-    const bodyUp = sb.upTop;
-    const bodyDown = sb.downBot;
-    const halfUp = Math.max(bodyUp, kids);
-    const halfDown = Math.max(bodyDown, kids);
+    const bodyUp = sb ? sb.upTop : s.h / 2;
+    const bodyDown = sb ? sb.downBot : s.h / 2;
+    const halfUp = Math.max(bodyUp, kidsUp);
+    const halfDown = Math.max(bodyDown, kidsDown);
     let up = halfUp;
     let wide = false;
     const co = calloutOf(n);
     if (co) {
-      wide = co.w > s.w && kids > bodyUp + CALLOUT_GAP;
+      wide = co.w > s.w && kidsUp > bodyUp + CALLOUT_GAP;
       up = wide ? halfUp + CALLOUT_GAP + co.h : Math.max(halfUp, bodyUp + CALLOUT_GAP + co.h);
     }
     let down = halfDown;
     let noteFar = false;
     const no = noteOf(n);
     if (no) {
-      if (isCard(n)) {
+      if (sb && isCard(n)) {
         down = Math.max(halfDown, s.h / 2 + no.h);
       } else {
-        const noteWide = no.w > s.w && kids > bodyDown + NOTE_GAP;
-        noteFar = !!sb.down || noteWide;
+        const noteWide = no.w > s.w && kidsDown > bodyDown + NOTE_GAP;
+        noteFar = !!sb?.down || noteWide;
         down = noteWide ? halfDown + NOTE_GAP + no.h : Math.max(halfDown, bodyDown + noteGap(n) + no.h);
       }
     }
-    const v = { up, down, kids, wide, noteFar };
+    const pinCenter = !!sb || singlePin;
+    const v = { up, down, kidsUp, kidsDown, wide, noteFar, pinCenter };
     halfCache.set(n.id, v);
     return v;
   }
@@ -1156,8 +1146,9 @@ export function layoutTree(
     const pSpread = side === "right" ? (p.spread?.right ?? 0) : side === "left" ? (p.spread?.left ?? 0) : 0;
     const gapH = (depthOf(parent) === 0 ? opts.gapRoot : opts.gapLevel) + pSpread;
     const gapV = gapFor(parent);
-    let y = cy - extentOfList(list, gapV) / 2;
     const { before, after } = boxPads(list);
+    const pinSingle = list.length === 1 && halves(list[0]).pinCenter;
+    let y = pinSingle ? cy - halves(list[0]).up - before[0] : cy - extentOfList(list, gapV) / 2;
     recordRuns(parent, list, side);
     const tr = topicRuns(list, before.map(() => 0), after.map(() => 0), false);
     let runTop = 0;
@@ -1168,7 +1159,7 @@ export function layoutTree(
       const s = sizeOf(c);
       const v = halves(c);
       const e = v.up + v.down;
-      const ccy = y + v.up;
+      const ccy = pinSingle ? cy : y + v.up;
       const ob = ownOf(c, side === "left");
       if (ob) {
         // 自己的结构：整块朝父节点的那条边贴着这一列（右边左对齐、左边右对齐）
@@ -1186,7 +1177,8 @@ export function layoutTree(
         if (co) {
           // 右侧左对齐、左侧右对齐：气泡不伸到连向父节点的那一侧
           const cx = side === "left" ? x + s.w - co.w : x;
-          const baseTop = sb?.up ? (v.wide ? Math.max(sb.upTop, v.kids) : sb.upTop) : v.wide ? Math.max(s.h / 2, v.kids) : s.h / 2;
+          const bodyTop = sb ? sb.upTop : s.h / 2;
+          const baseTop = v.wide ? Math.max(bodyTop, v.kidsUp) : bodyTop;
           addCallout(c, { x: cx, y: ccy - baseTop - CALLOUT_GAP - co.h, w: co.w, h: co.h }, "up");
         }
         const no = noteOf(c);
@@ -1195,8 +1187,9 @@ export function layoutTree(
           if (isCard(c)) {
             addNote(c, { x: nx, y: ccy + s.h / 2, w: no.w, h: no.h }, false);
           } else {
-            const noteWide = no.w > s.w && v.kids > (sb ? sb.downBot : s.h / 2) + NOTE_GAP;
-            const baseBot = sb?.down ? (noteWide ? Math.max(sb.downBot, v.kids) : sb.downBot) : v.noteFar ? Math.max(s.h / 2, v.kids) : s.h / 2;
+            const bodyBot = sb ? sb.downBot : s.h / 2;
+            const noteWide = no.w > s.w && v.kidsDown > bodyBot + NOTE_GAP;
+            const baseBot = noteWide ? Math.max(bodyBot, v.kidsDown) : bodyBot;
             addNote(c, { x: nx, y: ccy + baseBot + noteGap(c), w: no.w, h: no.h }, v.noteFar);
           }
         }
