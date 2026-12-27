@@ -8,20 +8,105 @@ export type NumFmt = Extract<ColType, { t: "num" }>;
 
 // ---------- 数字 ----------
 
-/** 包在数外面的格式（**加粗**、==高亮==……）：整理格式时原样留着 */
-const WRAP_RE = /^(\*\*|__|\*|_|==|~~|`)(.*)\1$/;
+const DOUBLE_MARKS = ["**", "__", "==", "~~"] as const;
+const SINGLE_MARKS = ["*", "_", "`"] as const;
 const NUM_RE = /^([+-])?([¥$€£])?([+-])?(\d[\d,]*(?:\.\d+)?|\.\d+)(%)?$/;
+
+function onlyChar(s: string, ch: string): boolean {
+  for (let i = 0; i < s.length; i++) if (s[i] !== ch) return false;
+  return true;
+}
+
+function countEdge(s: string, ch: string, fromEnd: boolean): number {
+  let n = 0;
+  if (fromEnd) while (n < s.length && s[s.length - 1 - n] === ch) n++;
+  else while (n < s.length && s[n] === ch) n++;
+  return n;
+}
+
+/** 单字符 * / _ 内部出现奇数个连续符号且像提前闭合（如 *a* *b*、_a_ _b_）时不剥外层 */
+function hasEarlySingleClose(mid: string, ch: "*" | "_"): boolean {
+  let i = 0;
+  while (i < mid.length) {
+    if (mid[i] !== ch) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < mid.length && mid[j] === ch) j++;
+    const len = j - i;
+    const prev = i > 0 ? mid[i - 1] : "";
+    const next = j < mid.length ? mid[j] : "";
+    if (len % 2 === 1 && prev && !/\s/.test(prev) && (ch !== "_" || !next || !/\w/.test(next))) return true;
+    i = j;
+  }
+  return false;
+}
+
+function peelOneOuterMark(s: string): { mark: string; inner: string } | null {
+  for (const m of DOUBLE_MARKS) {
+    if (s.length > m.length * 2 && s.startsWith(m) && s.endsWith(m)) {
+      const mid = s.slice(m.length, -m.length);
+      if (mid.trim().length > 0 && !mid.includes(m) && ((m !== "**" && m !== "__") || !onlyChar(mid, m[0]))) {
+        return { mark: m, inner: mid };
+      }
+    }
+  }
+  for (const ch of SINGLE_MARKS) {
+    if (s.length > 2 && s.startsWith(ch) && s.endsWith(ch)) {
+      const mid = s.slice(1, -1);
+      if (mid.trim().length === 0) continue;
+      if (ch === "`") {
+        if (!mid.includes("`")) return { mark: ch, inner: mid };
+        continue;
+      }
+      if (countEdge(s, ch, false) % 2 === 1 && countEdge(s, ch, true) % 2 === 1 && !onlyChar(mid, ch) && !hasEarlySingleClose(mid, ch)) {
+        return { mark: ch, inner: mid };
+      }
+    }
+  }
+  return null;
+}
+
+/** 剥掉最外层成对嵌套的行内 Markdown 标记（从外到内返回 marks 和去掉标记后的 inner） */
+export function splitOuterMarks(text: string): { marks: string[]; inner: string } {
+  const marks: string[] = [];
+  let inner = text.trim();
+  for (let i = 0; i < 12; i++) {
+    const p = peelOneOuterMark(inner);
+    if (!p) break;
+    marks.push(p.mark);
+    inner = p.inner;
+  }
+  return { marks, inner };
+}
+
+/** 按从外到内的顺序把行内格式标记包回文字外侧；结果为空时不生成裸标记 */
+export function wrapOuterMarks(marks: readonly string[], text: string): string {
+  if (!text.trim() || !marks.length) return text;
+  let out = text;
+  for (let i = marks.length - 1; i >= 0; i--) out = marks[i] + out + marks[i];
+  return out;
+}
+
+/** 整格文字外层是否包了某种行内标记（支持多层嵌套） */
+export function hasOuterMark(text: string, mark: string): boolean {
+  return splitOuterMarks(text).marks.includes(mark);
+}
+
+/** 开关整格文字外层的某种行内标记（开启幂等，关闭只去掉该标记并保留其他嵌套标记） */
+export function toggleOuterMark(text: string, mark: string, on: boolean): string {
+  const { marks, inner } = splitOuterMarks(text);
+  if (!inner) return text;
+  if (on) return marks.includes(mark) ? wrapOuterMarks(marks, inner) : wrapOuterMarks([mark, ...marks], inner);
+  return wrapOuterMarks(marks.filter((m) => m !== mark), inner);
+}
 
 /** 读一格里的数：去掉千分位、货币符号；pct 是带百分号。shown 是写出来的那个数（12% 是 12），places 是它的小数位 */
 export function readNumber(text: string): { shown: number; places: number; pct: boolean; wrap: string } | null {
-  let s = text.trim();
-  let wrap = "";
-  const w = WRAP_RE.exec(s);
-  if (w) {
-    wrap = w[1];
-    s = w[2];
-  }
-  s = s.replace(/[\s，]/g, "");
+  const { marks, inner } = splitOuterMarks(text);
+  const wrap = marks.join("");
+  const s = inner.replace(/[\s，]/g, "");
   const m = NUM_RE.exec(s);
   if (!m || (m[1] && m[3])) return null;
   const digits = m[4].replace(/,/g, "");
@@ -78,6 +163,7 @@ export function trimZeros(text: string, keep: number): string {
  * 小数位：设了就补到这么多位，但打的位数更多时留着（不四舍五入丢掉）
  */
 export function reformatNumber(text: string, f: NumFmt): string {
+  const { marks } = splitOuterMarks(text);
   const n = readNumber(text);
   if (!n) return text;
   let shown = n.shown;
@@ -90,7 +176,7 @@ export function reformatNumber(text: string, f: NumFmt): string {
     places = s.includes(".") ? s.length - s.indexOf(".") - 1 : 0;
   }
   const d = f.d === undefined ? places : Math.max(f.d, places);
-  return n.wrap + writeShown(shown, f, d) + n.wrap;
+  return wrapOuterMarks(marks, writeShown(shown, f, d));
 }
 
 // ---------- 日期 ----------

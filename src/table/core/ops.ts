@@ -5,7 +5,7 @@
 
 import { type Align, type Calc, type CellColor, type ColType, cellFromSource, cellRef, colName, parseRange, parseRef, rangeRef, type Rect, ROW_MAX_H, ROW_MIN_H, type Table, type TableDensity, type TableMeta, type TableStyle, type VAlign } from "./table";
 import { fillSeries } from "./fill";
-import { formatNumber, joinTags, type NumFmt, readDate, reformatDate, reformatNumber, splitTags, trimZeros, type Ymd } from "./coltype";
+import { formatNumber, joinTags, type NumFmt, readDate, reformatDate, reformatNumber, splitOuterMarks, splitTags, trimZeros, wrapOuterMarks, type Ymd } from "./coltype";
 import { evalFormula, type FxEmpty, type FxError, type FxNode, formatFx, formulaRefs, fxEmptyOf, fxErrorOf, nameOk, parseFormula, renameInFormula } from "./formula";
 
 export function cloneTable(t: Table): Table {
@@ -511,11 +511,12 @@ export function unmergeAt(t: Table, r: number, c: number): Table {
 
 // ---------- 批量 ----------
 
-/** 清空一片格子的内容 */
+/** 清空一片格子的内容（跳过由公式或合计自动算出的格子，免得误按退格把格式清掉） */
 export function clearCells(t: Table, cells: readonly { r: number; c: number }[]): Table {
-  if (!cells.some(({ r, c }) => t.cells[r]?.[c])) return t;
+  const can = (r: number, c: number) => !isFxCell(t, r, c) && !isCalcCell(t, r, c);
+  if (!cells.some(({ r, c }) => t.cells[r]?.[c] && can(r, c))) return t;
   const n = cloneTable(t);
-  for (const { r, c } of cells) if (n.cells[r]?.[c] !== undefined) n.cells[r][c] = "";
+  for (const { r, c } of cells) if (n.cells[r]?.[c] !== undefined && can(r, c)) n.cells[r][c] = "";
   return n;
 }
 
@@ -823,16 +824,18 @@ const DATE_LIKE = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/;
 
 /** 排序用的比较：空的总在最后；都是数字按数值，都是日期按时间，其余按中文（拼音）和数字自然顺序 */
 function compareCells(a: string, b: string): number {
-  const ea = !a.trim();
-  const eb = !b.trim();
+  const sa = splitOuterMarks(a).inner;
+  const sb = splitOuterMarks(b).inner;
+  const ea = !sa;
+  const eb = !sb;
   if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1;
-  const na = NUM_LIKE.test(a.trim());
-  const nb = NUM_LIKE.test(b.trim());
-  if (na && nb) return parseFloat(a.replace(/[^\d.+-]/g, "")) - parseFloat(b.replace(/[^\d.+-]/g, ""));
-  const da = DATE_LIKE.exec(a.trim());
-  const db = DATE_LIKE.exec(b.trim());
+  const na = NUM_LIKE.test(sa);
+  const nb = NUM_LIKE.test(sb);
+  if (na && nb) return parseFloat(sa.replace(/[^\d.+-]/g, "")) - parseFloat(sb.replace(/[^\d.+-]/g, ""));
+  const da = DATE_LIKE.exec(sa);
+  const db = DATE_LIKE.exec(sb);
   if (da && db) return Date.UTC(+da[1], +da[2] - 1, +da[3]) - Date.UTC(+db[1], +db[2] - 1, +db[3]);
-  return a.localeCompare(b, "zh-Hans-CN", { numeric: true, sensitivity: "base" });
+  return sa.localeCompare(sb, "zh-Hans-CN", { numeric: true, sensitivity: "base" });
 }
 
 /** 有跨行的合并时不能排序（排完合并区域就散了） */
@@ -987,15 +990,18 @@ export function hasTotal(t: Table): boolean {
   return !!t.meta.calc?.some(Boolean);
 }
 
+/** 这一格是合计行里由统计自动算出的格子 */
+export function isCalcCell(t: Table, r: number, c: number): boolean {
+  return hasTotal(t) && r === rowCount(t) - 1 && !!t.meta.calc?.[c];
+}
+
 /** 格子里的数：去掉千分位、货币符号、百分号；不是数返回 null */
 function parseNum(s: string): { v: number; places: number; pct: boolean } | null {
-  // 去掉包在外面的格式（**加粗**、==高亮==、`代码`……），再去掉千分位、货币符号
-  const raw = s
-    .trim()
-    .replace(/^(\*\*|__|\*|_|==|~~|`)(.*)\1$/, "$2")
+  // 去掉包在外面的多层格式（**加粗**、==高亮==、`代码`……），再去掉千分位、货币符号
+  const raw = splitOuterMarks(s).inner
     .replace(/[,，\s]/g, "")
     .replace(/^[+]/, "")
-    .replace(/^[¥$€£]/, "");
+    .replace(/^(-?)[¥$€£]/, "$1");
   const pct = raw.endsWith("%");
   const body = pct ? raw.slice(0, -1) : raw;
   if (!/^-?\d+(\.\d+)?$/.test(body)) return null;
@@ -1095,7 +1101,10 @@ export function setCalc(t: Table, c: number, how: Calc | null, labels: TotalLabe
   if (hasTotal(n) && !calc[0]) {
     const last = rowCount(n) - 1;
     const cur = n.cells[last][0].trim();
-    if ((added && !cur) || AUTO_LABELS.has(cur)) n.cells[last][0] = totalsAllSum(n) ? names.sum : names.mixed;
+    const { marks, inner } = splitOuterMarks(cur);
+    if ((added && !cur) || AUTO_LABELS.has(inner)) {
+      n.cells[last][0] = wrapOuterMarks(marks, totalsAllSum(n) ? names.sum : names.mixed);
+    }
   }
   n = computeTotals(n);
   return n;
@@ -1108,10 +1117,12 @@ export function computeTotals(t: Table): Table {
   let n: Table | null = null;
   t.meta.calc?.forEach((how, c) => {
     if (!how || c >= colCount(t)) return;
+    const cur = (n ?? t).cells[last][c];
     const raw = calcColumn(t, c, how);
     const nf = how === "count" ? null : numFmtOf(t, c);
-    const v = nf && raw ? reformatNumber(raw, nf) : raw;
-    if (t.cells[last][c] !== v) {
+    const formatted = nf && raw ? reformatNumber(raw, nf) : raw;
+    const v = formatted ? wrapOuterMarks(splitOuterMarks(cur).marks, formatted) : "";
+    if (cur !== v) {
       n ??= cloneTable(t);
       n.cells[last][c] = v;
     }
@@ -1418,10 +1429,12 @@ export function computeFormulas(t: Table): Table {
       const m = mergeAt(t, r, c);
       if (m && (m.r1 !== r || m.c1 !== c)) continue;
       const cells = (n ?? t).cells;
+      const cur = cells[r][c];
       const v = i.error ? "" : evalRow(t, cells, i, r, idx);
       const nf = numFmtOf(t, c);
-      const text = typeof v !== "number" ? "" : nf ? formatNumber(v, nf, fxPlacesOf(t, c) ?? nf.d ?? null) : formatFx(v, fxPlacesOf(t, c));
-      if (cells[r][c] !== text) {
+      const raw = typeof v !== "number" ? "" : nf ? formatNumber(v, nf, fxPlacesOf(t, c) ?? nf.d ?? null) : formatFx(v, fxPlacesOf(t, c));
+      const text = raw ? wrapOuterMarks(splitOuterMarks(cur).marks, raw) : "";
+      if (cur !== text) {
         n ??= cloneTable(t);
         n.cells[r][c] = text;
       }

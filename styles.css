@@ -3993,6 +3993,9 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt button.ggt-fs-btn:hover { color: var(--text-normal); border-color: var(--ggt-sel); }
 .ggt button.ggt-fs-btn svg { width: 14px; height: 14px; }
 .is-mobile .ggt button.ggt-fs-btn { opacity: 1; pointer-events: auto; width: 28px; height: 28px; }
+/* 设置里关掉了右上角「全屏查看」按钮（#42）；整表菜单里的「全屏查看」照常用 */
+.ggt.is-no-fs-btn button.ggt-fs-btn,
+.is-mobile .ggt.is-no-fs-btn button.ggt-fs-btn { display: none !important; }
 /* 全屏层：笔记上面盖一层变暗的底，中间一张大卡片（像弹窗，看得出还在这篇笔记上）；手机上卡片铺满 */
 .ggt-fs-layer { position: fixed; inset: 0; z-index: var(--layer-modal); display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 4vh 4vw; background: var(--background-modifier-cover); outline: none; }
 .ggt-fs-card { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-height: 100%; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-l, 12px); background: var(--background-primary); box-shadow: var(--shadow-l); overflow: hidden; }
@@ -4633,6 +4636,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 
 /* 合计行各列统计方式不一样时，数字前面的小标签（求和、最大、计数……）：只是显示，格子里还是纯数字 */
 .ggt-calc-tag { margin-right: 6px; color: var(--text-faint); font-size: 0.78em; font-weight: normal; }
+.ggt-calc-tag + p { display: inline; }
 
 /* 又长又宽的表格：表格自己的横向滚动条在可视区下面时，可视区底边浮出的那条（和表格一起左右滚）。滚动条一直画出来（macOS 默认的浮动滚动条不滚就看不见） */
 .ggt-hbar { position: fixed; z-index: var(--layer-status-bar, 15); display: none; height: 12px; overflow-x: scroll; overflow-y: hidden; background: color-mix(in srgb, var(--background-primary, #fff) 85%, transparent); }

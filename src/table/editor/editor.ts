@@ -21,8 +21,8 @@ import { filterRows, safeWhileFiltered } from "../core/rowfilter";
 import { CARD_MAX_W, CARD_MIN_W, CARD_WIDTHS, autoCover, cardLabels, cardLayout, cardWidth, hasImage, isCardView, setCardCover, setCardField, setCardView, setCardWidth } from "../core/cards";
 import { hiddenCols, setHidden, visibleCols, withoutHiddenCols, COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
 import { addOption, applyPreset, cleanOptionName, moveOption, optionEntries, optionUsage, type OptionPreset, presetFor, presetFromColumn, presetMatches, recolorOption, removeOption, renameOption } from "../core/options";
-import { isoDate, parseLooseDate, readDate, readProgress, splitTags, writeDate, type Ymd } from "../core/coltype";
-import { checkFormula, columnNames, formulaError, formulaOf, fxCellNote, fxPlacesOf, isFxCell, setFormula, totalsAllSum } from "../core/ops";
+import { isoDate, hasOuterMark, parseLooseDate, readDate, readProgress, splitTags, toggleOuterMark, writeDate, type Ymd } from "../core/coltype";
+import { checkFormula, columnNames, formulaError, formulaOf, fxCellNote, fxPlacesOf, isCalcCell, isFxCell, setFormula, totalsAllSum } from "../core/ops";
 import { formatFx, type FxEmpty, type FxError, nameOk, prettyOps } from "../core/formula";
 import { openImageViewer } from "../core/image-viewer";
 import { CELL_IMG_MIN, cellEmbeds, setEmbedWidth, widestEmbed } from "../core/cell-image";
@@ -4016,12 +4016,10 @@ export class TableEditor {
     if (!mark) return true;
     // 只选中格子：选区里每格整格加上（都有了就都去掉）
     const cells = (this.rangeCells().length ? this.rangeCells() : [this.sel]).filter((p) => !isCovered(this.table, p.r, p.c) && this.table.cells[p.r][p.c].trim());
-    const wrapped = (v: string) => v.length >= mark.length * 2 && v.startsWith(mark) && v.endsWith(mark);
-    const all = cells.length > 0 && cells.every((p) => wrapped(this.table.cells[p.r][p.c].trim()));
+    const all = cells.length > 0 && cells.every((p) => hasOuterMark(this.table.cells[p.r][p.c], mark));
     let next = this.table;
     for (const p of cells) {
-      const v = this.table.cells[p.r][p.c].trim();
-      next = setCell(next, p.r, p.c, all ? v.slice(mark.length, -mark.length) : `${mark}${v}${mark}`);
+      next = setCell(next, p.r, p.c, toggleOuterMark(this.table.cells[p.r][p.c], mark, !all));
     }
     this.applyKeepRange(next);
     return true;
@@ -7191,7 +7189,7 @@ export class TableEditor {
       { separator: true },
       ...this.linkItems(p, multi),
       { title: CHECK_RE.test(tb.cells[p.r][p.c]) ? t("removeCheckbox") : t("addCheckbox"), icon: "square-check", disabled: multi, why: t("whyCheckboxMulti"), run: () => this.apply(setCell(tb, p.r, p.c, CHECK_RE.test(tb.cells[p.r][p.c]) ? tb.cells[p.r][p.c].replace(CHECK_RE, "").trimStart() : `[ ] ${tb.cells[p.r][p.c]}`.trimEnd()), p) },
-      ...(cells.some((c) => tb.cells[c.r][c.c]) ? [{ title: t("clearCell"), icon: "eraser", run: () => this.apply(clearCells(tb, cells), this.sel ?? p) }] : []),
+      ...(cells.some((c) => tb.cells[c.r][c.c] && !isFxCell(tb, c.r, c.c) && !isCalcCell(tb, c.r, c.c)) ? [{ title: t("clearCell"), icon: "eraser", run: () => this.apply(clearCells(tb, cells), this.sel ?? p) }] : []),
       ...this.cellSecretItems(cells),
       ...this.deleteItems(p),
     ];
