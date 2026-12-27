@@ -4,18 +4,20 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.56.0] - 2026-12-27
+
 ### Added
 - Custom theme width alignment now offers three modes (off, same level, same parent), so sibling topics under different parents no longer force each other wider; existing theme toggles and legacy fixed-width settings migrate automatically.
-- Added a default-off "Show note on hovering the note icon" setting (`noteHoverPreview`): mouse-only hover preview reusing the note popover, with grace delay to move inside, scroll, copy, or click to pin open, and tooltip suppression while enabled.
+- Added a default-off **Show note on hovering the note icon** setting: hovering a note icon with a mouse previews the note in a popover you can move into, scroll, copy from, or click to pin open, without overlapping tooltips.
 - Added top and bottom side branches for logic maps (rightward/leftward) and horizontal branches of mind maps via the node context menu ("More > Branch direction"): supports multiple siblings, nested subtrees, shared node folding, drag-drop zones, and 4-way navigation, while keeping a single top/bottom branch with its own layout vertically aligned to the branch node itself so folding or unfolding does not jump horizontally, and keeping single-child horizontal chains level when a child has side branches so folding or unfolding them does not jump vertically (`%%up%%` / `%%down%%`).
-- Custom themes now support per-level text alignment (left, center, or right; default left) across single-line, multi-line, and editing states when nodes share aligned widths or are manually widened (existing themes default to left; image, table, embed frame, and box-diagram nodes keep their existing layout).
+- Custom themes now support per-level text alignment (left, center, or right; default left) across single-line, multi-line, and editing states when nodes share aligned widths or are manually widened (existing themes default to left; image, table, embed frame, and Nested boxes cards keep their existing layout).
 
 ### Fixed
 - Spaced review (#100): fixed horizontal overflow on narrow mobile screens where the 4th rating button was pushed off-screen, and improved text and image wrapping in review cards.
-- Fixed an issue in the standalone spaced review view where enabling the timer could leave stale timers running across consecutive ratings, buries, or card switches, and where switching cards or closing the view could skip unloading per-card rendered components or write stale async render results back onto the current card.
+- Fixed an issue in the standalone spaced review view where enabling the timer could leave old timers running across consecutive ratings, buries, or card switches, and where switching cards or closing the view could leave stale card content or resources behind.
 - Fixed an issue where pressing `Cmd/Ctrl+K` to insert a link (as well as `Cmd/Ctrl+B` and `Cmd/Ctrl+I`) inside a mind map node table or note table was intercepted by the outer mind map, and where pressing `Cmd/Ctrl+K` inside an embedded mind map could leak through to the host note.
 - Fixed editable summary labels showing a pointer cursor, empty canvas areas still showing a grab cursor in left-drag marquee selection mode, and hovering or clicking a summary brace passing through to the canvas underneath: hovering a summary brace now shows the default arrow cursor and reveals its range handles, and clicking selects the summary directly.
-- Embedded tables in mind maps follow gogoga Table 0.65.0: formula columns and total row cells now preserve outer inline formatting (such as bold via Ctrl/⌘B).
+- Embedded tables in mind maps follow gogoga Table 0.65.0: formula columns and total row cells now preserve outer inline formatting (such as bold via `Ctrl/⌘B`).
 
 ## [1.55.0] - 2026-12-25
 
@@ -2107,7 +2109,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.55.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.56.0...HEAD
+[1.56.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.55.0...1.56.0
 [1.55.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.54.0...1.55.0
 [1.54.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.1...1.54.0
 [1.53.1]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.0...1.53.1
