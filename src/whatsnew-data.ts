@@ -1,6 +1,12 @@
 // 构建时由 scripts/gen-whatsnew.mjs 从 CHANGELOG 生成，别直接改
 export const WHATS_NEW: { version: string; date: string; zh: string; en: string }[] = [
  {
+  "version": "1.57.0",
+  "date": "2026-12-28",
+  "zh": "### 新增\n- 节点表格（同步表格插件 0.66.0）支持选中连续多行后拖动行手柄整体上下移动：单元格内容、样式、行高和块内合并随行移动，放下后保留多行选区并支持单次撤销，同时修复多行表头与合计行的拖动边界。\n\n### 改进\n- 节点表格（同步表格插件 0.67.0）支持 4 行及更多表头：整表菜单的「表头行数」提供 `0`～`5`（超过 5 行时额外显示当前行数），表格注释支持 `0` 或 ≥ 2 的任意整数（至少留一行数据），在 5 行表头内继续插行时表头行数和合并区域能正常保存并回读。\n\n### 修复\n- 修复节点设置自定义边框（以及 PDF++ 标注色外框、展开备注卡片）时，连接线侵入边框线内与穿透虚线框的问题（SVG / PNG / PDF 导出同步修复，#99）。",
+  "en": "### Added\n- Embedded tables in nodes (following gogoga Table 0.66.0) now support moving multiple selected rows together: after selecting consecutive rows, drag a row handle up or down to move the whole block with its cell content, styles, row heights, and merged cells inside the selection, keeping the selection and supporting one-step undo, along with fixed drag boundaries for multi-row headers and total rows.\n\n### Improved\n- Embedded tables in nodes (following gogoga Table 0.67.0) now support 4 or more header rows: the **Header rows** row in the table menu offers `0`–`5` (and shows the current count when a table has more than 5), table comments accept any integer `head >= 2` (or `0` for no header) while leaving at least one data row, and inserting rows inside a 5-row header preserves the header count and merges cleanly on reload.\n\n### Fixed\n- Fixed connecting edges intruding into custom node borders (as well as PDF++ highlight outlines and expanded note cards) or showing through dashed borders (#99); SVG, PNG, and PDF exports are fixed as well."
+ },
+ {
   "version": "1.56.0",
   "date": "2026-12-27",
   "zh": "### 新增\n- 自定义主题的宽度对齐改为三档选项（不对齐 / 同层对齐 / 同父级对齐），选「同父级对齐」后每个父节点下的子节点只和自己的同级统一宽度；旧主题原有的开关和旧版固定宽度配置会自动兼容迁移。\n- 新增「鼠标悬停备注图标时显示备注」设置（默认关闭）：仅响应鼠标，支持移入弹窗滚动、选中复制、点击图标或正文转为常驻，开启时避让重复的悬停提示。\n- 逻辑图（向右 / 向左）和思维导图左右两侧分支新增「上下分支」：右键子节点「更多 > 分支方向」可移到上方分支 / 下方分支 / 主方向（支持多兄弟与多层子树，共用节点折叠开关；单个上下分支设了自有结构时，连线保持垂直对齐分支节点本体，折叠/展开不左右跳动；单链主分支挂上下分支时主线保持水平对齐，折叠/展开上下分支不上下跳动；写入 `%%up%%` / `%%down%%` 标记）。\n- 自定义主题新增按层级「文本对齐」选项（左对齐 / 居中对齐 / 右对齐，默认左对齐），在开启统一宽度或手动拉宽节点时可控制单行、多行及编辑态文本对齐（旧主题默认兼容为左对齐，图片/表格/视频框/框图卡片保持原样）。\n\n### 修复\n- 间隔复习（#100）：修复手机等窄屏下复习视图横向溢出、第 4 个评分按钮被挤出屏幕的问题，并优化窄屏卡片文字与图片换行自适应。\n- 修复独立间隔复习页开启计时后，连续评分、搁置或换题时遗留旧定时器，以及切换卡片或关闭复习页时残留旧卡片内容或未及时清理的问题。\n- 修复脑图节点表格和备注表格内按 `Cmd/Ctrl+K` 插入超链接（以及 `Cmd/Ctrl+B`、`Cmd/Ctrl+I`）被外层脑图截获的问题，同时修复嵌入式脑图内按 `Cmd/Ctrl+K` 穿透到宿主笔记正文的问题。\n- 修复可编辑状态下概要文字显示手形光标、左键框选模式下画布空白处仍显示抓手光标，以及悬停或点击概要括弧穿透到底层画布的问题：现在悬停概要括弧会显示默认箭头并亮出范围手柄，单击可直接选中概要。\n- 脑图内置表格同步表格插件 0.65.0：公式列和汇总行单元格现在会保留外层行内格式（如 `Ctrl/⌘B` 加粗）。",
@@ -53,11 +59,5 @@ export const WHATS_NEW: { version: string; date: string; zh: string; en: string 
   "date": "2026-12-19",
   "zh": "### 修复\n- 修复 Android 旧版 WebView（包括 WebView 87）里脑图内嵌表格只显示表头、表身被遮住的问题。",
   "en": "### Fixed\n- Embedded tables keep their body rows visible on older Android WebViews, including WebView 87."
- },
- {
-  "version": "1.50.0",
-  "date": "2026-12-18",
-  "zh": "### 新增\n- 展开的备注可以和标题连成一张卡片：设置 ▸ 备注里新加「展开的备注」，「单独一个框」是默认、和以前一样；选「和标题连成一张卡片」后，标题变成和备注一样宽的浅色标题条，备注紧接在下面，和框图结构里的卡片一样。各种结构、单独固定显示的备注都能用，改了设置，打开着的脑图马上变。标题条的颜色是主题的主色或分支的颜色调淡，自己设了颜色的用自己的，中心主题保持原来的实心样子；没展开备注的节点不变。有子主题的节点，备注也紧贴标题、子主题往旁边让，不再放到整个分支下面。\n\n### 修复\n- 窗口较矮时，左右两侧的竖排工具栏会让开压住底边的 Obsidian 状态栏，先适度收紧间距和留白，尽量完整显示默认按钮，图标和点击区域保持原大小；仍放不下时可在工具栏内滚动，滚到头也不会带动画布。高度够用时仍按原样居中显示。",
-  "en": "### Added\n- New setting for expanded notes: show each one as a card together with its node. Under Settings ▸ Notes, **Expanded note style** has **Separate box** (the default, same as before) and **One card with the title**: the title becomes a light title bar as wide as the note, with the note attached right below it, like the cards in the Nested boxes structure. It works in every structure and for notes you keep shown, and open maps change right away. The bar is a light tint of the theme's main color or the branch color; a topic with its own color uses that one, and the central topic keeps its solid look. Topics without an expanded note look the same as before. With subtopics, the note stays attached to its title and the subtopics move out of the way, instead of the note going below the whole branch.\n\n### Fixed\n- In short windows, vertical toolbars now stay above Obsidian's status bar when it would cover their bottom edge, on either side of the map. Spacing and padding tighten only when needed to show the default buttons in full, keeping icons and click targets their original size. If they still don't fit, buttons scroll within the available height; scrolling over the toolbar keeps the map still. With enough room, the toolbar stays centered as before."
  }
 ];

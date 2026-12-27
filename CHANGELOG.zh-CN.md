@@ -4,8 +4,13 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.57.0] - 2026-12-28
+
 ### 新增
 - 节点表格（同步表格插件 0.66.0）支持选中连续多行后拖动行手柄整体上下移动：单元格内容、样式、行高和块内合并随行移动，放下后保留多行选区并支持单次撤销，同时修复多行表头与合计行的拖动边界。
+
+### 改进
+- 节点表格（同步表格插件 0.67.0）支持 4 行及更多表头：整表菜单的「表头行数」提供 `0`～`5`（超过 5 行时额外显示当前行数），表格注释支持 `0` 或 ≥ 2 的任意整数（至少留一行数据），在 5 行表头内继续插行时表头行数和合并区域能正常保存并回读。
 
 ### 修复
 - 修复节点设置自定义边框（以及 PDF++ 标注色外框、展开备注卡片）时，连接线侵入边框线内与穿透虚线框的问题（SVG / PNG / PDF 导出同步修复，#99）。
@@ -2115,7 +2120,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.56.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.57.0...HEAD
+[1.57.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.56.0...1.57.0
 [1.56.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.55.0...1.56.0
 [1.55.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.54.0...1.55.0
 [1.54.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.1...1.54.0

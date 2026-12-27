@@ -4,8 +4,13 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.57.0] - 2026-12-28
+
 ### Added
 - Embedded tables in nodes (following gogoga Table 0.66.0) now support moving multiple selected rows together: after selecting consecutive rows, drag a row handle up or down to move the whole block with its cell content, styles, row heights, and merged cells inside the selection, keeping the selection and supporting one-step undo, along with fixed drag boundaries for multi-row headers and total rows.
+
+### Improved
+- Embedded tables in nodes (following gogoga Table 0.67.0) now support 4 or more header rows: the **Header rows** row in the table menu offers `0`–`5` (and shows the current count when a table has more than 5), table comments accept any integer `head >= 2` (or `0` for no header) while leaving at least one data row, and inserting rows inside a 5-row header preserves the header count and merges cleanly on reload.
 
 ### Fixed
 - Fixed connecting edges intruding into custom node borders (as well as PDF++ highlight outlines and expanded note cards) or showing through dashed borders (#99); SVG, PNG, and PDF exports are fixed as well.
@@ -2115,7 +2120,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.56.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.57.0...HEAD
+[1.57.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.56.0...1.57.0
 [1.56.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.55.0...1.56.0
 [1.55.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.54.0...1.55.0
 [1.54.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.53.1...1.54.0
