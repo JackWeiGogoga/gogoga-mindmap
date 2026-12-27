@@ -129,7 +129,7 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-edge {
   fill: none;
   stroke: var(--mm-line);
-  stroke-linecap: round;
+  stroke-linecap: butt;
   stroke-linejoin: round;
   stroke-width: var(--mm-edge-w3);
 }

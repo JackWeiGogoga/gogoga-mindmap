@@ -112,6 +112,7 @@ import {
   CALLOUT_GAP,
   DEFAULT_LAYOUT,
   edgeGeometry,
+  type EdgeGeometry,
   fishGaps,
   ribGeometry,
   isFishbone,
@@ -128,6 +129,7 @@ import {
   relOffset,
   relOrigins,
   Segment,
+  type Spine,
   PlacedCallout,
   PlacedNote,
   PlacedSummary,
@@ -3494,6 +3496,14 @@ export class MindMapCanvas {
     }
     // 中心主题的主轴和设了自己结构（时间轴、鱼骨图）的分支各自的主轴
     const spines = allSpines(this.layout);
+    const spineSegInfo = new Map<string, { sp: Spine; seg: Segment; prev: Placed | undefined }>();
+    for (const sp of spines) {
+      let prevId: string | undefined;
+      for (const [id, seg] of sp.segs) {
+        spineSegInfo.set(id, { sp, seg, prev: prevId ? this.layout.placed.get(prevId) : undefined });
+        prevId = id;
+      }
+    }
 
     let edgeIndex = 0;
     const cover = this.virtual ? this.covered : null;
@@ -3513,19 +3523,31 @@ export class MindMapCanvas {
       // 同一张表格里的格子拼在一起，不画连线（表格的根格子和表格外面的父节点照常连）
       if (child.cell && child.cell === parent.cell) continue;
       // 时间轴的主主题：不和中心主题连线，改画主轴上从前一个连过来的那一段
-      let seg: Segment | undefined;
-      for (const sp of spines) if ((seg = sp.segs.get(child.node.id))) break;
+      const sinfo = spineSegInfo.get(child.node.id);
+      const op = this.nodeOutset(parent);
+      const oc = this.nodeOutset(child);
+      const pBot = anchorBottom(parent);
+      const cBot = anchorBottom(child);
       let g = edgeGeometry(parent, child);
-      if (child.side === "rib") {
+      if (sinfo) {
+        // 主轴段单独在下面外推
+      } else if (child.side === "rib") {
         // 鱼骨图的小骨：下划线式的主题从文字底下接进来，小骨和下划线连成一条
-        if (anchorBottom(child)) g = ribGeometry(parent, child, child.y + child.h);
+        if (cBot) g = ribGeometry(parent, child, child.y + child.h);
       } else if (child.side === "right" || child.side === "left") {
-        if (anchorBottom(parent)) g.y1 = parent.y + parent.h;
-        if (anchorBottom(child)) g.y2 = child.y + child.h;
-      } else if ((child.side === "tree" || child.side === "tree-up") && anchorBottom(child)) {
+        if (pBot) g.y1 = parent.y + parent.h;
+        if (cBot) g.y2 = child.y + child.h;
+      } else if ((child.side === "tree" || child.side === "tree-up") && cBot) {
         // 树形分支（树形图、横向时间轴主题下面那一列）也从文字底下接进来，下划线才不会从字中间穿过去
         g.y2 = child.y + child.h;
       }
+      if (!sinfo) g = applyEdgeOutset(g, op, oc, pBot, cBot);
+      const seg = sinfo
+        ? (() => {
+            const segPrev = sinfo.prev ?? parent;
+            return applySpineSegOutset(sinfo.seg, !!sinfo.sp.plain, segPrev, child, this.nodeOutset(segPrev), oc);
+          })()
+        : undefined;
       const style = this.opts.edge?.shape ?? (parentNode === base ? theme.rootEdge : theme.edge);
       // 复用已有的 path，只改变了的属性；重新创建几千个 SVG 元素会让布局整体失效
       let path = this.edgePaths[edgeIndex];
@@ -3540,7 +3562,7 @@ export class MindMapCanvas {
       // 否则两者的粗细和 y 坐标对不齐，接缝处会断开
       // 上下方向（组织结构图）的连线接在节点上沿或下沿中间，接不成下划线：下划线单独在文字底下画一段
       const vertical = child.side === "down" || child.side === "up";
-      const tail = !anchorBottom(child)
+      const tail = !cBot
         ? ""
         : vertical
           ? ` M${round2(child.x)},${round2(child.y + child.h)} L${round2(child.x + child.w)},${round2(child.y + child.h)}`
@@ -3550,7 +3572,8 @@ export class MindMapCanvas {
       // 设了自己结构的分支：连线先弯到整块朝父节点的那条边，再直着接进根节点（不从分支里穿过去）
       let lead = "";
       if (!seg && (child.side === "right" || child.side === "left") && parent.spread) {
-        const out = child.side === "right" ? parent.spread.right : parent.spread.left;
+        const rawOut = child.side === "right" ? parent.spread.right : parent.spread.left;
+        const out = rawOut - (pBot ? 0 : op);
         const limit = child.entry !== undefined ? child.entry : g.x2;
         const canLead = child.side === "right" ? g.x1 + out < limit : g.x1 - out > limit;
         if (out > 0 && canLead) {
@@ -3597,24 +3620,33 @@ export class MindMapCanvas {
         this.edgePaths.push(path);
       }
       edgeIndex += 1;
-      const horiz = end.y1 === end.y2;
-      const a = 5;
-      // 箭头朝主轴的走向：时间轴往右（往下），鱼头在左的鱼骨图往左
-      const dir = horiz && end.x2 < end.x1 ? -1 : 1;
-      const head = horiz
-        ? ` M${round2(end.x2 - dir * a * 1.4)},${round2(end.y2 - a)} L${round2(end.x2)},${round2(end.y2)} L${round2(end.x2 - dir * a * 1.4)},${round2(end.y2 + a)}`
-        : ` M${round2(end.x2 - a)},${round2(end.y2 - a * 1.4)} L${round2(end.x2)},${round2(end.y2)} L${round2(end.x2 + a)},${round2(end.y2 - a * 1.4)}`;
-      const d = `M${round2(end.x1)},${round2(end.y1)} L${round2(end.x2)},${round2(end.y2)}` + head;
-      if (path.getAttribute("d") !== d) path.setAttribute("d", d);
       if (path.dataset.depth !== "1") path.dataset.depth = "1";
       if (path.dataset.child) delete path.dataset.child;
-      this.partOwner.set(path, [...sp.segs.keys()].pop() ?? "");
+      if (path.style.display) path.setCssStyles({ display: "" });
+      const segKeys = [...sp.segs.keys()];
+      const firstId = segKeys[0];
+      const lastId = segKeys[segKeys.length - 1];
+      const endNode = sp.plain
+        ? (firstId ? this.layout.placed.get(this.layout.placed.get(firstId)?.node.parent?.id ?? "") : undefined)
+        : (lastId ? this.layout.placed.get(lastId) : undefined);
+      const endOut = endNode ? this.nodeOutset(endNode) : 0;
+      const arrowPad = sp.plain && endOut > 0 ? (parseFloat(getComputedStyle(path).strokeWidth) || 0) / 2 : 0;
+      const adjEnd = applySpineEndOutset(end, !!sp.plain, endNode, endOut, arrowPad);
+      const horiz = adjEnd.y1 === adjEnd.y2;
+      const a = 5;
+      // 箭头朝主轴的走向：时间轴往右（往下），鱼头在左的鱼骨图往左
+      const dir = horiz && adjEnd.x2 < adjEnd.x1 ? -1 : 1;
+      const head = horiz
+        ? ` M${round2(adjEnd.x2 - dir * a * 1.4)},${round2(adjEnd.y2 - a)} L${round2(adjEnd.x2)},${round2(adjEnd.y2)} L${round2(adjEnd.x2 - dir * a * 1.4)},${round2(adjEnd.y2 + a)}`
+        : ` M${round2(adjEnd.x2 - a)},${round2(adjEnd.y2 - a * 1.4)} L${round2(adjEnd.x2)},${round2(adjEnd.y2)} L${round2(adjEnd.x2 + a)},${round2(adjEnd.y2 - a * 1.4)}`;
+      const d = `M${round2(adjEnd.x1)},${round2(adjEnd.y1)} L${round2(adjEnd.x2)},${round2(adjEnd.y2)}` + head;
+      if (path.getAttribute("d") !== d) path.setAttribute("d", d);
+      this.partOwner.set(path, lastId ?? "");
       // 鱼骨图的主骨属于整张图，不跟哪个分支的颜色
-      const last = sp.plain ? undefined : [...sp.segs.keys()].pop();
+      const last = sp.plain ? undefined : lastId;
       const branch = last ? this.branchById.get(last) : undefined;
       const stroke = branch !== undefined ? `var(--mm-branch-${branch})` : "";
       if (path.style.stroke !== stroke) path.style.stroke = stroke;
-      if (path.style.display) path.setCssStyles({ display: "" });
     }
     for (let i = edgeIndex; i < this.edgePaths.length; i++) {
       if (!this.edgePaths[i].style.display) this.edgePaths[i].setCssStyles({ display: "none" });
@@ -17807,6 +17839,14 @@ export class MindMapCanvas {
     return ev.deltaX < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
   }
 
+  private nodeOutset(p: Placed): number {
+    const el = this.els.get(p.node.id);
+    const hasPdf = el
+      ? el.classList.contains("has-pdf-border")
+      : !p.node.color && !p.node.borderStyle && !p.node.borderColor && !p.node.borderWidth && !!nodeDecor.pdfBorder?.(p.node.text);
+    return nodeBorderOutset(p, hasPdf);
+  }
+
   /** 画一圈跨过接缝的外框。让它随备注移动、隐藏和导出，不改变标题或备注的尺寸。 */
   private drawNotePdfOutline(note: HTMLElement, placed: Placed, joined: boolean): void {
     const { node } = placed;
@@ -17908,7 +17948,8 @@ export class MindMapCanvas {
       const k = Math.min(12, p.w / 2);
       const centered = Math.abs(c.x + c.w / 2 - (p.x + p.w / 2)) < 1;
       const x = centered ? p.x + p.w / 2 : p.side === "left" ? p.x + p.w - k : p.x + k;
-      const d = `M${round2(x)},${round2(p.y + p.h)} L${round2(x)},${round2(c.y)}`;
+      const y1 = Math.min(c.y, p.y + p.h + this.nodeOutset(p));
+      const d = `M${round2(x)},${round2(y1)} L${round2(x)},${round2(c.y)}`;
       if (link.getAttribute("d") !== d) link.setAttribute("d", d);
       if (link.style.getPropertyValue("--mm-note-color") !== color) link.style.setProperty("--mm-note-color", color);
       link.classList.toggle("is-answer-covered", el.classList.contains("is-answer-covered"));
@@ -19080,4 +19121,143 @@ export function toggleSpace(p: Placed, toggle: string, layout: LayoutResult, fol
     if (d >= 0) gap = Math.min(gap, d);
   }
   return Number.isFinite(gap) && gap < 48 ? Math.round(gap) : null;
+}
+
+/** 节点是否设置了有效的自定义边框（非隐藏、非 bs=none）。 */
+export function hasCustomBorder(node: MindNode): boolean {
+  return !node.hidden && node.borderStyle !== "none" && !!(node.borderColor || node.borderWidth || node.borderStyle);
+}
+
+/**
+ * 节点外描边（CSS outline-offset: 0）向外伸出的像素数，供连线端点避让。
+ * 树状表格格子（p.cell）使用内描边 -1px、框图大框（p.panel.frame）走 rect，均返回 0；
+ * 展开备注拼合卡片（p.card）与框图叶卡片虽然带 .is-cell，但同样是外描边，正常外推。
+ */
+export function nodeBorderOutset(p: Placed, hasPdfBorder = false): number {
+  if (p.node.hidden || p.cell || p.panel?.frame) return 0;
+  if (hasCustomBorder(p.node)) return p.node.borderWidth ?? DEFAULT_BORDER_WIDTH;
+  if (hasPdfBorder && p.node.borderStyle !== "none") return 2;
+  return 0;
+}
+
+/** 沿单轴把 [a, b] 两端各向内收 o1/o2；间距不足时按比例缩放，保证绝不反转。 */
+export function clampEdgeSpan(a: number, b: number, o1: number, o2: number): [number, number] {
+  const span = b - a;
+  const dist = Math.abs(span);
+  const a1 = Math.max(0, o1);
+  const a2 = Math.max(0, o2);
+  if (dist === 0 || (a1 === 0 && a2 === 0)) return [a, b];
+  const dir = span > 0 ? 1 : -1;
+  const scale = a1 + a2 > dist ? dist / (a1 + a2) : 1;
+  return [a + dir * a1 * scale, b - dir * a2 * scale];
+}
+
+function bottomOutset(p: Placed, outset: number): number {
+  if (!p.stem) return outset;
+  return p.card !== undefined && Math.abs(p.stem - p.card) < 1 ? outset : 0;
+}
+
+/** 按连线方向将父子两端起终点外推至外描边外沿，并做防反转与 entry 钳位。 */
+export function applyEdgeOutset(
+  g: EdgeGeometry,
+  parentOutset: number,
+  childOutset: number,
+  parentBottom = false,
+  childBottom = false,
+): EdgeGeometry {
+  const { parent, child } = g;
+  switch (child.side) {
+    case "right":
+    case "left": {
+      const op = parentBottom ? 0 : parentOutset;
+      const oc = childBottom ? 0 : childOutset;
+      let [x1, x2] = clampEdgeSpan(g.x1, g.x2, op, oc);
+      if (child.entry !== undefined && oc > 0) {
+        x2 = child.side === "right" ? Math.max(child.entry, x2) : Math.min(child.entry, x2);
+      }
+      return { ...g, x1, x2 };
+    }
+    case "down": {
+      const op = bottomOutset(parent, parentOutset);
+      let [y1, y2] = clampEdgeSpan(g.y1, g.y2, op, childOutset);
+      if (child.entry !== undefined && childOutset > 0) y2 = Math.max(child.entry, y2);
+      return { ...g, y1, y2 };
+    }
+    case "up": {
+      const oc = bottomOutset(child, childOutset);
+      let [y1, y2] = clampEdgeSpan(g.y1, g.y2, parentOutset, oc);
+      if (child.entry !== undefined && oc > 0) y2 = Math.min(child.entry, y2);
+      return { ...g, y1, y2 };
+    }
+    case "tree": {
+      const op = bottomOutset(parent, parentOutset);
+      const oc = childBottom ? 0 : childOutset;
+      const y1 = Math.min(g.y2, g.y1 + op);
+      const x2 = Math.max(g.x1, g.x2 - oc);
+      return { ...g, y1, x2 };
+    }
+    case "tree-up": {
+      const oc = childBottom ? 0 : childOutset;
+      const y1 = Math.max(g.y2, g.y1 - parentOutset);
+      const x2 = Math.max(g.x1, g.x2 - oc);
+      return { ...g, y1, x2 };
+    }
+    case "rib": {
+      const oc = childBottom ? 0 : childOutset;
+      const [, x2] = clampEdgeSpan(g.x1, g.x2, 0, oc);
+      return { ...g, x2 };
+    }
+  }
+}
+
+/** 外推时间轴主轴段或鱼骨图斜骨末端。 */
+export function applySpineSegOutset(
+  seg: Segment,
+  plain: boolean,
+  prev: Placed | undefined,
+  child: Placed | undefined,
+  prevOutset: number,
+  childOutset: number,
+): Segment {
+  if (plain) {
+    if (!child || childOutset <= 0) return seg;
+    const dy = seg.y2 - seg.y1;
+    if (dy === 0) return seg;
+    const hitsUp = child.side === "up" && Math.abs(seg.y2 - (child.y + child.h + (child.card ?? 0))) < 1;
+    const hitsDown = child.side === "down" && Math.abs(seg.y2 - child.y) < 1;
+    if (!hitsUp && !hitsDown) return seg;
+    const absDy = Math.abs(dy);
+    const trim = Math.min(childOutset, absDy);
+    const t = (absDy - trim) / absDy;
+    return { x1: seg.x1, y1: seg.y1, x2: seg.x1 + (seg.x2 - seg.x1) * t, y2: seg.y1 + dy * t };
+  }
+  if (seg.y1 === seg.y2) {
+    const [x1, x2] = clampEdgeSpan(seg.x1, seg.x2, prevOutset, childOutset);
+    return { x1, y1: seg.y1, x2, y2: seg.y2 };
+  }
+  const startPad = prevOutset > 0 ? (prev?.card ?? 0) + prevOutset : 0;
+  const [y1, y2] = clampEdgeSpan(seg.y1, seg.y2, startPad, childOutset);
+  return { x1: seg.x1, y1, x2: seg.x2, y2 };
+}
+
+/** 外推时间轴末尾箭头起点或鱼骨图主骨箭头终点（叠加圆角尖端半线宽）。 */
+export function applySpineEndOutset(
+  end: Segment,
+  plain: boolean,
+  node: Placed | undefined,
+  outset: number,
+  arrowTipPad = 0,
+): Segment {
+  if (plain) {
+    if (outset <= 0) return end;
+    const [x1, x2] = clampEdgeSpan(end.x1, end.x2, 0, outset + Math.max(0, arrowTipPad));
+    return { x1, y1: end.y1, x2, y2: end.y2 };
+  }
+  if (end.y1 === end.y2) {
+    const [x1, x2] = clampEdgeSpan(end.x1, end.x2, outset, 0);
+    return { x1, y1: end.y1, x2, y2: end.y2 };
+  }
+  const startPad = outset > 0 ? (node?.card ?? 0) + outset : 0;
+  const [y1, y2] = clampEdgeSpan(end.y1, end.y2, startPad, 0);
+  return { x1: end.x1, y1, x2: end.x2, y2 };
 }
