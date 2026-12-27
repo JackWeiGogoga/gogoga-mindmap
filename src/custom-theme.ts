@@ -16,6 +16,9 @@ export type Spacing = "compact" | "normal" | "loose";
 /** 宽度对齐方式：不对齐 / 同层对齐 / 同父级对齐 */
 export type AlignMode = "none" | "level" | "sibling";
 
+/** 节点内文本对齐方式：左对齐 / 居中对齐 / 右对齐 */
+export type TextAlignMode = "left" | "center" | "right";
+
 export interface TierStyle {
   fontSize: number;
   bold: boolean;
@@ -33,6 +36,8 @@ export interface TierStyle {
   maxWidth: number | null;
   /** 宽度对齐：不对齐 / 同层统一成最宽那个的宽度 / 只在同一父节点下的兄弟间统一 */
   align: AlignMode;
+  /** 节点内文本对齐：左对齐（默认）/ 居中对齐 / 右对齐 */
+  textAlign: TextAlignMode;
   /** 连到这一层的线；中心主题这一档不用 */
   lineColor: string;
   lineWidth: number;
@@ -91,20 +96,28 @@ export function normalizeAlign(v: unknown, legacyWidth?: number | null): AlignMo
   return legacyWidth ? "level" : "none";
 }
 
+/** 兼容旧存档缺失或非法的文本对齐取值，一律回落为左对齐 */
+export function normalizeTextAlign(v: unknown): TextAlignMode {
+  return v === "center" || v === "right" || v === "left" ? v : "left";
+}
+
 /**
  * 旧版的「固定宽度」（width）换成「最大宽度 + 同层对齐」：最接近原来整齐的效果，
  * 只是短内容的层不再被撑到那么宽；同时兼容旧存档里 boolean 类型的 align
  */
 export function normalizeCustomTheme(theme: CustomTheme): CustomTheme {
-  // 存档里可能是旧格式：有 width、没有 maxWidth / align，或 align 是 boolean
-  const tiers = theme.tiers.map((t: Partial<Omit<TierStyle, "align">> & { align?: unknown; width?: number | null }): TierStyle => {
-    const { width: legacy, align, ...rest } = t;
-    return {
-      ...(rest as Omit<TierStyle, "align">),
-      maxWidth: rest.maxWidth ?? legacy ?? null,
-      align: normalizeAlign(align, legacy),
-    };
-  });
+  // 存档里可能是旧格式：有 width、没有 maxWidth / align / textAlign，或 align 是 boolean
+  const tiers = theme.tiers.map(
+    (t: Partial<Omit<TierStyle, "align" | "textAlign">> & { align?: unknown; textAlign?: unknown; width?: number | null }): TierStyle => {
+      const { width: legacy, align, textAlign, ...rest } = t;
+      return {
+        ...(rest as Omit<TierStyle, "align" | "textAlign">),
+        maxWidth: rest.maxWidth ?? legacy ?? null,
+        align: normalizeAlign(align, legacy),
+        textAlign: normalizeTextAlign(textAlign),
+      };
+    },
+  );
   return { ...theme, tiers };
 }
 
@@ -198,6 +211,18 @@ function tierRules(sel: string, t: TierStyle, depth: number, theme: CustomTheme)
   }
   // 最大宽度管的是文字在哪儿换行；节点里的表格有自己的「节点里表格的最大宽度」设置，不受它限制（群友反馈：表格大时被卡在这里）
   if (t.maxWidth) out.push(`${node}:not(.has-width):not(.has-table) { max-width: ${t.maxWidth}px; }`);
+  const textAlign = normalizeTextAlign(t.textAlign);
+  if (textAlign !== "left") {
+    const target = `${node}:not(.has-image):not(.has-table):not(.has-frame):not([data-panel])`;
+    const justify = textAlign === "center" ? "center" : "flex-end";
+    const gridJustify = textAlign === "center" ? "center" : "end";
+    out.push(`${target} { justify-content: ${justify}; }`);
+    out.push(`${target} > .mm-label, ${target} > .mm-has-editor .cm-content { text-align: ${textAlign}; }`);
+    if (textAlign === "right") {
+      out.push(`${target}.has-progress-below { justify-content: ${gridJustify}; }`);
+    }
+    out.push(`${target}.has-progress-below > .mm-progress { justify-self: ${gridJustify}; }`);
+  }
   // 彩虹分支打开时主主题用分支色填充，这里不抢
   const branchFill = theme.branchColors && depth === 1;
   if (!branchFill) {

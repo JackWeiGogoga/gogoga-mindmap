@@ -6,6 +6,7 @@ import {
   darkVariant,
   normalizeAlign,
   normalizeCustomTheme,
+  normalizeTextAlign,
   PREVIEW_ID,
   setCustomThemes,
   setPreviewTheme,
@@ -15,7 +16,7 @@ import {
 
 const tier = (o: Partial<TierStyle> = {}): TierStyle => ({
   fontSize: 14, bold: false, italic: false, color: "#26215c", fill: "#cecbf6", underline: false, radius: 6,
-  borderStyle: "solid", borderWidth: 1, borderColor: "#534ab7", maxWidth: null, align: "none", lineColor: "#7f77dd", lineWidth: 2, ...o,
+  borderStyle: "solid", borderWidth: 1, borderColor: "#534ab7", maxWidth: null, align: "none", textAlign: "left", lineColor: "#7f77dd", lineWidth: 2, ...o,
 });
 const theme: CustomTheme = {
   id: "custom-abc", name: "t", base: "snow", edge: "elbow", sharp: false, dashed: false, branchColors: false, spacing: "normal",
@@ -158,4 +159,74 @@ test("自定义主题样式表：输出行内编辑选区变量（深底、浅�
   assert.match(css, /\.gg-mm-root\[data-custom="custom-abc"\] \.gg-mm-node\[data-depth="1"\]:not\(\.has-color\):not\(\.is-underline\):not\(\[data-panel\]\) \{ --mm-edit-sel-bg: var\(--gg-mm-if-light, var\(--mm-edit-sel-on-light-bg\)\) var\(--gg-mm-if-dark, var\(--mm-edit-sel-on-dark-bg\)\); --mm-edit-sel-fg: var\(--gg-mm-if-light, var\(--mm-edit-sel-on-light-fg\)\) var\(--gg-mm-if-dark, var\(--mm-edit-sel-on-dark-fg\)\); \}/);
   // depth 2: fill 为 null，使用常规选区变量
   assert.match(css, /\.gg-mm-root\[data-custom="custom-abc"\] \.gg-mm-node\[data-depth="2"\]:not\(\.has-color\):not\(\.is-underline\):not\(\[data-panel\]\) \{ --mm-edit-sel-bg: var\(--mm-edit-sel-neutral-bg\); --mm-edit-sel-fg: var\(--mm-edit-sel-neutral-fg\); \}/);
+});
+
+test("文本对齐迁移：缺失或非法值规范化为 left，合法值保留", () => {
+  assert.equal(normalizeTextAlign("left"), "left");
+  assert.equal(normalizeTextAlign("center"), "center");
+  assert.equal(normalizeTextAlign("right"), "right");
+  assert.equal(normalizeTextAlign(undefined), "left");
+  assert.equal(normalizeTextAlign(null), "left");
+  assert.equal(normalizeTextAlign("justify"), "left");
+  assert.equal(normalizeTextAlign(123), "left");
+
+  const legacy = {
+    ...theme,
+    tiers: [
+      (() => {
+        const { textAlign: _ta, ...rest } = tier();
+        void _ta;
+        return rest;
+      })(),
+      { ...tier(), textAlign: "justify" },
+      { ...tier(), textAlign: "center" },
+      { ...tier(), textAlign: "right" },
+    ],
+  } as unknown as CustomTheme;
+  const n = normalizeCustomTheme(legacy);
+  assert.deepEqual(n.tiers.map((x) => x.textAlign), ["left", "left", "center", "right"]);
+});
+
+test("文本对齐样式表：left 不出多余规则，center/right 覆盖单行/多行/编辑态/任务进度并排除特殊节点", () => {
+  // 默认 left 不输出任何对齐覆盖
+  const leftCss = customThemeCss([theme]);
+  assert.doesNotMatch(leftCss, /justify-content:/);
+  assert.doesNotMatch(leftCss, /text-align:/);
+  assert.doesNotMatch(leftCss, /justify-self:/);
+
+  // 未迁移、缺 textAlign 的老主题也不输出对齐覆盖
+  const missing = {
+    ...theme,
+    tiers: theme.tiers.map((t) => {
+      const { textAlign: _ta, ...rest } = t;
+      void _ta;
+      return rest;
+    }),
+  } as unknown as CustomTheme;
+  const missingCss = customThemeCss([missing]);
+  assert.doesNotMatch(missingCss, /justify-content:/);
+  assert.doesNotMatch(missingCss, /text-align:/);
+
+  // center 与 right
+  const aligned: CustomTheme = {
+    ...theme,
+    tiers: [tier({ textAlign: "left" }), tier({ textAlign: "center" }), tier({ textAlign: "right" }), tier()],
+  };
+  const css = customThemeCss([aligned]);
+  const base1 = '.gg-mm-root[data-custom="custom-abc"] .gg-mm-node[data-depth="1"]:not(.has-image):not(.has-table):not(.has-frame):not([data-panel])';
+  const base2 = '.gg-mm-root[data-custom="custom-abc"] .gg-mm-node[data-depth="2"]:not(.has-image):not(.has-table):not(.has-frame):not([data-panel])';
+
+  assert.ok(css.includes(`${base1} { justify-content: center; }`));
+  assert.ok(css.includes(`${base1} > .mm-label, ${base1} > .mm-has-editor .cm-content { text-align: center; }`));
+  assert.ok(css.includes(`${base1}.has-progress-below > .mm-progress { justify-self: center; }`));
+  assert.ok(!css.includes(`${base1}.has-progress-below { justify-content:`));
+
+  assert.ok(css.includes(`${base2} { justify-content: flex-end; }`));
+  assert.ok(css.includes(`${base2} > .mm-label, ${base2} > .mm-has-editor .cm-content { text-align: right; }`));
+  assert.ok(css.includes(`${base2}.has-progress-below { justify-content: end; }`));
+  assert.ok(css.includes(`${base2}.has-progress-below > .mm-progress { justify-self: end; }`));
+
+  // 预览主题作用域
+  const previewCss = customThemeCss([{ ...aligned, id: PREVIEW_ID }]);
+  assert.ok(previewCss.includes('.gg-mm-root[data-custom="custom-preview"] .gg-mm-node[data-depth="1"]:not(.has-image):not(.has-table):not(.has-frame):not([data-panel]) { justify-content: center; }'));
 });
