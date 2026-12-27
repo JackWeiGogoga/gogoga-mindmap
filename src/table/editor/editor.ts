@@ -16,7 +16,7 @@
 import { type ColorMemory } from "../core/color-palette";
 import { createFormatBar } from "../core/format-bar";
 import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, colName, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, ROW_MIN_H, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
-import { firstMovable, headRows, setFolded, setColLock, setFit, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, cellAlignOf, setCellAlign, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, effectiveFrozenCols, frozenCols, PIN_DEFAULTS, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
+import { firstMovable, headRows, setFolded, setColLock, setFit, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, cellAlignOf, setCellAlign, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, effectiveFrozenCols, frozenCols, PIN_DEFAULTS, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, moveRows, rowMoveCrossesMerge, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { filterRows, safeWhileFiltered } from "../core/rowfilter";
 import { CARD_MAX_W, CARD_MIN_W, CARD_WIDTHS, autoCover, cardLabels, cardLayout, cardWidth, hasImage, isCardView, setCardCover, setCardField, setCardView, setCardWidth } from "../core/cards";
 import { hiddenCols, setHidden, visibleCols, withoutHiddenCols, COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
@@ -6157,7 +6157,22 @@ export class TableEditor {
     if (this.editing) this.commit();
     const x0 = ev.clientX;
     const y0 = ev.clientY;
-    const from = row ? p.r : p.c;
+    const tb = this.table;
+    const rect = row && this.rangeRect();
+    const block = rect && rect.r1 < rect.r2 && rect.r1 <= p.r && p.r <= rect.r2 ? rect : null;
+    const from = block?.r1 ?? (row ? p.r : p.c);
+    const end = block?.r2 ?? from;
+    const size = end - from + 1;
+    const top = headRows(tb);
+    const last = rowCount(tb) - 1 - (hasTotal(tb) ? 1 : 0);
+    const blocked = (before?: number) => {
+      if (!row) return false;
+      const reason = this.shown !== null ? "whyFiltering"
+        : from < top || end > last ? "whyMoveFixedRow"
+        : rowMoveCrossesMerge(tb, from, end, before) ? "whyMoveRowMerge" : null;
+      if (reason) this.host.notice?.(t(reason));
+      return !!reason;
+    };
     let dragging = false;
     let target: number | null = null;
     const doc = this.root.ownerDocument;
@@ -6168,48 +6183,52 @@ export class TableEditor {
     } catch {
       // 合成事件
     }
-    const marked = () => Array.from(this.tableEl.querySelectorAll<HTMLElement>(row ? `.ggt-cell[data-r="${from}"]` : `.ggt-cell[data-c="${from}"]`));
-    /** 能拖的行从第几行开始：有表头时第 0 行不动 */
-    const top = firstMovable(this.table);
-    /** 指针落在第几条缝上（0 = 第一行 / 列前面），返回挪过去以后的下标 */
-    const slotAt = (x: number, y: number): { index: number; at: number } => {
-      // 能落的位置：行是表头下面的每一行；列是看得见的每一列（隐藏的列不画，跳过）
-      const keys = row ? Array.from({ length: rowCount(this.table) - top }, (_, i) => i + top) : visibleCols(this.table);
-      const found = keys.map((k) => ({ k, b: (row ? this.cellEl({ r: k, c: this.visColAt(0) }) : this.cellEl({ r: 0, c: k }))?.getBoundingClientRect() }));
-      const hits = found.filter((x): x is { k: number; b: DOMRect } => !!x.b);
-      const rects = hits.map((x) => x.b);
-      let slot = rects.length;
-      for (let i = 0; i < rects.length; i++) {
-        const mid = row ? rects[i].top + rects[i].height / 2 : rects[i].left + rects[i].width / 2;
-        // 从右到左的表格：列从右往左排，指针在这一列中线右边就插到它前面
-        if (row ? y < mid : this.rtl ? x > mid : x < mid) {
-          slot = i;
-          break;
-        }
-      }
-      const edge =
-        slot < rects.length
-          ? row
-            ? rects[slot].top
-            : this.rtl
-              ? rects[slot].right
-              : rects[slot].left
-          : row
-            ? rects[rects.length - 1].bottom
-            : this.rtl
-              ? rects[rects.length - 1].left
-              : rects[rects.length - 1].right;
-      // 插到第 slot 个位置的前面（最后是插到最后一个后面）：换成挪过去以后的下标
-      if (slot >= hits.length) return { index: hits[hits.length - 1].k, at: edge };
-      const before = hits[slot].k;
-      return { index: before > from ? before - 1 : before, at: edge };
+    const marked = () => {
+      if (!row) return this.tableEl.querySelectorAll<HTMLElement>(`.ggt-cell[data-c="${from}"]`);
+      const cells: HTMLElement[] = [];
+      for (let r = from; r <= end; r++) cells.push(...this.tableEl.rows[r].querySelectorAll<HTMLElement>(".ggt-cell"));
+      return cells;
     };
-    // 表头必须在第一行：表头的行手柄拖不动，只能点开菜单
-    const fixed = row && from < top;
+    // 不同列的纵向合并可能交错。把所有不能切开的行当成一组，按整组中线吸附。
+    const joined = new Set<number>();
+    const slotAt = (x: number, y: number): { index: number; at: number } => {
+      if (row) {
+        const rows = this.tableEl.rows;
+        let before = top;
+        while (before <= last) {
+          let bottom = before;
+          while (bottom < last && joined.has(bottom + 1)) bottom++;
+          const start = rows[before].getBoundingClientRect().top;
+          const finish = rows[bottom].getBoundingClientRect().bottom;
+          if (y < (start + finish) / 2) break;
+          before = bottom + 1;
+        }
+        const at = before > last ? rows[last].getBoundingClientRect().bottom : rows[before].getBoundingClientRect().top;
+        // 源块内部和紧贴两端的缝都不移动。向下插入时扣掉移走的行数。
+        const index = before <= from ? before : before <= end + 1 ? from : before - size;
+        return { index, at };
+      }
+      // 隐藏列跳过，从右到左的表格用右边线。
+      const keys = visibleCols(tb);
+      const found = keys.map((k) => ({ k, b: this.cellEl({ r: 0, c: k })?.getBoundingClientRect() }));
+      const hits = found.filter((x): x is { k: number; b: DOMRect } => !!x.b);
+      for (const { k, b } of hits) {
+        const mid = b.left + b.width / 2;
+        if (this.rtl ? x > mid : x < mid) return { index: k > from ? k - 1 : k, at: this.rtl ? b.right : b.left };
+      }
+      const tail = hits[hits.length - 1];
+      return { index: tail.k, at: this.rtl ? tail.b.left : tail.b.right };
+    };
     const move = (e: PointerEvent) => {
-      if (fixed) return;
+      if (this.table !== tb) return cancel();
       if (!dragging) {
         if (Math.hypot(e.clientX - x0, e.clientY - y0) < (ev.pointerType === "touch" ? 8 : 5)) return;
+        if (blocked()) return cancel();
+        if (row) {
+          for (const m of merges(tb)) {
+            for (let i = m.r1 + 1; i <= m.r2; i++) joined.add(i);
+          }
+        }
         dragging = true;
         this.root.classList.add("is-dragging");
         for (const c of marked()) c.classList.add("is-drag-source");
@@ -6257,9 +6276,17 @@ export class TableEditor {
         this.openMenu(row ? this.rowMenu(p) : this.colMenu(p), rect.left, rect.bottom + 4, avoidAt, undefined, touch);
         return;
       }
-      if (target === null || target === from) return;
-      if (row) this.apply(moveRow(this.table, from, target), { r: target, c: p.c });
-      else this.apply(moveCol(this.table, from, target), { r: p.r, c: target });
+      if (this.table !== tb || target === null || target === from) return;
+      if (!row) return this.apply(moveCol(tb, from, target), { r: p.r, c: target });
+      if (blocked(target > from ? target + size : target)) return;
+      const next = moveRows(tb, from, end, target);
+      const sel = { r: target + size - 1, c: block?.c2 ?? p.c };
+      this.apply(next, ev.pointerType === "touch" ? undefined : sel);
+      if (ev.pointerType === "touch") this.setSel(sel, false);
+      if (block) {
+        this.anchor = { r: target, c: block.c1 };
+        this.markSel();
+      }
     };
     const cancel = () => {
       dragging = false;
@@ -6362,7 +6389,7 @@ export class TableEditor {
     const base = this.root.getBoundingClientRect();
     const k = this.scale();
     if (rowP) {
-      const first = this.cellEl({ r: rowP.r, c: 0 });
+      const first = this.tableEl.rows[rowP.r];
       if (!first) this.rowHandle.classList.remove("is-shown");
       else {
         const fr = first.getBoundingClientRect();
@@ -6373,7 +6400,8 @@ export class TableEditor {
         // 从右到左：贴在看得见的右边
         this.rowHandle.style.left = `${((this.rtl ? Math.min(fr.right, vis.right) : Math.max(fr.left, vis.left)) - base.left) / k}px`;
         this.rowHandle.dataset.r = String(rowP.r);
-        this.rowHandle.classList.toggle("is-fixed", rowP.r < headRows(this.table));
+        const total = hasTotal(this.table) && rowP.r === rowCount(this.table) - 1;
+        this.rowHandle.classList.toggle("is-fixed", rowP.r < headRows(this.table) || total || this.shown !== null);
         this.rowHandle.dataset.c = String(rowP.c);
       }
     }

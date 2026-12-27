@@ -231,17 +231,39 @@ export function deleteCol(t: Table, c: number): Table {
 
 /** 把第 from 行挪到第 to 的位置（都是数据行，表头不动） */
 export function moveRow(t: Table, from: number, to: number): Table {
+  return moveRows(t, from, from, to);
+}
+
+/** 插入缝用移动前的行号，不能从合并格的中间切开。 */
+export function rowMoveCrossesMerge(t: Table, r1: number, r2: number, insertBefore?: number): boolean {
+  return merges(t).some((m) => {
+    const cuts = (before: number) => m.r1 < before && before <= m.r2;
+    return cuts(r1) || cuts(r2 + 1) || (insertBefore !== undefined && cuts(insertBefore));
+  });
+}
+
+function movedBlockIndex(i: number, r1: number, r2: number, dest: number): number {
+  const size = r2 - r1 + 1;
+  if (r1 <= i && i <= r2) return dest + i - r1;
+  if (dest <= i && i < r1) return i + size;
+  if (r2 < i && i < dest + size) return i - size;
+  return i;
+}
+
+/** 连续数据行整体移动，to 是移动后的起始行号。 */
+export function moveRows(t: Table, r1: number, r2: number, to: number): Table {
   const last = rowCount(t) - 1 - (hasTotal(t) ? 1 : 0);
   const h = headRows(t);
-  if (from < h || from > last) return t;
-  const dest = Math.max(h, Math.min(to, last));
-  if (dest === from) return t;
+  if (r1 > r2 || r1 < h || r2 > last) return t;
+  const size = r2 - r1 + 1;
+  const dest = Math.max(h, Math.min(to, last - size + 1));
+  if (dest === r1) return t;
   const n = cloneTable(t);
-  const [row] = n.cells.splice(from, 1);
-  n.cells.splice(dest, 0, row);
-  remapCells(n.meta, (r, c) => [movedIndex(r, from, dest), c]);
-  remapRows(n.meta, (r) => movedIndex(r, from, dest));
-  remapMerges(n.meta, (r) => movedIndex(r, from, dest), (c) => c, false);
+  const index = (r: number) => movedBlockIndex(r, r1, r2, dest);
+  n.cells.splice(dest, 0, ...n.cells.splice(r1, size));
+  remapCells(n.meta, (r, c) => [index(r), c]);
+  remapRows(n.meta, index);
+  remapMerges(n.meta, index, (c) => c, false);
   return n;
 }
 
