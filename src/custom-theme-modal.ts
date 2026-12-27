@@ -1,6 +1,6 @@
 import { App, Modal, Setting } from "obsidian";
 import { MindMapCanvas } from "./canvas";
-import { AlignMode, CustomTheme, normalizeCustomTheme, PREVIEW_ID, setPreviewTheme, Spacing, TierStyle, toHex } from "./custom-theme";
+import { AlignMode, CustomTheme, normalizeCustomTheme, normalizeTextAlign, PREVIEW_ID, setPreviewTheme, Spacing, TextAlignMode, TierStyle, toHex } from "./custom-theme";
 import { t } from "./i18n";
 import { parseMarkdown } from "./markdown";
 import { EdgeStyle, isUnderlineAt, THEME_LIST, themeShortLabel, ThemeName, THEMES } from "./theme";
@@ -67,6 +67,7 @@ export function themeFromBase(base: ThemeName, name: string, id: string): Custom
         borderColor: borderStyle === "none" ? "#8a8a8a" : toHex(cs.borderTopColor),
         maxWidth: null,
         align: "none",
+        textAlign: "left",
         lineColor: ps.stroke && ps.stroke !== "none" ? toHex(ps.stroke) : "#2b2b2b",
         lineWidth: parseFloat(ps.strokeWidth) || 1.5,
       });
@@ -376,6 +377,22 @@ export class CustomThemeModal extends Modal {
           .setValue(tier.align)
           .onChange((v) => {
             tier.align = v as AlignMode;
+            this.changed();
+          }),
+      );
+    new Setting(el)
+      .setName(t("customTheme.textAlign"))
+      .setDesc(t("customTheme.textAlignDesc"))
+      .addDropdown((x) =>
+        x
+          .addOptions({
+            left: t("customTheme.textAlign.left"),
+            center: t("customTheme.textAlign.center"),
+            right: t("customTheme.textAlign.right"),
+          })
+          .setValue(normalizeTextAlign(tier.textAlign))
+          .onChange((v) => {
+            tier.textAlign = v as TextAlignMode;
             this.changed();
           }),
       );
