@@ -4,6 +4,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Embedded tables in nodes (following gogoga Table 0.66.0) now support moving multiple selected rows together: after selecting consecutive rows, drag a row handle up or down to move the whole block with its cell content, styles, row heights, and merged cells inside the selection, keeping the selection and supporting one-step undo, along with fixed drag boundaries for multi-row headers and total rows.
+
+### Fixed
+- Fixed connecting edges intruding into custom node borders (as well as PDF++ highlight outlines and expanded note cards) or showing through dashed borders (#99); SVG, PNG, and PDF exports are fixed as well.
+
 ## [1.56.0] - 2026-12-27
 
 ### Added
