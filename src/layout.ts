@@ -1260,6 +1260,17 @@ export function layoutTree(
     const gs = list.map(groupOf);
     recordRuns(parent, list, "down");
     const tr = downTopicRuns(list);
+    // 上下分支只有单个直接子节点且设了自己的结构时，把该节点本体（框图对齐大框）的水平中心对齐父节点中心，
+    // 避免整块子树包围盒居中把本体推偏、导致父子连线变 S 弯及折叠/展开左右跳动
+    const singleOwn = opts.sideGroup && parent === root && list.length === 1 ? ownOf(list[0], false) : null;
+    if (singleOwn) {
+      const c = list[0];
+      const self = singleOwn.sub.placed.get(c.id);
+      const anchor = self ? outerBox(self) : null;
+      const anchorCx = anchor ? anchor.x + anchor.w / 2 : 0;
+      const padBefore = (tr[0]?.first === 0 ? tr[0].extra / 2 : 0) + (gs[0] ? BOX_PAD : 0) + (opts.xpad?.get(c.id) ?? 0);
+      x = p.x + p.w / 2 - anchorCx - padBefore - wHalves(c).left;
+    }
     let runLeft = 0;
     list.forEach((c, i) => {
       const run = tr.find((r) => r.first === i);

@@ -16,15 +16,19 @@ import test from "node:test";
 import { toggleSpace } from "../../src/canvas";
 import { sideBranchZone } from "../../src/drop-slot";
 import {
+  allSpines,
   Bounds,
   CALLOUT_GAP,
   DEFAULT_LAYOUT,
   edgeGeometry,
+  edgePath,
   layoutMap,
   LayoutResult,
   NOTE_GAP,
+  Placed,
   Structure,
 } from "../../src/layout";
+import { outerBox } from "../../src/layout-panels";
 import { parseMarkdown, serializeMarkdown } from "../../src/markdown";
 import {
   clearFloat,
@@ -442,4 +446,269 @@ test("sideBranchZone 与 toggleSpace", () => {
   const res = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
   const rp = res.placed.get(doc.root.id)!;
   assert.equal(toggleSpace(rp, "right", res, null), null, "水平 toggleSpace 忽略上下分支");
+});
+
+function assertVerticalEdge(b: Placed, c: Placed, label: string): void {
+  const g = edgeGeometry(b, c);
+  const bCx = b.x + b.w / 2;
+  const cBox = outerBox(c);
+  assert.ok(Math.abs(g.x1 - g.x2) < 1e-6, `${label}：edge x1(${g.x1}) !== x2(${g.x2})`);
+  assert.ok(Math.abs(cBox.x + cBox.w / 2 - bCx) < 1e-6, `${label}：c 中心(${cBox.x + cBox.w / 2}) !== b 中心(${bCx})`);
+  for (const style of ["curve", "elbow"] as const) {
+    const nums = edgePath(g, style).match(/-?[0-9.]+/g)?.map(Number) ?? [];
+    assert.ok(nums.length >= 4, `${label}：${style} 路径点数不足`);
+    for (let i = 0; i < nums.length; i += 2) {
+      assert.ok(Math.abs(nums[i] - bCx) < 0.02, `${label}：${style} 路径存在偏移 X=${nums[i]} vs ${bCx}`);
+    }
+  }
+}
+
+function subtreeRight(root: MindNode, res: LayoutResult): number {
+  let maxR = -Infinity;
+  walk(root, (n) => {
+    const p = res.placed.get(n.id);
+    if (!p) return;
+    const ob = outerBox(p);
+    maxR = Math.max(maxR, ob.x + ob.w);
+  });
+  return maxR;
+}
+
+function subtreeLeft(root: MindNode, res: LayoutResult): number {
+  let minL = Infinity;
+  walk(root, (n) => {
+    const p = res.placed.get(n.id);
+    if (!p) return;
+    const ob = outerBox(p);
+    minL = Math.min(minL, ob.x);
+  });
+  return minL;
+}
+
+test("单个 up 设 layout=logic-right：连线严格垂直、extraLeft 为 0、推开主后续且折叠/展开不跳动", () => {
+  const src = [
+    "# a",
+    "- b",
+    "\t- c %%up layout=logic-right%%",
+    "\t\t- c1",
+    "\t\t- c2",
+    "\t- d %%down%%",
+    "\t- e1",
+    "\t\t- e1_a",
+    "\t\t- e1_b",
+    "\t\t- e1_c",
+    "\t- e2",
+  ].join("\n") + "\n";
+  const doc = parseMarkdown(src);
+  const exp = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assertNoOverlap(exp, "single-up-logic-right-expanded");
+
+  const bNode = findNode(doc.root, "b");
+  const cNode = findNode(doc.root, "c");
+  const e1Node = findNode(doc.root, "e1");
+  const b = exp.placed.get(bNode.id)!;
+  const c = exp.placed.get(cNode.id)!;
+  const e1 = exp.placed.get(e1Node.id)!;
+
+  assertVerticalEdge(b, c, "single-up-logic-right");
+  assert.ok(b.spread, "记录 spread");
+  assert.equal(b.spread!.left, 0, "logic-right 时 extraLeft 应为 0");
+  assert.equal(b.entry, undefined, "extraLeft 为 0 时不需要 entry");
+  assert.ok(b.spread!.right > 0, "extraRight 应大于 0");
+
+  const cRight = subtreeRight(cNode, exp);
+  assert.ok(e1.x >= cRight + DEFAULT_LAYOUT.gapLevel - 0.5, `主子节点 e1(${e1.x}) 应被推到 c 子树右缘(${cRight}) 右侧`);
+  assert.ok(b.x + b.w + b.spread!.right >= cRight - 0.5, "spread.right 应覆盖 c 子树右缘使连线 lead 避让");
+
+  // 折叠 vs 展开：b 与 c 自身 X 坐标完全不变
+  cNode.folded = true;
+  const folded = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assertNoOverlap(folded, "single-up-logic-right-folded");
+  const bFold = folded.placed.get(bNode.id)!;
+  const cFold = folded.placed.get(cNode.id)!;
+  assert.equal(cFold.x, c.x, "折叠/展开 c 时 c.x 应完全不变");
+  assert.equal(bFold.x, b.x, "折叠/展开 c 时 b.x 应完全不变");
+  assertVerticalEdge(bFold, cFold, "single-up-logic-right-folded");
+});
+
+test("单个 up/down 设 layout=logic-left：镜像对称垂直、extraRight 为 0、推开左侧且折叠/展开不跳动", () => {
+  for (const dir of ["up", "down"] as const) {
+    // 整图 logic-right：a → b → e，左侧分支推开父节点 a
+    const src = [
+      "# a",
+      "- b",
+      `\t- c %%${dir} layout=logic-left%%`,
+      "\t\t- c1",
+      "\t\t- c2",
+      "\t- e",
+    ].join("\n") + "\n";
+    const doc = parseMarkdown(src);
+    const res = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+    assertNoOverlap(res, `lr-single-${dir}-logic-left`);
+    const a = res.placed.get(doc.root.id)!;
+    const b = res.placed.get(findNode(doc.root, "b").id)!;
+    const cNode = findNode(doc.root, "c");
+    const c = res.placed.get(cNode.id)!;
+    assertVerticalEdge(b, c, `lr-single-${dir}-logic-left`);
+    assert.ok(b.spread && b.spread.right === 0 && b.spread.left > 0, `${dir} logic-left: extraRight=0, extraLeft>0`);
+    assert.ok(b.entry !== undefined, `${dir} logic-left: entry 应记录`);
+    assert.ok(subtreeLeft(cNode, res) >= a.x + a.w + DEFAULT_LAYOUT.gapRoot - 0.5, "左伸不压父节点 a");
+
+    // 整图 logic-left：a ← b ← e，左侧分支推开主后续 e，折叠/展开 c.x 不变
+    const llDoc = parseMarkdown(src);
+    const ll = layoutMap(llDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-left" });
+    assertNoOverlap(ll, `ll-single-${dir}-logic-left`);
+    const llB = ll.placed.get(findNode(llDoc.root, "b").id)!;
+    const llCNode = findNode(llDoc.root, "c");
+    const llC = ll.placed.get(llCNode.id)!;
+    const llE = ll.placed.get(findNode(llDoc.root, "e").id)!;
+    assertVerticalEdge(llB, llC, `ll-single-${dir}-logic-left`);
+    assert.ok(llB.spread && llB.spread.right === 0 && llB.spread.left > 0);
+    assert.ok(llE.x + llE.w <= subtreeLeft(llCNode, ll) - DEFAULT_LAYOUT.gapLevel + 0.5, "logic-left 下左伸推开主后续 e");
+
+    llCNode.folded = true;
+    const llFold = layoutMap(llDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-left" });
+    assert.equal(llFold.placed.get(llCNode.id)!.x, llC.x, `logic-left ${dir} 折叠/展开 c.x 不变`);
+  }
+});
+
+test("mindmap 左侧分支与 logic-left 组合：垂直对齐且无重叠", () => {
+  const mmSrc = [
+    "# 中心",
+    "- 右枝",
+    "- 左枝 %%left%%",
+    "\t- 左上 %%up layout=logic-left%%",
+    "\t\t- 左上子一",
+    "\t\t- 左上子二",
+    "\t- 左下 %%down layout=logic-right%%",
+    "\t\t- 左下子一",
+    "\t\t- 左下子二",
+    "\t- 左主",
+  ].join("\n") + "\n";
+  const mmDoc = parseMarkdown(mmSrc);
+  const mm = layoutMap(mmDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "mindmap" });
+  assertNoOverlap(mm, "mindmap-left-single-own");
+  const lb = mm.placed.get(findNode(mmDoc.root, "左枝").id)!;
+  assertVerticalEdge(lb, mm.placed.get(findNode(mmDoc.root, "左上").id)!, "mindmap-left-up-logic-left");
+  assertVerticalEdge(lb, mm.placed.get(findNode(mmDoc.root, "左下").id)!, "mindmap-left-down-logic-right");
+
+  const llSrc = [
+    "# a",
+    "- b",
+    "\t- c %%up layout=logic-right%%",
+    "\t\t- c1",
+    "\t\t- c2",
+    "\t- e",
+  ].join("\n") + "\n";
+  const llDoc = parseMarkdown(llSrc);
+  const ll = layoutMap(llDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-left" });
+  assertNoOverlap(ll, "logic-left-single-up-logic-right");
+  const a = ll.placed.get(llDoc.root.id)!;
+  const b = ll.placed.get(findNode(llDoc.root, "b").id)!;
+  const cNode = findNode(llDoc.root, "c");
+  const c = ll.placed.get(cNode.id)!;
+  assertVerticalEdge(b, c, "logic-left-single-up-logic-right");
+  assert.ok(subtreeRight(cNode, ll) <= a.x - DEFAULT_LAYOUT.gapRoot + 0.5, "logic-left 下右伸不压根 a");
+});
+
+test("单个上下分支设其他自有结构与装饰（box/summary/callout/note/bone）：垂直对齐且无重叠", () => {
+  const upLayouts = ["org-up", "timeline-h", "timeline-h-alt", "fishbone", "table", "panels"] as const;
+  for (const lay of upLayouts) {
+    const src = [
+      "# a",
+      "- b",
+      `\t- c %%up layout=${lay}%%`,
+      "\t\t- c1",
+      "\t\t\t- c11",
+      "\t\t- c2",
+      "\t- e",
+    ].join("\n") + "\n";
+    const doc = parseMarkdown(src);
+    const res = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" }, measureSummary, measureCallout, measureNote);
+    assertNoOverlap(res, `up-${lay}`);
+    assertVerticalEdge(res.placed.get(findNode(doc.root, "b").id)!, res.placed.get(findNode(doc.root, "c").id)!, `up-${lay}`);
+    if (lay === "fishbone") {
+      const c1 = findNode(doc.root, "c1");
+      assert.ok(allSpines(res).some((sp) => sp.segs.has(c1.id)), "up-fishbone 保留主轴");
+      assert.ok(res.placed.get(c1.id)!.bone, "up-fishbone 保留 bone");
+    }
+  }
+
+  const downLayouts = ["org-down", "tree-right", "timeline-v-right", "timeline-h", "fishbone", "table", "panels"] as const;
+  for (const lay of downLayouts) {
+    const src = [
+      "# a",
+      "- b",
+      `\t- c %%down layout=${lay}%%`,
+      "\t\t- c1",
+      "\t\t\t- c11",
+      "\t\t- c2",
+      "\t- e",
+    ].join("\n") + "\n";
+    const doc = parseMarkdown(src);
+    const res = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" }, measureSummary, measureCallout, measureNote);
+    assertNoOverlap(res, `down-${lay}`);
+    assertVerticalEdge(res.placed.get(findNode(doc.root, "b").id)!, res.placed.get(findNode(doc.root, "c").id)!, `down-${lay}`);
+    if (lay === "fishbone") {
+      const c1 = findNode(doc.root, "c1");
+      assert.ok(allSpines(res).some((sp) => sp.segs.has(c1.id)), "down-fishbone 保留主轴");
+      assert.ok(res.placed.get(c1.id)!.bone, "down-fishbone 保留 bone");
+    }
+  }
+
+  // box / summary + summary-topic / callout / note
+  const decoSrc = [
+    "# a",
+    "- b %%callout \"父标\"%%",
+    "\t父节点备注",
+    "\t- c %%up box \"框\" layout=logic-right callout \"子标\"%%",
+    "\t\t子节点备注",
+    "\t\t- c1",
+    "\t\t- c2",
+    "\t- 概题 %%summary-topic=1%%",
+    "\t\t- 概子",
+    "\t- e",
+  ].join("\n") + "\n";
+  const decoDoc = parseMarkdown(decoSrc);
+  const deco = layoutMap(decoDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" }, measureSummary, measureCallout, measureNote);
+  assertNoOverlap(deco, "single-up-decorations");
+  assertVerticalEdge(deco.placed.get(findNode(decoDoc.root, "b").id)!, deco.placed.get(findNode(decoDoc.root, "c").id)!, "single-up-decorations");
+});
+
+test("多个 up 兄弟及兄弟下嵌套单子节点设自有结构：保持整排居中防重叠不穿模", () => {
+  const multiSrc = [
+    "# a",
+    "- b",
+    "\t- u1 %%up layout=logic-right%%",
+    "\t\t- u1a",
+    "\t\t- u1b",
+    "\t- u2 %%up layout=logic-left%%",
+    "\t\t- u2a",
+    "\t\t- u2b",
+    "\t- e",
+  ].join("\n") + "\n";
+  const multiDoc = parseMarkdown(multiSrc);
+  const multi = layoutMap(multiDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assertNoOverlap(multi, "multi-up-own-layout");
+  const b = multi.placed.get(findNode(multiDoc.root, "b").id)!;
+  const upNodes = ["u1", "u1a", "u1b", "u2", "u2a", "u2b"].map((t) => multi.placed.get(findNode(multiDoc.root, t).id)!);
+  const upL = Math.min(...upNodes.map((q) => q.x));
+  const upR = Math.max(...upNodes.map((q) => q.x + q.w));
+  assert.ok(Math.abs((upL + upR) / 2 - (b.x + b.w / 2)) < 2, `多个 up 兄弟整排仍居中于父节点: ${upL}..${upR} vs ${b.x + b.w / 2}`);
+
+  const nestedSrc = [
+    "# a",
+    "- b",
+    "\t- u1 %%up%%",
+    "\t\t- u11 %%layout=logic-right%%",
+    "\t\t\t- u11a",
+    "\t\t\t- u11b",
+    "\t\t\t- u11c",
+    "\t- u2 %%up%%",
+    "\t\t- u2a",
+    "\t- e",
+  ].join("\n") + "\n";
+  const nestedDoc = parseMarkdown(nestedSrc);
+  const nested = layoutMap(nestedDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+  assertNoOverlap(nested, "multi-up-nested-single-own");
 });
