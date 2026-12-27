@@ -112,7 +112,7 @@ export interface MenuItem {
   sizeChip?: number;
   /** 这一排开头的名字（文字大小那排：名字和「A」放一行，菜单矮一些） */
   rowLabel?: string;
-  /** 和文字大小一样排成一排的小按钮，上面写这几个字（表头行数的 1、2、3） */
+  /** 和文字大小一样排成一排的小按钮，上面写这几个字（表头行数的 0～5） */
   chipText?: string;
   /** 和同一排前面的小按钮隔开一点（表头行数后面接着表标题、表注） */
   chipGap?: boolean;
@@ -6668,16 +6668,21 @@ export class TableEditor {
       // 列宽也是多选一：自动（没设列宽、按内容排，默认）/ 平均（各列一样宽）/ 撑满（加起来正好是页面宽度）；
       // 自己拖过的三个都不亮。平均、撑满点了是按现在的页面宽度算好写进去
       ...widthChips(),
-      // 表头行数排成一排（0 1 2 3），菜单矮一些，矮窗口里不用滚。0 是没有表头
-      ...Array.from({ length: MAX_HEAD_ROWS + 1 }, (_, i): MenuItem => ({
-        chipText: String(i),
-        rowLabel: i === 0 ? t("headerRows") : undefined,
-        title: i === 0 ? t("headerRowsNone") : t("headerRowsN").replace("{n}", String(i)),
-        checked: headRows(tb) === i,
-        disabled: headRows(tb) !== i && !canSetHead(tb, i),
-        why: rowCount(tb) - i < 1 ? t("whyHeadRowsFew").replace("{n}", String(i)) : t("whyHeadRowsMerge").replace("{n}", String(i)),
-        run: () => keep(setTableLook(this.table, { head: i })),
-      })),
+      // 表头行数排成一排（0～5，超过 5 行时追加当前值），菜单矮一些，矮窗口里不用滚。0 是没有表头
+      ...(() => {
+        const curHead = headRows(tb);
+        const headChoices = Array.from({ length: MAX_HEAD_ROWS + 1 }, (_, i) => i);
+        if (curHead > MAX_HEAD_ROWS) headChoices.push(curHead);
+        return headChoices.map((i): MenuItem => ({
+          chipText: String(i),
+          rowLabel: i === 0 ? t("headerRows") : undefined,
+          title: i === 0 ? t("headerRowsNone") : t("headerRowsN").replace("{n}", String(i)),
+          checked: curHead === i,
+          disabled: curHead !== i && !canSetHead(tb, i),
+          why: rowCount(tb) - i < 1 ? t("whyHeadRowsFew").replace("{n}", String(i)) : t("whyHeadRowsMerge").replace("{n}", String(i)),
+          run: () => keep(setTableLook(this.table, { head: i })),
+        }));
+      })(),
       ...this.captionItems(),
       { separator: true },
       // 开关都是打勾的行，放在一起：斑马纹、折叠、标题列、冻结、锁定列宽

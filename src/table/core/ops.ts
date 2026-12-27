@@ -3,7 +3,7 @@
  * 增删、移动行列时，注释里按坐标记的东西（底色）和按列记的东西（列宽）跟着挪。
  */
 
-import { type Align, type Calc, type CellColor, type ColType, cellFromSource, cellRef, colName, parseRange, parseRef, rangeRef, type Rect, ROW_MAX_H, ROW_MIN_H, type Table, type TableDensity, type TableMeta, type TableStyle, type VAlign } from "./table";
+import { type Align, type Calc, type CellColor, type ColType, cellFromSource, cellRef, colName, MAX_HEAD_ROWS, parseRange, parseRef, rangeRef, type Rect, ROW_MAX_H, ROW_MIN_H, type Table, type TableDensity, type TableMeta, type TableStyle, type VAlign } from "./table";
 import { fillSeries } from "./fill";
 import { formatNumber, joinTags, type NumFmt, readDate, reformatDate, reformatNumber, splitOuterMarks, splitTags, trimZeros, wrapOuterMarks, type Ymd } from "./coltype";
 import { evalFormula, type FxEmpty, type FxError, type FxNode, formatFx, formulaRefs, fxEmptyOf, fxErrorOf, nameOk, parseFormula, renameInFormula } from "./formula";
@@ -39,14 +39,14 @@ function cloneMeta(m: TableMeta): TableMeta {
 
 export const rowCount = (t: Table) => t.cells.length;
 
-/** 表头最多几行 */
-export const MAX_HEAD_ROWS = 3;
+/** 整表菜单「表头行数」快捷按钮上限（定义在 table.ts） */
+export { MAX_HEAD_ROWS };
 
 /** 表头占几行（注释里的 head，没写是 1；0 是没有表头，Markdown 的第一行也当普通的行）；至少留一行数据 */
 export function headRows(t: Table): number {
   const h = t.meta.head;
   if (h === 0) return 0;
-  return typeof h === "number" && h > 1 ? Math.max(1, Math.min(h, MAX_HEAD_ROWS, t.cells.length - 1)) : 1;
+  return typeof h === "number" && Number.isInteger(h) && h > 1 ? Math.max(1, Math.min(h, t.cells.length - 1)) : 1;
 }
 
 /** 不能动的第一行：有表头时第一行（Markdown 的表头行）前面不能插、不能挪走；没有表头时都能动 */
@@ -57,7 +57,7 @@ export function firstMovable(t: Table): number {
 /** 表头设成 h 行：要有足够的数据行，也不能有合并区域横跨表头和正文的分界线。0 是没有表头 */
 export function canSetHead(t: Table, h: number): boolean {
   if (h === 0) return true;
-  if (h < 1 || h > MAX_HEAD_ROWS || t.cells.length - h < 1) return false;
+  if (!Number.isInteger(h) || h < 1 || t.cells.length - h < 1) return false;
   return !merges(t).some((m) => m.r1 < h && m.r2 >= h);
 }
 
@@ -1586,7 +1586,8 @@ export function subTable(t: Table, rect: Rect): Table {
   };
   const meta: TableMeta = { ...cloneMeta(t.meta) };
   const oldHead = headRows(t);
-  const head = oldHead === 0 ? 0 : r1 < oldHead ? Math.max(1, oldHead - r1) : 1;
+  const subRows = r2 - r1 + 1;
+  const head = oldHead === 0 ? 0 : r1 < oldHead ? Math.max(1, Math.min(oldHead - r1, subRows - 1)) : 1;
   if (head !== 1) meta.head = head;
   else delete meta.head;
   meta.w = cols(t.meta.w) as TableMeta["w"];

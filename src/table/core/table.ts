@@ -60,6 +60,8 @@ export const CARD_MAX_W = 800;
 /** 行高的范围（像素） */
 export const ROW_MIN_H = 20;
 export const ROW_MAX_H = 2000;
+/** 整表菜单「表头行数」快捷按钮上限（0～5）；核心解析支持 0 或 ≥ 2 的任意整数 */
+export const MAX_HEAD_ROWS = 5;
 
 export interface TableMeta {
   /** 每列宽度（像素），null 是自动 */
@@ -98,7 +100,7 @@ export interface TableMeta {
    * 旧版本、没装插件时全部显示。卡片视图不看它（卡片用 cv）
    */
   hide?: (1 | null)[];
-  /** 表头行数（2、3）：Markdown 只认第一行是表头，往下几行也画成表头、一起吸顶，排序合计不算它们。不写就是 1 */
+  /** 表头行数（0 或 ≥ 2 的整数）：Markdown 只认第一行是表头，往下几行也画成表头、一起吸顶，排序合计不算它们。0 是没有表头；不写就是 1 */
   head?: number;
   /** 这张表自己的样式、行距（不写就跟着设置走） */
   style?: TableStyle;
@@ -290,7 +292,7 @@ function sanitizeMeta(raw: Record<string, unknown>): TableMeta {
   }
   if (raw.wide !== undefined && raw.wide !== 1) delete meta.wide;
   if (raw.fit !== undefined && raw.fit !== 1) delete meta.fit;
-  if (raw.head !== undefined && !(raw.head === 0 || raw.head === 2 || raw.head === 3)) delete meta.head;
+  if (raw.head !== undefined && !(raw.head === 0 || (typeof raw.head === "number" && Number.isInteger(raw.head) && raw.head >= 2))) delete meta.head;
   if (raw.calc !== undefined) {
     const calc = Array.isArray(raw.calc) ? raw.calc.map((x) => ((CALCS as readonly unknown[]).includes(x) ? (x as Calc) : null)) : [];
     if (calc.some(Boolean)) meta.calc = calc;
