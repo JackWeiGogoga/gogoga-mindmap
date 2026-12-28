@@ -213,6 +213,7 @@ import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, c
 import { maxHeading } from "./heading-limit";
 import { anchorOf, clampPopover, linkSegment, placeByAnchor, type PopRect } from "./note-popover-drag";
 import { NoteHoverController, type PopoverMode } from "./note-hover-core";
+import { bindNoteBodyInteractions } from "./note-link";
 
 export interface CanvasHost {
   /** 嵌入的图拿到焦点时，截下会和画布按键撞车的 Obsidian 全局热键交给 onKey；返回注销函数 */
@@ -19063,27 +19064,10 @@ export class MindMapCanvas {
 
   /** 备注正文里的双链、图片：弹窗和展开的卡片共用 */
   private wireNoteBody(body: HTMLElement): void {
-    // 备注里的图片太小，单击（或双击）就全屏看原图
-    body.addEventListener("click", (ev) => {
-      // 备注里的双链：MarkdownRenderer 只画出链接，点击要自己接（⌘/Ctrl 点在新标签页打开）
-      const link = (ev.target as HTMLElement).closest<HTMLAnchorElement>("a.internal-link");
-      if (link) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        this.openHostLink(link.dataset.href ?? link.getAttribute("href") ?? "", true, ev);
-        return;
-      }
-      const img = (ev.target as HTMLElement).closest("img");
-      if (!img) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      this.openLightbox(img);
-    });
-    // 悬停双链出预览（按住 ⌘/Ctrl 或开了页面预览设置时，Obsidian 自己判断）
-    body.addEventListener("mouseover", (ev) => {
-      const link = (ev.target as HTMLElement).closest<HTMLAnchorElement>("a.internal-link");
-      const href = link?.dataset.href ?? link?.getAttribute("href");
-      if (link && href) this.opts.host?.hoverLink?.(ev, href, link);
+    bindNoteBodyInteractions(body, {
+      openLink: (href, ev) => this.openHostLink(href, true, ev),
+      openLightbox: (img) => this.openLightbox(img),
+      hoverLink: (ev, href, link) => this.opts.host?.hoverLink?.(ev, href, link),
     });
   }
 

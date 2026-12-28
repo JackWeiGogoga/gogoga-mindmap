@@ -98,6 +98,7 @@ import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { noteTagsExtension } from "./note-tags";
 import { GUIDE_FILES } from "./guide";
+import { runOpenLinkIfNonEmpty } from "./note-link";
 import { noteMarkersExtension } from "./note-markers";
 import { markerWrapGuard } from "./note-markers-core";
 import { isTableCellEditor, noteFormatBarExtension } from "./note-format-bar";
@@ -4076,21 +4077,23 @@ export default class MindMapPlugin extends Plugin {
       confirm: (message, ok) => confirmBox(this.app, message, ok, t("customTheme.cancel")),
       listTags: () => Object.keys((this.app.metadataCache as unknown as { getTags?: () => Record<string, number> }).getTags?.() ?? {}).map((x) => x.replace(/^#/, "")),
       openLink: (href, internal, ev) => {
-        if (!internal) {
-          window.open(href, "_blank");
-          return;
-        }
-        // ⌘ 点新标签页、⌘⌥ 点右侧分屏……照 Obsidian 的习惯；不按修饰键时按设置
-        const mod = Keymap.isModEvent(ev);
-        const sp = sourcePath();
-        if (!mod && this.revealInOpenPdf(href, sp)) return;
-        if (!mod && this.settings.linkReuseOpen && this.revealInOpenLeaf(href, sp)) return;
-        void (async () => {
-          // 链到还不存在的笔记：按设置「从脑图新建的笔记放在」先建好，再照常打开
-          await this.ensureLinkTarget(href, sp);
-          if (mod === "split" || (!mod && this.settings.linkOpen === "split")) await this.openInLinkSplit(href, sp);
-          else await this.app.workspace.openLinkText(href, sp, mod || (this.settings.linkOpen === "tab" ? "tab" : false));
-        })();
+        runOpenLinkIfNonEmpty(href, (target) => {
+          if (!internal) {
+            window.open(target, "_blank");
+            return;
+          }
+          // ⌘ 点新标签页、⌘⌥ 点右侧分屏……照 Obsidian 的习惯；不按修饰键时按设置
+          const mod = Keymap.isModEvent(ev);
+          const sp = sourcePath();
+          if (!mod && this.revealInOpenPdf(target, sp)) return;
+          if (!mod && this.settings.linkReuseOpen && this.revealInOpenLeaf(target, sp)) return;
+          void (async () => {
+            // 链到还不存在的笔记：按设置「从脑图新建的笔记放在」先建好，再照常打开
+            await this.ensureLinkTarget(target, sp);
+            if (mod === "split" || (!mod && this.settings.linkOpen === "split")) await this.openInLinkSplit(target, sp);
+            else await this.app.workspace.openLinkText(target, sp, mod || (this.settings.linkOpen === "tab" ? "tab" : false));
+          })();
+        });
       },
       linkContextMenu: (ev, linktext, extra) => {
         const menu = new Menu();
