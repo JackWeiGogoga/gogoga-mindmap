@@ -13,8 +13,9 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { toggleSpace } from "../../src/canvas";
+import { MindMapCanvas, toggleSpace } from "../../src/canvas";
 import { sideBranchZone } from "../../src/drop-slot";
+import { getLocale, setLocale, t } from "../../src/i18n";
 import {
   allSpines,
   Bounds,
@@ -31,10 +32,13 @@ import {
 import { outerBox } from "../../src/layout-panels";
 import { parseMarkdown, serializeMarkdown } from "../../src/markdown";
 import {
+  applyBranchSide,
   clearFloat,
   cloneTree,
   groupLimits,
+  insertIndexForSide,
   insertParents,
+  MindDoc,
   MindNode,
   walk,
 } from "../../src/model";
@@ -260,21 +264,27 @@ test("纵横包围盒：随机树在 logic-right / logic-left / mindmap 下无�
   }
 });
 
-test("混合结构：org-down 内嵌 logic-right 启用上下分支；up 内嵌 org-down 退化", () => {
+test("混合结构：org-down 内嵌 logic-right 禁用反向 up（保留标记），下与深层均可用；up 内嵌 org-down 退化", () => {
   const src = [
     "# 根",
     "- 逻辑块 %%layout=logic-right%%",
     "\t- 上 %%up%%",
     "\t- 下 %%down%%",
     "\t- 主",
+    "\t\t- 主上 %%up%%",
+    "\t\t- 主下 %%down%%",
     "- 上枝 %%up%%",
     "\t- 向下退化 %%layout=org-down%%",
     "\t\t- 子",
   ].join("\n") + "\n";
   const d1 = parseMarkdown(src);
   const rOrg = layoutMap(d1.root, measure, { ...DEFAULT_LAYOUT, structure: "org-down" });
-  assert.equal(rOrg.placed.get(findNode(d1.root, "上").id)!.side, "up");
+  const revUp = findNode(d1.root, "上");
+  assert.equal(revUp.side, "up", "反向 up 标记保留不丢");
+  assert.equal(rOrg.placed.get(revUp.id)!.side, "right", "org-down 内逻辑块直接反向 up 忽略并按主方向排");
   assert.equal(rOrg.placed.get(findNode(d1.root, "下").id)!.side, "down");
+  assert.equal(rOrg.placed.get(findNode(d1.root, "主上").id)!.side, "up");
+  assert.equal(rOrg.placed.get(findNode(d1.root, "主下").id)!.side, "down");
   assertNoOverlap(rOrg, "org-down-with-logic-right");
 
   const rLr = layoutMap(d1.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
@@ -1036,4 +1046,450 @@ test("a/b 带 callout / note / noteCard / box / summary-topic 共存：主线水
   assertNoOverlap(sumRes, "summary-topic-spine");
   assertHorizontalEdge(sumRes.placed.get(findNode(sumDoc.root, "a").id)!, sumRes.placed.get(findNode(sumDoc.root, "b").id)!, "sum-a-b");
   assertHorizontalEdge(sumRes.placed.get(findNode(sumDoc.root, "b").id)!, sumRes.placed.get(findNode(sumDoc.root, "e").id)!, "sum-b-e");
+});
+
+// ==================== D1–D5 专项单元测试 ====================
+
+interface CanvasHarness {
+  canvas: MindMapCanvas;
+  doc: MindDoc;
+  notices: string[];
+  getRendered: () => number;
+  getNotified: () => number;
+  setLayout: () => LayoutResult;
+  primary: () => MindNode | null;
+}
+
+function makeCanvasHarness(src: string, structure: Structure = "logic-right"): CanvasHarness {
+  const doc = parseMarkdown(src, { fallbackTitle: "测试" });
+  const canvas = Object.create(MindMapCanvas.prototype) as MindMapCanvas;
+  const notices: string[] = [];
+  let rendered = 0;
+  let notified = 0;
+  let layout = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure });
+  const selected = new Set<MindNode>();
+  let primary: MindNode | null = null;
+  const nodeById = new Map<string, MindNode>();
+  walk(doc.root, (n) => nodeById.set(n.id, n));
+  const setLayout = () => {
+    nodeById.clear();
+    walk(doc.root, (n) => nodeById.set(n.id, n));
+    layout = layoutMap(doc.root, measure, { ...DEFAULT_LAYOUT, structure });
+    (canvas as unknown as { layout: LayoutResult }).layout = layout;
+    return layout;
+  };
+  Object.assign(canvas, {
+    doc,
+    focusRoot: null,
+    editing: null,
+    drag: null,
+    promoted: [],
+    selected,
+    primary,
+    nodeById,
+    layout,
+    sidesWere: new Map(),
+    opts: {
+      editable: true,
+      structure,
+      host: {
+        notice: (msg: string) => notices.push(msg),
+      },
+    },
+    render: () => {
+      rendered++;
+      setLayout();
+    },
+    notify: () => {
+      notified++;
+    },
+    select: (n: MindNode | null, mode?: "add") => {
+      if (mode === "add" && n) {
+        selected.add(n);
+        primary = n;
+      } else {
+        selected.clear();
+        if (n) selected.add(n);
+        primary = n;
+      }
+      (canvas as unknown as { primary: MindNode | null }).primary = primary;
+    },
+    setPrimary: (n: MindNode | null) => {
+      primary = n;
+      (canvas as unknown as { primary: MindNode | null }).primary = primary;
+    },
+    startEdit: () => {},
+    followSelection: () => {},
+    ensureVisible: () => {},
+  });
+  return {
+    canvas,
+    doc,
+    notices,
+    getRendered: () => rendered,
+    getNotified: () => notified,
+    setLayout,
+    primary: () => primary,
+  };
+}
+
+const segHitsBox = (x1: number, y1: number, x2: number, y2: number, b: Bounds): boolean => {
+  // 垂直或水平线段与矩形内部相交检测
+  if (Math.abs(x1 - x2) < 1e-3) {
+    const x = x1;
+    const minY = Math.min(y1, y2);
+    const maxY = Math.max(y1, y2);
+    return x > b.x + 0.5 && x < b.x + b.w - 0.5 && maxY > b.y + 0.5 && minY < b.y + b.h - 0.5;
+  }
+  const minX = Math.min(x1, x2);
+  const maxX = Math.max(x1, x2);
+  return y1 > b.y + 0.5 && y1 < b.y + b.h - 0.5 && maxX > b.x + 0.5 && minX < b.x + b.w - 0.5;
+};
+
+test("D1：up/down 配水平自有结构保留反向标记但忽略排版、无穿线，菜单/拖放/命令一致拦截", () => {
+  const prevLocale = getLocale();
+  setLocale("zh");
+  try {
+    const cases: { dir: "up" | "down"; own: "logic-left" | "logic-right"; forbid: "up" | "down"; mainSide: "left" | "right" }[] = [
+      { dir: "up", own: "logic-left", forbid: "down", mainSide: "left" },
+      { dir: "up", own: "logic-right", forbid: "down", mainSide: "right" },
+      { dir: "down", own: "logic-left", forbid: "up", mainSide: "left" },
+      { dir: "down", own: "logic-right", forbid: "up", mainSide: "right" },
+    ];
+    for (const c of cases) {
+      const src = [
+        "# 根",
+        "- 父",
+        `\t- 组合 %%${c.dir} layout=${c.own}%%`,
+        `\t\t- 反向 %%${c.forbid}%%`,
+        `\t\t- 同向 %%${c.dir}%%`,
+        "\t\t- 主子",
+        "\t- 兄弟",
+      ].join("\n") + "\n";
+      const h = makeCanvasHarness(src, "logic-right");
+      const res = h.setLayout();
+      assertNoOverlap(res, `d1-${c.dir}-${c.own}`);
+      const parent = res.placed.get(findNode(h.doc.root, "父").id)!;
+      const comboNode = findNode(h.doc.root, "组合");
+      const combo = res.placed.get(comboNode.id)!;
+      const revNode = findNode(h.doc.root, "反向");
+      const rev = res.placed.get(revNode.id)!;
+      const same = res.placed.get(findNode(h.doc.root, "同向").id)!;
+      const main = res.placed.get(findNode(h.doc.root, "主子").id)!;
+      assert.equal(revNode.side, c.forbid, "Markdown 中的反向 side 标记必须原样保留");
+      assert.equal(rev.side, c.mainSide, `${c.dir}+${c.own} 忽略反向 ${c.forbid}，按主方向 ${c.mainSide} 排`);
+      assert.equal(same.side, c.dir, `${c.dir}+${c.own} 允许同向 ${c.dir}`);
+      assert.equal(main.side, c.mainSide);
+      const edge = edgeGeometry(parent, combo);
+      assert.ok(!segHitsBox(edge.x1, edge.y1, edge.x2, edge.y2, rev), `${c.dir}+${c.own} 父子连线不能穿透反向子节点`);
+      assert.equal(serializeMarkdown(h.doc), src, "序列化保留反向标记");
+
+      // 右键菜单仅禁用反向项并带原因说明
+      const entry = (h.canvas as unknown as {
+        branchSideEntry: (n: MindNode) => { submenu?: { title: string; disabled?: boolean; why?: string }[] };
+      }).branchSideEntry(findNode(h.doc.root, "主子"));
+      const upItem = entry.submenu?.find((it) => it.title === t("menu.branchSideUp"));
+      const downItem = entry.submenu?.find((it) => it.title === t("menu.branchSideDown"));
+      assert.equal(c.forbid === "up" ? upItem?.disabled : downItem?.disabled, true);
+      assert.equal(c.forbid === "up" ? upItem?.why : downItem?.why, t("why.branchSideAgainstParent"));
+      assert.ok(!(c.forbid === "up" ? downItem?.disabled : upItem?.disabled));
+
+      // 内部热区和外部 0-20px 热区都拒绝反向放置
+      const findDrop = (h.canvas as unknown as {
+        findDropTarget: (wx: number, wy: number, exclude: Set<MindNode>) => { parent: MindNode; side?: string } | null;
+      }).findDropTarget.bind(h.canvas);
+      const sib = findNode(h.doc.root, "兄弟");
+      const cx = combo.x + combo.w / 2;
+      const innerY = c.forbid === "down" ? combo.y + combo.h - 2 : combo.y + 2;
+      const outerY = c.forbid === "down" ? combo.y + combo.h + 10 : combo.y - 10;
+      const tInner = findDrop(cx, innerY, new Set([sib]));
+      const tOuter = findDrop(cx, outerY, new Set([sib]));
+      assert.notEqual(tInner?.side, c.forbid, "内部热区拒绝反向放置");
+      assert.notEqual(tOuter?.side, c.forbid, "外部 0-20px 热区拒绝反向放置");
+
+      // setBranchSide 与命令 add-child-up/down 同样拦截并提示
+      h.notices.length = 0;
+      h.canvas.setBranchSide(c.forbid, [findNode(h.doc.root, "主子")], true);
+      assert.equal(findNode(h.doc.root, "主子").side, undefined);
+      assert.equal(h.notices.at(-1), t("why.branchSideAgainstParent"));
+
+      h.notices.length = 0;
+      h.canvas.select(comboNode);
+      h.canvas.runNodeCommand(c.forbid === "down" ? "add-child-down" : "add-child-up");
+      assert.equal(comboNode.children.length, 3, "反向命令不创建子节点");
+      assert.equal(h.notices.at(-1), t("why.branchSideAgainstParent"));
+    }
+
+    // 嵌套 up -> u1 %%layout=logic-right%% 同样禁止反向 down
+    const nestedSrc = [
+      "# 根",
+      "- u %%up%%",
+      "\t- u1 %%layout=logic-right%%",
+      "\t\t- bad %%down%%",
+      "\t\t- ok",
+    ].join("\n") + "\n";
+    const nestedDoc = parseMarkdown(nestedSrc);
+    const nestedRes = layoutMap(nestedDoc.root, measure, { ...DEFAULT_LAYOUT, structure: "logic-right" });
+    assert.equal(findNode(nestedDoc.root, "bad").side, "down");
+    assert.equal(nestedRes.placed.get(findNode(nestedDoc.root, "bad").id)!.side, "right");
+    assertNoOverlap(nestedRes, "d1-nested-up-own-logic-right");
+  } finally {
+    setLocale(prevLocale);
+  }
+});
+
+test("D2：applyBranchSide 收缩/清理外框与概要（含 summary-topic）、保持同向连续、单次 notify 原子撤销", () => {
+  // 1. 移出起始节点：box=3 与 summary-topic=3 自动收缩并移交到第二个节点（保留标题与 anchor）
+  const src = [
+    "# 根",
+    "- 父",
+    '\t- 甲 %%box=3 "框" id=_box1%%',
+    "\t- 乙",
+    "\t- 丙",
+    "\t- 概题 %%summary-topic=3%%",
+    "\t\t- 概子",
+  ].join("\n") + "\n";
+  const h = makeCanvasHarness(src, "logic-right");
+  const beforeMd = serializeMarkdown(h.doc);
+  const parent = findNode(h.doc.root, "父");
+  const a = findNode(h.doc.root, "甲");
+  const b = findNode(h.doc.root, "乙");
+  const topic = a.summary!.topic!;
+
+  h.canvas.setBranchSide("up", [a]);
+  assert.equal(h.getNotified(), 1, "改向 + 重排 + 收缩外框概要仅触发一次 notify（单次撤销）");
+  assert.deepEqual(parent.children.map((n) => n.text), ["甲", "乙", "丙"]);
+  assert.equal(a.side, "up");
+  assert.equal(a.box, undefined);
+  assert.equal(a.summary, undefined);
+  assert.equal(b.box?.span, 2);
+  assert.equal(b.box?.title, "框");
+  assert.equal(b.box?.anchor, "_box1");
+  assert.equal(b.summary?.span, 2);
+  assert.equal(b.summary?.topic, topic);
+  assert.equal(topic.topicOf, b);
+
+  // 序列化再解析无重复、无覆盖
+  const round = parseMarkdown(serializeMarkdown(h.doc));
+  const rParent = findNode(round.root, "父");
+  assert.equal(rParent.children.filter((n) => n.box).length, 1);
+  assert.equal(rParent.children.filter((n) => n.summary).length, 1);
+  assert.equal(rParent.children[1].summary?.topic?.text, "概题");
+  assert.notEqual(serializeMarkdown(h.doc), beforeMd);
+
+  // 2. 移出中间节点：剩余两节点自动连续并保持 span=2；移出末尾节点：span=2
+  const midDoc = parseMarkdown("# 根\n- 父\n\t- 甲 %%box=3%%\n\t- 乙\n\t- 丙\n");
+  const mp = findNode(midDoc.root, "父");
+  applyBranchSide(mp, [mp.children[1]], "up");
+  assert.deepEqual(mp.children.map((n) => n.text), ["乙", "甲", "丙"]);
+  assert.equal(mp.children[1].box?.span, 2);
+  assert.equal(mp.children[0].box, undefined);
+
+  const endDoc = parseMarkdown("# 根\n- 父\n\t- 甲 %%box=3%%\n\t- 乙\n\t- 丙\n");
+  const ep = findNode(endDoc.root, "父");
+  applyBranchSide(ep, [ep.children[2]], "down");
+  assert.deepEqual(ep.children.map((n) => n.text), ["甲", "乙", "丙"]);
+  assert.equal(ep.children[0].box?.span, 2);
+  assert.equal(ep.children[2].box, undefined);
+
+  // 3. 整组一起改向：保留外框与概要在新方向组里
+  const allDoc = parseMarkdown("# 根\n- 父\n\t- 甲 %%box=2%%\n\t- 乙\n\t- 丙\n");
+  const ap = findNode(allDoc.root, "父");
+  applyBranchSide(ap, [ap.children[0], ap.children[1]], "up");
+  assert.deepEqual(ap.children.map((n) => n.text), ["甲", "乙", "丙"]);
+  assert.equal(ap.children[0].side, "up");
+  assert.equal(ap.children[1].side, "up");
+  assert.equal(ap.children[0].box?.span, 2);
+
+  // 4. 分组连续性：保持各组内相对顺序、列表在标题前、自由主题在最后
+  const mixDoc = parseMarkdown("# 根\n\n- 列1\n- 列2\n- 列3\n- 列4\n- 自由 %%float x=200 y=0%%\n\n## 标1\n## 标2\n");
+  const root = mixDoc.root;
+  applyBranchSide(root, [findNode(root, "列1"), findNode(root, "列3")], "up");
+  applyBranchSide(root, [findNode(root, "列2")], "down");
+  applyBranchSide(root, [findNode(root, "标2")], "up");
+  assert.deepEqual(
+    root.children.map((n) => n.text),
+    ["列1", "列3", "列4", "列2", "标2", "标1", "自由"],
+  );
+
+  // 5. insertIndexForSide：新加 up/down 子节点直接进入对应连续组
+  const insDoc = parseMarkdown("# 根\n- 父\n\t- 上1 %%up%%\n\t- 主1\n\t- 下1 %%down%%\n");
+  const ip = findNode(insDoc.root, "父");
+  assert.equal(insertIndexForSide(ip, "up", "list"), 1);
+  assert.equal(insertIndexForSide(ip, "down", "list"), 3);
+  const emptyDoc = parseMarkdown("# 根\n- 父\n\t- 主1\n\t- 主2\n");
+  assert.equal(insertIndexForSide(findNode(emptyDoc.root, "父"), "up", "list"), 0);
+  assert.equal(insertIndexForSide(findNode(emptyDoc.root, "父"), "down", "list"), 2);
+});
+
+test("D3：navigate() 在四种组合（up/down × logic-left/logic-right）方向键正确", () => {
+  const combos: {
+    dir: "up" | "down";
+    own: "logic-left" | "logic-right";
+    intoKey: "ArrowLeft" | "ArrowRight";
+    sibKey: "ArrowLeft" | "ArrowRight";
+    backKey: "ArrowUp" | "ArrowDown";
+    sameSideKey: "ArrowUp" | "ArrowDown";
+  }[] = [
+    { dir: "up", own: "logic-right", intoKey: "ArrowRight", sibKey: "ArrowLeft", backKey: "ArrowDown", sameSideKey: "ArrowUp" },
+    { dir: "up", own: "logic-left", intoKey: "ArrowLeft", sibKey: "ArrowRight", backKey: "ArrowDown", sameSideKey: "ArrowUp" },
+    { dir: "down", own: "logic-right", intoKey: "ArrowRight", sibKey: "ArrowLeft", backKey: "ArrowUp", sameSideKey: "ArrowDown" },
+    { dir: "down", own: "logic-left", intoKey: "ArrowLeft", sibKey: "ArrowRight", backKey: "ArrowUp", sameSideKey: "ArrowDown" },
+  ];
+  for (const c of combos) {
+    // 1) 同时有水平子节点和同向子节点
+    const src = [
+      "# 根",
+      "- 父",
+      `\t- 邻 %%${c.dir}%%`,
+      `\t- 组合 %%${c.dir} layout=${c.own}%%`,
+      `\t\t- 同向子 %%${c.dir}%%`,
+      "\t\t- 水平子",
+    ].join("\n") + "\n";
+    const h = makeCanvasHarness(src, "logic-right");
+    const nav = (h.canvas as unknown as { navigate: (n: MindNode, k: string) => void }).navigate.bind(h.canvas);
+    const parent = findNode(h.doc.root, "父");
+    const combo = findNode(h.doc.root, "组合");
+    const horiz = findNode(h.doc.root, "水平子");
+    const sameKid = findNode(h.doc.root, "同向子");
+
+    nav(combo, c.intoKey);
+    assert.equal(h.primary(), horiz, `${c.dir}+${c.own} 按 ${c.intoKey} 进水平子`);
+    nav(horiz, c.sibKey);
+    assert.equal(h.primary(), combo, `${c.dir}+${c.own} 水平子按 ${c.sibKey} 回组合`);
+    nav(combo, c.sameSideKey);
+    assert.equal(h.primary(), sameKid, `${c.dir}+${c.own} 按 ${c.sameSideKey} 进同向子`);
+    nav(sameKid, c.backKey);
+    assert.equal(h.primary(), combo);
+    nav(combo, c.backKey);
+    assert.equal(h.primary(), parent, `${c.dir}+${c.own} 按 ${c.backKey} 回父节点`);
+
+    // 2) 无同向子节点时，按纵键不会误进水平子节点
+    const onlyHorizSrc = [
+      "# 根",
+      "- 父",
+      `\t- 组合 %%${c.dir} layout=${c.own}%%`,
+      "\t\t- 水平子",
+    ].join("\n") + "\n";
+    const h2 = makeCanvasHarness(onlyHorizSrc, "logic-right");
+    const nav2 = (h2.canvas as unknown as { navigate: (n: MindNode, k: string) => void }).navigate.bind(h2.canvas);
+    const combo2 = findNode(h2.doc.root, "组合");
+    h2.canvas.select(combo2);
+    nav2(combo2, c.sameSideKey);
+    assert.equal(h2.primary(), combo2, `${c.dir}+${c.own} 无同向子时按 ${c.sameSideKey} 不误进水平子`);
+    nav2(combo2, c.intoKey);
+    assert.equal(h2.primary()?.text, "水平子");
+  }
+});
+
+test("D4：sibIndex 跳过异向兄弟；indent/outdent 与多选 moveSelection 清理无效 side", () => {
+  // sibIndex
+  const src = "# 根\n- 父\n\t- 上1 %%up%%\n\t- 主1\n\t- 上2 %%up%%\n\t- 主2\n\t- 下1 %%down%%\n";
+  const h = makeCanvasHarness(src, "logic-right");
+  const sibIndex = (h.canvas as unknown as { sibIndex: (n: MindNode, dir: number) => number }).sibIndex.bind(h.canvas);
+  assert.equal(sibIndex(findNode(h.doc.root, "上1"), 1), 2, "上1 跳过 主1 找到 上2");
+  assert.equal(sibIndex(findNode(h.doc.root, "上2"), -1), 0, "上2 跳过 主1 找到 上1");
+  assert.equal(sibIndex(findNode(h.doc.root, "上2"), 1), -1, "上2 到同向组末尾返回 -1");
+  assert.equal(sibIndex(findNode(h.doc.root, "主1"), 1), 3, "主1 跳过 上2 找到 主2");
+  assert.equal(sibIndex(findNode(h.doc.root, "主2"), -1), 1, "主2 跳过 上2 找到 主1");
+  assert.equal(sibIndex(findNode(h.doc.root, "下1"), -1), -1, "单个下1 无同向兄弟");
+
+  // indentNode：移入 up 兄弟、反向禁止兄弟、org-down 兄弟都清理 side
+  const indSrc = [
+    "# 根",
+    "- 父",
+    "\t- 上1 %%up%%",
+    "\t- 上2 %%up%%",
+    "\t- 上左 %%up layout=logic-left%%",
+    "\t- 下项 %%down%%",
+    "\t- 组织 %%layout=org-down%%",
+    "\t- 又下 %%down%%",
+  ].join("\n") + "\n";
+  const hi = makeCanvasHarness(indSrc, "logic-right");
+  const up2 = findNode(hi.doc.root, "上2");
+  const down1 = findNode(hi.doc.root, "下项");
+  const down2 = findNode(hi.doc.root, "又下");
+  hi.canvas.indentNode(up2);
+  assert.equal(up2.side, undefined, "移入 up 分支内部清除 up");
+  hi.canvas.indentNode(down1);
+  assert.equal(down1.side, undefined, "移入 up+logic-left 清除反向 down");
+  hi.canvas.indentNode(down2);
+  assert.equal(down2.side, undefined, "移入 org-down 清除 down");
+
+  // outdentNode：升到 mindmap 根清除 up；升到 logic-right 外层保留 up
+  const mmOut = makeCanvasHarness("# 中心\n- 右枝\n\t- 枝上 %%up%%\n", "mindmap");
+  const branchUp = findNode(mmOut.doc.root, "枝上");
+  mmOut.canvas.outdentNode(branchUp);
+  assert.equal(branchUp.parent, mmOut.doc.root);
+  assert.equal(branchUp.side, undefined, "升到 mindmap 根后清除 up");
+
+  const lrOut = makeCanvasHarness("# 根\n- 外层\n\t- 内层\n\t\t- 内上 %%up%%\n", "logic-right");
+  const innerUp = findNode(lrOut.doc.root, "内上");
+  lrOut.canvas.outdentNode(innerUp);
+  assert.equal(innerUp.parent?.text, "外层");
+  assert.equal(innerUp.side, "up", "升到合法水平父级保留 up");
+
+  // 多选 moveSelection(indent) 同样清理无效 side
+  const multi = makeCanvasHarness("# 根\n- 组织 %%layout=org-down%%\n- 上A %%up%%\n- 上B %%up%%\n", "logic-right");
+  const upA = findNode(multi.doc.root, "上A");
+  const upB = findNode(multi.doc.root, "上B");
+  multi.canvas.select(upA);
+  multi.canvas.select(upB, "add");
+  (multi.canvas as unknown as { moveSelection: (op: "indent") => void }).moveSelection("indent");
+  assert.equal(upA.side, undefined);
+  assert.equal(upB.side, undefined);
+});
+
+test("D5：5 个命令守卫与父节点自有结构互斥提示（中英文区分）", () => {
+  const prevLocale = getLocale();
+  try {
+    for (const lang of ["zh", "en"] as const) {
+      setLocale(lang);
+      // mindmap 右枝下父节点设了 layout=org-up -> 明确提示先改回跟随上级
+      const h = makeCanvasHarness("# 中心\n- 右枝\n\t- 父组织 %%layout=org-up%%\n\t\t- 子项\n\t- 正常\n", "mindmap");
+      const orgParent = findNode(h.doc.root, "父组织");
+      const child = findNode(h.doc.root, "子项");
+      const blocked = (h.canvas as unknown as { branchSideBlocked: (n: MindNode) => string | null }).branchSideBlocked(child);
+      assert.equal(blocked, t("why.branchSideParentLayout"));
+
+      h.notices.length = 0;
+      h.canvas.select(orgParent);
+      h.canvas.runNodeCommand("add-child-up");
+      assert.equal(orgParent.children.length, 1);
+      assert.equal(h.notices.at(-1), t("why.branchSideParentLayout"));
+
+      // 整图 org-down -> 保持通用结构提示
+      const ho = makeCanvasHarness("# 中心\n- 子\n\t- 孙\n", "org-down");
+      const grand = findNode(ho.doc.root, "孙");
+      const blockedOrg = (ho.canvas as unknown as { branchSideBlocked: (n: MindNode) => string | null }).branchSideBlocked(grand);
+      assert.equal(blockedOrg, t("why.branchSideStructure"));
+    }
+
+    // 正常水平结构下执行全部 5 个命令
+    setLocale("zh");
+    const h = makeCanvasHarness("# 根\n- 父\n\t- 主1\n", "logic-right");
+    const parent = findNode(h.doc.root, "父");
+    const m1 = findNode(h.doc.root, "主1");
+    h.canvas.select(m1);
+    h.canvas.runNodeCommand("branch-side-up");
+    assert.equal(m1.side, "up");
+    h.canvas.runNodeCommand("branch-side-down");
+    assert.equal(m1.side, "down");
+    h.canvas.runNodeCommand("branch-side-main");
+    assert.equal(m1.side, undefined);
+
+    h.canvas.select(parent);
+    h.canvas.runNodeCommand("add-child-up");
+    const newUp = h.primary()!;
+    assert.equal(newUp.side, "up");
+    assert.equal(parent.children[0], newUp, "add-child-up 插入在主方向之前");
+
+    h.canvas.select(parent);
+    h.canvas.runNodeCommand("add-child-down");
+    const newDown = h.primary()!;
+    assert.equal(newDown.side, "down");
+    assert.equal(parent.children.at(-1), newDown, "add-child-down 插入在主方向之后");
+  } finally {
+    setLocale(prevLocale);
+  }
 });

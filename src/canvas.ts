@@ -37,10 +37,13 @@ import {
   addChild,
   addSibling,
   addRootSibling,
+  applyBranchSide,
   attachSubtree,
   createNode,
   findByPath,
+  insertIndexForSide,
   isAncestor,
+  kindForNewChild,
   MindDoc,
   MindNode,
   moveNode,
@@ -638,6 +641,11 @@ export interface PopoverSize {
 export type NodeCommand =
   | "add-child"
   | "add-sibling"
+  | "add-child-up"
+  | "add-child-down"
+  | "branch-side-up"
+  | "branch-side-down"
+  | "branch-side-main"
   | "insert-before"
   | "insert-parent"
   | "edit"
@@ -8895,14 +8903,14 @@ export class MindMapCanvas {
   }
 
   /** 这个父节点是否允许挂上下分支（up / down）：与 layout.ts 的 sideBranchesOn 一致 */
-  private supportsSideBranches(parent: MindNode): boolean {
+  private supportsSideBranches(parent: MindNode, ignoreSelfOwn = false): boolean {
     const base = this.focusRoot ?? this.doc?.root;
     if (!base) return false;
     const chain: MindNode[] = [];
     let root: MindNode | null = null;
     let struct: Structure = this.opts.structure;
     for (let a: MindNode | null = parent; a; a = a.parent) {
-      if (this.isStructureRoot(a)) {
+      if (this.isStructureRoot(a) && !(ignoreSelfOwn && a === parent && a !== base)) {
         root = a;
         const float = this.isFloating(a);
         const left = float ? this.baseStructure() === "mindmap" && (a.float?.x ?? 0) < 0 : this.layout?.placed.get(a.id)?.side === "left";
@@ -8923,14 +8931,51 @@ export class MindMapCanvas {
     for (const cur of chain) {
       if (isSummaryTopic(cur)) return false;
       if (cur.parent === root && struct === "mindmap") continue;
+      if (cur.parent === root && (cur.side === "up" || cur.side === "down") && this.forbiddenSideBranch(root) === cur.side) continue;
       if (cur.side === "up" || cur.side === "down") return false;
     }
     return true;
   }
 
+  /** 带水平自有结构的上下/垂直分支根节点禁止再挂朝向父节点的反向分支，以免连线穿透子节点 */
+  private forbiddenSideBranch(parent: MindNode): "up" | "down" | null {
+    const base = this.focusRoot ?? this.doc?.root;
+    if (!base || parent === base || !parent.parent || this.isFloating(parent) || isSummaryTopic(parent)) return null;
+    if (!this.isStructureRoot(parent) || !this.supportsSideBranches(parent)) return null;
+    const pStruct = this.kidsStructure(parent.parent);
+    if (pStruct === "org-up") return "down";
+    if (pStruct === "org-down") return "up";
+    if (
+      (parent.side === "up" || parent.side === "down") &&
+      this.supportsSideBranches(parent.parent) &&
+      this.forbiddenSideBranch(parent.parent) !== parent.side
+    ) {
+      return parent.side === "up" ? "down" : "up";
+    }
+    return null;
+  }
+
+  private acceptsBranchSide(parent: MindNode, side: NodeSide | undefined): boolean {
+    if (side !== "up" && side !== "down") return true;
+    return this.supportsSideBranches(parent) && this.forbiddenSideBranch(parent) !== side;
+  }
+
+  /** 父节点本身设了非水平自有结构导致不能挂上下分支（改回「跟随上级」即可恢复） */
+  private parentOwnLayoutBlocksSide(parent: MindNode): boolean {
+    const base = this.focusRoot ?? this.doc?.root;
+    if (!base || parent === base || this.isFloating(parent) || isSummaryTopic(parent)) return false;
+    if (!ownLayout(parent) || this.branchLayoutBlocked(parent)) return false;
+    return this.supportsSideBranches(parent, true);
+  }
+
+  private branchSideParentBlocked(parent: MindNode): string {
+    return this.parentOwnLayoutBlocksSide(parent) ? t("why.branchSideParentLayout") : t("why.branchSideStructure");
+  }
+
   private sideGroupOf(n: MindNode): "up" | "down" | "main" {
     if (!n.parent || this.isFloating(n) || isSummaryTopic(n) || !this.supportsSideBranches(n.parent)) return "main";
-    return n.side === "up" || n.side === "down" ? n.side : "main";
+    if (n.side !== "up" && n.side !== "down") return "main";
+    return this.forbiddenSideBranch(n.parent) === n.side ? "main" : n.side;
   }
 
   private selectionSpansSideGroups(nodes: Iterable<MindNode>): boolean {
@@ -8948,7 +8993,9 @@ export class MindMapCanvas {
   /** 紧挨着 sel 新加的兄弟 made：和 sel 在同一边 */
   private followSide(made: MindNode, sel: MindNode): void {
     const side = sel.parent && this.isBothMain(sel.parent) ? this.sideOfKid(sel) : sel.side;
-    if (side && made.parent) this.putOnSide(made, made.parent, side);
+    if (!side || !made.parent) return;
+    if ((side === "up" || side === "down") && !this.acceptsBranchSide(made.parent, side)) return;
+    this.putOnSide(made, made.parent, side);
   }
 
   /** 子节点分左右两列的根：左右分布的图的根，设成左右分布的自由主题，或者纵向时间轴（左右两侧）的主主题 */
@@ -8972,7 +9019,7 @@ export class MindMapCanvas {
     let sideDir: "org-up" | "org-down" | null = null;
     for (let a: MindNode | null = node; a; a = a.parent) {
       if (!this.isStructureRoot(a)) {
-        if (!sideDir && a.parent && !this.isFloating(a) && !isSummaryTopic(a) && (a.side === "up" || a.side === "down") && this.supportsSideBranches(a.parent)) {
+        if (!sideDir && a.parent && !this.isFloating(a) && !isSummaryTopic(a) && (a.side === "up" || a.side === "down") && this.supportsSideBranches(a.parent) && this.forbiddenSideBranch(a.parent) !== a.side) {
           sideDir = a.side === "up" ? "org-up" : "org-down";
         }
         continue;
@@ -9082,7 +9129,24 @@ export class MindMapCanvas {
     if (!node.parent || node === base) return t("why.branchSideRoot");
     if (this.isFloating(node)) return t("why.branchSideFloat");
     if (isSummaryTopic(node)) return t("why.branchSideTopic");
-    if (!this.supportsSideBranches(node.parent)) return t("why.branchSideStructure");
+    if (!this.supportsSideBranches(node.parent)) return this.branchSideParentBlocked(node.parent);
+    return null;
+  }
+
+  private branchSideTargetsBlocked(targets: readonly MindNode[], side: "up" | "down" | undefined): string | null {
+    if (!targets.length) return null;
+    if (targets.length === 1) {
+      const w = this.branchSideBlocked(targets[0]);
+      if (w) return w;
+    } else {
+      const parents = new Set(targets.map((n) => n.parent));
+      if (parents.size > 1) return t("why.branchSideMixed");
+      const blocked = targets.map((n) => this.branchSideBlocked(n)).find((w): w is string => !!w);
+      if (blocked) return blocked;
+    }
+    if ((side === "up" || side === "down") && this.forbiddenSideBranch(targets[0].parent!) === side) {
+      return t("why.branchSideAgainstParent");
+    }
     return null;
   }
 
@@ -9098,6 +9162,7 @@ export class MindMapCanvas {
       else if (blocked.length) why = blocked[0];
     }
     if (why) return { id: "branchSide", title: t("menu.branchSide"), icon: "arrow-up-down", disabled: true, why, run: () => {} };
+    const forbid = this.forbiddenSideBranch(group[0].parent!);
     const sides = new Set(group.map((n) => (n.side === "up" || n.side === "down" ? n.side : "")));
     const cur = sides.size === 1 ? [...sides][0] : null;
     return {
@@ -9106,26 +9171,33 @@ export class MindMapCanvas {
       icon: "arrow-up-down",
       submenu: [
         { title: t("menu.branchSideMain"), checked: cur === "", run: () => this.setBranchSide(undefined, group) },
-        { title: t("menu.branchSideUp"), checked: cur === "up", run: () => this.setBranchSide("up", group) },
-        { title: t("menu.branchSideDown"), checked: cur === "down", run: () => this.setBranchSide("down", group) },
+        {
+          title: t("menu.branchSideUp"),
+          checked: cur === "up",
+          ...(forbid === "up" ? { disabled: true, why: t("why.branchSideAgainstParent") } : {}),
+          run: () => this.setBranchSide("up", group, true),
+        },
+        {
+          title: t("menu.branchSideDown"),
+          checked: cur === "down",
+          ...(forbid === "down" ? { disabled: true, why: t("why.branchSideAgainstParent") } : {}),
+          run: () => this.setBranchSide("down", group, true),
+        },
       ],
     };
   }
 
-  setBranchSide(side: "up" | "down" | undefined, targets: MindNode[] = [...this.selected]): void {
+  setBranchSide(side: "up" | "down" | undefined, targets: MindNode[] = [...this.selected], notifyBlocked = false): void {
     if (!this.opts.editable || !this.doc || !targets.length) return;
     if (this.editing) this.commitEdit();
-    const parents = new Set(targets.map((n) => n.parent));
-    if (parents.size !== 1 || targets.some((n) => !!this.branchSideBlocked(n))) return;
-    let changed = false;
-    for (const n of targets) {
-      const cur = n.side === "up" || n.side === "down" ? n.side : undefined;
-      if (cur !== side) {
-        n.side = side;
-        changed = true;
-      }
+    const why = this.branchSideTargetsBlocked(targets, side);
+    if (why) {
+      if (notifyBlocked) this.opts.host?.notice?.(why);
+      return;
     }
-    if (!changed) return;
+    const parent = targets[0].parent!;
+    if (!applyBranchSide(parent, targets, side, this.forbiddenSideBranch(parent))) return;
+    fixTopics(this.doc.root);
     this.render();
     this.notify();
   }
@@ -11885,6 +11957,12 @@ export class MindMapCanvas {
     // 混合结构：node 的子节点按 own 排，node 自己在兄弟里按 structure（它父节点的子节点那一层）排
     const own = this.kidsStructure(node);
     const structure = node.parent && node !== (this.focusRoot ?? this.doc?.root) ? this.kidsStructure(node.parent) : own;
+    const isSideRoot =
+      !!node.parent &&
+      !this.isFloating(node) &&
+      !isSummaryTopic(node) &&
+      this.supportsSideBranches(node.parent) &&
+      (p.side === "up" || p.side === "down");
     // 概要主题往回走到它括住的第一个兄弟；被括住的节点没有子节点时，往子节点方向走就到概要主题
     const back = (n: MindNode) => {
       if (isSummaryTopic(n)) this.select(n.topicOf!);
@@ -11906,22 +11984,66 @@ export class MindMapCanvas {
       if (isTimeline(structure) && this.navigateTimeline(node, p, key, forward, parent, structure)) return;
       if (isFishbone(structure) && this.navigateFishbone(node, p, key, forward, parent, structure)) return;
     }
+    // 上下分支节点自身设了水平逻辑图（logic-left / logic-right）：
+    // kidsStructure 对两者都返回 logic-right，与父级相同，需单独处理四种组合的方向键
+    if (isSideRoot && root && own === "logic-right") {
+      const backKey = p.side === "up" ? "ArrowDown" : "ArrowUp";
+      const sideKey = p.side === "up" ? "ArrowUp" : "ArrowDown";
+      const horizLeft = p.toggle === "left" || ownLayout(node) === "logic-left";
+      const horizInto = horizLeft ? "ArrowLeft" : "ArrowRight";
+      if (key === backKey) {
+        back(node);
+        return;
+      }
+      const placedKids = kidsOf(node).filter((c) => !this.isFloating(c) && this.layout!.placed.has(c.id));
+      if (key === sideKey) {
+        const sameSideKids = placedKids.filter((c) => this.layout!.placed.get(c.id)?.side === p.side);
+        forward(sameSideKids);
+        return;
+      }
+      if (key === horizInto) {
+        const mainKids = placedKids.filter((c) => {
+          const s = this.layout!.placed.get(c.id)?.side;
+          return s === "left" || s === "right";
+        });
+        if (mainKids.length) {
+          forward(mainKids);
+          return;
+        }
+      }
+      const sibs = visibleChildren(node.parent!)
+        .map((c) => this.layout!.placed.get(c.id))
+        .filter((q): q is Placed => !!q && q.side === p.side && !this.isFloating(q.node))
+        .sort((a, b) => a.x - b.x);
+      const idx = sibs.indexOf(p);
+      const next = sibs[idx + (key === "ArrowLeft" ? -1 : 1)];
+      if (next) this.select(next.node);
+      else this.selectNearest(p, key === "ArrowLeft" ? "left" : "right", leaving);
+      return;
+    }
     // 设了自己结构的分支根：朝它子节点长的方向进到子节点，其余按它在父节点那一层的结构走（回父节点、找兄弟）
     // （时间轴、鱼骨图沿主轴进到主主题，上面已经处理过了）
     // 左右分布的自由主题两边都有子节点，在下面按左右分别进
-    if (root && own !== structure && own !== "mindmap" && own !== "panels" && !isTimeline(own) && !isFishbone(own)) {
+    const layerStructure = isSideRoot ? (p.side === "up" ? "org-up" : "org-down") : structure;
+    if (root && own !== layerStructure && own !== "mindmap" && own !== "panels" && !isTimeline(own) && !isFishbone(own)) {
       const into =
         own === "org-down"
           ? "ArrowDown"
           : own === "org-up"
             ? "ArrowUp"
-            : (own === "logic-right" || own === "table") && this.layout.placed.get(kidsOf(node)[0]?.id ?? "")?.side === "left"
+            : (own === "logic-right" || own === "table") && (p.toggle === "left" || this.layout.placed.get(kidsOf(node)[0]?.id ?? "")?.side === "left")
               ? "ArrowLeft"
               : "ArrowRight";
       if (key === into) {
         const kids = kidsOf(node);
         if (kids.length && (own === "tree-right" || own === "table")) this.select(kids[0]);
-        else forward(kids);
+        else if (own === "logic-right" && this.supportsSideBranches(node)) {
+          const mainKids = kids.filter((c) => {
+            const s = this.layout!.placed.get(c.id)?.side;
+            return s === "left" || s === "right";
+          });
+          forward(mainKids.length ? mainKids : kids);
+        } else forward(kids);
         return;
       }
     }
@@ -11946,12 +12068,6 @@ export class MindMapCanvas {
       return;
     }
     // 上下分支根节点：↑/↓ 在分支方向与返回父节点间切换，←/→ 在同侧兄弟间切换
-    const isSideRoot =
-      !!node.parent &&
-      !this.isFloating(node) &&
-      !isSummaryTopic(node) &&
-      this.supportsSideBranches(node.parent) &&
-      (p.side === "up" || p.side === "down");
     if (isSideRoot) {
       if (p.side === "up") {
         if (key === "ArrowDown") {
@@ -12561,7 +12677,8 @@ export class MindMapCanvas {
       // 鱼骨图的大骨沿主骨重排（拖到主骨上），压在它上面只能挂成小骨；小骨靠斜骨的那半边算「靠父节点」（toggle: left 是斜骨在右边）
       const mainBone = !!hit.node.parent && this.isStructureRoot(hit.node.parent) && isFishbone(this.kidsStructure(hit.node.parent));
       const root = hit.node === (this.focusRoot ?? this.doc?.root) || isSummaryTopic(hit.node) || this.isFloating(hit.node) || this.isStructureRoot(hit.node) || mainBone;
-      const sideZone = this.supportsSideBranches(hit.node) ? sideBranchZone(hit, wx, wy, root) : null;
+      const rawSideZone = this.supportsSideBranches(hit.node) ? sideBranchZone(hit, wx, wy, root) : null;
+      const sideZone = rawSideZone && this.forbiddenSideBranch(hit.node) !== rawSideZone ? rawSideZone : null;
       if (sideZone) return { parent: hit.node, index: hit.node.children.length, kind: "node", side: sideZone };
       const zone = root ? "child" : nodeZone(hit.side === "rib" ? { ...hit, side: hit.toggle === "left" ? "left" : "right" } : hit, wx, wy);
       const sibling = zone === "child" ? null : this.siblingDrop(hit, zone, exclude);
@@ -12620,10 +12737,11 @@ export class MindMapCanvas {
       const allKids = kidsOf(p);
       if (!allKids.length) continue;
       const canSide = this.supportsSideBranches(p.node);
+      const forbid = canSide ? this.forbiddenSideBranch(p.node) : null;
       const groups: { list: Placed[]; side?: NodeSide; across: boolean }[] = canSide
         ? [
-            { list: allKids.filter((k) => k.side === "up"), side: "up" as NodeSide, across: true },
-            { list: allKids.filter((k) => k.side === "down"), side: "down" as NodeSide, across: true },
+            ...(forbid === "up" ? [] : [{ list: allKids.filter((k) => k.side === "up"), side: "up" as NodeSide, across: true }]),
+            ...(forbid === "down" ? [] : [{ list: allKids.filter((k) => k.side === "down"), side: "down" as NodeSide, across: true }]),
             { list: allKids.filter((k) => k.side !== "up" && k.side !== "down"), across: false },
           ].filter((g) => g.list.length > 0)
         : [{ list: allKids, across: allKids[0].side === "down" || allKids[0].side === "up" }];
@@ -12665,16 +12783,17 @@ export class MindMapCanvas {
       for (const p of placed) {
         if (!this.supportsSideBranches(p.node) || p.panel) continue;
         if (wx < p.x + p.w * 0.25 || wx > p.x + p.w * 0.75) continue;
+        const forbid = this.forbiddenSideBranch(p.node);
         const kids = kidsOf(p);
         const dUp = p.y - wy;
-        if (dUp > 0 && dUp <= 20) {
+        if (forbid !== "up" && dUp > 0 && dUp <= 20) {
           const ups = kids.filter((k) => k.side === "up");
           const kidEdge = ups.length ? Math.min(...ups.map((k) => p.y - (k.y + k.h))) : Infinity;
           if (dUp < kidEdge - 2 && (!sideHit || dUp < sideHit.d)) sideHit = { t: { parent: p.node, index: p.node.children.length, kind: "node", side: "up" }, d: dUp };
         }
         const bot = p.y + p.h + (p.card ?? 0);
         const dDown = wy - bot;
-        if (dDown > 0 && dDown <= 20) {
+        if (forbid !== "down" && dDown > 0 && dDown <= 20) {
           const downs = kids.filter((k) => k.side === "down");
           const kidEdge = downs.length ? Math.min(...downs.map((k) => k.y - bot)) : Infinity;
           if (dDown < kidEdge - 2 && (!sideHit || dDown < sideHit.d)) sideHit = { t: { parent: p.node, index: p.node.children.length, kind: "node", side: "down" }, d: dDown };
@@ -12791,7 +12910,7 @@ export class MindMapCanvas {
       return this.sideDropTarget(rp, kids, hit.side === "left" ? rp.x - 1 : rp.x + rp.w + 1, zone === "before" ? hit.y - 1 : hit.y + hit.h + 1);
     }
     const at = parent.children.indexOf(hit.node);
-    const side = this.supportsSideBranches(parent) && (hit.side === "up" || hit.side === "down") ? hit.side : undefined;
+    const side = this.supportsSideBranches(parent) && (hit.side === "up" || hit.side === "down") && this.forbiddenSideBranch(parent) !== hit.side ? hit.side : undefined;
     return at < 0 ? null : { parent, index: zone === "before" ? at : at + 1, kind: "gap", ...(side ? { side } : {}) };
   }
 
@@ -12858,10 +12977,14 @@ export class MindMapCanvas {
     if (commit && target && this.doc && this.isFloating(node)) {
       if (target.parent !== node && !isAncestor(node, target.parent)) {
         clearFloat(node);
-        if (target.side && !((target.side === "up" || target.side === "down") && !this.supportsSideBranches(target.parent))) this.putOnSide(node, target.parent, target.side);
+        if (target.side && this.acceptsBranchSide(target.parent, target.side)) this.putOnSide(node, target.parent, target.side);
         else if (node.side === "up" || node.side === "down") node.side = undefined;
         if (target.parent.folded) target.parent.folded = false;
-        moveNode(node, target.parent, target.index, this.doc.style, this.promoted);
+        const insertAt =
+          target.kind === "node" && (target.side === "up" || target.side === "down") && this.acceptsBranchSide(target.parent, target.side)
+            ? insertIndexForSide(target.parent, target.side, kindForNewChild(target.parent, this.doc.style).kind, this.forbiddenSideBranch(target.parent))
+            : target.index;
+        moveNode(node, target.parent, insertAt, this.doc.style, this.promoted);
         this.select(node);
         this.render();
         this.notify();
@@ -12880,8 +13003,18 @@ export class MindMapCanvas {
         node.parent === parent &&
         ((!!target.side && curSide !== target.side) || (!target.side && (node.side === "up" || node.side === "down")));
       const sameSpot = node.parent === parent && parent.children.indexOf(node) === target.index && !sideChange;
+      if (node.parent === parent && sideChange && target.kind === "node" && (!target.side || target.side === "up" || target.side === "down")) {
+        const nextSide = target.side && this.acceptsBranchSide(parent, target.side) ? target.side : undefined;
+        if (applyBranchSide(parent, [node], nextSide, this.forbiddenSideBranch(parent))) {
+          fixTopics(this.doc.root);
+          this.select(node);
+          this.render();
+          this.notify();
+          return;
+        }
+      }
       if (!sameSpot) {
-        if (target.side && !((target.side === "up" || target.side === "down") && !this.supportsSideBranches(parent))) {
+        if (target.side && this.acceptsBranchSide(parent, target.side)) {
           // 第一次在左右分布里拖主主题时，把所有主主题当前在哪边都记下来，免得别的分支被自动挤到另一边
           // 时间轴（左右两侧）由 keepSides 管，只标需要标的；上下分支（up/down）绝不往兄弟上写 left/right
           if ((target.side === "left" || target.side === "right") && this.isMapRoot(parent) && !this.isBothMain(parent))
@@ -12901,7 +13034,11 @@ export class MindMapCanvas {
         }
         if (parent.folded) parent.folded = false;
         if (node.parent !== parent) handBoxOver([node]);
-        if (moveNode(node, parent, target.index, this.doc.style, this.promoted)) {
+        const insertAt =
+          node.parent !== parent && target.kind === "node" && (target.side === "up" || target.side === "down") && this.acceptsBranchSide(parent, target.side)
+            ? insertIndexForSide(parent, target.side, kindForNewChild(parent, this.doc.style).kind, this.forbiddenSideBranch(parent))
+            : target.index;
+        if (moveNode(node, parent, insertAt, this.doc.style, this.promoted)) {
           this.select(node);
           this.render();
           this.notify();
@@ -12938,7 +13075,7 @@ export class MindMapCanvas {
       // 自由主题被拖进树里就挂上了
       if (m.float) clearFloat(m);
       if (!moveNode(m, parent, at, this.doc.style, this.promoted)) continue;
-      if (target.side && !((target.side === "up" || target.side === "down") && !this.supportsSideBranches(parent))) this.putOnSide(m, parent, target.side);
+      if (target.side && this.acceptsBranchSide(parent, target.side)) this.putOnSide(m, parent, target.side);
       else if (m.side === "up" || m.side === "down" || parent !== (this.focusRoot ?? this.doc.root)) m.side = undefined;
     }
     this.select(null);
@@ -13116,7 +13253,9 @@ export class MindMapCanvas {
         if (!prev) continue;
         if (prev.folded) prev.folded = false;
         handBoxOver(group);
-        for (const m of group) moveNode(m, prev, prev.children.length, style, this.promoted);
+        for (const m of group) {
+          if (moveNode(m, prev, prev.children.length, style, this.promoted)) this.sanitizeSideForParent(m, prev);
+        }
         changed = true;
       } else {
         const grand = parent.parent;
@@ -13124,7 +13263,7 @@ export class MindMapCanvas {
         let at = grand.children.indexOf(parent) + 1;
         handBoxOver(group);
         for (const m of group) {
-          moveNode(m, grand, at, style, this.promoted);
+          if (moveNode(m, grand, at, style, this.promoted)) this.sanitizeSideForParent(m, grand);
           at = grand.children.indexOf(m) + 1;
         }
         changed = true;
@@ -13217,11 +13356,25 @@ export class MindMapCanvas {
     this.notify();
   }
 
+  /** 节点换到新父节点后，清掉在新父节点下不再合法的 side 标记（不支持上下边、反向禁止、或非分边根的 left/right） */
+  private sanitizeSideForParent(node: MindNode, newParent: MindNode): void {
+    if (!node.side) return;
+    if (node.side === "up" || node.side === "down") {
+      if (!this.acceptsBranchSide(newParent, node.side)) node.side = undefined;
+      return;
+    }
+    if ((node.side === "left" || node.side === "right") && !this.isMapRoot(newParent)) {
+      node.side = undefined;
+    }
+  }
+
   moveNodeTo(node: MindNode, parent: MindNode, index: number): boolean {
     if (!this.opts.editable || !this.doc) return false;
+    const oldParent = node.parent;
     if (parent.folded) parent.folded = false;
     if (node.parent !== parent && !isAncestor(node, parent) && node !== parent) handBoxOver([node]);
     if (!moveNode(node, parent, index, this.doc.style, this.promoted)) return false;
+    if (oldParent !== parent) this.sanitizeSideForParent(node, parent);
     this.select(node);
     this.render();
     this.notify();
@@ -13254,12 +13407,18 @@ export class MindMapCanvas {
     return this.moveNodeTo(node, parent, delta > 0 ? to + 1 : to);
   }
 
-  /** 往上 / 往下挪一格换到第几个。时间轴（左右两侧）里跳过对面那边的，不然笔记里换了位置、图上看不出动；出界返回 -1 */
+  /** 往上 / 往下挪一格换到第几个。时间轴（左右两侧）和上下分支里跳过异向兄弟，不然笔记里换了位置、图上看不出动；出界返回 -1 */
   private sibIndex(node: MindNode, dir: number): number {
-    const kids = node.parent!.children;
+    const parent = node.parent!;
+    const kids = parent.children;
     let j = kids.indexOf(node) + dir;
-    if (this.isBothMain(node.parent!)) while (kids[j] && this.sideOfKid(kids[j]) !== this.sideOfKid(node)) j += dir;
-    return j < kids.length ? j : -1;
+    if (this.isBothMain(parent)) {
+      while (kids[j] && this.sideOfKid(kids[j]) !== this.sideOfKid(node)) j += dir;
+    } else if (this.supportsSideBranches(parent) && !this.isFloating(node)) {
+      const g = this.sideGroupOf(node);
+      while (kids[j] && (this.isFloating(kids[j]) || this.sideGroupOf(kids[j]) !== g)) j += dir;
+    }
+    return j >= 0 && j < kids.length ? j : -1;
   }
 
   toggleFold(node: MindNode): void {
@@ -13281,6 +13440,32 @@ export class MindMapCanvas {
     this.select(node);
     this.render();
     // 先进编辑再居中：编辑框会把节点撑宽，按撑宽后的大小算中心
+    this.startEdit(node, true);
+    this.followSelection(node);
+  }
+
+  private addChildSideBlocked(parent: MindNode, side: "up" | "down"): string | null {
+    if (!this.supportsSideBranches(parent)) return this.branchSideParentBlocked(parent);
+    if (this.forbiddenSideBranch(parent) === side) return t("why.branchSideAgainstParent");
+    return null;
+  }
+
+  private addChildOnSide(side: "up" | "down"): void {
+    const sel = this.primary;
+    if (!sel || !this.doc || !this.opts.editable) return;
+    const why = this.addChildSideBlocked(sel, side);
+    if (why) {
+      this.opts.host?.notice?.(why);
+      return;
+    }
+    if (sel.folded) sel.folded = false;
+    continueHierarchy(sel);
+    const kind = kindForNewChild(sel, this.doc.style).kind;
+    const at = insertIndexForSide(sel, side, kind, this.forbiddenSideBranch(sel));
+    const node = addChild(sel, this.doc.style, "", at);
+    node.side = side;
+    this.select(node);
+    this.render();
     this.startEdit(node, true);
     this.followSelection(node);
   }
@@ -13381,6 +13566,19 @@ export class MindMapCanvas {
     switch (cmd) {
       case "add-child":
         return this.addChildToSelected();
+      case "add-child-up":
+        return this.addChildOnSide("up");
+      case "add-child-down":
+        return this.addChildOnSide("down");
+      case "branch-side-up":
+        this.setBranchSide("up", [...this.selected], true);
+        break;
+      case "branch-side-down":
+        this.setBranchSide("down", [...this.selected], true);
+        break;
+      case "branch-side-main":
+        this.setBranchSide(undefined, [...this.selected], true);
+        break;
       case "add-sibling":
         if (!sel.parent) return this.addChildToSelected();
         return this.addSiblingToSelected(false);
@@ -13473,7 +13671,7 @@ export class MindMapCanvas {
       const parent = v.parent;
       if (!parent) continue;
       const idx = parent.children.indexOf(v);
-      const side = this.isBothMain(parent) ? this.sideOfKid(v) : (v.side === "up" || v.side === "down") && this.supportsSideBranches(parent) ? v.side : undefined;
+      const side = this.isBothMain(parent) ? this.sideOfKid(v) : (v.side === "up" || v.side === "down") && this.acceptsBranchSide(parent, v.side) ? v.side : undefined;
       const kids = removeNodeKeepChildren(v, this.doc.style);
       // 时间轴（左右两侧）或上下分支：接上来的子节点留在它原来那边
       if (side) for (const c of kids) this.putOnSide(c, parent, side);

@@ -117,6 +117,8 @@ export interface LayoutOptions {
   sideGroup?: boolean;
   /** 内部用：上下分支第一层到父节点的竖向间距 */
   sideGapV?: number;
+  /** 内部用：禁止根节点挂朝向父节点的反向分支（防止父子连线穿透子节点） */
+  forbidRootSide?: "up" | "down";
 }
 
 export const DEFAULT_LAYOUT: LayoutOptions = {
@@ -312,7 +314,7 @@ export function branchStructure(layout: BranchLayout, leftward: boolean, floatin
 function branchOptions(opts: LayoutOptions, b: { structure: Structure; leftward: boolean }): LayoutOptions {
   const axis = isTimeline(b.structure) || isFishbone(b.structure);
   const gapRoot = b.structure === "org-down" || b.structure === "org-up" ? Math.ceil((opts.gapLevel + 8) / 0.6) : opts.gapLevel;
-  return { ...opts, structure: b.structure, leftward: b.leftward, upward: false, bothSides: false, noSideBranches: false, sideGroup: false, sideGapV: undefined, gapRoot, gapMain: axis ? opts.gapMain : opts.gapSibling };
+  return { ...opts, structure: b.structure, leftward: b.leftward, upward: false, bothSides: false, noSideBranches: false, sideGroup: false, sideGapV: undefined, forbidRootSide: undefined, gapRoot, gapMain: axis ? opts.gapMain : opts.gapSibling };
 }
 
 /**
@@ -664,7 +666,9 @@ export function layoutTree(
     let o = ownCache.get(key);
     if (!o) {
       const b = branchStructure(own, leftward);
-      const sub = layoutTree(n, measure, branchOptions(opts, b), measureSummary, undefined, measureCallout, measureNote);
+      const forbidRootSide: "up" | "down" | undefined =
+        opts.structure === "org-down" ? (opts.upward ? "down" : "up") : undefined;
+      const sub = layoutTree(n, measure, { ...branchOptions(opts, b), forbidRootSide }, measureSummary, undefined, measureCallout, measureNote);
       o = { sub, rb: sub.bounds, toggle: b.toggle };
       ownCache.set(key, o);
     }
@@ -708,13 +712,18 @@ export function layoutTree(
     upTop: number;
     downBot: number;
   }
+  const allowedSide = (n: MindNode, c: MindNode): "up" | "down" | null => {
+    if (c.side !== "up" && c.side !== "down") return null;
+    if (n === root && opts.forbidRootSide === c.side) return null;
+    return c.side;
+  };
   const sideCache = new Map<string, SideBlock | null>();
   function sideBlockOf(n: MindNode): SideBlock | null {
     if (!sideBranchesOn(n) || (n !== root && ownOf(n, false))) return null;
     if (sideCache.has(n.id)) return sideCache.get(n.id)!;
     const all = n === root ? (n.folded ? [] : childrenOf(n)) : visibleChildren(n);
-    const ups = all.filter((c) => c.side === "up");
-    const downs = all.filter((c) => c.side === "down");
+    const ups = all.filter((c) => allowedSide(n, c) === "up");
+    const downs = all.filter((c) => allowedSide(n, c) === "down");
     if (!ups.length && !downs.length) {
       sideCache.set(n.id, null);
       return null;
@@ -725,7 +734,7 @@ export function layoutTree(
     const subCallout = measureCallout ? (x: MindNode) => (x === n ? null : measureCallout(x)) : undefined;
     const subNote = measureNote ? (x: MindNode) => (x === n ? null : measureNote(x)) : undefined;
     const subNoteCard = opts.noteCard ? (x: MindNode) => x !== n && opts.noteCard!(x) : undefined;
-    const skipFor = (dir: "up" | "down") => new Set(n.children.filter((c) => (n === root && skip?.has(c)) || c.side !== dir));
+    const skipFor = (dir: "up" | "down") => new Set(n.children.filter((c) => (n === root && skip?.has(c)) || allowedSide(n, c) !== dir));
     const sideOpts = (structure: "org-up" | "org-down"): LayoutOptions => ({
       ...opts,
       structure,
@@ -735,6 +744,7 @@ export function layoutTree(
       noSideBranches: false,
       sideGroup: true,
       sideGapV: opts.gapLevel,
+      forbidRootSide: undefined,
       gapMain: opts.gapSibling * 2,
       xpad: undefined,
       noteCard: subNoteCard,
@@ -803,7 +813,7 @@ export function layoutTree(
       if (sb.extraLeft || sb.extraRight) rp.spread = { left: sb.extraLeft, right: sb.extraRight };
       placeSideBlock(root, sb, 0, 0);
     }
-    const main = sb ? kids.filter((c) => c.side !== "up" && c.side !== "down") : kids;
+    const main = sb ? kids.filter((c) => !allowedSide(root, c)) : kids;
     placeColumn(root, main, opts.leftward ? "left" : "right", 0);
   }
 
@@ -1098,7 +1108,7 @@ export function layoutTree(
     }
     const s = sizeOf(n);
     const sb = sideBlockOf(n);
-    const k = sb ? visibleChildren(n).filter((c) => c.side !== "up" && c.side !== "down") : visibleChildren(n);
+    const k = sb ? visibleChildren(n).filter((c) => !allowedSide(n, c)) : visibleChildren(n);
     const singlePin = k.length === 1 && halves(k[0]).pinCenter;
     let kidsUp = 0;
     let kidsDown = 0;
@@ -1193,7 +1203,7 @@ export function layoutTree(
             addNote(c, { x: nx, y: ccy + baseBot + noteGap(c), w: no.w, h: no.h }, v.noteFar);
           }
         }
-        const mainKids = sb ? visibleChildren(c).filter((k) => k.side !== "up" && k.side !== "down") : visibleChildren(c);
+        const mainKids = sb ? visibleChildren(c).filter((k) => !allowedSide(c, k)) : visibleChildren(c);
         placeColumn(c, mainKids, side, ccy);
       }
       y += e + after[i];

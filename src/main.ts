@@ -2779,6 +2779,11 @@ export default class MindMapPlugin extends Plugin {
       ["toggle-task-done", "task-done", "command.toggleTaskDone"],
       ["add-numbering", "number-on", "command.addNumbering"],
       ["remove-numbering", "number-off", "command.removeNumbering"],
+      ["set-branch-side-up", "branch-side-up", "command.branchSideUp"],
+      ["set-branch-side-down", "branch-side-down", "command.branchSideDown"],
+      ["set-branch-side-main", "branch-side-main", "command.branchSideMain"],
+      ["add-child-up", "add-child-up", "command.addChildUp"],
+      ["add-child-down", "add-child-down", "command.addChildDown"],
     ];
     for (const [id, cmd, name] of nodeCommands) exportCommand(id, t(name), async (v) => v.runNodeCommand(cmd));
     // 切换任务复选框（B 站用户反馈：⌘L 改不了）：注册成命令，用户在快捷键设置里给它绑了键，就用绑的键、⌘L 不再归它；

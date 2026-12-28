@@ -615,6 +615,148 @@ export function setGroupRange(start: MindNode, kind: GroupKind, from: number, to
 }
 
 /**
+ * 批量切换同父兄弟的上下分支方向（up / down / 主方向），同时：
+ * 1) 把同向分支整理成连续分组（保持列表在标题前、自由主题在最后、各组内相对顺序不变）；
+ * 2) 自动收缩或清理罩住被移动节点的外框与概要（含 summary-topic），避免跨组框/重复框/概要覆盖。
+ * 由调用方在一次 render() + notify() 内完成，保证单次撤销即可完整还原。
+ */
+export function applyBranchSide(
+  parent: MindNode,
+  targets: readonly MindNode[],
+  side: "up" | "down" | undefined,
+  forbid: "up" | "down" | null = null,
+): boolean {
+  const isFloat = (n: MindNode) => !parent.parent && !!n.float;
+  const validTargets = targets.filter((n) => n.parent === parent && !isSummaryTopic(n) && !isFloat(n));
+  const changedTargets = validTargets.filter((n) => ((n.side === "up" || n.side === "down") ? n.side : undefined) !== side);
+  if (!changedTargets.length) return false;
+
+  const groupOf = (n: MindNode): "up" | "down" | "main" =>
+    n.side === "up" || n.side === "down" ? (n.side === forbid ? "main" : n.side) : "main";
+
+  const sibs = parent.children;
+  const nonFloatsBefore = sibs.filter((c) => !isFloat(c));
+  const savedBoxes: { start: MindNode; data: Boundary; members: MindNode[] }[] = [];
+  const savedSums: { start: MindNode; data: Summary; members: MindNode[] }[] = [];
+
+  const collect = <T,>(groups: Map<string, MindNode>, read: (n: MindNode) => T | undefined, into: { start: MindNode; data: T; members: MindNode[] }[]) => {
+    const byStart = new Map<MindNode, MindNode[]>();
+    for (const c of nonFloatsBefore) {
+      const s = groups.get(c.id);
+      if (!s) continue;
+      let arr = byStart.get(s);
+      if (!arr) byStart.set(s, (arr = []));
+      arr.push(c);
+    }
+    for (const [start, members] of byStart) {
+      const data = read(start);
+      if (data) into.push({ start, data, members });
+    }
+  };
+
+  collect(boxGroups(nonFloatsBefore), (n) => n.box, savedBoxes);
+  collect(summaryGroups(nonFloatsBefore), (n) => n.summary, savedSums);
+  for (const s of savedBoxes) s.start.box = undefined;
+  for (const s of savedSums) s.start.summary = undefined;
+
+  for (const n of changedTargets) n.side = side;
+
+  const groupStable = (list: MindNode[]): MindNode[] => [
+    ...list.filter((c) => groupOf(c) === "up"),
+    ...list.filter((c) => groupOf(c) === "main"),
+    ...list.filter((c) => groupOf(c) === "down"),
+  ];
+  const nonFloats = sibs.filter((c) => !isFloat(c));
+  const lists = nonFloats.filter((c) => c.kind !== "heading");
+  const headings = nonFloats.filter((c) => c.kind === "heading");
+  const floats = sibs.filter(isFloat);
+  const nextOrder = [...groupStable(lists), ...groupStable(headings), ...floats];
+  const reordered = nextOrder.length !== sibs.length || nextOrder.some((n, i) => n !== sibs[i]);
+  if (reordered) {
+    for (const c of changedTargets) {
+      releaseLead(c);
+      releaseHidden(c);
+    }
+    parent.children = nextOrder;
+  }
+
+  const changedSet = new Set(changedTargets);
+  const curSibs = parent.children;
+  const pickKept = (members: MindNode[]): MindNode[] => {
+    const stayed = members.filter((m) => !changedSet.has(m));
+    const base = stayed.length ? stayed : members;
+    if (!base.length) return [];
+    const keepDir = groupOf(base[0]);
+    const keepKind = base[0].kind;
+    const same = base
+      .filter((m) => groupOf(m) === keepDir && m.kind === keepKind)
+      .sort((a, b) => curSibs.indexOf(a) - curSibs.indexOf(b));
+    if (!same.length) return [];
+    const run = [same[0]];
+    for (let i = 1; i < same.length; i++) {
+      if (curSibs.indexOf(same[i]) === curSibs.indexOf(run[run.length - 1]) + 1) run.push(same[i]);
+      else break;
+    }
+    return run;
+  };
+  const sameMembers = (a: MindNode[], b: MindNode[]) => a.length === b.length && a.every((m, i) => m === b[i]);
+
+  for (const s of savedBoxes) {
+    const kept = pickKept(s.members);
+    if (!kept.length) continue;
+    const unchanged = sameMembers(kept, s.members);
+    kept[0].box = { ...s.data, span: kept.length, ...(unchanged ? {} : { raw: undefined }) };
+  }
+  for (const s of savedSums) {
+    const kept = pickKept(s.members);
+    if (!kept.length) {
+      if (s.data.topic) {
+        s.data.topic.topicOf = undefined;
+        s.data.topic.parent = null;
+      }
+      continue;
+    }
+    const unchanged = sameMembers(kept, s.members);
+    kept[0].summary = { ...s.data, span: kept.length, ...(unchanged ? {} : { raw: undefined }) };
+    if (s.data.topic) s.data.topic.topicOf = kept[0];
+  }
+
+  return true;
+}
+
+/** 计算新加的上方 / 下方子节点应插入父节点 children 的位置，保证同向分支在文档中保持连续 */
+export function insertIndexForSide(
+  parent: MindNode,
+  side: "up" | "down",
+  kind: NodeKind,
+  forbid: "up" | "down" | null = null,
+): number {
+  const sibs = parent.children;
+  const isFloat = (n: MindNode) => !parent.parent && !!n.float;
+  const groupOf = (n: MindNode): "up" | "down" | "main" =>
+    n.side === "up" || n.side === "down" ? (n.side === forbid ? "main" : n.side) : "main";
+  let lastSame = -1;
+  let firstKind = -1;
+  let lastKind = -1;
+  let firstFloat = sibs.length;
+  for (let i = 0; i < sibs.length; i++) {
+    const c = sibs[i];
+    if (isFloat(c)) {
+      if (firstFloat === sibs.length) firstFloat = i;
+      continue;
+    }
+    if (c.kind === kind) {
+      if (firstKind < 0) firstKind = i;
+      lastKind = i;
+      if (groupOf(c) === side) lastSame = i;
+    }
+  }
+  if (lastSame >= 0) return lastSame + 1;
+  if (side === "up") return firstKind >= 0 ? firstKind : firstFloat;
+  return lastKind >= 0 ? lastKind + 1 : firstFloat;
+}
+
+/**
  * 插入父节点（XMind 的 ⌘↵）：选中的节点按父节点分组，同一组放进一个新建的空节点里，
  * 新节点占组里第一个节点的位置；不是兄弟的各自一组。中心主题跳过。
  * 这一层的外框 / 概要按「被收进去的节点换成新节点」重算范围。返回新建的父节点
