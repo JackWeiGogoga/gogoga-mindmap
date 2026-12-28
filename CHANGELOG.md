@@ -4,6 +4,15 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Added 5 command palette commands for top and bottom side branches (no default hotkeys; bind them in Hotkeys settings as needed): **Set as upward branch**, **Set as downward branch**, **Set as default main direction**, **Add upward child node**, and **Add downward child node**.
+
+### Changed
+- When a parent topic has its own branch structure and cannot use upward or downward branches, the disabled menu explanation now clearly guides you to change the parent back to **Same as parent** first.
+
+### Fixed
+- Fixed several issues with upward and downward side branches: prevented reverse-direction side branches in organization charts from crossing connecting lines (preserving the Markdown markers while laying them out along the main direction, and disabling the reverse direction in menus and drag-and-drop); switching side branches now keeps same-direction siblings grouped, automatically maintains cross-side boundaries and summaries, and restores cleanly in a single undo step; fixed arrow-key navigation inside side branches with a left or right branch structure; `Alt+↑/↓` sibling reordering now skips siblings in other directions; and promoting or demoting a node under a parent that does not support side branches automatically clears stale direction markers.
+
 ## [1.57.0] - 2026-12-28
 
 ### Added
