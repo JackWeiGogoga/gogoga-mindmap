@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Fixed
+- Fix text color, colored highlight, underline, and clear-formatting hotkeys not taking effect when selecting text while editing a table inside a mind map node
+- Fix code blocks inside expanded note cards changing font size and horizontal padding between reading and live-editing modes
+- Fix height and layout jitter when dragging the bottom-right corner to resize an expanded note card in edit mode, and fix dragging to resize edit-mode note popovers inside embedded mind map code blocks
+
 ## [1.58.0] - 2026-12-28
 
 ### Added
