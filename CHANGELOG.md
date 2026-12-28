@@ -4,13 +4,15 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.59.0] - 2026-12-28
+
 ### Added
-- Added a "Move to the sidebar" button in the outline/notes panel header to open it as a standalone tab in Obsidian's right sidebar while keeping the current tab; click "Move back to mind map" in the sidebar to dock it back inside the canvas. It follows the active mind map, stays bound when focusing the sidebar or non-mind-map notes, and shows an empty state when no mind map is open.
+- Added a "Move to the sidebar" button in the outline/notes panel header (#104) to open it as a standalone tab in Obsidian's right sidebar while keeping the current tab; click "Move back to mind map" in the sidebar to dock it back inside the canvas. It follows the active mind map, stays bound when focusing the sidebar or non-mind-map notes, and shows an empty state when no mind map is open.
 
 ### Fixed
-- Fix text color, colored highlight, underline, and clear-formatting hotkeys not taking effect when selecting text while editing a table inside a mind map node
-- Fix code blocks inside expanded note cards changing font size and horizontal padding between reading and live-editing modes
-- Fix height and layout jitter when dragging the bottom-right corner to resize an expanded note card in edit mode, and fix dragging to resize edit-mode note popovers inside embedded mind map code blocks
+- Fixed text color, colored highlight, underline, and clear-formatting hotkeys not taking effect when selecting text while editing a table inside a mind map node.
+- Fixed code blocks inside expanded note cards changing font size and horizontal padding between reading and live-editing modes.
+- Fixed height and layout jitter when dragging the bottom-right corner to resize an expanded note card in edit mode, and fixed dragging to resize edit-mode note popovers inside embedded mind map code blocks.
 
 ## [1.58.0] - 2026-12-28
 
@@ -2140,7 +2142,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.58.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.59.0...HEAD
+[1.59.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.58.0...1.59.0
 [1.58.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.57.0...1.58.0
 [1.57.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.56.0...1.57.0
 [1.56.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.55.0...1.56.0
