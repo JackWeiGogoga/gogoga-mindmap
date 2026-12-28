@@ -32,6 +32,7 @@ import { type InlineFormat } from "../core/format";
 import { applyFormat } from "../core/format-apply";
 import { pastedLink } from "../core/paste-link";
 import { type CellInput, CodeMirrorInput, type Edge, TextareaInput } from "./cell-input";
+import { mountFullscreenLayer } from "./fullscreen-layer";
 import { hbarBottom } from "./hbar-position";
 import {
   canUseScrollDriven,
@@ -823,9 +824,7 @@ export class TableEditor {
     if (this.editing) this.commit();
     this.closePopover();
     const doc = this.root.ownerDocument;
-    const layer = doc.body.appendChild(doc.createElement("div"));
-    layer.className = "ggt-fs-layer";
-    layer.tabIndex = -1;
+    const layer = mountFullscreenLayer<HTMLDivElement>(doc);
     const card = layer.appendChild(doc.createElement("div"));
     card.className = "ggt-fs-card";
     const bar = card.appendChild(doc.createElement("div"));

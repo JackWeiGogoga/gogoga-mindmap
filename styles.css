@@ -3997,7 +3997,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .ggt.is-no-fs-btn button.ggt-fs-btn,
 .is-mobile .ggt.is-no-fs-btn button.ggt-fs-btn { display: none !important; }
 /* 全屏层：笔记上面盖一层变暗的底，中间一张大卡片（像弹窗，看得出还在这篇笔记上）；手机上卡片铺满 */
-.ggt-fs-layer { position: fixed; inset: 0; z-index: var(--layer-modal); display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 4vh 4vw; background: var(--background-modifier-cover); outline: none; }
+.ggt-fs-layer { position: fixed; inset: var(--overlay-top, 0px) 0 0 0; z-index: var(--layer-modal); display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: max(4vh, var(--overlay-controls-top, 0px)) 4vw 4vh; background: var(--background-modifier-cover); outline: none; }
 .ggt-fs-card { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-height: 100%; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-l, 12px); background: var(--background-primary); box-shadow: var(--shadow-l); overflow: hidden; }
 .ggt-fs-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 20px; border-bottom: 1px solid var(--background-modifier-border); }
 .ggt-fs-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); color: var(--text-normal); }
@@ -4008,7 +4008,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .is-mobile .ggt-fs-layer { padding: 0; }
 .is-mobile .ggt-fs-card { height: 100%; border: none; border-radius: 0; box-shadow: none; }
 /* 手机：安卓上 env() 常是 0，Obsidian 把状态栏高度放在 --safe-area-inset-*，两个取大的；关闭按钮放大到手指好点的 44px */
-.is-mobile .ggt-fs-bar { padding-top: calc(6px + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px))); padding-right: calc(6px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); padding-bottom: 6px; }
+.is-mobile .ggt-fs-bar { padding-top: calc(6px + var(--overlay-controls-top, 0px) + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px))); padding-right: calc(6px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))); padding-bottom: 6px; padding-left: calc(20px + max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px))); }
 .is-mobile .ggt-fs-bar button.ggt-fs-close { width: 44px; height: 44px; }
 .is-mobile .ggt-fs-bar button.ggt-fs-close svg { width: 22px; height: 22px; }
 .is-mobile .ggt-fs-body { padding: 12px calc(16px + max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px))) calc(16px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))) calc(16px + max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px))); }
