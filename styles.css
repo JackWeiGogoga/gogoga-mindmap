@@ -4779,7 +4779,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .markdown-rendered p.ggt-cap-title { margin-bottom: 0.4em; }
 .markdown-source-view.mod-cm6 .cm-line.ggt-cap-note,
 .markdown-rendered .ggt-cap-note > p,
-.markdown-rendered p.ggt-cap-note { color: var(--text-muted); font-size: var(--font-smaller, 0.875em); }
+.markdown-rendered p.ggt-cap-note { color: var(--text-muted); font-size: var(--ggt-cap-size, var(--font-smaller, 0.875em)); }
 .markdown-rendered .ggt-cap-note > p,
 .markdown-rendered p.ggt-cap-note { margin-top: 0.3em; }
 /* 设置「表格居中」时表标题、表注跟着表格的左右边框走（src/obsidian/cap-align.ts 量好写进这两个变量，只在居中时有）。
@@ -4794,6 +4794,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 .markdown-source-view.mod-cm6 .cm-line.ggt-cap-note[style*="--ggt-cap-hang"] { padding-inline-start: calc(var(--ggt-cap-l, var(--ggt-cap-base, 0px)) + var(--ggt-cap-hang)) !important; }
 .markdown-source-view.mod-cm6 .cm-line.ggt-cap-note.ggt-cap-hang-first[style*="--ggt-cap-hang"] { text-indent: calc(-1 * var(--ggt-cap-hang)); }
 .markdown-rendered .ggt-cap-note[style*="--ggt-cap-hang"] > p { padding-inline-start: var(--ggt-cap-hang); text-indent: calc(-1 * var(--ggt-cap-hang)); }
+.markdown-rendered p.ggt-cap-note[style*="--ggt-cap-hang"] { padding-inline-start: calc(var(--ggt-cap-l, 0px) + var(--ggt-cap-hang)) !important; text-indent: calc(-1 * var(--ggt-cap-hang)); }
 
 /* ---------- 卡片视图（#33）：每行一张卡片，只读。表格那些手柄、加号、选区都藏起来；一行几张按宽度自动排，最小宽度是注释里的 cw ---------- */
 .ggt .ggt-cards { display: none; }
