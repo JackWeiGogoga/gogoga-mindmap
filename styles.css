@@ -1648,6 +1648,31 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
   resize: both;
 }
 .mm-popover.is-sized .mm-note-editor { flex: 1; width: auto; max-width: none; min-height: 0; resize: none; }
+/* 编辑态弹窗使用自定义右下角调整尺寸手柄：按缩放换算增量，避免原生 resize 与自动撑高互搏及嵌入块 mousedown 拦截 */
+.mm-popover.has-resize-handle {
+  resize: none;
+  overflow: hidden;
+}
+.mm-popover.is-resizing {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.mm-popover-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  touch-action: none;
+  opacity: 0.6;
+  background: linear-gradient(135deg, transparent 0 55%, var(--text-faint, #999) 55% 62%, transparent 62% 72%, var(--text-faint, #999) 72% 79%, transparent 79%);
+  transition: opacity 0.12s;
+}
+.mm-popover-resize:hover,
+.mm-popover.is-resizing .mm-popover-resize { opacity: 1; }
+.is-mobile .mm-popover-resize { width: 24px; height: 24px; }
 /* 所见即所得的备注编辑框（Obsidian 的实时预览编辑器）：铺满弹窗、自己滚动；字号跟着设置里的备注字号 */
 /* 边距、行高和查看时（.mm-popover 的 10px 12px、1.55）一样：从查看切到编辑，字留在原地、换行位置不变 */
 .mm-popover.is-live { overflow: hidden; padding: 10px 0 8px 0; }

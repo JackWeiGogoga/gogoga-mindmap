@@ -50,3 +50,43 @@ export function nextUserScrolled(prev: boolean, maxScrollTop: number, userInputA
   if (userInputActive) return true;
   return prev;
 }
+
+export interface PopoverResizeInput {
+  startW: number;
+  startH: number;
+  deltaX: number;
+  deltaY: number;
+  scale: number;
+  left: number;
+  top: number;
+  hostW: number;
+  hostH: number;
+  minW?: number;
+  minH?: number;
+  margin?: number;
+  bottomCover?: number;
+}
+
+export interface PopoverResizeResult {
+  width: number;
+  height: number;
+}
+
+/** 按编辑框当前缩放比例将屏幕拖拽增量换算为 CSS 宽高，并夹紧在画布可见范围内 */
+export function computePopoverResize(input: PopoverResizeInput): PopoverResizeResult {
+  const s = Number.isFinite(input.scale) && input.scale > 0 ? input.scale : 1;
+  const minW = input.minW ?? 160;
+  const minH = input.minH ?? 48;
+  const margin = input.margin ?? 8;
+  const bottomCover = Math.max(0, input.bottomCover ?? 0);
+  const rawW = input.startW + input.deltaX / s;
+  const rawH = input.startH + input.deltaY / s;
+  const availW = (input.hostW - margin - input.left) / s;
+  const availH = (input.hostH - margin - bottomCover - input.top) / s;
+  const maxW = Math.max(minW, Math.min(availW, (input.hostW - margin * 2) / s));
+  const maxH = Math.max(minH, Math.min(availH, (input.hostH - margin * 2 - bottomCover) / s));
+  return {
+    width: Math.round(Math.max(minW, Math.min(maxW, rawW))),
+    height: Math.round(Math.max(minH, Math.min(maxH, rawH))),
+  };
+}

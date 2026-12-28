@@ -31,7 +31,7 @@ import { FREE_GAP, freeOffset, splitLayout } from "./free-space";
 import { centerAt, minimapScale, minimapShown, toMini, viewRect, type MinimapMode } from "./minimap-core";
 import { clickNode, frameView, presentKey, presentLook, presentProgress, presentRoute, presentSwipe, reanchor, startState, step as presentStep, type PresentAction, type PresentState } from "./present-core";
 import { noteCardParts, type NoteCardFilter } from "./note-filter";
-import { computeCardEditorFit, isCardOverflowing, nextUserScrolled } from "./card-editor-fit";
+import { computeCardEditorFit, computePopoverResize, isCardOverflowing, nextUserScrolled } from "./card-editor-fit";
 import { BUILD_BATCH, buildOrder, DENSE_NODES, estimateSize, FLIGHT_MAX_NODES, flightView, hashKey, KEEP_EXTRA, MAX_DOM_NODES, needsRefresh, pickAnchor, selectWindow, SizeStore, TRIM_BATCH, VIRTUAL_THRESHOLD, type Placed as VPlaced, type Rect as VRect, type TierMetrics, type View as VView } from "./virtual-core";
 import {
   addChild,
@@ -8018,6 +8018,7 @@ export class MindMapCanvas {
   private liftPopover(): void {
     const pop = this.popover;
     if (!pop?.isConnected) return;
+    if (pop.classList.contains("is-resizing")) return;
     const view = this.el.getBoundingClientRect();
     if (!view.height) return;
     const box = pop.getBoundingClientRect();
@@ -18672,6 +18673,7 @@ export class MindMapCanvas {
       } else {
         this.placePopover(pop, nodeEl);
       }
+      if (pop.classList.contains("is-sized")) this.wirePopoverResize(pop, at?.scale ?? 1);
       ta.focus();
       const caret = spot ? Math.min(spot.at, ta.value.length) : ta.value.length;
       ta.setSelectionRange(caret, caret);
@@ -18891,7 +18893,89 @@ export class MindMapCanvas {
    * 和普通输入框一样：边打边存、点到外面或 Esc / ⌘↵ 关掉、顶上一排格式按钮、⌘B ⌘⇧H 这些只改选中的字、粘贴拖入图片存成附件。
    * 编辑器建不起来（Obsidian 改了内部结构）返回 false，调用方用普通输入框
    */
-  private openLiveNote(node: MindNode, pop: HTMLElement, nodeEl: HTMLElement, keep: { left: string; top: string; w: number; h: number; exact?: boolean; card?: boolean } | null, spot?: { at: number; y: number }): boolean {
+  /** 编辑态弹窗右下角自定义调整尺寸手柄：按缩放比例换算 delta，开始拖拽即让出 fitCardEditor，避开原生 resize 在嵌入块中被 mousedown 拦截 */
+  private wirePopoverResize(pop: HTMLElement, scale = 1): void {
+    if (pop.querySelector(".mm-popover-resize")) return;
+    pop.classList.add("has-resize-handle");
+    const grip = pop.createDiv({ cls: "mm-popover-resize" });
+    grip.addEventListener("mousedown", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+    });
+    grip.addEventListener("click", (ev) => ev.stopPropagation());
+    grip.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.popoverFit?.dispose();
+      const host = this.el.getBoundingClientRect();
+      const pr = pop.getBoundingClientRect();
+      const startX = ev.clientX;
+      const startY = ev.clientY;
+      const startW = pop.offsetWidth;
+      const startH = pop.offsetHeight;
+      const left = pr.left - host.left;
+      const top = pr.top - host.top;
+      pop.setCssStyles({ width: `${startW}px`, height: `${startH}px`, maxWidth: "none", maxHeight: "none" });
+      pop.classList.add("is-resizing");
+      const doc = this.el.ownerDocument;
+      let captured = false;
+      try {
+        grip.setPointerCapture(ev.pointerId);
+        captured = true;
+      } catch {
+        // 指针已释放或环境不支持捕获时退回文档监听
+      }
+      const move = (e: PointerEvent) => {
+        if (e.pointerId !== ev.pointerId) return;
+        e.stopPropagation();
+        const { width, height } = computePopoverResize({
+          startW,
+          startH,
+          deltaX: e.clientX - startX,
+          deltaY: e.clientY - startY,
+          scale,
+          left,
+          top,
+          hostW: host.width,
+          hostH: host.height,
+        });
+        pop.setCssStyles({ width: `${width}px`, height: `${height}px` });
+        this.drawPopoverLink();
+      };
+      const end = (e: PointerEvent) => {
+        if (e.pointerId !== ev.pointerId) return;
+        if (captured) {
+          grip.removeEventListener("pointermove", move);
+          grip.removeEventListener("pointerup", end);
+          grip.removeEventListener("pointercancel", end);
+        } else {
+          doc.removeEventListener("pointermove", move);
+          doc.removeEventListener("pointerup", end);
+          doc.removeEventListener("pointercancel", end);
+        }
+        pop.classList.remove("is-resizing");
+        if (captured) {
+          try {
+            grip.releasePointerCapture(ev.pointerId);
+          } catch {
+            // 指针已释放
+          }
+        }
+      };
+      if (captured) {
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("pointerup", end);
+        grip.addEventListener("pointercancel", end);
+      } else {
+        doc.addEventListener("pointermove", move);
+        doc.addEventListener("pointerup", end);
+        doc.addEventListener("pointercancel", end);
+      }
+    });
+  }
+
+  private openLiveNote(node: MindNode, pop: HTMLElement, nodeEl: HTMLElement, keep: { left: string; top: string; w: number; h: number; scale?: number; exact?: boolean; card?: boolean } | null, spot?: { at: number; y: number }): boolean {
     const host = this.opts.host!;
     const initial = node.note;
     let ed: LiveNoteEditor | null = null;
@@ -19058,6 +19142,7 @@ export class MindMapCanvas {
       pop.setCssStyles({ width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
       this.placePopover(pop, nodeEl);
     }
+    this.wirePopoverResize(pop, keep?.scale ?? 1);
     ed.focus();
     return true;
   }
