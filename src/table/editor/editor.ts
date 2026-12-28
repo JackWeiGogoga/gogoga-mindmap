@@ -53,6 +53,12 @@ import {
   shouldSuppressTouchContextMenu,
   TOUCH_LINK_SELECTOR,
 } from "./touch-link";
+import {
+  handleInternalLinkAuxClick,
+  handleInternalLinkClick,
+  internalLinkHref,
+  shouldSkipClickEdit,
+} from "./internal-link";
 import { isSealed } from "../core/secret";
 import type { SecretBox } from "../core/secret-box";
 
@@ -3221,17 +3227,11 @@ export class TableEditor {
   /** 卡片里的双链、脚注、加密格按钮：和表格格子里一样交给宿主；按下不往外冒（不让外面的编辑器把光标放进来） */
   private bindCards(): void {
     const el = this.cardsEl;
-    const href = (a: HTMLAnchorElement) => a.dataset.href ?? a.getAttribute("href") ?? "";
     this.on(el, "pointerdown", (ev) => ev.stopPropagation());
     this.on(el, "mousedown", (ev) => ev.stopPropagation());
     this.on(el, "click", (ev) => {
       const target = ev.target as HTMLElement;
-      const link = target.closest<HTMLAnchorElement>("a.internal-link");
-      if (link && this.host.openLink) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        return this.host.openLink(href(link), ev);
-      }
+      if (handleInternalLinkClick(ev, this.host.openLink ? (h, e) => this.host.openLink?.(h, e) : undefined) !== "none") return;
       const fn = target.closest<HTMLElement>(".ggt-fn");
       if (fn && this.host.openFootnote && Number.isFinite(Number(fn.dataset.fn))) {
         ev.preventDefault();
@@ -3256,14 +3256,12 @@ export class TableEditor {
       }
     });
     this.on(el, "auxclick", (ev) => {
-      const link = (ev.target as HTMLElement).closest<HTMLAnchorElement>("a.internal-link");
-      if (!link || ev.button !== 1 || !this.host.openLink) return;
-      ev.preventDefault();
-      this.host.openLink(href(link), ev);
+      handleInternalLinkAuxClick(ev, this.host.openLink ? (h, e) => this.host.openLink?.(h, e) : undefined);
     });
     this.on(el, "mouseover", (ev) => {
       const link = (ev.target as HTMLElement).closest<HTMLAnchorElement>("a.internal-link");
-      if (link && href(link)) this.host.hoverLink?.(ev, href(link), link);
+      const target = internalLinkHref(link);
+      if (link && target) this.host.hoverLink?.(ev, target, link);
       const fn = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-fn");
       if (fn) this.host.hoverFootnote?.(fn, ev);
     });
@@ -3402,11 +3400,7 @@ export class TableEditor {
     );
     // 格子里的双链：Obsidian 不管自己渲染出来的链接，点击、悬停预览都要自己接
     this.on(this.tableEl, "click", (ev) => {
-      const link = (ev.target as HTMLElement).closest<HTMLAnchorElement>("a.internal-link");
-      if (!link || !link.closest(".ggt-cell") || !this.host.openLink) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      this.host.openLink(link.dataset.href ?? link.getAttribute("href") ?? "", ev);
+      handleInternalLinkClick(ev, this.host.openLink ? (h, e) => this.host.openLink?.(h, e) : undefined, { requireCell: true });
     });
     this.on(this.tableEl, "click", (ev) => {
       const fn = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-fn");
@@ -3418,15 +3412,12 @@ export class TableEditor {
       this.host.openFootnote(n, fn.dataset.fnId ?? null, ev);
     });
     this.on(this.tableEl, "auxclick", (ev) => {
-      const link = (ev.target as HTMLElement).closest<HTMLAnchorElement>("a.internal-link");
-      if (!link || ev.button !== 1 || !this.host.openLink) return;
-      ev.preventDefault();
-      this.host.openLink(link.dataset.href ?? link.getAttribute("href") ?? "", ev);
+      handleInternalLinkAuxClick(ev, this.host.openLink ? (h, e) => this.host.openLink?.(h, e) : undefined);
     });
     this.on(this.tableEl, "mouseover", (ev) => {
       const link = (ev.target as HTMLElement).closest<HTMLAnchorElement>("a.internal-link");
-      const href = link?.dataset.href ?? link?.getAttribute("href");
-      if (link && href) this.host.hoverLink?.(ev, href, link);
+      const target = internalLinkHref(link);
+      if (link && target) this.host.hoverLink?.(ev, target, link);
       const fn = (ev.target as HTMLElement).closest<HTMLElement>(".ggt-fn");
       if (fn?.closest(".ggt-cell")) this.host.hoverFootnote?.(fn, ev);
     });
@@ -3463,7 +3454,7 @@ export class TableEditor {
       if (this.editing || this.host.readonly || this.isMulti() || !this.sel) return;
       const target = ev.target as HTMLElement;
       const cell = target.closest<HTMLElement>(".ggt-cell");
-      if (!cell || target.closest("a, .tag, input, img, .ggt-secret-btn, .internal-embed")) return;
+      if (!cell || shouldSkipClickEdit(target)) return;
       if (Number(cell.dataset.r) !== this.sel.r || Number(cell.dataset.c) !== this.sel.c) return;
       this.startEdit(true);
       // 光标放在点的地方，不放到最后：想改中间的字点一下就行（B 站衣裳IrKeng）
@@ -3521,7 +3512,7 @@ export class TableEditor {
         return;
       }
       const a = target.closest<HTMLAnchorElement>(".ggt-content a.internal-link");
-      const href = a?.dataset.href ?? a?.getAttribute("href");
+      const href = internalLinkHref(a);
       if (a && href && this.host.linkMenu) {
         ev.preventDefault();
         ev.stopPropagation();
