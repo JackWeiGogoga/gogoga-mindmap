@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { computeCardEditorFit, isCardOverflowing, nextUserScrolled } from "../../src/card-editor-fit";
+import { computeCardEditorFit, computePopoverResize, isCardOverflowing, nextUserScrolled } from "../../src/card-editor-fit";
 
 test("isCardOverflowing：区分短卡片、溢出卡片与已滚到底部的长卡片", () => {
   assert.equal(isCardOverflowing({ hasOverflowClass: false, scrollHeight: 72, clientHeight: 72, scrollTop: 0 }), false);
@@ -156,4 +157,64 @@ test("nextUserScrolled：区分程序滚动与用户输入，无滚动空间时�
   assert.equal(nextUserScrolled(true, 20, false), true);
   assert.equal(nextUserScrolled(true, 0, false), false);
   assert.equal(nextUserScrolled(true, 0, true), false);
+});
+
+test("computePopoverResize：按缩放换算 delta、支持缩到初始高度以下并做好边界与最小宽高夹紧", () => {
+  // scale = 1 放大与缩小
+  assert.deepEqual(
+    computePopoverResize({ startW: 349, startH: 213, deltaX: 80, deltaY: 80, scale: 1, left: 80, top: 80, hostW: 1200, hostH: 800 }),
+    { width: 429, height: 293 },
+  );
+  assert.deepEqual(
+    computePopoverResize({ startW: 429, startH: 213, deltaX: -40, deltaY: -125, scale: 1, left: 80, top: 80, hostW: 1200, hostH: 800 }),
+    { width: 389, height: 88 },
+  );
+
+  // scale < 1 (0.6) 与 scale > 1 (1.5)
+  assert.deepEqual(
+    computePopoverResize({ startW: 349, startH: 133, deltaX: 90, deltaY: 80, scale: 0.6, left: 80, top: 80, hostW: 1200, hostH: 800 }),
+    { width: 499, height: 266 },
+  );
+  assert.deepEqual(
+    computePopoverResize({ startW: 349, startH: 133, deltaX: -60, deltaY: -75, scale: 1.5, left: 80, top: 80, hostW: 1200, hostH: 800 }),
+    { width: 309, height: 83 },
+  );
+
+  // 最小宽高夹紧
+  assert.deepEqual(
+    computePopoverResize({ startW: 300, startH: 120, deltaX: -500, deltaY: -500, scale: 1, left: 80, top: 80, hostW: 1200, hostH: 800 }),
+    { width: 160, height: 48 },
+  );
+
+  // 画布右/底边及状态栏遮挡夹紧（scale = 1 与 0.6 / 1.5）
+  assert.deepEqual(
+    computePopoverResize({ startW: 300, startH: 150, deltaX: 500, deltaY: 500, scale: 1, left: 200, top: 100, hostW: 600, hostH: 400, bottomCover: 24 }),
+    { width: 392, height: 268 },
+  );
+  assert.deepEqual(
+    computePopoverResize({ startW: 300, startH: 150, deltaX: 600, deltaY: 600, scale: 0.6, left: 100, top: 100, hostW: 400, hostH: 300 }),
+    { width: 487, height: 320 },
+  );
+  assert.deepEqual(
+    computePopoverResize({ startW: 300, startH: 150, deltaX: 600, deltaY: 600, scale: 1.5, left: 100, top: 100, hostW: 700, hostH: 500 }),
+    { width: 395, height: 261 },
+  );
+
+  // 非法缩放值回退到 1
+  for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.deepEqual(
+      computePopoverResize({ startW: 300, startH: 150, deltaX: 40, deltaY: -20, scale: bad, left: 80, top: 80, hostW: 1200, hostH: 800 }),
+      { width: 340, height: 130 },
+    );
+  }
+});
+
+test("styles.css：自定义编辑态调整尺寸手柄禁原生 resize 并支持触屏拖拽", () => {
+  const css = readFileSync("styles.css", "utf8");
+  assert.match(css, /\.mm-popover\.has-resize-handle\s*\{[^}]*resize:\s*none;/s);
+  const handle = css.match(/\.mm-popover-resize\s*\{([^}]*)\}/s);
+  assert.ok(handle);
+  assert.match(handle[1], /cursor:\s*nwse-resize;/);
+  assert.match(handle[1], /touch-action:\s*none;/);
+  assert.equal(/border-bottom-right-radius\s*:/.test(handle[1]), false, "圆角由外层 overflow: hidden 裁剪，避免缩放时右下角出现命中死区");
 });
