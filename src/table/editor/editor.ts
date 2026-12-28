@@ -29,6 +29,7 @@ import { CELL_IMG_MIN, cellEmbeds, setEmbedWidth, widestEmbed } from "../core/ce
 import { type HeadingCandidate, linkInput, rankHeadings } from "../core/link-rank";
 import { fromTSV, sourceAttr, tableToCSV, toHTML, toTSV } from "../core/clipboard";
 import { type InlineFormat } from "../core/format";
+export type { InlineFormat };
 import { applyFormat } from "../core/format-apply";
 import { pastedLink } from "../core/paste-link";
 import { type CellInput, CodeMirrorInput, type Edge, TextareaInput } from "./cell-input";
@@ -3967,6 +3968,12 @@ export class TableEditor {
     return this.formatMark(kind === "link" ? null : marks[kind]);
   }
 
+  /** 编辑中给可见选区应用行内格式（文字颜色、荧光笔、下划线、清除格式等），复用格式栏路径；非编辑、只读、已销毁或无可见选区时返回 false */
+  applyInlineFormat(fmt: InlineFormat): boolean {
+    if (this.destroyed || !this.editing || this.host.readonly) return false;
+    return this.applyFormat(fmt);
+  }
+
   /**
    * 宿主的命令往选中的这一格插一段文字（「插入脚注」，#27）：编辑中插在光标处、接着编辑；
    * 只选中格子（比如开命令面板时编辑已经结束）插在上次离开编辑时光标的位置，没有就接在最后。
@@ -4089,11 +4096,11 @@ export class TableEditor {
   }
 
   /** 给编辑框里选中的字加格式（和脑图节点的格式栏同一套写法：**、*、~~、<u>、==、<span style>、<mark style>） */
-  private applyFormat(fmt: InlineFormat): void {
+  private applyFormat(fmt: InlineFormat): boolean {
     const el = this.input;
     // 选中的只是藏起来的标记、一个看得见的字都没有：不动（不然会当成没选，整段都上格式）
     const { from, to } = el.visibleSelection();
-    if (from === to) return;
+    if (from === to) return false;
     const r = applyFormat(el.value, from, to, fmt);
     if (r.text !== el.value) {
       el.value = r.text;
@@ -4101,6 +4108,7 @@ export class TableEditor {
       this.autosize();
     }
     this.updateFormatBar();
+    return true;
   }
 
   private buildFormatBar(colors: { text: string[]; highlight: string[] }): HTMLElement {
