@@ -35,6 +35,11 @@ export interface TableEditorKeyLike {
   runCommand(id: string): boolean;
 }
 
+export interface TableFormatEditorLike {
+  formatCommand(kind: TableFormatKind): boolean;
+  applyInlineFormat(fmt: InlineFormat): boolean;
+}
+
 export interface FocusScopeTarget {
   contains(node: Node | null): boolean;
   ownerDocument?: { activeElement: Element | null } | null;
@@ -119,17 +124,34 @@ export function dispatchTableHotkey(binding: TableKeyBinding, editor: TableEdito
   return false;
 }
 
-/** 将脑图行内格式命令映射到表格支持的格式类型 */
+/** 将脑图行内格式命令映射到表格 formatCommand 支持的格式类型（带颜色的彩色高亮走 applyInlineFormat，不走此映射） */
 export function mapInlineFormatToTable(fmt: InlineFormat): TableFormatKind | null {
   switch (fmt.kind) {
     case "bold":
     case "italic":
     case "strike":
-    case "highlight":
       return fmt.kind;
+    case "highlight":
+      return fmt.color ? null : "highlight";
     default:
       return null;
   }
+}
+
+/**
+ * 将脑图行内格式路由到当前聚焦的表格编辑器：
+ * - 只读表格不修改内容，直接返回 false；
+ * - bold / italic / strike 与无颜色的普通 highlight 走 formatCommand（保留非编辑整格格式化与空选区插成对记号）；
+ * - color / bg / underline / clear / nocolor / nobg 与带颜色的彩色 highlight 走 applyInlineFormat。
+ */
+export function dispatchTableInlineFormat(
+  tbl: { ed: TableFormatEditorLike; readonly: boolean },
+  fmt: InlineFormat,
+): boolean {
+  if (tbl.readonly) return false;
+  const kind = mapInlineFormatToTable(fmt);
+  if (kind) return tbl.ed.formatCommand(kind);
+  return tbl.ed.applyInlineFormat(fmt);
 }
 
 /**

@@ -146,7 +146,7 @@ import { readableOn, selectionToneOn } from "./panel-colors";
 import { outerBox, panelFrame, type PanelRole, panelRoles, solidBox } from "./layout-panels";
 import { panelDrop, panelStep } from "./panel-geometry";
 import { dropEmptyColors, type InlineFormat } from "./format";
-import { mapInlineFormatToTable } from "./table-hotkeys";
+import { dispatchTableInlineFormat } from "./table-hotkeys";
 import { applyFormat } from "./format-apply";
 import { formatLines } from "./note-lines";
 import type { LiveNoteEditor, LiveNoteEditorOptions } from "./live-note-editor";
@@ -16133,11 +16133,10 @@ export class MindMapCanvas {
    */
   formatText(fmt: InlineFormat): void {
     if (!this.opts.editable) return;
-    // 焦点在表格里：转交表格格式命令或直接拦截，不误改外层节点标题
+    // 焦点在表格里：转交表格格式命令或行内格式，不穿透到外层节点标题
     const tbl = this.activeTableEditor();
     if (tbl) {
-      const kind = mapInlineFormatToTable(fmt);
-      if (!tbl.readonly && kind) tbl.ed.formatCommand(kind);
+      dispatchTableInlineFormat(tbl, fmt);
       return;
     }
     if (this.noteFormat) {
