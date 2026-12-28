@@ -1417,6 +1417,14 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
   /* 表头另用 --table-header-size（Obsidian 在 body 上算成固定像素）：查看备注时表头比格子大一号，设了列宽的表头就比编辑时多换一行（群友反馈） */
   --table-header-size: calc(var(--mm-note-size, 13px) * 0.93);
 }
+/* 备注里的代码块字号和左右留白在查看态、展开卡片与所见即所得编辑态保持一致：
+   以当前备注字号单次按比例计算，消除 pre 固定字号叠加 --code-size 的双重缩小，同时压过主题对代码块字号和留白的覆盖 */
+.gg-mm-root :is(.mm-popover, .mm-note-card) :is(.mm-popover-body, .mm-note-card-body, .mm-note-live),
+.gg-mm-root :is(.mm-popover-body, .mm-note-card-body, .mm-note-live) :is(.markdown-rendered, .markdown-source-view.cm-s-obsidian.mod-cm6, .markdown-source-view, .cm-editor, pre, code) {
+  --code-size: calc(var(--mm-note-text, var(--mm-note-size, 13px)) * 0.875);
+  --code-inline-size: var(--code-size);
+  --code-padding-x: 8px;
+}
 /* 查看备注时外层是 .markdown-rendered，Obsidian 给里面的 table 设了 border-collapse: collapse，格子比编辑时（表格插件画的，separate）宽 1px：
    同一个列宽，文字刚好放满时查看一行、编辑换行（或反过来）。按表格组件自己的写法 */
 /* 行高也一样：Obsidian 给 .markdown-rendered 里的 th、td 设了更紧的行高（1.3），编辑时表格组件是 1.5，查看时每行矮一截 */
@@ -1436,7 +1444,9 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) h2,
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) h3,
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) h4 { margin: 0.5em 0 0.25em; font-size: 1.05em; font-weight: 600; line-height: 1.4; }
-.gg-mm-root :is(.mm-popover-body, .mm-note-card-body) pre { margin: 0.4em 0; padding: 6px 8px; font-size: 12px; }
+.gg-mm-root :is(.mm-popover-body, .mm-note-card-body) pre:not(.ggc-pre) { margin: 0.4em 0; padding: 6px var(--code-padding-x); font-size: var(--code-size); }
+.gg-mm-root :is(.mm-popover, .mm-note-card) :is(.mm-popover-body, .mm-note-card-body) code { font-size: var(--code-inline-size, var(--code-size)); }
+.gg-mm-root :is(.mm-popover, .mm-note-card) :is(.mm-popover-body, .mm-note-card-body) pre code { font-size: var(--code-size); }
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) blockquote { margin: 0.3em 0; padding: 0 0 0 0.8em; border-left: 2px solid var(--background-modifier-border, #ddd); }
 /* 字号跟着备注：有的主题（OnePage）给 .callout 单独设了字号（--callout-size = 正文字号），在备注里比卡片字大一倍、撑破卡片（B 站 拾青时清） */
 .gg-mm-root :is(.mm-popover-body, .mm-note-card-body) .callout { margin: 0.3em 0; font-size: inherit; }
@@ -1649,6 +1659,10 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
 .mm-popover.is-live .mm-note-live .cm-scroller { padding: 0; font-size: inherit; }
 .mm-popover.is-live .mm-note-live .cm-content { padding: 0 12px 24px 12px; max-width: none; line-height: 1.55; }
 .mm-popover.is-live .mm-note-live .cm-line { line-height: inherit; }
+/* 压过第三方主题对编辑态代码块字号和左右留白的覆盖；保留 gogoga-codeblock 行号行（.ggc-has-ln）的左侧留白与列表内代码行缩进 */
+.mm-popover.is-live .mm-note-live .markdown-source-view.cm-s-obsidian.mod-cm6 .HyperMD-codeblock { font-size: var(--code-size); }
+.mm-popover.is-live .mm-note-live .markdown-source-view.cm-s-obsidian.mod-cm6 .cm-line.HyperMD-codeblock:not(.HyperMD-list-line):not(.ggc-has-ln) { padding-inline: var(--code-padding-x); }
+.mm-popover.is-live .mm-note-live .markdown-source-view.cm-s-obsidian.mod-cm6 .cm-line.HyperMD-codeblock.ggc-has-ln:not(.HyperMD-list-line) { padding-inline-end: var(--code-padding-x); }
 /* 备注里有表格：左边留出表格的行手柄、「在左边加列」按钮的位置（gogoga Table 把它们画在表格外面，编辑区自己滚动会裁掉） */
 .mm-popover.is-live.has-table .mm-note-live .cm-content { padding-left: 30px; }
 /* 查看时和编辑时留一样的边：有表格时左边留手柄的位置；Obsidian 给编辑器设了 scrollbar-gutter: stable，右边总留着滚动条的位置，
@@ -3042,7 +3056,8 @@ body.gg-mm-embed-toolbar-autohide :is(.markdown-preview-view, .markdown-source-v
   color: var(--text-normal, #1f1f1f);
   font-family: var(--mm-font);
   /* 跟着设置「备注字号」走（默认 13px 时卡片是 12.5px），再乘脑图的字号缩放 */
-  font-size: calc(var(--mm-note-size, 13px) * 12.5 / 13 * var(--mm-font-scale, 1));
+  --mm-note-text: calc(var(--mm-note-size, 13px) * 12.5 / 13 * var(--mm-font-scale, 1));
+  font-size: var(--mm-note-text);
   line-height: 1.55;
   cursor: default;
 }
