@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.58.0] - 2026-12-28
+
 ### Added
 - Added 5 command palette commands for top and bottom side branches (no default hotkeys; bind them in Hotkeys settings as needed): **Set as upward branch**, **Set as downward branch**, **Set as default main direction**, **Add upward child node**, and **Add downward child node**.
 
@@ -12,6 +14,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ### Fixed
 - Fixed several issues with upward and downward side branches: prevented reverse-direction side branches in organization charts from crossing connecting lines (preserving the Markdown markers while laying them out along the main direction, and disabling the reverse direction in menus and drag-and-drop); switching side branches now keeps same-direction siblings grouped, automatically maintains cross-side boundaries and summaries, and restores cleanly in a single undo step; fixed arrow-key navigation inside side branches with a left or right branch structure; `Alt+↑/↓` sibling reordering now skips siblings in other directions; and promoting or demoting a node under a parent that does not support side branches automatically clears stale direction markers.
+- Fixed an issue where clicking plugin-rendered internal links without an `href` (such as Tasks backlinks) inside embedded mind map tables (following gogoga Table 0.67.2) or note bodies was intercepted and redirected back to the current note instead of navigating; regular wikilinks continue to open as expected.
 
 ## [1.57.0] - 2026-12-28
 
@@ -2129,7 +2132,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.57.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.58.0...HEAD
+[1.58.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.57.0...1.58.0
 [1.57.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.56.0...1.57.0
 [1.56.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.55.0...1.56.0
 [1.55.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.54.0...1.55.0

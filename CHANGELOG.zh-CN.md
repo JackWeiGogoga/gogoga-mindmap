@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.58.0] - 2026-12-28
+
 ### 新增
 - 新增 5 个上下分支命令面板命令（无默认快捷键，可在快捷键设置中按需绑定）：「设为上方分支」「设为下方分支」「设为默认主方向」「向上添加子节点」「向下添加子节点」。
 
@@ -12,6 +14,7 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ### 修复
 - 修复上下分支多项问题：阻止组织结构图分支反向挂靠导致连线穿过节点（保留原文档标记并按主方向排布，同时在菜单和拖放中禁用反向方向）；切换上下分支时自动整理同向分组并维护跨侧外框与概要，且支持单次撤销完整还原；修复带有左/右自有结构的上下分支方向键导航；同向使用 `Alt+↑/↓` 调序时自动跳过异向兄弟；升降级节点到不支持上下分支的父级时自动清理无效的方向标记。
+- 修复脑图内置表格（同步表格插件 0.67.2）与备注正文中点击缺少 `href` 的第三方插件内部链接（例如 Tasks 插件的任务来源链接）时，点击事件被误拦截并拉回当前笔记导致无法跳转的问题；正常双链仍照常打开。
 
 ## [1.57.0] - 2026-12-28
 
@@ -2129,7 +2132,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.57.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.58.0...HEAD
+[1.58.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.57.0...1.58.0
 [1.57.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.56.0...1.57.0
 [1.56.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.55.0...1.56.0
 [1.55.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.54.0...1.55.0
