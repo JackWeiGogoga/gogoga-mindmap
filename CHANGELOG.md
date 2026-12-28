@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Added a "Move to the sidebar" button in the outline/notes panel header to open it as a standalone tab in Obsidian's right sidebar while keeping the current tab; click "Move back to mind map" in the sidebar to dock it back inside the canvas. It follows the active mind map, stays bound when focusing the sidebar or non-mind-map notes, and shows an empty state when no mind map is open.
+
 ### Fixed
 - Fix text color, colored highlight, underline, and clear-formatting hotkeys not taking effect when selecting text while editing a table inside a mind map node
 - Fix code blocks inside expanded note cards changing font size and horizontal padding between reading and live-editing modes
