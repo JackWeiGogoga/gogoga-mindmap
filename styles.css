@@ -2258,13 +2258,13 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  padding: 8px 8px 4px 8px;
+  gap: 2px;
+  padding: 8px 6px 4px 6px;
   color: var(--text-muted, #666);
   font-size: 12px;
 }
 .mm-outline-tabs { display: flex; min-width: 0; gap: 2px; }
-.mm-outline button.mm-outline-tab { flex: 0 1 auto; min-width: 0; height: 24px; padding: 0 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: none; border-radius: 5px; background: transparent; box-shadow: none; color: var(--text-muted, #666); font-size: 12px; font-weight: 500; cursor: pointer; }
+.mm-outline button.mm-outline-tab { flex: 0 1 auto; min-width: 0; height: 24px; padding: 0 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: none; border-radius: 5px; background: transparent; box-shadow: none; color: var(--text-muted, #666); font-size: 12px; font-weight: 500; cursor: pointer; }
 .mm-outline button.mm-outline-tab:hover { color: var(--text-normal, #1f1f1f); }
 .mm-outline button.mm-outline-tab.is-active { background: var(--background-modifier-hover, #e8e8ea); color: var(--text-normal, #1f1f1f); font-weight: 600; }
 .mm-outline-search { position: relative; flex: none; margin: 0 8px 6px; }
@@ -2287,9 +2287,9 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
 .mm-outline-empty { padding: 12px 8px; color: var(--text-faint, #999); font-size: 12px; }
 .mm-outline button.mm-outline-close { width: 22px; height: 22px; font-size: 16px; line-height: 1; border: none; background: transparent; box-shadow: none; color: var(--text-muted, #666); border-radius: 5px; cursor: pointer; }
 .mm-outline button.mm-outline-close:hover { background: var(--background-modifier-hover, #e8e8ea); }
-.mm-outline-tools { display: flex; align-items: center; gap: 2px; }
-.mm-outline button:is(.mm-outline-levels, .mm-outline-side) { width: 22px; height: 22px; font-size: 15px; line-height: 1; border: none; background: transparent; box-shadow: none; color: var(--text-muted, #666); border-radius: 5px; cursor: pointer; }
-.mm-outline button:is(.mm-outline-levels, .mm-outline-side):hover { background: var(--background-modifier-hover, #e8e8ea); }
+.mm-outline-tools { display: flex; flex: none; align-items: center; gap: 1px; }
+.mm-outline button:is(.mm-outline-levels, .mm-outline-side, .mm-outline-dock) { width: 22px; height: 22px; font-size: 15px; line-height: 1; border: none; background: transparent; box-shadow: none; color: var(--text-muted, #666); border-radius: 5px; cursor: pointer; }
+.mm-outline button:is(.mm-outline-levels, .mm-outline-side, .mm-outline-dock):hover { background: var(--background-modifier-hover, #e8e8ea); }
 .mm-outline-list { flex: 1 1 auto; overflow: auto; padding: 0 6px calc(12px + var(--mm-ol-inset, 0px)); }
 .mm-outline-row {
   display: flex;
@@ -2362,8 +2362,48 @@ body.gg-mm-outline-branch .mm-outline-row {
 body.gg-mm-outline-branch .mm-outline-row .mm-outline-chevron:not(.is-leaf) { color: var(--mm-ol-branch, var(--text-muted, #888)); }
 .mm-outline-note { flex: none; display: inline-flex; align-items: center; color: var(--text-faint, #999); }
 .mm-outline-note svg { width: 13px; height: 13px; }
-.mm-outline button.mm-outline-levels, .mm-outline button.mm-outline-side, .mm-outline button.mm-outline-close { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
-.mm-outline button.mm-outline-levels svg, .mm-outline button.mm-outline-side svg, .mm-outline button.mm-outline-close svg { width: 15px; height: 15px; }
+.mm-outline button.mm-outline-levels, .mm-outline button.mm-outline-side, .mm-outline button.mm-outline-dock, .mm-outline button.mm-outline-close { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.mm-outline button.mm-outline-levels svg, .mm-outline button.mm-outline-side svg, .mm-outline button.mm-outline-dock svg, .mm-outline button.mm-outline-close svg { width: 15px; height: 15px; }
+.is-mobile .mm-outline button:is(.mm-outline-levels, .mm-outline-side, .mm-outline-dock, .mm-outline-close) { width: 28px; height: 28px; padding: 0; }
+.mm-outline-sidebar-view {
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.mm-outline-sidebar-host {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+}
+.mm-outline-sidebar-view .mm-outline {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  background: transparent;
+}
+.mm-outline-sidebar-view .mm-outline:focus-within {
+  box-shadow: none;
+}
+.mm-outline-sidebar-view .mm-outline-search input[type="text"] {
+  box-sizing: border-box;
+}
+.mm-outline-empty-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted, #666);
+  padding: 0 4px;
+}
+.mm-outline-sidebar-view .mm-outline-empty.is-sidebar-empty {
+  padding: 16px 12px;
+  line-height: 1.5;
+}
 
 /* ---------- 工具栏位置 ---------- */
 

@@ -23,6 +23,7 @@ import { cleanLayout, MENU_ITEMS, type MenuPlace, placeOf } from "./menu-layout"
 import { maxHeading } from "./heading-limit";
 import { type BarItem, EMBED_TOOLBAR_DEFAULT, encodeLayout, isSep, mergeLayout, moveItem, moveTo, nodebarDefault, sameAsDefault, TOOLBAR_DEFAULT } from "./bar-layout";
 import { DEFAULT_SUMMARY_RANGE_STYLE, type SummaryRangeStyle } from "./summary-range";
+import type { OutlineDock } from "./outline-dock";
 
 /** 嵌入的脑图选了「自定义」就用自己那份按钮清单，否则和打开的脑图一样 */
 export function embedToolbarLayout(s: MindMapSettings): BarItem[] {
@@ -161,6 +162,8 @@ export interface MindMapSettings {
   outlineWidth: number;
   /** 大纲面板在脑图的左边还是右边：点面板上的按钮换，所有脑图共用，设置页没有这一项 */
   outlineSide: "left" | "right";
+  /** 大纲面板停靠位置：view 在脑图视图内（左右边见 outlineSide）；sidebar 在 Obsidian 侧边栏独立标签页（#104） */
+  outlineDock: OutlineDock;
   /** 点大纲定位节点：居中（默认，以前的做法），或按分支方向靠边（zhiqiang 2026-12-09） */
   outlineReveal: "center" | "edge";
   /** 大纲面板的配色（gogoga德米安 2026-12-10）：不上色 / 按主题标题样式（第几层用 H几）/ 按脑图分支颜色 */
@@ -355,6 +358,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   outlineFoldSync: false,
   outlineWidth: 260,
   outlineSide: "left",
+  outlineDock: "view",
   outlineReveal: "center",
   outlineColors: "off",
   toolbarPosition: "bottom",
@@ -599,11 +603,17 @@ export class MindMapSettingTab extends PluginSettingTab {
         this.refresh();
         return;
       case "embedBarAutoHide":
-      case "outlineWrap":
       case "outlineGuides":
       case "outlineColors":
       case "touchToggles":
         return p.applyEmbedToolbar();
+      case "outlineWrap":
+        p.applyEmbedToolbar();
+        p.refreshOutlines();
+        return;
+      case "outlineFoldSync":
+        p.refreshOutlines();
+        return;
       case "customMarkers":
       case "customMarkersExclusive":
       case "answerMarker":

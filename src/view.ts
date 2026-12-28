@@ -174,25 +174,61 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     return n ? (this.canvas?.copyNodeLink(n, alias) ?? Promise.resolve()) : Promise.resolve();
   }
 
+  getCanvas(): MindMapCanvas | null {
+    return this.canvas;
+  }
+
+  getOutlineFolded(): Set<string> {
+    return this.outlineFolded;
+  }
+
+  getOutlineTab(): OutlineTab {
+    return this.outlineTab;
+  }
+
+  setOutlineTab(tab: OutlineTab): void {
+    this.outlineTab = tab;
+  }
+
+  hasInlineOutline(): boolean {
+    return !!this.outline;
+  }
+
+  flushForOutlineDock(): void {
+    this.outline?.commitRename(false, false);
+    this.canvas?.flush();
+  }
+
+  refreshInlineOutline(): void {
+    this.outline?.refresh();
+  }
+
   async toggleOutline(): Promise<void> {
+    if (this.plugin.settings.outlineDock === "sidebar") {
+      await this.plugin.toggleOutline(this);
+      return;
+    }
     if (this.outline) this.closeOutline();
     else this.openOutline();
     this.plugin.settings.outlineOpen = !!this.outline;
     await this.plugin.saveSettings();
   }
 
-  private openOutline(): void {
+  openOutline(): void {
     if (this.outline || !this.canvas || !this.outlineHost) return;
     this.outline = new OutlinePanel(this.outlineHost, this.canvas, () => void this.toggleOutline(), {
       sync: () => this.plugin.settings.outlineFoldSync,
       setSync: (on) => {
         this.plugin.settings.outlineFoldSync = on;
         void this.plugin.saveSettings();
+        this.plugin.refreshOutlines();
       },
       folded: this.outlineFolded,
       edge: () => this.plugin.settings.outlineReveal === "edge",
       side: () => this.plugin.settings.outlineSide,
       switchSide: () => this.plugin.setOutlineSide(this.plugin.settings.outlineSide === "right" ? "left" : "right"),
+      dock: "view",
+      onToggleDock: () => void this.plugin.moveOutlineToSidebar(this),
       tab: this.outlineTab,
       onTab: (tab) => (this.outlineTab = tab),
     });
@@ -209,11 +245,13 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     this.canvas?.moved();
   }
 
-  private closeOutline(): void {
+  closeOutline(): void {
+    this.outline?.commitRename(false, false);
     this.outline?.destroy();
     this.outline = null;
     this.contentEl.removeClass("has-outline");
     this.outlineHost?.style.removeProperty("width");
+    this.canvas?.moved();
   }
 
   /** 大纲宽度：180px 起，最多占视图的 60% */
@@ -574,9 +612,13 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       onStructureChange: (s) => this.persistStructure(s),
       onThemeChange: (t) => this.persistTheme(t),
       onEdgeChange: (e) => this.persistEdge(e),
-      onRender: () => this.outline?.refresh(),
+      onRender: () => {
+        this.outline?.refresh();
+        this.plugin.syncSidebarOutlineRender(this);
+      },
       onSelectionChange: (primary) => {
         this.outline?.syncSelection(primary);
+        this.plugin.syncSidebarOutlineSelection(this, primary);
         this.rememberViewportSoon();
         // 跟着 Markdown 光标选中的，不再推回去。恢复以前选中的也不推：跟随当前笔记时，点回这篇笔记，
         // 脑图换回来、恢复上次的选中，会把笔记拉回那个标题（#65；阅读模式、脑图在别的窗口时编辑器的焦点挡不住）
@@ -704,7 +746,8 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
         this.plugin.applyToolbarPosition(this);
       },
     });
-    if (this.plugin.settings.outlineOpen) this.openOutline();
+    if (this.plugin.settings.outlineOpen && this.plugin.settings.outlineDock === "view") this.openOutline();
+    this.plugin.onMindMapViewReady(this);
   }
 
   getSelectedPath(): string | null {
@@ -903,6 +946,8 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     // 演示中切到别的笔记：先结束演示（视口、选中还原到演示前，再记下来），不把演示带到下一篇
     if (this.canvas?.isPresenting()) this.canvas.endPresent();
     this.rememberViewportNow();
+    this.outline?.commitRename(false, false);
+    this.plugin.commitSidebarOutlineFor(this);
     this.canvas?.flush();
     this.flushImageSweep();
     return super.onUnloadFile(file);
@@ -997,6 +1042,8 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     this.canvas?.setZen(false);
     // FileView.onClose 会 loadFile(null) → onUnloadFile → TextFileView.save(true)，
     // 这是视图被替换（切 Markdown 视图、同一标签页打开别的笔记）时最后一次写盘的机会，不能漏掉 super
+    this.outline?.commitRename(false, false);
+    this.plugin.commitSidebarOutlineFor(this);
     this.canvas?.flush();
     if (this.plugin.pdfExcerpt.isOn(this)) this.plugin.pdfExcerpt.stop();
     await super.onClose();
@@ -1004,6 +1051,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     this.outline = null;
     this.canvas?.destroy();
     this.canvas = null;
+    this.plugin.onMindMapViewClosed(this);
   }
 
   onPaneMenu(menu: Menu, source: string): void {

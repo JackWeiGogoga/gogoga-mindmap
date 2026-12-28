@@ -12,6 +12,7 @@ import { InlineEditor } from "./inline-editor";
 import { plainText } from "./inline";
 import { NO_FILL } from "./markdown";
 import { isSummaryTopic, MindNode, numberLabel, topicsOf, walkMap, withTopics } from "./model";
+import type { OutlineDock } from "./outline-dock";
 import { BRANCH_COLOR_COUNT } from "./theme";
 
 /** 大纲折叠（#49）：默认大纲自己记折叠，不动脑图；打开 sync 就和以前一样直接折叠脑图 */
@@ -25,6 +26,12 @@ export interface OutlineFoldOptions {
   /** 面板在脑图的左边还是右边；不传就没有换边按钮 */
   side?: () => "left" | "right";
   switchSide?: () => void;
+  /** 面板停靠位置：view 在脑图视图内，sidebar 在 Obsidian 侧边栏 */
+  dock?: OutlineDock;
+  /** 切换停靠位置（移到侧边栏 / 移回脑图） */
+  onToggleDock?: () => void;
+  /** 定位节点或打开备注前确保目标脑图标签页可见（例如侧栏中点击后台脑图的节点） */
+  ensureVisible?: () => Promise<void> | undefined;
   /** 打开时停在哪一页；换页时告诉宿主，关掉再开还在那一页 */
   tab?: OutlineTab;
   onTab?: (tab: OutlineTab) => void;
@@ -49,6 +56,7 @@ export class OutlinePanel {
   private rows = new Map<string, HTMLElement>();
   private editing: { node: MindNode; editor: InlineEditor; isNew: boolean } | null = null;
   private disposers: (() => void)[] = [];
+  private destroyed = false;
 
   constructor(
     container: HTMLElement,
@@ -94,6 +102,14 @@ export class OutlinePanel {
       side.addEventListener("click", () => fold.switchSide?.());
       this.sideButton = side;
     }
+    if (fold.onToggleDock) {
+      const dock = tools.createEl("button", { cls: "mm-tool mm-outline-dock" });
+      dock.type = "button";
+      const inSidebar = fold.dock === "sidebar";
+      setIcon(dock, inSidebar ? "arrow-down-left" : "arrow-up-right");
+      canvas.tipFor(dock, t(inSidebar ? "outline.toView" : "outline.toSidebar"), "left");
+      dock.addEventListener("click", () => fold.onToggleDock?.());
+    }
     tools.append(close);
     header.append(tabs, tools);
     const searchBox = createDiv({ cls: "mm-outline-search" });
@@ -123,13 +139,18 @@ export class OutlinePanel {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.editing?.editor.destroy();
     this.editing = null;
     for (const d of this.disposers) d();
     this.el.replaceChildren();
     this.el.classList.remove("mm-outline", "is-notes", "is-searching");
-    this.el.win.cancelAnimationFrame(this.tipFrame);
+    (this.el.win ?? window).cancelAnimationFrame(this.tipFrame);
     this.el.style.removeProperty("--mm-ol-inset");
+  }
+
+  getTab(): OutlineTab {
+    return this.tab;
   }
 
   /** 换边按钮：图标和提示写的是点了会到哪边 */
@@ -192,11 +213,25 @@ export class OutlinePanel {
     else this.refreshOutline();
   }
 
+  private runWithVisible(fn: () => void): void {
+    const pending = this.fold.ensureVisible?.();
+    if (!pending) {
+      fn();
+      return;
+    }
+    void pending.then(() => {
+      if (!this.destroyed) fn();
+    });
+  }
+
   /** 定位到节点：收在折叠分支里就先展开上级，选中，挪进视野 */
-  private locate(node: MindNode): void {
-    this.canvas.unfoldAncestors(node);
-    this.canvas.select(node);
-    this.canvas.revealFromOutline(node, this.fold.edge?.() ?? false);
+  private locate(node: MindNode, refocus = false): void {
+    this.runWithVisible(() => {
+      this.canvas.unfoldAncestors(node);
+      this.canvas.select(node);
+      this.canvas.revealFromOutline(node, this.fold.edge?.() ?? false);
+      if (refocus) this.el.focus({ preventScroll: true });
+    });
   }
 
   /** 有备注的节点，顺序和大纲一样；搜索时只留名字或备注里有这些字的 */
@@ -250,12 +285,11 @@ export class OutlinePanel {
     el.dataset.id = node.id;
     const row = { el, title: el.createDiv({ cls: "mm-outline-note-title" }), body: el.createDiv({ cls: "mm-outline-note-text" }), key: "", node };
     el.addEventListener("click", () => {
-      this.locate(row.node);
-      this.el.focus({ preventScroll: true });
+      this.locate(row.node, true);
     });
     el.addEventListener("dblclick", (ev) => {
       ev.preventDefault();
-      this.canvas.openNote(row.node);
+      this.runWithVisible(() => this.canvas.openNote(row.node));
     });
     return row;
   }
@@ -306,7 +340,7 @@ export class OutlinePanel {
       const b = tp.topicOf && branchOf.get(tp.topicOf.id);
       if (b !== undefined) walkMap(tp, (n) => branchOf.set(n.id, b));
     }
-    const cs = getComputedStyle(this.canvas.el);
+    const cs = (this.canvas.el.win ?? window).getComputedStyle(this.canvas.el);
     const branchColor = Array.from({ length: BRANCH_COLOR_COUNT }, (_, i) => cs.getPropertyValue(`--mm-branch-${i}`).trim());
     const visit = (node: MindNode) => {
       const row = createDiv();
@@ -370,8 +404,7 @@ export class OutlinePanel {
 
       row.addEventListener("click", () => {
         // 大纲自己折叠时，这一项在脑图上可能还收在折叠分支里：展开它的上级再选中
-        this.locate(node);
-        this.el.focus({ preventScroll: true });
+        this.locate(node, true);
       });
       row.addEventListener("dblclick", (ev) => {
         ev.preventDefault();
@@ -400,6 +433,16 @@ export class OutlinePanel {
     return out;
   }
 
+  private rowTipPlacement(): "left" | "right" {
+    if (this.fold.dock === "sidebar") {
+      const r = this.el.getBoundingClientRect();
+      const width = (this.el.win ?? window).innerWidth;
+      if (r.width <= 0 || !width) return "left";
+      return r.left + r.width / 2 >= width / 2 ? "left" : "right";
+    }
+    return this.onRight() ? "left" : "right";
+  }
+
   /** 被省略号截断的行：鼠标停上去显示全文（宽度变了要重算，拖大纲宽度时调用） */
   updateTips(): void {
     const win = this.el.win ?? window;
@@ -407,12 +450,13 @@ export class OutlinePanel {
     this.tipFrame = win.requestAnimationFrame(() => {
       // 在右边时右下角的状态栏压在面板上：列表底下多留一截，最后几行能滚出来
       this.el.style.setProperty("--mm-ol-inset", `${Math.round(this.canvas.coverOver(this.el))}px`);
+      const placement = this.rowTipPlacement();
       for (const row of this.rows.values()) {
         const text = row.querySelector<HTMLElement>(".mm-outline-text");
         if (!text) continue;
         const cut = text.scrollWidth > text.clientWidth + 1;
         const full = cut ? (text.textContent ?? "").trim() : "";
-        if (full) setTooltip(row, full, { placement: this.onRight() ? "left" : "right" });
+        if (full) setTooltip(row, full, { placement });
         else if (row.hasAttribute("aria-label")) {
           row.removeAttribute("aria-label");
           row.removeAttribute("data-tooltip-position");
@@ -528,8 +572,7 @@ export class OutlinePanel {
     const list = this.visibleNodes();
     const first = this.tab === "outline" && q ? list.find((n) => plainText(n.text).toLowerCase().includes(q)) : list[0];
     if (!first) return;
-    this.locate(first);
-    this.el.focus({ preventScroll: true });
+    this.locate(first, true);
   }
 
   private onKeyDown(ev: KeyboardEvent): void {
@@ -580,7 +623,7 @@ export class OutlinePanel {
         if (next) this.locate(next);
       } else if ((ev.key === "Enter" || ev.key === "F2") && node && idx >= 0) {
         ev.preventDefault();
-        this.canvas.openNote(node);
+        this.runWithVisible(() => this.canvas.openNote(node));
       }
       return;
     }
@@ -594,8 +637,10 @@ export class OutlinePanel {
         }
         const next = list[ev.key === "ArrowUp" ? Math.max(0, idx - 1) : Math.min(list.length - 1, idx + 1)];
         if (next) {
-          this.canvas.select(next);
-          this.canvas.revealFromOutline(next, this.fold.edge?.() ?? false);
+          this.runWithVisible(() => {
+            this.canvas.select(next);
+            this.canvas.revealFromOutline(next, this.fold.edge?.() ?? false);
+          });
         }
         return;
       }

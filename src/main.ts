@@ -81,7 +81,7 @@ import { BlockEditorModal } from "./block-editor";
 import { isStructure } from "./layout";
 import { History } from "./history";
 import { CanvasHost, type ActiveGroupPath, type CanvasOptions, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, NUM_STYLE_IDS, NUM_STYLE_LABELS, redrawAllCanvases, refreshAllBars, refreshAllRecite, type ReciteOptions, refreshAllNodebars, repositionAllNodebars, restyleAllCanvases, setSpacingScale, syncAllToolbarAuto } from "./canvas";
-import { NUM_STYLES } from "./model";
+import { type MindNode, NUM_STYLES } from "./model";
 import { fillTemplate, foldPlan, frontmatterValue, lineOfPath, parseMarkdown, parseNodeColors, pathAtLine, promoteRoot, RootRule, serializeMarkdown, setFrontmatterValue, withFrontmatter } from "./markdown";
 import { cleanColorNames, useColorNames } from "./color-names";
 import { DEFAULT_LEVEL_COLORS, DEFAULT_SETTINGS, embedToolbarLayout, indentString, MindMapSettings, MindMapSettingTab, SavedViewport } from "./settings";
@@ -89,6 +89,9 @@ import { normalizeSummaryRangeStyle } from "./summary-range";
 import { BACKGROUND_KEY, edgeFromFrontmatter, isThemeId } from "./theme";
 import { customThemeCss, getCustomTheme, normalizeCustomTheme, PREVIEW_ID, setCustomThemes } from "./custom-theme";
 import { MindMapView, useFallbackViewType, VIEW_TYPE_MINDMAP, VIEW_TYPE_MINDMAP_FALLBACK } from "./view";
+import type { OutlineTab } from "./outline";
+import { normalizeOutlineDock, planToggleOutline, shouldClearOutlineOpenOnSidebarClose } from "./outline-dock";
+import { OutlineSidebarView, VIEW_TYPE_MINDMAP_OUTLINE } from "./outline-view";
 import { ReviewService } from "./review/service";
 import { ReviewView, VIEW_TYPE_REVIEW } from "./review/view";
 import { DEFAULT_REVIEW_PREFS } from "./review/core/schedule";
@@ -314,6 +317,10 @@ export default class MindMapPlugin extends Plugin {
   private sideButtons = new Map<MarkdownView, HTMLElement>();
 
   private mathReady = false;
+  private unloading = false;
+  private movingOutlineDock = false;
+  private sidebarCloseTimer: number | null = null;
+  private pendingSidebarTarget: { view: MindMapView; tab?: OutlineTab } | null = null;
   /** 跨笔记块引用补全缓存（按路径与 mtime，写回时立即清掉） */
   private blockCache = new Map<string, { mtime: number; blocks: BlockCandidate[] }>();
   /** 大图节点尺寸的本机缓存（每个库一份） */
@@ -437,6 +444,7 @@ export default class MindMapPlugin extends Plugin {
   }
 
   async onload(): Promise<void> {
+    this.unloading = false;
     // 只在 Obsidian 启动时把打开着的脑图笔记换成脑图视图（工作区恢复时可能早于 setViewState 的拦截）。
     // 插件被重新加载、更新、启用时工作区早就好了，用户这时以 Markdown 开着的是他自己选的，不去动。
     // 要在任何 await 之前判断：启动时等加载设置的工夫里工作区就可能好了
@@ -551,6 +559,15 @@ export default class MindMapPlugin extends Plugin {
       this.registerView(VIEW_TYPE_MINDMAP, (leaf) => new MindMapView(leaf, this));
     }
     this.registerView(VIEW_TYPE_XMIND, (leaf) => new XmindView(leaf, this));
+    this.registerView(VIEW_TYPE_MINDMAP_OUTLINE, (leaf) => new OutlineSidebarView(leaf, this));
+    // Component.unload 按 LIFO 调清理函数：紧跟在 registerView 后登记，卸载时先于 unregisterView 标 unloading
+    this.register(() => {
+      this.unloading = true;
+      if (this.sidebarCloseTimer !== null) {
+        window.clearTimeout(this.sidebarCloseTimer);
+        this.sidebarCloseTimer = null;
+      }
+    });
     this.setupReview();
     try {
       this.registerExtensions(["xmind"], VIEW_TYPE_XMIND);
@@ -678,9 +695,18 @@ export default class MindMapPlugin extends Plugin {
     });
   }
 
+  onunload(): void {
+    this.unloading = true;
+    if (this.sidebarCloseTimer !== null) {
+      window.clearTimeout(this.sidebarCloseTimer);
+      this.sidebarCloseTimer = null;
+    }
+  }
+
   async loadSettings(): Promise<void> {
     const raw = ((await this.loadData()) as (Partial<MindMapSettings> & LegacyFileState) | null) ?? {};
     this.settings = { ...DEFAULT_SETTINGS, ...raw };
+    this.settings.outlineDock = normalizeOutlineDock(raw.outlineDock);
     // 复习选项是嵌套的：缺的项用默认值补上，也别和默认值共用一个对象
     this.settings.review = { ...DEFAULT_REVIEW_PREFS, ...(raw.review ?? {}) };
     // 嵌套的对象要自己一份，不能和默认值共用（记颜色时会改它）
@@ -1276,6 +1302,213 @@ export default class MindMapPlugin extends Plugin {
       if (leaf.view instanceof MindMapView) leaf.view.syncOutlineSide();
     }
     void this.saveSettings();
+  }
+
+  consumePendingSidebarTarget(): { view: MindMapView; tab?: OutlineTab } | null {
+    const pending = this.pendingSidebarTarget;
+    this.pendingSidebarTarget = null;
+    return pending;
+  }
+
+  openMindMapViews(): { view: MindMapView; shown: boolean }[] {
+    const out: { view: MindMapView; shown: boolean }[] = [];
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP)) {
+      if (leaf.view instanceof MindMapView && leaf.view.isAlive()) {
+        out.push({ view: leaf.view, shown: leaf.view.containerEl.isShown() });
+      }
+    }
+    return out;
+  }
+
+  activeMindMapView(): MindMapView | null {
+    const view = this.app.workspace.getActiveViewOfType(MindMapView);
+    return view?.isAlive() ? view : null;
+  }
+
+  private sidebarOutlineViews(): OutlineSidebarView[] {
+    const out: OutlineSidebarView[] = [];
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP_OUTLINE)) {
+      if (leaf.view instanceof OutlineSidebarView) out.push(leaf.view);
+    }
+    return out;
+  }
+
+  private isSidebarLeafVisible(leaf: WorkspaceLeaf): boolean {
+    const ws = this.app.workspace;
+    const root = leaf.getRoot();
+    if (root === ws.rightSplit && ws.rightSplit.collapsed) return false;
+    if (root === ws.leftSplit && ws.leftSplit.collapsed) return false;
+    if (!leaf.view.containerEl.isShown()) return false;
+    const r = leaf.view.containerEl.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
+  private detachSidebarOutlineLeaves(): void {
+    for (const leaf of [...this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP_OUTLINE)]) {
+      leaf.detach();
+    }
+  }
+
+  async moveOutlineToSidebar(source?: MindMapView | null): Promise<void> {
+    if (this.movingOutlineDock) return;
+    this.movingOutlineDock = true;
+    try {
+      const open = this.openMindMapViews();
+      const target = source?.isAlive() ? source : (this.activeMindMapView() ?? open.find((x) => x.shown)?.view ?? open[0]?.view ?? null);
+      const tab = target?.getOutlineTab();
+      for (const { view } of open) {
+        view.flushForOutlineDock();
+        view.closeOutline();
+      }
+      this.settings.outlineDock = "sidebar";
+      this.settings.outlineOpen = true;
+      await this.saveSettings();
+      await this.openSidebarOutline(target, tab);
+    } finally {
+      this.movingOutlineDock = false;
+    }
+  }
+
+  async moveOutlineToView(preferred?: MindMapView | null, tab?: OutlineTab): Promise<void> {
+    if (this.movingOutlineDock) return;
+    this.movingOutlineDock = true;
+    try {
+      for (const sv of this.sidebarOutlineViews()) sv.commitEdit();
+      const open = this.openMindMapViews();
+      const target = preferred?.isAlive() ? preferred : (this.activeMindMapView() ?? open.find((x) => x.shown)?.view ?? open[0]?.view ?? null);
+      if (target && tab) target.setOutlineTab(tab);
+      this.settings.outlineDock = "view";
+      this.settings.outlineOpen = true;
+      await this.saveSettings();
+      this.detachSidebarOutlineLeaves();
+      if (target?.isAlive()) {
+        target.openOutline();
+        this.app.workspace.setActiveLeaf(target.leaf, { focus: false });
+      }
+    } finally {
+      this.movingOutlineDock = false;
+    }
+  }
+
+  async openSidebarOutline(preferred?: MindMapView | null, preferredTab?: OutlineTab): Promise<void> {
+    const open = this.openMindMapViews();
+    const target = preferred?.isAlive() ? preferred : (this.activeMindMapView() ?? open.find((x) => x.shown)?.view ?? open[0]?.view ?? null);
+    this.pendingSidebarTarget = target ? { view: target, tab: preferredTab } : null;
+    let leaf: WorkspaceLeaf | null = this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP_OUTLINE)[0] ?? null;
+    if (!leaf) {
+      leaf = this.app.workspace.getRightLeaf(false);
+      if (!leaf) {
+        this.pendingSidebarTarget = null;
+        return;
+      }
+      await leaf.setViewState({ type: VIEW_TYPE_MINDMAP_OUTLINE, active: false });
+    }
+    await this.app.workspace.revealLeaf(leaf);
+    if (leaf.view instanceof OutlineSidebarView) {
+      const pending = this.consumePendingSidebarTarget();
+      if (pending) leaf.view.bindView(pending.view, pending.tab);
+      else leaf.view.syncTarget();
+    } else {
+      this.pendingSidebarTarget = null;
+    }
+  }
+
+  async closeSidebarOutline(): Promise<void> {
+    if (this.movingOutlineDock) return;
+    this.movingOutlineDock = true;
+    try {
+      for (const sv of this.sidebarOutlineViews()) sv.commitEdit();
+      this.settings.outlineOpen = false;
+      await this.saveSettings();
+      this.detachSidebarOutlineLeaves();
+    } finally {
+      this.movingOutlineDock = false;
+    }
+  }
+
+  async toggleOutline(source?: MindMapView | null): Promise<void> {
+    const view = source?.isAlive() ? source : this.activeMindMapView();
+    const sidebarLeaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP_OUTLINE);
+    const action = planToggleOutline({
+      dock: this.settings.outlineDock,
+      hasSidebarLeaf: sidebarLeaves.length > 0,
+      sidebarShown: sidebarLeaves.some((l) => this.isSidebarLeafVisible(l)),
+      viewHasInlineOutline: view?.hasInlineOutline() ?? false,
+    });
+    if (action === "open-inline") {
+      if (!view) return;
+      view.openOutline();
+      this.settings.outlineOpen = true;
+      await this.saveSettings();
+    } else if (action === "close-inline") {
+      if (!view) return;
+      view.closeOutline();
+      this.settings.outlineOpen = false;
+      await this.saveSettings();
+    } else if (action === "close-sidebar") {
+      await this.closeSidebarOutline();
+    } else {
+      this.settings.outlineOpen = true;
+      await this.saveSettings();
+      await this.openSidebarOutline(view);
+    }
+  }
+
+  onSidebarOutlineClosed(closedView: OutlineSidebarView): void {
+    const movingDock = this.movingOutlineDock;
+    const remainingAtClose = this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP_OUTLINE).filter((l) => l.view !== closedView).length;
+    if (
+      !shouldClearOutlineOpenOnSidebarClose({
+        unloading: this.unloading,
+        movingDock,
+        remainingSidebarLeaves: remainingAtClose,
+        outlineOpen: this.settings.outlineOpen,
+      })
+    ) {
+      return;
+    }
+    // 部分 Obsidian 版本会在触发 onunload 之前先卸载视图：延后一轮宏任务确认不是插件卸载/重载
+    if (this.sidebarCloseTimer !== null) window.clearTimeout(this.sidebarCloseTimer);
+    this.sidebarCloseTimer = window.setTimeout(() => {
+      this.sidebarCloseTimer = null;
+      const remainingSidebarLeaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP_OUTLINE).length;
+      if (
+        shouldClearOutlineOpenOnSidebarClose({
+          unloading: this.unloading,
+          movingDock,
+          remainingSidebarLeaves,
+          outlineOpen: this.settings.outlineOpen,
+        })
+      ) {
+        this.settings.outlineOpen = false;
+        void this.saveSettings();
+      }
+    }, 0);
+  }
+
+  syncSidebarOutlineRender(view: MindMapView): void {
+    for (const sv of this.sidebarOutlineViews()) sv.onTargetRender(view);
+  }
+
+  syncSidebarOutlineSelection(view: MindMapView, primary: MindNode | null): void {
+    for (const sv of this.sidebarOutlineViews()) sv.onTargetSelection(view, primary);
+  }
+
+  commitSidebarOutlineFor(view: MindMapView): void {
+    for (const sv of this.sidebarOutlineViews()) sv.commitEditFor(view);
+  }
+
+  onMindMapViewReady(view: MindMapView): void {
+    for (const sv of this.sidebarOutlineViews()) sv.onMindMapReady(view);
+  }
+
+  onMindMapViewClosed(view: MindMapView): void {
+    for (const sv of this.sidebarOutlineViews()) sv.onMindMapClosed(view);
+  }
+
+  refreshOutlines(): void {
+    for (const { view } of this.openMindMapViews()) view.refreshInlineOutline();
+    for (const sv of this.sidebarOutlineViews()) sv.refresh();
   }
 
   /** state.json 读回了别的设备的改动：打开着的脑图跟上 */
@@ -2720,7 +2953,27 @@ export default class MindMapPlugin extends Plugin {
     });
 
     exportCommand("link-note", t("command.linkNote"), (v) => v.linkSelectedToNote());
-    exportCommand("toggle-outline", t("command.toggleOutline"), (v) => v.toggleOutline());
+    this.addCommand({
+      id: "toggle-outline",
+      name: t("command.toggleOutline"),
+      checkCallback: (checking) => {
+        const activeView = this.activeMindMapView();
+        if (this.settings.outlineDock === "sidebar") {
+          const activeSidebar = this.app.workspace.getActiveViewOfType(OutlineSidebarView);
+          const hasAny =
+            !!activeView ||
+            !!activeSidebar ||
+            this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP).length > 0 ||
+            this.app.workspace.getLeavesOfType(VIEW_TYPE_MINDMAP_OUTLINE).length > 0;
+          if (!hasAny) return false;
+          if (!checking) void this.toggleOutline(activeView);
+          return true;
+        }
+        if (!activeView) return false;
+        if (!checking) void activeView.toggleOutline();
+        return true;
+      },
+    });
 
     this.addCommand({
       id: "add-list-icons",
