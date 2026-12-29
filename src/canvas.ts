@@ -197,6 +197,7 @@ import { baseThemeOf, BRANCH_COLOR_COUNT, EdgeOptions, EdgeStyle, isThemeName, i
 import { Key, paletteText, t } from "./i18n";
 import { alignedTiers, CANVAS_COLORS, canvasColor, darkVariant, tierOf } from "./custom-theme";
 import { clampCard, NOTE_CARD_MAX, type NoteCards, type NoteCardState } from "./state";
+import { JumpHistory, type JumpSpot, resolveJumpTarget, sameJumpSpot } from "./jump-history";
 import { TableEditor, type EditorHost } from "./table/editor/editor";
 import { assignReviewIds, deckIdOf, newReviewId, REVIEW_KEY, reviewBranches } from "./review/mindmap-cards";
 import { FONT_SIZES, type Table } from "./table/core/table";
@@ -614,6 +615,7 @@ export interface CanvasOptions {
   embedWheelLock?: () => boolean;
   /** 平移缩放变化时调用，用来在重新渲染后恢复视口 */
   onViewChange?: (state: ViewState) => void;
+  onJumpHistoryChange?: () => void;
   /** 用户亲手缩放（滚轮、捏合、± 按钮、点百分比）之后调用；自动适应、定位、演示这些不算（#77） */
   onUserZoom?: (k: number) => void;
   /** 用户点了「适应画布」 */
@@ -1299,7 +1301,10 @@ export class MindMapCanvas {
   private touchMenu: { ev: MouseEvent; node: MindNode | null; x: number; y: number } | null = null;
   /** 正在拖的节点是触屏长按拖起来的（系统长按发的 contextmenu 的 button 是 2，靠它分不出来） */
   private touchDrag = false;
-  private search: { bar: HTMLElement; input: HTMLInputElement; count: HTMLElement; results: HTMLElement; matches: Set<MindNode>; list: MindNode[]; index: number; listOpen: boolean } | null = null;
+  private search: { bar: HTMLElement; input: HTMLInputElement; count: HTMLElement; results: HTMLElement; matches: Set<MindNode>; list: MindNode[]; index: number; listOpen: boolean; session: string } | null = null;
+  private jumpHistory = new JumpHistory();
+  private searchSessionSeq = 0;
+  private swallowSideBtn: { button: number; until: number } | null = null;
   private foldMenu: HTMLElement | null = null;
   private linkMenu: HTMLElement | null = null;
   private linking = false;
@@ -1971,10 +1976,11 @@ export class MindMapCanvas {
    * 选中路径对应的节点并移到画布中间（从 Markdown 切回来时用）。节点藏在折叠里就退到
    * 最近的可见祖先，不去改折叠状态（那会改文件）。还没渲染就等首次渲染再做
    */
-  revealPath(path: string, steady = false): void {
+  revealPath(path: string, steady = false, recordJump = true): void {
     if (!this.doc) {
       this.pendingReveal = path;
       this.pendingSteady = steady;
+      this.pendingRevealRecord = recordJump;
       return;
     }
     let node = findByPath(this.doc.root, path);
@@ -1984,20 +1990,24 @@ export class MindMapCanvas {
     if (!p) {
       this.pendingReveal = path;
       this.pendingSteady = steady;
+      this.pendingRevealRecord = recordJump;
       return;
     }
+    const origin = recordJump ? this.captureJumpSpot() : null;
     this.select(node);
     this.quietSelect();
     // 同一个标签页在 Markdown 和脑图之间来回切（群里反馈：切两次焦点就丢了）：节点就在眼前时视口一点不动，
     // 看不到才把它移过来，缩放也不改
     if (steady && this.hasView) {
       if (!this.rectInView(p)) this.showBranch(node);
+      this.recordJumpIfMoved(origin);
       return;
     }
     // 适应画布后整张大图可能缩得很小，跳过来的节点要看得清
     if (this.k < 0.8) this.k = 1;
     this.showBranch(node);
     this.hasView = true;
+    this.recordJumpIfMoved(origin);
   }
 
   /** node 和它展开着的子孙（含概要主题）在画布上占的范围 */
@@ -2055,6 +2065,7 @@ export class MindMapCanvas {
   }
   private pendingReveal: string | null = null;
   private pendingSteady = false;
+  private pendingRevealRecord = true;
 
   /** 画布坐标里的这块矩形是否整个在可视区里（留一点边） */
   private rectInView(r: { x: number; y: number; w: number; h: number }): boolean {
@@ -2088,19 +2099,20 @@ export class MindMapCanvas {
    * 点了指向这张图里某个节点的链接（[[笔记#^abc]]、[[笔记#标题]]）：折叠着的上级展开，
    * 聚焦着别的分支就退出聚焦，然后选中、居中、闪一下。找不到这个节点返回 false
    */
-  revealSubpath(subpath: string): boolean {
+  revealSubpath(subpath: string, recordJump = true): boolean {
     const node = this.doc && findSubpathNode(this.doc.root, subpath);
-    return !!node && this.revealNode(node);
+    return !!node && this.revealNode(node, recordJump);
   }
 
   /** 按路径找节点再 revealNode（PDF++ 这类按行号跳回来的） */
-  revealPathFlash(path: string): boolean {
+  revealPathFlash(path: string, recordJump = true): boolean {
     const node = this.doc && findByPath(this.doc.root, path);
-    return !!node && this.revealNode(node);
+    return !!node && this.revealNode(node, recordJump);
   }
 
-  private revealNode(node: MindNode): boolean {
-    if (this.focusRoot && node !== this.focusRoot && !isAncestor(this.focusRoot, node)) this.exitFocus(false);
+  private revealNode(node: MindNode, recordJump = true): boolean {
+    const origin = recordJump ? this.captureJumpSpot() : null;
+    if (this.focusRoot && node !== this.focusRoot && !isAncestor(this.focusRoot, node)) this.exitFocus(false, false);
     let unfolded = false;
     for (let p = node.parent; p; p = p.parent) {
       if (p.folded) {
@@ -2112,9 +2124,141 @@ export class MindMapCanvas {
       this.render();
       if (this.opts.editable) this.notify();
     }
-    this.revealPath(pathOf(node));
+    this.revealPath(pathOf(node), false, false);
     this.flashNode(node);
+    this.recordJumpIfMoved(origin);
     return true;
+  }
+
+  clearJumpHistory(): void {
+    this.jumpHistory.clear();
+    this.notifyJumpHistory();
+  }
+
+  private notifyJumpHistory(): void {
+    this.opts.onJumpHistoryChange?.();
+  }
+
+  canJumpBack(): boolean {
+    return this.jumpHistory.canBack();
+  }
+
+  canJumpForward(): boolean {
+    return this.jumpHistory.canForward();
+  }
+
+  jumpBack(): boolean {
+    if (!this.doc || !this.jumpHistory.canBack()) return false;
+    if (this.editing) this.commitEdit();
+    const cur = this.captureJumpSpot() ?? {
+      nodeId: this.primary?.id ?? null,
+      path: this.primary ? pathOf(this.primary) : null,
+      tx: this.tx,
+      ty: this.ty,
+      k: this.k,
+      focusPath: this.focusRoot ? pathOf(this.focusRoot) : null,
+    };
+    const target = this.jumpHistory.back(cur);
+    if (!target) return false;
+    this.restoreJumpSpot(target);
+    this.notifyJumpHistory();
+    return true;
+  }
+
+  jumpForward(): boolean {
+    if (!this.doc || !this.jumpHistory.canForward()) return false;
+    if (this.editing) this.commitEdit();
+    const cur = this.captureJumpSpot() ?? {
+      nodeId: this.primary?.id ?? null,
+      path: this.primary ? pathOf(this.primary) : null,
+      tx: this.tx,
+      ty: this.ty,
+      k: this.k,
+      focusPath: this.focusRoot ? pathOf(this.focusRoot) : null,
+    };
+    const target = this.jumpHistory.forward(cur);
+    if (!target) return false;
+    this.restoreJumpSpot(target);
+    this.notifyJumpHistory();
+    return true;
+  }
+
+  private captureJumpSpot(): JumpSpot | null {
+    if (!this.doc || !this.hasView || !Number.isFinite(this.tx) || !Number.isFinite(this.ty) || !Number.isFinite(this.k) || this.k <= 0) {
+      return null;
+    }
+    return {
+      nodeId: this.primary?.id ?? null,
+      path: this.primary ? pathOf(this.primary) : null,
+      tx: this.tx,
+      ty: this.ty,
+      k: this.k,
+      focusPath: this.focusRoot ? pathOf(this.focusRoot) : null,
+    };
+  }
+
+  private recordJumpOrigin(group?: string | null, spot?: JumpSpot | null): boolean {
+    const s = spot === undefined ? this.captureJumpSpot() : spot;
+    const ok = s ? this.jumpHistory.record(s, group) : false;
+    if (ok) this.notifyJumpHistory();
+    return ok;
+  }
+
+  private recordJumpIfMoved(origin: JumpSpot | null, group?: string | null): void {
+    if (!origin) return;
+    const after = this.captureJumpSpot();
+    if (!after || !sameJumpSpot(origin, after)) {
+      this.recordJumpOrigin(group, origin);
+    }
+  }
+
+  private findNodeById(id: string): MindNode | null {
+    const hit = this.nodeById.get(id);
+    if (hit) return hit;
+    if (!this.doc) return null;
+    let found: MindNode | null = null;
+    walkMap(this.doc.root, (n) => {
+      if (!found && n.id === id) found = n;
+    });
+    return found;
+  }
+
+  private restoreJumpSpot(spot: JumpSpot): void {
+    if (!this.doc) return;
+    const doc = this.doc;
+    this.jumpHistory.withRestoring(() => {
+      this.stopPanAnim();
+      this.cancelTapCenter();
+      this.clearViewAnchor();
+      this.closePopover();
+      const wantFocus = spot.focusPath !== null ? findByPath(doc.root, spot.focusPath) : null;
+      const nextFocus = wantFocus && wantFocus !== doc.root ? wantFocus : null;
+      if (this.focusRoot !== nextFocus) {
+        this.focusRoot = nextFocus;
+        this.render();
+      }
+      this.userView = true;
+      this.hasView = true;
+      this.tx = spot.tx;
+      this.ty = spot.ty;
+      this.k = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, spot.k));
+      this.applyTransform();
+      const { visibleNode } = resolveJumpTarget(spot, {
+        findById: (id) => this.findNodeById(id),
+        findByPath: (p) => findByPath(doc.root, p),
+      });
+      if (
+        visibleNode &&
+        (!this.focusRoot || visibleNode === this.focusRoot || isAncestor(this.focusRoot, visibleNode)) &&
+        this.layout?.placed.get(visibleNode.id)
+      ) {
+        this.select(visibleNode);
+        this.flashNode(visibleNode);
+      } else {
+        this.select(null);
+      }
+      this.positionNodebar();
+    });
   }
 
   /**
@@ -2650,16 +2794,20 @@ export class MindMapCanvas {
 
   /** 点「适应画布」：嵌入的图回到自动适应 */
   private userFit(): void {
+    const origin = this.captureJumpSpot();
     this.userView = false;
     this.viewFrozen = false;
     this.fit();
     this.refitSize = `${this.el.clientWidth}x${this.el.clientHeight}`;
+    this.recordJumpIfMoved(origin);
     this.opts.onUserFit?.();
   }
 
   private userCenter(): void {
+    const origin = this.captureJumpSpot();
     this.userView = true;
     this.center();
+    this.recordJumpIfMoved(origin);
   }
 
   /** 框的大小变了：嵌入的图还是自动适应的状态就重新适应 */
@@ -2734,8 +2882,10 @@ export class MindMapCanvas {
     }
     if (this.pendingReveal !== null && this.layout) {
       const path = this.pendingReveal;
+      const record = this.pendingRevealRecord;
       this.pendingReveal = null;
-      this.revealPath(path, this.pendingSteady);
+      this.pendingRevealRecord = true;
+      this.revealPath(path, this.pendingSteady, record);
     }
     this.updateBottomInset();
     this.positionNodebar();
@@ -4264,6 +4414,7 @@ export class MindMapCanvas {
   private relOf = new WeakMap<Element, { src: RelHolder; rel: Relation }>();
   /** 单击选中的那条线：高亮、出现拖弯曲的手柄，Delete 删掉 */
   private activeRel: Relation | null = null;
+  private relOrigin: { rel: Relation; spot: JumpSpot } | null = null;
   private editingRel: Relation | null = null;
   /** 正在连线：从这个节点或外框出发；空的是还没选起点 */
   private relFrom: RelEnd | null = null;
@@ -4444,10 +4595,16 @@ export class MindMapCanvas {
 
   private activateRel(rel: Relation | null): void {
     if (rel) {
+      if (this.activeRel !== rel) {
+        const spot = this.captureJumpSpot();
+        this.relOrigin = spot && spot.nodeId !== null ? { rel, spot } : null;
+      }
       this.select(null, "replace");
       this.activeGroup = null;
       this.activeX = null;
       this.syncRangeHandles();
+    } else {
+      this.relOrigin = null;
     }
     if (this.activeRel === rel) return;
     this.activeRel = rel;
@@ -4755,9 +4912,16 @@ export class MindMapCanvas {
   /** 选中节点并把它平滑移到画布中间（关联线的「跳到起点 / 终点」） */
   jumpToNode(node: MindNode): void {
     if (!this.nodeById.has(node.id)) return;
+    const origin =
+      this.activeRel && this.relOrigin?.rel === this.activeRel && !this.primary
+        ? this.relOrigin.spot
+        : this.captureJumpSpot();
     this.activateRel(null);
     this.select(node);
     this.centerOn(node, true);
+    if (origin && (origin.nodeId !== node.id || this.panAnim !== null)) {
+      this.recordJumpOrigin(null, origin);
+    }
   }
 
   /** 跳到关联线的一头：节点是选中它；外框是选中外框、把框移到画布中间 */
@@ -4766,8 +4930,14 @@ export class MindMapCanvas {
     if (!e) return;
     const b = e.kind === "node" ? undefined : this.layout?.boxes.find((x) => (e.kind === "frame" ? x.frame === e.node.frame?.id : !x.frame && x.start === e.node));
     if (!b) return this.jumpToNode(e.node);
+    const origin =
+      this.activeRel && this.relOrigin?.rel === this.activeRel && !this.primary
+        ? this.relOrigin.spot
+        : this.captureJumpSpot();
+    this.relOrigin = null;
     this.activateGroup(b.start, "box");
     this.centerOn(b.start, true, false, h);
+    this.recordJumpOrigin(null, origin);
   }
 
   /** 原地改线上的文字；Enter、Esc 完成，清空就是没有文字（线还在） */
@@ -9734,7 +9904,7 @@ export class MindMapCanvas {
     this.closePopover();
     this.closeQuickSettings();
     this.closeFoldMenu();
-    if (this.focusRoot) this.exitFocus();
+    if (this.focusRoot) this.exitFocus(true, false);
     const prevLocked = this.locked;
     const prevZen = !!this.zen;
     const prevView = { k: this.k, tx: this.tx, ty: this.ty };
@@ -10088,6 +10258,8 @@ export class MindMapCanvas {
       const frame = el.createDiv({ cls: "mm-minimap-frame" });
       // 在缩略图上按下、拖动：那一点到画布正中；别让画布当成平移 / 框选
       let dragging = false;
+      let dragOrigin: JumpSpot | null = null;
+      let dragRecorded = false;
       const go = (ev: PointerEvent) => {
         const m = this.minimap;
         if (!m) return;
@@ -10098,11 +10270,20 @@ export class MindMapCanvas {
         this.tx = to.tx;
         this.ty = to.ty;
         this.applyTransform();
+        if (!dragRecorded && dragOrigin) {
+          const after = this.captureJumpSpot();
+          if (!after || !sameJumpSpot(dragOrigin, after)) {
+            this.recordJumpOrigin(null, dragOrigin);
+            dragRecorded = true;
+          }
+        }
       };
       el.addEventListener("pointerdown", (ev) => {
         ev.stopPropagation();
         ev.preventDefault();
         dragging = true;
+        dragOrigin = this.captureJumpSpot();
+        dragRecorded = false;
         el.setPointerCapture(ev.pointerId);
         go(ev);
       });
@@ -10111,6 +10292,8 @@ export class MindMapCanvas {
       });
       const stop = () => {
         dragging = false;
+        dragOrigin = null;
+        dragRecorded = false;
       };
       el.addEventListener("pointerup", stop);
       el.addEventListener("pointercancel", stop);
@@ -10716,6 +10899,13 @@ export class MindMapCanvas {
     this.onDoc("pointerdown", (ev) => (this.lastDown = { target: ev.target as Element, time: performance.now() }), { capture: true });
     this.on(el, "focusin", () => (this.away = false));
     this.on(el, "pointerdown", (ev) => {
+      if (ev.button === 3 || ev.button === 4) {
+        if (ev.button === 3 ? this.canJumpBack() : this.canJumpForward()) {
+          ev.preventDefault();
+          ev.stopPropagation();
+        }
+        return;
+      }
       if (this.opts.embedded) ev.stopPropagation();
       const target = ev.target as HTMLElement;
       if (target.closest(".gg-mm-toolbar, .mm-popover, .mm-nodebar")) {
@@ -10879,6 +11069,14 @@ export class MindMapCanvas {
     });
 
     const endPointer = (ev: PointerEvent) => {
+      if (ev.type === "pointerup" && (ev.button === 3 || ev.button === 4)) {
+        if (ev.button === 3 ? this.jumpBack() : this.jumpForward()) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          this.swallowSideBtn = { button: ev.button, until: performance.now() + 200 };
+        }
+        return;
+      }
       if (this.carry) {
         this.endCarry(ev.type === "pointerup");
         this.pointers.delete(ev.pointerId);
@@ -10974,6 +11172,15 @@ export class MindMapCanvas {
     };
     this.on(el, "pointerup", endPointer);
     this.on(el, "pointercancel", endPointer);
+    for (const type of ["mouseup", "auxclick"] as const) {
+      this.on(el, type, (ev) => {
+        const s = this.swallowSideBtn;
+        if (s && ev.button === s.button && performance.now() < s.until) {
+          ev.preventDefault();
+          ev.stopPropagation();
+        }
+      });
+    }
     this.on(el, "lostpointercapture", () => {
       if (this.marquee) this.endMarquee();
     });
@@ -11691,8 +11898,10 @@ export class MindMapCanvas {
       const c = root ? this.centerOf(root) : null;
       if (root && c) {
         ev.preventDefault();
+        const origin = this.captureJumpSpot();
         this.select(root);
         this.panTo(this.el.clientWidth / 2 - c.x * this.k, this.el.clientHeight / 2 - c.y * this.k);
+        this.recordJumpIfMoved(origin);
       }
       return;
     }
@@ -14272,7 +14481,11 @@ export class MindMapCanvas {
     });
     // 自由主题外框框着别的自由主题：只有看整张图（中心主题）时才算进来
     for (const box of this.layout.boxes) if ((!box.frame || !node.parent) && box.members.some((m) => m === node || isAncestor(node, m))) add(box);
-    if (b) this.fitBounds(b, 1.5);
+    if (b) {
+      const origin = this.captureJumpSpot();
+      this.fitBounds(b, 1.5);
+      this.recordJumpIfMoved(origin);
+    }
   }
 
   /**
@@ -14507,11 +14720,11 @@ export class MindMapCanvas {
       tool("close", t("canvas.closeSearch", { key: "Esc" }), () => this.closeSearch()),
     );
     this.el.append(bar);
-    this.search = { bar, input, count, results, matches: new Set(), list: [], index: -1, listOpen: true };
+    this.search = { bar, input, count, results, matches: new Set(), list: [], index: -1, listOpen: true, session: `search:${++this.searchSessionSeq}` };
     input.addEventListener("input", () => {
       this.setSearchQuiet(true);
       this.setSearchList(true);
-      this.runSearch(input.value);
+      this.runSearch(input.value, false);
     });
     input.addEventListener("focus", () => {
       this.setSearchQuiet(true);
@@ -14540,7 +14753,8 @@ export class MindMapCanvas {
 
   closeSearch(): void {
     if (!this.search) return;
-    const { bar } = this.search;
+    const { bar, session } = this.search;
+    this.jumpHistory.endGroup(session);
     this.search = null;
     bar.remove();
     this.setSearchQuiet(false);
@@ -14549,7 +14763,7 @@ export class MindMapCanvas {
     this.el.focus({ preventScroll: true });
   }
 
-  private runSearch(query: string, reveal = true): void {
+  private runSearch(query: string, reveal = false): void {
     const s = this.search;
     if (!s || !this.doc) return;
     const q = query.trim().toLowerCase();
@@ -14561,7 +14775,7 @@ export class MindMapCanvas {
     }
     s.list = list;
     s.matches = new Set(list);
-    s.index = list.length ? Math.min(Math.max(s.index, 0), list.length - 1) : -1;
+    s.index = reveal && list.length ? Math.min(Math.max(s.index, 0), list.length - 1) : -1;
     this.renderSearchList(q);
     this.applyMatchClasses();
     if (reveal && s.index >= 0) this.revealMatch();
@@ -14648,7 +14862,7 @@ export class MindMapCanvas {
     const s = this.search;
     if (!s || !s.list.length) return;
     this.setSearchQuiet(true);
-    s.index = (s.index + dir + s.list.length) % s.list.length;
+    s.index = s.index < 0 ? (dir > 0 ? 0 : s.list.length - 1) : (s.index + dir + s.list.length) % s.list.length;
     this.applyMatchClasses();
     this.revealMatch();
   }
@@ -14720,7 +14934,7 @@ export class MindMapCanvas {
       scan(this.calloutEls.get(n.id)?.querySelector(".mm-callout-text"), out);
       scan(this.noteEls.get(n.id)?.querySelector(".mm-note-card-body"), out);
     }
-    this.el.ownerDocument.querySelectorAll(".mm-popover.is-view .mm-popover-body").forEach((b) => scan(b, current ? cur : all));
+    this.el.ownerDocument.querySelectorAll(".mm-popover.is-view .mm-popover-body").forEach((b) => scan(b, current && b.closest<HTMLElement>(".mm-popover")?.dataset.id === current.id ? cur : all));
     reg.set("gg-mm-search", new Ctor(...all));
     reg.set("gg-mm-search-current", new Ctor(...cur));
   }
@@ -14746,9 +14960,11 @@ export class MindMapCanvas {
     const s = this.search;
     if (!s || s.index < 0) return;
     const node = s.list[s.index];
+    const origin = this.captureJumpSpot();
     if (this.unfoldAncestors(node)) this.applyMatchClasses();
     this.select(node);
     this.centerOn(node);
+    this.recordJumpIfMoved(origin, s.session);
     if (refocus) s.input.focus();
   }
 
@@ -14834,9 +15050,21 @@ export class MindMapCanvas {
     return null;
   }
 
+  clearLinkNode(): void {
+    this.linkNode = null;
+  }
+
+  closeViewPopover(): void {
+    if (this.popover && !this.isPopoverEditing()) this.closePopover();
+  }
+
   /** 大纲点击 / 方向键定位：edge 时按分支方向靠边放（见 edgeFor，设置 outlineReveal），否则居中 */
-  revealFromOutline(node: MindNode, edge: boolean): void {
+  revealFromOutline(node: MindNode, edge: boolean, unfold = false): void {
+    const origin = this.captureJumpSpot();
+    if (unfold) this.unfoldAncestors(node);
+    this.select(node);
     this.centerOn(node, false, edge);
+    this.recordJumpIfMoved(origin);
   }
 
   /** box：居中的是这个外框，不是节点（node 是它的起始节点） */
@@ -16478,6 +16706,7 @@ export class MindMapCanvas {
       return;
     }
     if (this.editing) this.commitEdit();
+    const origin = this.captureJumpSpot();
     // 已经在聚焦里换一个分支（面包屑、上一个 / 下一个）：缩放不变，新分支的主题放在原来那个主题的位置上，像翻 PPT（#43）
     const prev = this.focusRoot && this.hasView ? this.layout?.placed.get(this.focusRoot.id) : null;
     const at = prev ? { x: prev.x * this.k + this.tx, y: prev.y * this.k + this.ty } : null;
@@ -16495,6 +16724,7 @@ export class MindMapCanvas {
       this.ty = at.y - p.y * this.k;
       this.applyTransform();
     }
+    this.recordJumpIfMoved(origin);
   }
 
   /** 聚焦分支时的同级（上一个 / 下一个用）：隐藏的、概要主题不算 */
@@ -16517,12 +16747,14 @@ export class MindMapCanvas {
     return true;
   }
 
-  exitFocus(rerender = true): void {
+  exitFocus(rerender = true, recordJump = rerender): void {
     if (!this.focusRoot) return;
+    const origin = recordJump ? this.captureJumpSpot() : null;
     this.focusRoot = null;
     this.hasView = false;
     this.refitOnly = true;
     if (rerender) this.render();
+    if (recordJump) this.recordJumpIfMoved(origin);
   }
 
   /** 丢掉当前视口，下次画的时候按打开时的默认方式重新摆 */
