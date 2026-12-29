@@ -3222,8 +3222,9 @@ body.gg-mm-embed-toolbar-autohide :is(.markdown-preview-view, .markdown-source-v
 .gg-mm-node.has-table.no-title:not(.is-editing) > .mm-label { display: none; }
 .gg-mm-node.has-table.no-title:not(.is-editing) { padding-top: 6px; row-gap: 0; }
 .gg-mm-node.has-table.no-title:not(.is-editing) .mm-node-table .ggt { padding-top: 18px; }
-/* 四边留一样宽（18px）：表格在节点里居中；左边、上边这条放行手柄和左上角的表格按钮 */
-.gg-mm-node .mm-node-table .ggt { margin: 0; padding: 6px 18px 18px 18px; max-width: none; }
+/* 四边留一样宽（18px）：表格在节点里居中；左边、上边这条放行手柄、左上角表格按钮和右上角全屏查看按钮 */
+.gg-mm-node .mm-node-table .ggt { margin: 0; padding: 12px 18px 18px 18px; max-width: none; }
+.is-mobile .gg-mm-node .mm-node-table .ggt { padding-top: 16px; }
 /*
  * 大表格：没拖过宽度的列最宽 240、文字换行（格子里的图片写了更大的宽度就跟着图片宽）；整张表最宽 / 最高按设置（默认 640 / 480），超出在节点里滚动，
  * 表头吸在顶上。节点设了宽度时表格跟着节点宽，不伸出框外
@@ -3249,10 +3250,12 @@ body.gg-mm-embed-toolbar-autohide :is(.markdown-preview-view, .markdown-source-v
 .gg-mm-node .mm-node-table .ggt.is-freeze thead .ggt-cell.is-frozen { z-index: 4; }
 .gg-mm-node .mm-node-table .ggt:is([data-preset="minimal"], [data-preset="academic"]) thead .ggt-cell:not([data-bg]) { background-image: none; }
 .gg-mm-node .mm-node-table .ggt .ggt-table thead .ggt-cell[data-bg] { background-color: var(--background-primary); background-image: linear-gradient(var(--ggt-cell-bg), var(--ggt-cell-bg)); }
-.gg-mm-node .mm-node-table .ggt button.ggt-add-col { top: 6px; bottom: 18px; right: 0; width: 16px; height: auto; }
+.gg-mm-node .mm-node-table .ggt button.ggt-add-col { top: 12px; bottom: 18px; right: 0; width: 16px; height: auto; }
 .gg-mm-node .mm-node-table .ggt button.ggt-add-row { left: 18px; right: 18px; bottom: 0; height: 16px; width: auto; }
 /* 左边的加号收进节点里（不压节点边框）；上边那条在节点里会压住节点标题，不显示（表头下加一行用菜单） */
-.gg-mm-node .mm-node-table .ggt button.ggt-add-col-first { top: 6px; bottom: 18px; left: 0; width: 14px; height: auto; }
+.gg-mm-node .mm-node-table .ggt button.ggt-add-col-first { top: 12px; bottom: 18px; left: 0; width: 14px; height: auto; }
+.is-mobile .gg-mm-node .mm-node-table .ggt button.ggt-add-col,
+.is-mobile .gg-mm-node .mm-node-table .ggt button.ggt-add-col-first { top: 16px; }
 .gg-mm-node .mm-node-table .ggt button.ggt-add-row-first { display: none; }
 /* 导出图片 / PDF 时表格完整展开（canvas.withFullTables）：不限宽高、不滚动、不淡出；节点设了宽度的表格宽度照旧跟着节点 */
 .gg-mm-root.is-export-full .gg-mm-node .mm-node-table .ggt-scroll { max-height: none; -webkit-mask-image: none !important; mask-image: none !important; }

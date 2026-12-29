@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Added a top-right "View fullscreen" button and table-menu fullscreen entry for tables inside mind map nodes (#107): wide node tables can now be viewed and edited in a fullscreen overlay with live sync back to the node table and note, including read-only viewing, honoring gogoga Table's "Show fullscreen button" setting, and excluding the button from exported PNG/SVG/PDF output.
+
 ### Fixed
 - Fixed an issue where the close button in the embedded mind map code block "Edit in large window" modal could overlap Obsidian 1.16+ window titlebar controls on desktop or system safe areas on mobile, and fixed header padding alignment, tablet trailing-rail sizing, and mobile input blur and swipe-gesture handling on open (#107).
 - Fixed cross-screen marquee selection not expanding or updating selected nodes when scrolling the wheel or zooming while holding the left mouse button: the marquee anchor now uses world coordinates, stays clamped to the viewport, bypasses scrollable node tables and expanded note cards during marquee selection, evaluates hit-testing against layout coordinates so virtualized off-screen nodes stay selected, picks a visible mounted primary node on release, restores the previous selection on `Escape`, and cleans up cleanly if pointer release is lost. Added edge auto-scrolling when dragging a marquee selection to the canvas edge (clamped to bounds for embedded mind maps).

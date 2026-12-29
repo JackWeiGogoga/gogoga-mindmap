@@ -4324,6 +4324,11 @@ export default class MindMapPlugin extends Plugin {
         if (s.cellPadX && s.cellPadX !== 10 && [4, 6, 8].includes(s.cellPadX)) root.style.setProperty("--ggt-pad-user", `${s.cellPadX}px`);
         root.dispatchEvent(new Event("ggt-restyle"));
       },
+      // 节点表格是否显示右上角「全屏查看」按钮：仅跟随 gogoga Table 的对应开关（未装或未启用时默认显示），不套用页面级表格样式
+      showTableFullscreenBtn: () => {
+        const tp = (this.app as unknown as { plugins?: { plugins?: Record<string, { settings?: { showFullscreenBtn?: boolean } } | undefined> } }).plugins?.plugins?.["gogoga-table"];
+        return tp?.settings?.showFullscreenBtn !== false;
+      },
       // 节点表格状态列的选项预设（#31，存在 gogoga Table 的设置里）：没装、没开就是 null，节点表格里没有预设，编辑选项照常
       tablePresets: () => {
         const tp = (this.app as unknown as { plugins?: { plugins?: Record<string, { optionPresets?: OptionPreset[]; saveOptionPreset?: (p: OptionPreset) => void } | undefined> } }).plugins?.plugins?.["gogoga-table"];
