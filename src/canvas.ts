@@ -32,6 +32,7 @@ import { centerAt, minimapScale, minimapShown, toMini, viewRect, type MinimapMod
 import { clickNode, frameView, presentKey, presentLook, presentProgress, presentRoute, presentSwipe, reanchor, startState, step as presentStep, type PresentAction, type PresentState } from "./present-core";
 import { noteCardParts, type NoteCardFilter } from "./note-filter";
 import { computeCardEditorFit, computePopoverResize, isCardOverflowing, nextUserScrolled } from "./card-editor-fit";
+import { clampEmbeddedPan, computeMarqueeGeometry, intersectsWorldBox, pickPrimaryId } from "./marquee-core";
 import { BUILD_BATCH, buildOrder, DENSE_NODES, estimateSize, FLIGHT_MAX_NODES, flightView, hashKey, KEEP_EXTRA, MAX_DOM_NODES, needsRefresh, pickAnchor, selectWindow, SizeStore, TRIM_BATCH, VIRTUAL_THRESHOLD, type Placed as VPlaced, type Rect as VRect, type TierMetrics, type View as VView } from "./virtual-core";
 import {
   addChild,
@@ -1053,8 +1054,8 @@ export class MindMapCanvas {
   private themeButton: HTMLButtonElement | null = null;
   private themeMenu: HTMLElement | null = null;
   private edgeButton: HTMLButtonElement | null = null;
-  /** 拖节点 / 拖宽度时贴近画布边缘自动平移；tick 在每帧平移后重算拖拽状态 */
-  private autoScroll: { raf: number; vx: number; vy: number; tick: () => void } | null = null;
+  /** 拖节点 / 拖宽度 / 框选时贴近画布边缘自动平移；tick 在每帧平移后重算拖拽状态 */
+  private autoScroll: { raf: number; vx: number; vy: number; tick?: () => void } | null = null;
   private linkSuggest: { el: HTMLElement; items: { name: string; folder: string; linktext?: string; pick?: () => string | null | Promise<string | null> }[]; index: number; open: number } | null = null;
   private linkSuggestSeq = 0;
   private linkSuggestChoosing = false;
@@ -1355,7 +1356,15 @@ export class MindMapCanvas {
   private layoutArgs: LayoutArgs | null = null;
   /** 按下标复用的线和框（连线、外框、概要括号、标注尖角、备注连线）现在属于哪个节点 */
   private partOwner = new WeakMap<Element, string>();
-  private marquee: { x: number; y: number; el: HTMLElement; base: Set<MindNode>; moved?: boolean } | null = null;
+  private marquee: {
+    startWorld: { x: number; y: number };
+    down: { clientX: number; clientY: number };
+    at: { clientX: number; clientY: number };
+    el: HTMLElement;
+    base: Set<MindNode>;
+    basePrimary: MindNode | null;
+    moved?: boolean;
+  } | null = null;
   private popover: HTMLElement | null = null;
   private popoverMode: PopoverMode | null = null;
   private popoverSave: (() => void) | null = null;
@@ -1578,6 +1587,7 @@ export class MindMapCanvas {
     this.flush();
     // 拖到一半内容换了（撤销、别处改了笔记）：手里的是旧节点，放下也存不进去
     if (this.drag) this.endDrag(false);
+    if (this.marquee) this.endMarquee();
     const paths = [...this.selected].map(pathOf);
     const primaryPath = this.primary ? pathOf(this.primary) : null;
     const focusPath = this.focusRoot ? pathOf(this.focusRoot) : null;
@@ -2528,6 +2538,11 @@ export class MindMapCanvas {
     this.stopPanAnim();
     if (this.touchPress) window.clearTimeout(this.touchPress.timer);
     for (const d of this.disposers) d();
+    this.stopAutoScroll();
+    if (this.marquee) {
+      this.marquee.el.remove();
+      this.marquee = null;
+    }
     this.clearPan();
     this.el.replaceChildren();
     this.el.classList.remove("gg-mm-root", "is-marquee", "is-panning");
@@ -7978,24 +7993,19 @@ export class MindMapCanvas {
    * 手动平移（拖空白、滚轮）。嵌入的脑图框不大，平移没边界时滚几下整张图就跑出框外、只剩空白（#41）：
    * 嵌入的图至少留一半在框里（图比框小时留图的一半），已经在界外时只拦再往外走的那一步
    */
+  private clampPan(tx: number, ty: number): { tx: number; ty: number } {
+    if (!this.opts.embedded || !this.layout) return { tx, ty };
+    return clampEmbeddedPan({ tx: this.tx, ty: this.ty }, { tx, ty }, this.layout.bounds, this.k, {
+      width: this.el.clientWidth,
+      height: this.el.clientHeight,
+    });
+  }
+
   private panTo(tx: number, ty: number): void {
     this.userView = true;
-    if (this.opts.embedded && this.layout) {
-      const b = this.layout.bounds;
-      const axis = (prev: number, next: number, lo: number, size: number, view: number) => {
-        const span = size * this.k;
-        const m = Math.min(span, view) / 2;
-        const min = m - (lo * this.k + span);
-        const max = view - m - lo * this.k;
-        if (next < min) return Math.max(next, Math.min(prev, min));
-        if (next > max) return Math.min(next, Math.max(prev, max));
-        return next;
-      };
-      tx = axis(this.tx, tx, b.x, b.w, this.el.clientWidth);
-      ty = axis(this.ty, ty, b.y, b.h, this.el.clientHeight);
-    }
-    this.tx = tx;
-    this.ty = ty;
+    const next = this.clampPan(tx, ty);
+    this.tx = next.tx;
+    this.ty = next.ty;
     this.applyTransform();
   }
 
@@ -8008,6 +8018,7 @@ export class MindMapCanvas {
     this.positionNodebar();
     this.positionMapReview();
     this.syncRangeZoom();
+    if (this.marquee) this.updateMarquee(this.marquee.at, true);
     if (!keepPopover) this.closePopover();
     this.opts.onViewChange?.(this.getViewState());
   }
@@ -10665,6 +10676,22 @@ export class MindMapCanvas {
     });
   }
 
+  private onWin<K extends keyof WindowEventMap>(type: K, handler: (ev: WindowEventMap[K]) => void, options?: AddEventListenerOptions): void {
+    let win = this.el.win;
+    const bind = () => win.addEventListener(type, handler as EventListener, options);
+    const unbind = () => win.removeEventListener(type, handler as EventListener, options);
+    bind();
+    const off = this.el.onWindowMigrated(() => {
+      unbind();
+      win = this.el.win;
+      bind();
+    });
+    this.disposers.push(() => {
+      off();
+      unbind();
+    });
+  }
+
   /** 右键菜单：点在节点上弹节点菜单（顺带选中它），否则弹空白处的菜单 */
   private contextMenuAt(ev: MouseEvent, pressed?: MindNode): void {
     const nodeEl = (ev.target as HTMLElement | null)?.closest?.<HTMLElement>(".gg-mm-node");
@@ -10798,6 +10825,7 @@ export class MindMapCanvas {
       }
       if (this.marquee) {
         this.updateMarquee(ev);
+        if (this.marquee.moved) this.updateAutoScroll(ev.clientX, ev.clientY);
         return;
       }
       if (this.drag) {
@@ -10860,6 +10888,9 @@ export class MindMapCanvas {
       this.pointers.delete(ev.pointerId);
       if (this.pointers.size < 2) this.pinch = null;
       if (this.marquee) {
+        if (ev.type === "pointerup" && (this.marquee.at.clientX !== ev.clientX || this.marquee.at.clientY !== ev.clientY)) {
+          this.updateMarquee(ev);
+        }
         const tap = !this.marquee.moved && ev.type === "pointerup";
         this.endMarquee();
         // 框选模式下没拖动的单击：和平移模式一样，点在外框空白处就选中外框
@@ -10943,6 +10974,12 @@ export class MindMapCanvas {
     };
     this.on(el, "pointerup", endPointer);
     this.on(el, "pointercancel", endPointer);
+    this.on(el, "lostpointercapture", () => {
+      if (this.marquee) this.endMarquee();
+    });
+    this.onWin("blur", () => {
+      if (this.marquee) this.endMarquee();
+    });
     this.on(el, "touchstart", (ev) => (this.touchTarget = ev.target), { capture: true, passive: true });
     // 长按备注卡片里的字开始选字：这次触摸归系统选字，不再平移画布；记下时间，紧跟着来的长按菜单交给系统
     this.on(
@@ -10962,23 +10999,26 @@ export class MindMapCanvas {
       el,
       "wheel",
       (ev) => {
+        if (this.marquee && ev.buttons === 0) this.endMarquee();
+        const marqueeing = !!this.marquee;
         // 工具栏、备注弹窗、链接补全这类菜单自己能滚；到头以后也不平移缩放画布。缩略图上滚轮也不动画布
-        if ((ev.target as HTMLElement).closest(".gg-mm-toolbar, .mm-popover, .mm-menu, .mm-minimap")) {
+        if (!marqueeing && (ev.target as HTMLElement).closest(".gg-mm-toolbar, .mm-popover, .mm-menu, .mm-minimap")) {
           if (this.opts.embedded) ev.stopPropagation();
           return;
         }
         // 嵌入的脑图还没点过：滚轮交给页面（滚着看笔记时不会突然变成在滚脑图），提示一下怎么用；⌘ / Ctrl + 滚轮照样缩放
-        if (this.opts.embedded && !this.wheelActive && !(ev.ctrlKey || ev.metaKey) && this.opts.embedWheelLock?.()) {
+        if (!marqueeing && this.opts.embedded && !this.wheelActive && !(ev.ctrlKey || ev.metaKey) && this.opts.embedWheelLock?.()) {
           this.showWheelHint();
           return;
         }
+        if (this.marquee) this.marquee.at = { clientX: ev.clientX, clientY: ev.clientY };
         // 一次滑动（连同触控板松手后的惯性）只归一样东西：开头落在哪就一直是哪，
         // 从画布开始的平移扫过表格节点不会被截住，在表格里开始的滚到头也不会把画布甩出去
         const now = performance.now();
         const zoom = ev.ctrlKey || ev.metaKey;
         const latched = this.wheelLatch && now - this.wheelLatch.at < 220 ? this.wheelLatch : null;
-        const scroller = zoom ? null : latched ? latched.target : this.wheelTargetAt(ev);
-        this.wheelLatch = zoom ? null : { target: scroller, at: now };
+        const scroller = zoom || marqueeing ? null : latched ? latched.target : this.wheelTargetAt(ev);
+        this.wheelLatch = zoom || marqueeing ? null : { target: scroller, at: now };
         if (scroller?.isConnected) {
           ev.preventDefault();
           if (this.opts.embedded) ev.stopPropagation();
@@ -11483,6 +11523,15 @@ export class MindMapCanvas {
     if (this.drag) {
       if (ev.key === "Escape") this.endDrag(false);
       if (!mod) ev.preventDefault();
+      return;
+    }
+    if (this.marquee) {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        this.cancelMarquee();
+      } else if (!mod) {
+        ev.preventDefault();
+      }
       return;
     }
     // 演示：翻页、全图、Esc 归演示，别的会改图的键都不处理
@@ -12309,34 +12358,55 @@ export class MindMapCanvas {
   /** additive：在已有选中上追加（Shift 拖动）；否则从空选开始，点一下空白处等于取消选中 */
   private startMarquee(ev: PointerEvent, additive = true): void {
     if (!additive) this.select(null, "replace");
-    const host = this.el.getBoundingClientRect();
     const box = createDiv();
     box.className = "mm-marquee";
+    box.setCssStyles({ display: "none" });
     this.el.append(box);
-    this.marquee = { x: ev.clientX - host.left, y: ev.clientY - host.top, el: box, base: new Set(this.selected) };
+    const pt = { clientX: ev.clientX, clientY: ev.clientY };
+    this.marquee = {
+      startWorld: this.toWorld(ev.clientX, ev.clientY),
+      down: pt,
+      at: { ...pt },
+      el: box,
+      base: new Set(this.selected),
+      basePrimary: this.primary,
+    };
     this.positionNodebar();
   }
 
-  private updateMarquee(ev: PointerEvent): void {
-    if (!this.marquee) return;
+  private updateMarquee(pt: { clientX: number; clientY: number }, fromViewChange = false): void {
+    const m = this.marquee;
+    if (!m) return;
+    if (!fromViewChange) m.at = { clientX: pt.clientX, clientY: pt.clientY };
     const host = this.el.getBoundingClientRect();
-    if (!this.marquee.moved && Math.hypot(ev.clientX - host.left - this.marquee.x, ev.clientY - host.top - this.marquee.y) < 3) return;
-    this.marquee.moved = true;
-    const x2 = ev.clientX - host.left;
-    const y2 = ev.clientY - host.top;
-    const left = Math.min(this.marquee.x, x2);
-    const top = Math.min(this.marquee.y, y2);
-    const w = Math.abs(x2 - this.marquee.x);
-    const h = Math.abs(y2 - this.marquee.y);
-    Object.assign(this.marquee.el.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
-    this.selected = new Set(this.marquee.base);
-    for (const el of this.els.values()) {
-      const r = el.getBoundingClientRect();
-      const rx = r.left - host.left;
-      const ry = r.top - host.top;
-      if (rx < left + w && rx + r.width > left && ry < top + h && ry + r.height > top) {
-        const node = this.nodeFromEl(el);
-        if (node && node.depth > 0) this.selected.add(node);
+    const geom = computeMarqueeGeometry(
+      m.startWorld,
+      m.down,
+      pt,
+      {
+        left: host.left,
+        top: host.top,
+        width: this.el.clientWidth || host.width,
+        height: this.el.clientHeight || host.height,
+      },
+      { tx: this.tx, ty: this.ty, k: this.k },
+      !!m.moved,
+    );
+    if (!geom.active) return;
+    m.moved = true;
+    m.el.setCssStyles({
+      display: "",
+      left: `${geom.box.left}px`,
+      top: `${geom.box.top}px`,
+      width: `${geom.box.width}px`,
+      height: `${geom.box.height}px`,
+    });
+    this.selected = new Set(m.base);
+    if (this.layout) {
+      for (const p of this.layout.placed.values()) {
+        if (p.node.depth > 0 && intersectsWorldBox(p.x, p.y, p.w, p.h, geom.world)) {
+          this.selected.add(p.node);
+        }
       }
     }
     const hit = new Set([...this.selected].map((n) => n.id));
@@ -12350,11 +12420,48 @@ export class MindMapCanvas {
     }
   }
 
-  private endMarquee(): void {
-    if (!this.marquee) return;
-    this.marquee.el.remove();
+  private pickMarqueePrimary(): MindNode | null {
+    const selected = [...this.selected];
+    const placed = this.layout?.placed;
+    const cw = this.el.clientWidth;
+    const ch = this.el.clientHeight;
+    const isVisible = placed
+      ? (id: string) => {
+          const p = placed.get(id);
+          if (!p) return false;
+          const x = this.tx + p.x * this.k;
+          const y = this.ty + p.y * this.k;
+          return x + p.w * this.k > 0 && x < cw && y + p.h * this.k > 0 && y < ch;
+        }
+      : undefined;
+    const id = pickPrimaryId(
+      selected.map((n) => n.id),
+      this.els,
+      isVisible,
+    );
+    if (id === null) return null;
+    return this.nodeById.get(id) ?? selected.find((n) => n.id === id) ?? null;
+  }
+
+  private cancelMarquee(): void {
+    this.endMarquee(true);
+  }
+
+  private endMarquee(restoreBase = false): void {
+    const m = this.marquee;
+    if (!m) return;
+    this.stopAutoScroll();
+    m.el.remove();
     this.marquee = null;
-    this.primary = [...this.selected].pop() ?? null;
+    if (restoreBase) {
+      this.selected = new Set(m.base);
+      this.primary =
+        m.basePrimary && this.selected.has(m.basePrimary) && this.els.has(m.basePrimary.id)
+          ? m.basePrimary
+          : this.pickMarqueePrimary();
+    } else {
+      this.primary = this.pickMarqueePrimary();
+    }
     this.syncSelectionClasses();
     const still = [...this.els.values()].filter((el) => el.classList.contains("is-batch-sel"));
     if (still.length) window.setTimeout(() => still.forEach((el) => el.classList.remove("is-batch-sel")), 200);
@@ -13859,7 +13966,7 @@ export class MindMapCanvas {
   // ---------- 拖拽时贴边自动平移 ----------
 
   /** 指针离画布边缘 48px 以内就朝那边平移，越靠边越快；离开边缘区就停 */
-  private updateAutoScroll(clientX: number, clientY: number, tick: () => void): void {
+  private updateAutoScroll(clientX: number, clientY: number, tick?: () => void): void {
     const r = this.el.getBoundingClientRect();
     const zone = 48;
     const speed = (d: number) => (d < zone ? Math.min(1, (zone - Math.max(0, d)) / zone) * 16 : 0);
@@ -13873,10 +13980,14 @@ export class MindMapCanvas {
     const step = () => {
       const a = this.autoScroll;
       if (!a) return;
-      this.tx += a.vx;
-      this.ty += a.vy;
-      this.applyTransform();
-      a.tick();
+      const next = this.clampPan(this.tx + a.vx, this.ty + a.vy);
+      if (next.tx !== this.tx || next.ty !== this.ty) {
+        this.userView = true;
+        this.tx = next.tx;
+        this.ty = next.ty;
+        this.applyTransform();
+        a.tick?.();
+      }
       a.raf = this.el.win.requestAnimationFrame(step);
     };
     this.autoScroll = { raf: this.el.win.requestAnimationFrame(step), vx, vy, tick };
