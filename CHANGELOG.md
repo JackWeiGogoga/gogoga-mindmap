@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- The Link to note picker (`Cmd/Ctrl+K` or the toolbar link button) now supports drilling down into `#heading` and `#^block` targets (including current-note `#^` / `^` blocks and `Tab` / `#` / `^` completion from a highlighted note), reuses existing `^id`s or writes new ones automatically, prevents accidentally creating notes with `#` or `^` in the filename, fixes Markdown link subpaths for colored or formatted nodes (`note.md#^id` and `#^id` instead of `note#^id.md`), and supports the format bar link button when editing callouts or summaries.
+- Pasting a single unaliased wikilink (such as `[[Note#^id]]`, `[[Note#Heading]]`, `[[Note]]`, or `[[#^id]]`) over selected text in the editor now wraps it as `[[target|selection]]` (or `[[target]]` when identical, and splits HTML tags such as text colors cleanly without exposing raw brackets).
+- On desktop, opening the Link to note picker automatically places a single valid link or URL from the clipboard at the top of the list and selects it by default so pressing Enter links immediately, without blocking normal search. Mobile never auto-reads the clipboard on open.
+
 ### Fixed
 - Fixed cross-screen marquee selection not expanding or updating selected nodes when scrolling the wheel or zooming while holding the left mouse button: the marquee anchor now uses world coordinates, stays clamped to the viewport, bypasses scrollable node tables and expanded note cards during marquee selection, evaluates hit-testing against layout coordinates so virtualized off-screen nodes stay selected, picks a visible mounted primary node on release, restores the previous selection on `Escape`, and cleans up cleanly if pointer release is lost. Added edge auto-scrolling when dragging a marquee selection to the canvas edge (clamped to bounds for embedded mind maps).
 - Fixed truncated outline row tooltips being clipped outside the screen edge when the outline sidebar is stretched wide or placed in the main editor area; tooltips now pick a side with enough room and fall back to below or above the row (#105).

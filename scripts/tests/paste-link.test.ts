@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { htmlCharset, isWebUrl, linkDestination, pastedLink, titleFromHtml } from "../../src/paste-link";
+import {
+  htmlCharset,
+  isWebUrl,
+  linkDestination,
+  parseClipboardLink,
+  parseWikilink,
+  pastedLink,
+  titleFromHtml,
+  wikilinkLabelable,
+} from "../../src/paste-link";
 import { TOKEN_RE } from "../../src/inline";
 
 test("选中文字粘网址：包成 [文字](网址)", () => {
@@ -69,4 +78,59 @@ test("网页编码：响应头优先，其次 meta", () => {
   assert.equal(htmlCharset("text/html", '<meta charset="gb2312">'), "gb2312");
   assert.equal(htmlCharset(undefined, '<meta http-equiv="Content-Type" content="text/html; charset=big5">'), "big5");
   assert.equal(htmlCharset(undefined, "<html>"), "utf-8");
+});
+
+test("parseWikilink / wikilinkLabelable：解析单个双链与边界", () => {
+  assert.deepEqual(parseWikilink("[[我是笔记标题#^k8ue85]]"), { target: "我是笔记标题#^k8ue85" });
+  assert.deepEqual(parseWikilink("  [[笔记]]  "), { target: "笔记" });
+  assert.deepEqual(parseWikilink("[[笔记#标题]]"), { target: "笔记#标题" });
+  assert.deepEqual(parseWikilink("[[#^k8ue85]]"), { target: "#^k8ue85" });
+  assert.deepEqual(parseWikilink("[[笔记#^k8ue85|原别名]]"), { target: "笔记#^k8ue85", alias: "原别名" });
+  assert.deepEqual(parseWikilink("[[笔记|]]"), { target: "笔记", alias: "" });
+  // 拒绝嵌入、多链接、换行、空目标、退化目标
+  for (const bad of ["![[笔记]]", "[[a]] [[b]]", "[[a]] 后缀", "前缀 [[a]]", "[[a\nb]]", "[[]]", "[[   ]]", "[[#]]", "[[^]]", "[[#^]]", "[[|别名]]", "普通文字"]) {
+    assert.equal(parseWikilink(bad), null, bad);
+  }
+  assert.equal(wikilinkLabelable("普通文字"), true);
+  assert.equal(wikilinkLabelable("含|竖线"), false);
+  assert.equal(wikilinkLabelable("含[括号]"), false);
+  assert.equal(wikilinkLabelable("两\n行"), false);
+  assert.equal(wikilinkLabelable("  "), false);
+});
+
+test("选中文字粘贴单个无别名双链：自动包成 [[目标|选中文字]]，同名省略别名，边界照常粘贴", () => {
+  assert.equal(pastedLink("我是选中的文字", "[[我是笔记标题#^k8ue85]]"), "[[我是笔记标题#^k8ue85|我是选中的文字]]");
+  assert.equal(pastedLink("选中文字", "[[笔记]]"), "[[笔记|选中文字]]");
+  assert.equal(pastedLink("选中文字", "[[笔记#标题]]"), "[[笔记#标题|选中文字]]");
+  assert.equal(pastedLink("选中文字", "[[#^k8ue85]]"), "[[#^k8ue85|选中文字]]");
+  assert.equal(pastedLink("笔记", "[[笔记]]"), "[[笔记]]");
+  assert.equal(pastedLink("笔记#^k8ue85", "[[笔记#^k8ue85]]"), "[[笔记#^k8ue85]]");
+  // 已带别名不覆盖，含 | / [ / ] / 换行照常粘贴
+  assert.equal(pastedLink("新文字", "[[笔记#^k8ue85|原别名]]"), null);
+  assert.equal(pastedLink("a|b", "[[笔记#^k8ue85]]"), null);
+  assert.equal(pastedLink("a[b", "[[笔记#^k8ue85]]"), null);
+  assert.equal(pastedLink("a]b", "[[笔记#^k8ue85]]"), null);
+  assert.equal(pastedLink("两\n行", "[[笔记#^k8ue85]]"), null);
+  assert.equal(pastedLink("文字", "![[笔记#^k8ue85]]"), null);
+  assert.equal(pastedLink("文字", "[[a]] [[b]]"), null);
+  // 现有 URL 行为不变
+  assert.equal(pastedLink("官网", "https://example.com"), "[官网](https://example.com)");
+});
+
+test("parseClipboardLink：剪贴板单链接解析（无 DOM 依赖）", () => {
+  assert.deepEqual(parseClipboardLink("[[笔记#^k8ue85]]"), { kind: "wiki", target: "笔记#^k8ue85" });
+  assert.deepEqual(parseClipboardLink("[[笔记#^k8ue85|原别名]]"), { kind: "wiki", target: "笔记#^k8ue85", alias: "原别名" });
+  assert.deepEqual(parseClipboardLink("[[#^k8ue85]]"), { kind: "wiki", target: "#^k8ue85" });
+  assert.deepEqual(parseClipboardLink("https://example.com/a_(b)"), {
+    kind: "url",
+    url: "https://example.com/a_%28b%29",
+    display: "https://example.com/a_(b)",
+  });
+  assert.deepEqual(parseClipboardLink("/Users/jack/a b.pdf"), {
+    kind: "url",
+    url: "file:///Users/jack/a%20b.pdf",
+    display: "/Users/jack/a b.pdf",
+  });
+  assert.equal(parseClipboardLink("普通文字"), null);
+  assert.equal(parseClipboardLink("[[a]] [[b]]"), null);
 });

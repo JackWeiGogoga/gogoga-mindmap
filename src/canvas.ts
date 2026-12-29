@@ -1419,8 +1419,10 @@ export class MindMapCanvas {
   private nodeEditor: InlineEditor | null = null;
   /** 正在编辑的标注的编辑框：文字颜色、高亮、加粗这些格式也能用在标注上（群里反馈） */
   private calloutEditor: InlineEditor | null = null;
-  /** 正在编辑的概要文字（普通、跨级）：和标注一样能用格式栏；g 取当前这条概要 */
+  /** 正在编辑的概要文字（普通、跨级、关联线文字）：和标注一样能用格式栏；g 取当前这条文字容器 */
   private summaryEditing: { ed: InlineEditor; g: () => { text: string } | undefined } | null = null;
+  /** 记录原地编辑框对应的提交回调，供格式栏 .is-link / ⌘K 在弹选择器前提交并收尾 */
+  private inPlaceCommit = new WeakMap<InlineEditor, () => void>();
 
   constructor(container: HTMLElement, opts: CanvasOptions) {
     this.opts = { ...opts };
@@ -7972,12 +7974,17 @@ export class MindMapCanvas {
           finish(true, true);
           return true;
         }
-        // 能上格式的（标注）：⌘B / ⌘I / ⌘U 作用于选中的那段文字，和编辑节点一样
+        // 能上格式的（标注、概要、关联线）：⌘B / ⌘I / ⌘U / ⌘K 作用于选中的那段文字，和编辑节点一样
         const mod = ev.metaKey || ev.ctrlKey;
         if (opts.format && mod && !ev.shiftKey && !ev.altKey && ["b", "i", "u"].includes(ev.key.toLowerCase())) {
           ev.preventDefault();
           const k = ev.key.toLowerCase();
           this.formatText({ kind: k === "b" ? "bold" : k === "i" ? "italic" : "underline" });
+          return true;
+        }
+        if (opts.format && mod && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === "k" && this.opts.host?.pickNote) {
+          ev.preventDefault();
+          void this.linkEditSelection();
           return true;
         }
         return false;
@@ -7986,6 +7993,7 @@ export class MindMapCanvas {
       onSelect: opts.format ? () => this.updateFormatBar() : undefined,
       onBlur: (to) => this.commitOnBlur(to, () => finish(true)),
     });
+    this.inPlaceCommit.set(editor, () => finish(true));
     return editor;
   }
 
@@ -15716,13 +15724,71 @@ export class MindMapCanvas {
   }
 
   /**
-   * 编辑节点时把选中的字做成笔记链接：选笔记的对话框会让编辑框失焦（编辑先提交），所以先记下编辑框里的文字和选区，
-   * 选好了在这份文字上把选中那段包成链接（保留格式，见 linkWholeText）。没选中文字就把整个节点做成链接
+   * 编辑节点、标注或概要时把选中的字做成笔记链接：选笔记的对话框会让编辑框失焦（编辑先提交），所以先记下编辑框里的文字和选区，
+   * 选好了在这份文字上把选中那段包成链接（保留格式，见 linkWholeText）。节点没选中文字就把整个节点做成链接
    */
   async linkEditSelection(): Promise<void> {
+    if (!this.opts.host?.pickNote || this.linking) return;
     const node = this.editing;
     const ed = this.nodeEditor;
-    if (!node || !ed || !this.opts.host?.pickNote || this.linking) return;
+    if (!node || !ed) {
+      const callout = this.calloutEditor ? this.editingCallout : null;
+      const sum = this.summaryEditing;
+      if (callout && this.calloutEditor) {
+        const ced = this.calloutEditor;
+        const text = ced.text;
+        let { from, to } = ced.visibleSelection;
+        if (from === to) {
+          from = 0;
+          to = text.length;
+        }
+        if (!text.trim()) return;
+        const part = text.slice(from, to);
+        this.inPlaceCommit.get(ced)?.();
+        const suggested = plainText(part).replace(/[\\/:*?"<>|#^[\]]/g, " ").trim() || t("canvas.untitled");
+        this.linking = true;
+        let name: string | null | undefined;
+        try {
+          name = await this.opts.host.pickNote(suggested);
+        } finally {
+          this.linking = false;
+        }
+        if (!name || !this.doc) return;
+        const next = calloutFromMarker(calloutToMarker(linkRange(text, from, to, name)));
+        if (next === callout.callout) return;
+        callout.callout = next;
+        this.render();
+        this.notify();
+        return;
+      }
+      if (sum) {
+        const text = sum.ed.text;
+        let { from, to } = sum.ed.visibleSelection;
+        if (from === to) {
+          from = 0;
+          to = text.length;
+        }
+        if (!text.trim()) return;
+        const part = text.slice(from, to);
+        this.inPlaceCommit.get(sum.ed)?.();
+        const suggested = plainText(part).replace(/[\\/:*?"<>|#^[\]]/g, " ").trim() || t("canvas.untitled");
+        this.linking = true;
+        let name: string | null | undefined;
+        try {
+          name = await this.opts.host.pickNote(suggested);
+        } finally {
+          this.linking = false;
+        }
+        const cur = sum.g();
+        if (!name || !this.doc || !cur) return;
+        const next = summaryToMarker(linkRange(text, from, to, name));
+        if (next === cur.text) return;
+        cur.text = next;
+        this.render();
+        this.notify();
+      }
+      return;
+    }
     const { from, to } = ed.visibleSelection;
     if (from === to) {
       this.commitEdit();

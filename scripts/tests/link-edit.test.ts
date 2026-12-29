@@ -15,6 +15,7 @@ import {
   rankLinkTargets,
 } from "../../src/link-rank";
 import { findTables } from "../../src/table/core/find";
+import { clipboardDisplay, clipboardTarget, isValidNoteName, parseNotePickerQuery, shouldOfferCreateNote } from "../../src/note-picker-core";
 
 // B 站 FORMORE（2026-11-28）：编辑框里输入 [[ 后的字是白的，官方是链接色；表格里 [[ 补全图片排在笔记前面
 
@@ -330,4 +331,33 @@ test("筛标题：没打字按笔记里的先后，开头匹配的在前，打�
   assert.deepEqual(names("隐藏字"), ["隐藏\u2060字符"]);
   assert.deepEqual(names("带 竖线"), ["带 竖线 井号 冒号"]);
   assert.deepEqual(names("没有"), []);
+});
+
+test("NotePickerModal 查询解析与防误建笔记校验", () => {
+  assert.deepEqual(parseNotePickerQuery("周会"), { kind: "file", query: "周会" });
+  assert.deepEqual(parseNotePickerQuery(""), { kind: "file", query: "" });
+  assert.deepEqual(parseNotePickerQuery("笔记#"), { kind: "heading", path: "笔记", query: "" });
+  assert.deepEqual(parseNotePickerQuery("#节"), { kind: "heading", path: "", query: "节" });
+  assert.deepEqual(parseNotePickerQuery("笔记#^k8"), { kind: "block", path: "笔记", query: "k8" });
+  assert.deepEqual(parseNotePickerQuery("笔记^"), { kind: "block", path: "笔记", query: "" });
+  assert.deepEqual(parseNotePickerQuery("#^"), { kind: "block", path: "", query: "" });
+  assert.deepEqual(parseNotePickerQuery("^abc"), { kind: "block", path: "", query: "abc" });
+  assert.deepEqual(parseNotePickerQuery("^^"), { kind: "other" });
+  assert.deepEqual(parseNotePickerQuery("笔记|别名"), { kind: "other" });
+  assert.deepEqual(parseNotePickerQuery("[[笔记#^k8ue85]]"), { kind: "direct", link: { kind: "wiki", target: "笔记#^k8ue85" } });
+  assert.deepEqual(parseNotePickerQuery("[[笔记#^k8ue85|旧别名]]"), { kind: "direct", link: { kind: "wiki", target: "笔记#^k8ue85", alias: "旧别名" } });
+  assert.deepEqual(parseNotePickerQuery("https://example.com"), { kind: "direct", link: { kind: "url", url: "https://example.com", display: "https://example.com" } });
+
+  assert.equal(isValidNoteName("普通笔记"), true);
+  for (const bad of ["", "  ", "笔记#标题", "笔记#^k8ue85", "^id", "a/b", "a|b", "[[笔记]]", "a*b"]) {
+    assert.equal(isValidNoteName(bad), false, bad);
+    assert.equal(shouldOfferCreateNote(bad, "默认名", false), bad.trim() ? null : "默认名", bad);
+  }
+  assert.equal(shouldOfferCreateNote("新笔记", "默认名", false), "新笔记");
+  assert.equal(shouldOfferCreateNote("已有笔记", "默认名", true), null);
+
+  assert.equal(clipboardTarget({ kind: "wiki", target: "笔记#^k8ue85", alias: "旧" }), "笔记#^k8ue85");
+  assert.equal(clipboardDisplay({ kind: "wiki", target: "笔记#^k8ue85", alias: "旧" }), "笔记#^k8ue85");
+  assert.equal(clipboardTarget({ kind: "url", url: "https://a.cn/x%20y", display: "https://a.cn/x y" }), "https://a.cn/x%20y");
+  assert.equal(clipboardDisplay({ kind: "url", url: "https://a.cn/x%20y", display: "https://a.cn/x y" }), "https://a.cn/x y");
 });

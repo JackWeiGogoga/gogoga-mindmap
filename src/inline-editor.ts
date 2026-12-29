@@ -10,7 +10,8 @@ import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { dropEmptyColors } from "./format";
 import { formatPreview, insertFormatBreak, visibleSelection } from "./cm-format";
-import { hasOddBreaks, isWebUrl, linkDestination, normalizeBreaks, pastedLink } from "./paste-link";
+import { pasteLinkRange } from "./inline";
+import { hasOddBreaks, isWebUrl, linkDestination, normalizeBreaks } from "./paste-link";
 import { scrollInsideEditor } from "./scroll-inside";
 import { pairBackspace, pairInput } from "./auto-pair-core";
 
@@ -227,18 +228,22 @@ export class InlineEditor {
     return true;
   }
 
-  /** 粘贴网址或本地路径：选中了文字就包成链接；没选中、能抓标题的先照常粘上，标题到了再换。处理了返回 true */
+  /** 粘贴网址、本地路径或无别名双链：选中了文字就包成链接（HTML 标签内自动拆分）；没选中、能抓标题的先照常粘上，标题到了再换。处理了返回 true */
   private pasteLink(ev: ClipboardEvent): boolean {
     const clip = ev.clipboardData?.getData("text/plain") ?? "";
     const view = this.view;
-    const { from, to } = view.state.selection.main;
-    if (from !== to) {
-      const link = pastedLink(view.state.sliceDoc(from, to), clip);
-      if (!link) return false;
-      view.dispatch({ changes: { from, to, insert: link }, selection: { anchor: from + link.length }, userEvent: "input.paste" });
+    const { from: rawFrom, to: rawTo } = view.state.selection.main;
+    if (rawFrom !== rawTo) {
+      const { from, to } = this.visibleSelection;
+      if (from === to) return false;
+      const res = pasteLinkRange(view.state.doc.toString(), from, to, clip);
+      if (!res) return false;
+      // pasteLinkRange 已平衡好 HTML 标签：用 "input" 绕过 keepMarksPaired（guardHiddenMarks / mergePaste），避免把开头隐藏标签留下来，同时保留 ⌘Z 单步撤销
+      view.dispatch({ changes: { from: res.from, to: res.to, insert: res.insert }, selection: { anchor: res.caret }, userEvent: "input" });
       return true;
     }
     if (!isWebUrl(clip)) return false;
+    const from = rawFrom;
     const url = clip.trim();
     const pending = this.linkTitle?.(url);
     if (!pending) return false;

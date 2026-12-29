@@ -8,6 +8,7 @@ import { highlightColor, safeColor, safeStyle } from "./format";
 import { t } from "./i18n";
 import { TOKEN_RE } from "./tokens";
 import { formatSpans } from "./live-preview";
+import { linkDestination, linkableLabel, parseWikilink, wikilinkLabelable } from "./paste-link";
 
 export { TOKEN_RE };
 
@@ -243,15 +244,18 @@ const WIKILINK_G = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
 /** Markdown 链接 [文字](地址)：文字里可以有转义的方括号 */
 const MDLINK_G = /\[((?:\\.|[^\]\\])+)\]\(([^)\s]+)\)/g;
 
-/** [文字](笔记.md) 的地址 → 笔记名（去掉 .md，还原 %20 这类转义） */
-function noteHref(href: string): string {
+/** [文字](笔记.md) 或 [文字](笔记.md#^id) 的地址 → 笔记名+子路径（只去掉 # 前的 .md，还原 %20/%28/%29 转义） */
+export function noteHref(href: string): string {
   let h = href.replace(/^<|>$/g, "");
   try {
     h = decodeURI(h);
   } catch {
     // 不是合法的转义：原样
   }
-  return h.replace(/\.md$/i, "");
+  h = h.replace(/%28/gi, "(").replace(/%29/gi, ")");
+  const hash = h.indexOf("#");
+  if (hash < 0) return h.replace(/\.md$/i, "");
+  return h.slice(0, hash).replace(/\.md$/i, "") + h.slice(hash);
 }
 
 const isUrl = (href: string) => /^[a-z][\w+.-]*:/i.test(href);
@@ -280,14 +284,25 @@ export function wikilinkOf(text: string): { target: string; alias?: string } | n
   return target ? { target } : null;
 }
 
-/** 笔记名写进 Markdown 链接的地址：空格这类转义，加上 .md */
-function mdHref(target: string): string {
-  return `${target.replace(/ /g, "%20").replace(/\(/g, "%28").replace(/\)/g, "%29")}.md`;
+function encodeHref(s: string): string {
+  return s.replace(/ /g, "%20").replace(/\(/g, "%28").replace(/\)/g, "%29");
+}
+
+/** 笔记名（或带 #subpath 的目标、URL）写进 Markdown 链接的地址：只对非空 path 补 .md，URL 不补 .md */
+export function mdHref(target: string): string {
+  if (isUrl(target)) return encodeHref(target);
+  const hash = target.indexOf("#");
+  const path = hash < 0 ? target : target.slice(0, hash);
+  const sub = hash < 0 ? "" : target.slice(hash);
+  const base = path ? (/\.md$/i.test(path) ? path : `${path}.md`) : "";
+  return encodeHref(base + sub);
 }
 const escLabel = (s: string) => s.replace(/[[\]]/g, (c) => `\\${c}`);
 
-/** 一段不含 HTML 标签的文字做成链接：格式符号之间的每段字各自 [[笔记|字]]，已经带链接的那段不动 */
+/** 一段不含 HTML 标签的文字做成链接：格式符号之间的每段字各自 [[笔记|字]]（或 [字](url)），已经带链接的那段不动 */
 function linkPlain(text: string, target: string): string {
+  const url = isUrl(target);
+  const href = url ? mdHref(target) : "";
   return text
     .split(MARKUP_RE)
     .map((p, i) => {
@@ -295,6 +310,7 @@ function linkPlain(text: string, target: string): string {
       const lead = /^\s*/.exec(p)![0];
       const tail = /\s*$/.exec(p)![0];
       const body = p.trim();
+      if (url) return `${lead}[${escLabel(body)}](${href})${tail}`;
       return `${lead}${body === target ? `[[${target}]]` : `[[${target}|${body}]]`}${tail}`;
     })
     .join("");
@@ -338,22 +354,68 @@ export function linkWholeText(text: string, target: string): string {
 }
 
 /**
- * 把 text 里 [from, to) 这段字做成链接（编辑时选中一段字按 ⌘K）。选区落在一段颜色（HTML 标签）中间时，
+ * 把 text 里 [from, to) 这段字做成链接（编辑时选中一段字按 ⌘K）。选区落在一段颜色（HTML 标签）中间或部分重叠时，
  * 在选区两头把那段颜色断开，选中的字单独做成带颜色的链接，不把 [[链接]] 塞进标签里
  */
 export function linkRange(text: string, from: number, to: number, target: string): string {
-  const html = formatSpans(text).filter((s) => s.html && s.innerFrom <= from && to <= s.innerTo);
-  const outer = [...html].sort((a, b) => a.from - b.from);
-  const opens = outer.map((s) => text.slice(s.from, s.innerFrom)).join("");
-  const closes = [...outer]
-    .reverse()
-    .map((s) => text.slice(s.innerTo, s.to))
-    .join("");
-  const part = text.slice(from, to);
-  const linked = html.length ? `[${escLabel(opens + part + closes)}](${mdHref(target)})` : linkWholeText(part, target);
-  const joined = text.slice(0, from) + closes + linked + opens + text.slice(to);
+  const spans = formatSpans(text).filter((s) => s.html);
+  const outer = spans.filter((s) => s.innerFrom <= from && to <= s.innerTo).sort((a, b) => a.from - b.from);
+  const leftSpans = spans.filter((s) => s.from < from && from < s.innerTo && s.to <= to).sort((a, b) => a.from - b.from);
+  const rightSpans = spans.filter((s) => from <= s.from && s.innerFrom < to && to < s.to).sort((a, b) => a.from - b.from);
+  const openOf = (s: { from: number; innerFrom: number }) => text.slice(s.from, s.innerFrom);
+  const closeOf = (s: { innerTo: number; to: number }) => text.slice(s.innerTo, s.to);
+  const outerOpens = outer.map(openOf).join("");
+  const outerCloses = [...outer].reverse().map(closeOf).join("");
+  const leftOpens = leftSpans.map(openOf).join("");
+  const leftCloses = [...leftSpans].reverse().map(closeOf).join("");
+  const rightOpens = rightSpans.map(openOf).join("");
+  const rightCloses = [...rightSpans].reverse().map(closeOf).join("");
+  const part = leftOpens + text.slice(from, to) + rightCloses;
+  const linked = outer.length ? `[${escLabel(outerOpens + part + outerCloses)}](${mdHref(target)})` : linkWholeText(part, target);
+  const joined = text.slice(0, from) + leftCloses + outerCloses + linked + outerOpens + rightOpens + text.slice(to);
   // 断开时两头可能留下空的标签对：<span …></span>
   return joined.replace(/<(span|mark|font|u|sup|sub)\b[^>]*><\/\1>/gi, "");
+}
+
+/**
+ * 编辑态选中 [from, to) 粘贴 URL / 本地路径 / 单个无别名 [[...]] 双链：
+ * 普通文字直接包成 [文字](url) 或 [[目标|文字]]；若选区落在或触碰 HTML 标签（如 <span style="color:...">），
+ * 复用 linkRange 拆开标签生成 Markdown 链接，避免在标签里塞 [[...]] 露出源码。
+ */
+export function pasteLinkRange(doc: string, from: number, to: number, clip: string): { from: number; to: number; insert: string; caret: number } | null {
+  if (from >= to) return null;
+  const selected = doc.slice(from, to);
+  const dest = linkDestination(clip);
+  const wiki = dest ? null : parseWikilink(clip);
+  let target: string;
+  if (dest) {
+    if (!linkableLabel(selected)) return null;
+    target = dest;
+  } else if (wiki) {
+    if (wiki.alias !== undefined || !wikilinkLabelable(selected)) return null;
+    target = wiki.target;
+  } else {
+    return null;
+  }
+  const touchesHtml =
+    formatSpans(doc).some((s) => s.html && s.from < to && s.to > from) || /<(?:span|mark|font|u|sup|sub)\b/i.test(selected);
+  if (!touchesHtml) {
+    if (dest) {
+      const insert = `[${selected}](${dest})`;
+      return { from, to, insert, caret: from + insert.length };
+    }
+    if (!MARKUP_RE.test(selected)) {
+      const insert = selected === target ? `[[${target}]]` : `[[${target}|${selected}]]`;
+      return { from, to, insert, caret: from + insert.length };
+    }
+  }
+  const next = linkRange(doc, from, to, target);
+  if (next === doc) return null;
+  let start = 0;
+  while (start < doc.length && start < next.length && doc[start] === next[start]) start++;
+  let end = 0;
+  while (end < doc.length - start && end < next.length - start && doc[doc.length - 1 - end] === next[next.length - 1 - end]) end++;
+  return { from: start, to: doc.length - end, insert: next.slice(start, next.length - end), caret: next.length - end };
 }
 
 /** 取消链接：指向 target 的 [[target|文字]] 换回文字，[[target]] 换回 target，[文字](target.md) 换回文字；格式原样留着 */
