@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  BLOCKING_OVERLAY_SELECTOR,
   NOTE_HOVER_CLOSE_DELAY,
   NOTE_HOVER_OPEN_DELAY,
   NoteHoverController,
@@ -325,4 +326,11 @@ test("dismiss 后忽略同一图标的合成 pointerenter，离开或切到别�
   h.ctrl.onIconEnter("a", "mouse", 0);
   h.ctrl.dismiss();
   assert.equal(h.ctrl.onIconClick("a"), "normal");
+});
+
+test("BLOCKING_OVERLAY_SELECTOR 包含表格全屏层与原有浮层", () => {
+  const parts = BLOCKING_OVERLAY_SELECTOR.split(",").map((s) => s.trim());
+  for (const sel of [".menu", ".mm-menu", ".modal-container", ".popover.hover-popover", ".ggt-fs-layer"]) {
+    assert.ok(parts.includes(sel), `缺少选择器: ${sel}`);
+  }
 });

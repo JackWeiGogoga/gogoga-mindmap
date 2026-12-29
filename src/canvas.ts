@@ -212,7 +212,7 @@ import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-l
 import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, canConvertAll, convertAllKinds, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, NO_FILL, normalizeNote, parseClipboard, serializeCopiedNodes, subtreeToList, unescapeNote } from "./markdown";
 import { maxHeading } from "./heading-limit";
 import { anchorOf, clampPopover, linkSegment, placeByAnchor, type PopRect } from "./note-popover-drag";
-import { NoteHoverController, type PopoverMode } from "./note-hover-core";
+import { BLOCKING_OVERLAY_SELECTOR, NoteHoverController, type PopoverMode } from "./note-hover-core";
 import { bindNoteBodyInteractions } from "./note-link";
 
 export interface CanvasHost {
@@ -17705,6 +17705,7 @@ export class MindMapCanvas {
       if (need.has(id)) continue;
       this.noteRo?.unobserve(el);
       el.remove();
+      this.pruneNoteTables(el);
       this.noteNatural.delete(el);
       this.noteEls.delete(id);
     }
@@ -18340,8 +18341,15 @@ export class MindMapCanvas {
     return !!text && this.cardOpen(card);
   }
 
+  private hasNoteTableFullscreen(): boolean {
+    for (const t of this.noteTableEds) {
+      if (t.ed.isFullscreen()) return true;
+    }
+    return false;
+  }
+
   private hasBlockingOverlay(): boolean {
-    const overlays = this.el.ownerDocument.querySelectorAll<HTMLElement>(".menu, .mm-menu, .modal-container, .popover.hover-popover");
+    const overlays = this.el.ownerDocument.querySelectorAll<HTMLElement>(BLOCKING_OVERLAY_SELECTOR);
     for (const ov of overlays) {
       if (ov.contains(this.el) || !ov.isConnected) continue;
       const cs = this.el.win.getComputedStyle(ov);
@@ -18353,7 +18361,7 @@ export class MindMapCanvas {
   private isHoverPopoverCloseBlocked(): boolean {
     const pop = this.popover;
     if (!pop || !pop.isConnected || this.popoverMode !== "hover" || this.isPopoverEditing()) return true;
-    if (this.lightbox || this.hasBlockingOverlay()) return true;
+    if (this.lightbox || this.hasNoteTableFullscreen() || this.hasBlockingOverlay()) return true;
     const sel = this.el.ownerDocument.getSelection();
     if (sel && !sel.isCollapsed && (pop.contains(sel.anchorNode) || pop.contains(sel.focusNode))) return true;
     if (pop.matches(":hover")) return true;
@@ -18695,7 +18703,7 @@ export class MindMapCanvas {
           const r = pop.getBoundingClientRect();
           const inCorner = ev.clientX >= r.right - 18 && ev.clientY >= r.bottom - 18;
           const onScrollbar = target === pop && !inCorner && (ev.clientX >= r.left + pop.clientWidth || ev.clientY >= r.top + pop.clientHeight);
-          const inActions = !!target?.closest(".mm-popover-actions");
+          const inActions = !!target?.closest(".mm-popover-actions, .ggt-fs-btn");
           const promote = ev.button === 0 && !onScrollbar && !inActions;
           this.noteHover.onPopoverPointerDown(promote);
           if (!promote) this.armPopoverPointerUp();
@@ -19156,14 +19164,19 @@ export class MindMapCanvas {
     });
   }
 
-  private fillNoteBody(body: HTMLElement, note: string): void {
-    // 换掉了的卡片、关掉的窗口里的表格：销毁（表格编辑器在文档上挂着监听）
+  /** 销毁已脱离 DOM 或位于指定容器内的只读备注表格（同时关闭其全屏层并释放快捷键作用域） */
+  private pruneNoteTables(container?: HTMLElement): void {
     for (const t of this.noteTableEds) {
-      if (t.el.isConnected && !body.contains(t.el)) continue;
+      if (t.el.isConnected && (!container || !container.contains(t.el))) continue;
       t.releaseKeys?.();
       t.ed.destroy();
       this.noteTableEds.delete(t);
     }
+  }
+
+  private fillNoteBody(body: HTMLElement, note: string): void {
+    // 换掉了的卡片、关掉的窗口里的表格：销毁（表格编辑器在文档上挂着监听）
+    this.pruneNoteTables(body);
     const host = this.opts.host;
     if (host?.renderNote) {
       body.classList.add("markdown-rendered");
@@ -19193,7 +19206,7 @@ export class MindMapCanvas {
   /** 列表里的表格：渲染好以后，把占位换成表格，还在原来那个列表项里 */
   private fillNoteSlots(body: HTMLElement, box: HTMLElement, part: { raw?: string; slots?: { table: Table }[] }, id: string): void {
     // 渲染完之前又重新填过了
-    if (!body.contains(box) || !part.slots) return;
+    if (!body.isConnected || !body.contains(box) || !part.slots) return;
     const all = [...box.querySelectorAll<HTMLElement>(`[class*="mm-slot-${id}-"]`)];
     if (all.length !== part.slots.length) {
       // 占位没有全部画出来（比如表格其实在一段 HTML 里）：照旧整段交给 Obsidian，不能让表格不见
@@ -19227,9 +19240,15 @@ export class MindMapCanvas {
   /** 备注里的一张表（只读） */
   private mountNoteTable(wrap: HTMLElement, table: Table): void {
     const host = this.opts.host;
-    // 格子里的链接由表格自己打开，不再冒到备注上再开一次
+    // 格子里的链接由表格自己打开，全屏按钮由表格自己处理，不再冒到备注上触发双击编辑、选中或关闭弹窗
     wrap.addEventListener("click", (ev) => {
-      if ((ev.target as HTMLElement).closest("a")) ev.stopPropagation();
+      if ((ev.target as HTMLElement).closest("a, .ggt-fs-btn")) ev.stopPropagation();
+    });
+    wrap.addEventListener("dblclick", (ev) => {
+      if ((ev.target as HTMLElement).closest(".ggt-fs-btn")) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
     });
     const ed = new TableEditor(wrap, table, {
       readonly: true,
@@ -19239,6 +19258,25 @@ export class MindMapCanvas {
       openLink: host?.openLink ? (href, ev) => this.openHostLink(href, true, ev) : undefined,
       hoverLink: host?.hoverLink,
       notice: host?.notice,
+      docTitle: host?.fileBasename,
+      fullscreen: (twin) => {
+        host?.styleNoteTable?.(twin.root);
+        const release = host?.attachTable?.(twin);
+        const doc = this.el.ownerDocument;
+        return () => {
+          release?.();
+          queueMicrotask(() => {
+            if (
+              this.el.isConnected &&
+              this.el.classList.contains("gg-mm-root") &&
+              !this.isPopoverEditing() &&
+              (!doc.activeElement || doc.activeElement === doc.body)
+            ) {
+              this.el.focus({ preventScroll: true });
+            }
+          });
+        };
+      },
     });
     host?.styleNoteTable?.(ed.root);
     const releaseKeys = host?.attachTable?.(ed);
@@ -19351,6 +19389,7 @@ export class MindMapCanvas {
     this.popoverSave = null;
     this.popoverApply = null;
     pop.remove();
+    this.pruneNoteTables(pop);
     save?.();
   }
 }

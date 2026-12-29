@@ -4302,11 +4302,12 @@ export default class MindMapPlugin extends Plugin {
       tableSecrets: () => (this.app as unknown as { plugins?: { plugins?: Record<string, { secrets?: SecretBox | null } | undefined> } }).plugins?.plugins?.["gogoga-table"]?.secrets ?? null,
       // 查看备注时的表格也按 gogoga Table 的设置画（编辑时是它画的）：新版本有 styleTable 就交给它，老版本按设置自己写
       styleNoteTable: (root) => {
-        type TableSettings = { preset?: string; zebra?: boolean; density?: string; fontSize?: number; align?: string; fullWidth?: boolean; fitCols?: boolean; strictStyle?: boolean; cellPadX?: number };
+        type TableSettings = { preset?: string; zebra?: boolean; density?: string; fontSize?: number; align?: string; fullWidth?: boolean; fitCols?: boolean; strictStyle?: boolean; cellPadX?: number; showFullscreenBtn?: boolean };
         const tp = (this.app as unknown as { plugins?: { plugins?: Record<string, { styleTable?: (root: HTMLElement) => void; settings?: TableSettings } | undefined> } }).plugins?.plugins?.["gogoga-table"];
         if (!tp) return;
         if (tp.styleTable) {
           tp.styleTable(root);
+          if (typeof tp.settings?.showFullscreenBtn === "boolean") root.classList.toggle("is-no-fs-btn", !tp.settings.showFullscreenBtn);
           return;
         }
         const s = tp.settings;
@@ -4319,6 +4320,7 @@ export default class MindMapPlugin extends Plugin {
         root.dataset.defFull = s.fullWidth ? "1" : "";
         root.dataset.defFit = s.fitCols ? "1" : "";
         root.dataset.defStrict = s.strictStyle ? "1" : "";
+        root.classList.toggle("is-no-fs-btn", s.showFullscreenBtn === false);
         if (s.cellPadX && s.cellPadX !== 10 && [4, 6, 8].includes(s.cellPadX)) root.style.setProperty("--ggt-pad-user", `${s.cellPadX}px`);
         root.dispatchEvent(new Event("ggt-restyle"));
       },

@@ -6,6 +6,9 @@
 export const NOTE_HOVER_OPEN_DELAY = 220;
 export const NOTE_HOVER_CLOSE_DELAY = 250;
 
+/** 会阻塞悬停备注自动关闭和文档级 Esc 收起的浮层选择器（含表格全屏查看层） */
+export const BLOCKING_OVERLAY_SELECTOR = ".menu, .mm-menu, .modal-container, .popover.hover-popover, .ggt-fs-layer";
+
 export type PopoverMode = "click" | "hover";
 
 export interface NoteHoverPopoverState {
