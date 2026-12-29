@@ -22,6 +22,12 @@ export class BlockEditorModal extends Modal {
   }
 
   onOpen(): void {
+    const doc = this.containerEl.ownerDocument;
+    // 手机上正在输入时打开：先失焦收起软键盘和编辑工具条（参考 image-viewer.ts / fullscreen-layer.ts）
+    const focused = doc.activeElement as HTMLElement | null;
+    if (doc.body.classList.contains("is-mobile") && focused?.matches("input, textarea, [contenteditable='true']")) focused.blur();
+    // 禁止 Obsidian 侧栏滑动手势在大窗口编辑里误拉出侧栏；containerEl 自带 .modal-container，已由 nativeChrome.getOverlays() 识别
+    this.containerEl.dataset.ignoreSwipe = "true";
     this.modalEl.addClass("mm-block-editor");
     this.titleEl.setText(this.title);
     this.component.load();

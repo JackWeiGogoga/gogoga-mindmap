@@ -5069,20 +5069,48 @@ body.gg-mm-note-fold-right .gg-mm-note > .view-content > .markdown-reading-view 
 /* 文字颜色选单：每项前面一个带颜色的 A */
 .mm-textcolor-menu .mm-textcolor-a { display: inline-block; width: 1.2em; margin-right: 6px; font-weight: 700; text-align: center; }
 
-/* 代码块的「大窗口编辑」（#41）：铺满 Obsidian 窗口，脑图占满标题下面的地方 */
+/* 代码块的「大窗口编辑」（#41）：铺满 Obsidian 窗口，脑图占满标题下面的地方。
+   Obsidian 1.16+ 在 Windows/Linux 无边框模式下把 .titlebar 提到了 --layer-notice (60 > --layer-modal 50)，
+   并暴露 --overlay-controls-top (40px) / --overlay-top (30px)；上下留白至少避开它们，不盖掉官方保护 */
 .modal.mm-block-editor {
+  --mm-be-top: max(var(--overlay-controls-top, 0px), var(--overlay-top, 0px));
+  --mm-be-y: max(24px, var(--mm-be-top));
   width: calc(100vw - 48px);
-  height: calc(100vh - 48px);
+  height: calc(100vh - 2 * var(--mm-be-y));
   max-width: none;
-  max-height: none;
+  max-height: calc(100% - 2 * var(--mm-be-top));
   display: flex;
   flex-direction: column;
   padding: 0;
 }
-.modal.mm-block-editor .modal-header,
-.modal.mm-block-editor .modal-title {
-  padding: 14px 48px 10px 20px;
+/* Obsidian 1.16+ 的 .modal-title 在 .modal-header 里面，旧版直接在 .modal 下面：只给最外那层留白，避免双重 padding 叠加 */
+.modal.mm-block-editor > .modal-header,
+.modal.mm-block-editor > .modal-title {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  height: auto;
+  box-sizing: border-box;
+  padding-block: 10px;
+  padding-inline: 20px 52px;
   margin: 0;
+}
+.modal.mm-block-editor > .modal-header > .modal-title {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+}
+.modal.mm-block-editor > .modal-header-button,
+.modal.mm-block-editor > .modal-close-button {
+  top: 8px;
+  inset-inline-end: 10px;
 }
 .modal.mm-block-editor .modal-content {
   flex: 1;
@@ -5097,10 +5125,38 @@ body.gg-mm-note-fold-right .gg-mm-note > .view-content > .markdown-reading-view 
   min-height: 0;
   border-top: 1px solid var(--background-modifier-border);
 }
+/* 手机/平板：用 100% 而不是 100vw，避开平板 has-trailing-rail 顶出容器；标题栏和关闭按钮避开安全区与 --overlay-controls-top */
 .is-mobile .modal.mm-block-editor {
-  width: 100vw;
+  --mm-be-safe-top: calc(var(--mm-be-top) + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)));
+  --mm-be-safe-left: max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px));
+  --mm-be-safe-right: max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px));
+  width: 100%;
   height: 100%;
+  max-width: 100%;
+  max-height: 100%;
   border-radius: 0;
+}
+/* 平板有右侧导轨时 .modal-container 已经加了 padding-right: var(--safe-area-inset-right)，弹窗内不必再多让一遍 */
+.is-tablet.has-trailing-rail .modal.mm-block-editor {
+  --mm-be-safe-right: 0px;
+}
+.is-mobile .modal.mm-block-editor > .modal-header,
+.is-mobile .modal.mm-block-editor > .modal-title {
+  min-height: calc(56px + var(--mm-be-safe-top));
+  padding-top: calc(6px + var(--mm-be-safe-top));
+  padding-bottom: 6px;
+  padding-inline-start: calc(16px + var(--mm-be-safe-left));
+  padding-inline-end: calc(60px + var(--mm-be-safe-right));
+}
+.is-mobile .modal.mm-block-editor > .modal-header-button,
+.is-mobile .modal.mm-block-editor > .modal-close-button {
+  top: calc(6px + var(--mm-be-safe-top));
+  inset-inline-end: calc(8px + var(--mm-be-safe-right));
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* 任务完成度：清单上一级节点文字后面的小胶囊（进度条 + 1/5 · 20%），跟着节点文字颜色走；全做完也不换颜色，进度条满了就是做完了 */
