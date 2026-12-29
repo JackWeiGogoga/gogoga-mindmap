@@ -304,6 +304,8 @@ export interface CanvasHost {
    * 查看时不套，两边就不一样大、进编辑跳一下（zhiqiang）。没装、没开就什么都不做
    */
   styleNoteTable?: (root: HTMLElement) => void;
+  /** 节点表格是否显示右上角「全屏查看」按钮（未提供或返回非 false 时默认显示） */
+  showTableFullscreenBtn?: () => boolean;
   /** 确认框（把加密格子解密成明文之前问一下） */
   confirm?: (message: string, ok: string) => Promise<boolean>;
 }
@@ -1219,7 +1221,9 @@ export class MindMapCanvas {
   /** 备注里的图片、公式晚到会把卡片撑大，尺寸一变就重新排版 */
   private noteRo: ResizeObserver | null = null;
   /** 节点框里的表格（%%table%%）：按节点 id 记着编辑器和它显示的那张表的 Markdown */
-  private tableEds = new Map<string, { ed: TableEditor; src: string; node: MindNode; releaseKeys?: () => void }>();
+  private tableEds = new Map<string, { ed: TableEditor; src: string; node: MindNode; releaseKeys?: () => void; fsTwin?: TableEditor | null }>();
+  /** rebuild 进行中：避免重绘节点/卸载旧表格时重复触发 reflow 或 flush */
+  private rebuilding = false;
   /** 这一轮渲染里节点编号 → 节点（事件里按编号现查当前的节点；按元素找节点也用它） */
   private nodeById = new Map<string, MindNode>();
   /** 正在拖右下角改大小的那条备注：松手前还没记进 cardState，重新布局时按它来，不然会被改回旧尺寸、一闪一闪 */
@@ -2394,7 +2398,7 @@ export class MindMapCanvas {
    */
   /** 画布上正在改文字或备注：这时外面来的内容先不要覆盖 */
   isBusy(): boolean {
-    return !!this.editing || !!this.popoverApply || [...this.tableEds.values()].some((e) => e.ed.isEditing());
+    return !!this.editing || !!this.popoverApply || [...this.tableEds.values()].some((e) => e.ed.isEditing() || !!e.fsTwin?.isEditing());
   }
 
   syncPending(): boolean {
@@ -2409,7 +2413,7 @@ export class MindMapCanvas {
     if (this.popoverApply && this.popoverApply()) changed = true;
     // 节点表格里正在输入的格子也算上（不结束编辑；稍后提交时写回的是同样的内容）
     for (const e of this.tableEds.values()) {
-      const draft = e.ed.draft();
+      const draft = e.fsTwin?.draft() ?? e.ed.draft();
       if (!draft) continue;
       const note = withTable(e.node.note, draft, e.node.kind === "list");
       if (note !== e.node.note) {
@@ -2425,7 +2429,10 @@ export class MindMapCanvas {
   flush(): void {
     if (this.editing) this.commitEdit(false, false);
     this.closePopover();
-    for (const e of [...this.tableEds.values()]) e.ed.flush();
+    for (const e of [...this.tableEds.values()]) {
+      e.fsTwin?.flush();
+      e.ed.flush();
+    }
   }
 
   focus(): void {
@@ -2757,6 +2764,15 @@ export class MindMapCanvas {
    * （3000 节点约 190ms），所以按节点 id 复用：内容签名没变的元素原样留着，只增删改差异部分。
    */
   private rebuild(): void {
+    this.rebuilding = true;
+    try {
+      this.rebuildInner();
+    } finally {
+      this.rebuilding = false;
+    }
+  }
+
+  private rebuildInner(): void {
     const doc = this.doc!;
     // 概要主题跟着起始节点（编辑挪动之后对上 parent、深度、写法）
     fixTopics(doc.root);
@@ -2795,7 +2811,7 @@ export class MindMapCanvas {
       // 内容签名管子节点，整体签名再叠上纯表现的部分（选中、配色、层级）；
       // 只有前者变了才重建 DOM，选一下节点不该把里面的 iframe 打回重载
       const nt = node.table ? noteTable(node.note) : null;
-      const tableSig = nt ? `T${this.opts.editable && !this.recite ? "e" : ""}` : "";
+      const tableSig = nt ? `T${this.opts.editable && !this.recite ? "e" : ""}${this.recite ? "r" : ""}` : "";
       const num = numberLabel(node);
       // 背诵模式下带 [x] / [ ] 子节点的是选择题：显示「2/4」等于把正确选项有几个说出来了，不显示
       // 加入了间隔复习的选择题：[x] 是答案不是待办，也不显示
@@ -3766,6 +3782,7 @@ export class MindMapCanvas {
     add(this.peekCallout);
     add(this.editingCallout);
     if (this.linkNode) ids.add(this.linkNode.id);
+    for (const [id, e] of this.tableEds) if (e.fsTwin || e.ed.isFullscreen()) ids.add(id);
     for (const id of this.keepDom) ids.add(id);
     return ids;
   }
@@ -8617,6 +8634,10 @@ export class MindMapCanvas {
 
   setRecite(on: boolean): void {
     if (this.recite === on) return;
+    if (on) {
+      this.flush();
+      for (const e of this.tableEds.values()) e.ed.closeFullscreen();
+    }
     this.recite = on;
     this.revealedQuestions.clear();
     this.revealedAnswers.clear();
@@ -14428,10 +14449,14 @@ export class MindMapCanvas {
 
   // ---------- 搜索 ----------
 
-  private activeTableEditor(): { ed: TableEditor; readonly: boolean } | null {
+  private activeTableEditor(): { ed: TableEditor; readonly: boolean; fullscreen?: boolean } | null {
     const active = this.el.ownerDocument.activeElement;
     if (!active) return null;
-    for (const { ed } of this.tableEds.values()) {
+    for (const { ed, fsTwin } of this.tableEds.values()) {
+      const fsLayer = fsTwin?.root.closest(".ggt-fs-layer");
+      if (fsTwin && (fsTwin.root.contains(active) || (fsLayer && active === fsLayer))) {
+        return { ed: fsTwin, readonly: !this.opts.editable || this.recite, fullscreen: true };
+      }
       if (ed.root.contains(active)) return { ed, readonly: !this.opts.editable || this.recite };
     }
     for (const { ed } of this.noteTableEds) {
@@ -14443,7 +14468,10 @@ export class MindMapCanvas {
   openSearch(): void {
     // 焦点在节点里的表格上（选着格子、在编辑）：⌘F 搜这张表，只显示对上的行（gogoga Table #24）
     const tbl = this.activeTableEditor();
-    if (tbl && tbl.ed.runCommand("search-rows")) return;
+    if (tbl) {
+      if (tbl.ed.runCommand("search-rows")) return;
+      if (tbl.fullscreen) return;
+    }
     if (this.search) {
       this.search.input.focus();
       this.search.input.select();
@@ -17517,10 +17545,42 @@ export class MindMapCanvas {
     for (const type of ["keydown", "keyup", "keypress", "beforeinput", "input", "paste", "copy", "cut", "dblclick", "contextmenu", "click", "compositionstart", "compositionupdate", "compositionend"]) {
       wrap.addEventListener(type, (ev) => ev.stopPropagation());
     }
+    wrap.addEventListener("dblclick", (ev) => {
+      if ((ev.target as HTMLElement).closest(".ggt-fs-btn")) ev.preventDefault();
+    });
+    // 节点标题编辑中直接点全屏按钮：先不触发 blur/commitEdit 重建 DOM，等 click 时提交并打开新表格的全屏层
+    wrap.addEventListener(
+      "mousedown",
+      (ev: MouseEvent) => {
+        if ((ev.target as HTMLElement).closest(".ggt-fs-btn")) ev.preventDefault();
+      },
+      true,
+    );
+    wrap.addEventListener(
+      "click",
+      (ev: MouseEvent) => {
+        if (!this.editing || !(ev.target as HTMLElement).closest(".ggt-fs-btn")) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.commitEdit(false, false);
+        this.closePopover();
+        const node = live();
+        if (editable && !(this.selected.size === 1 && this.selected.has(node))) this.select(node, "replace");
+        this.positionNodebar();
+        this.tableEds.get(id)?.ed.openFullscreen();
+      },
+      true,
+    );
     // 捕获阶段先选中节点：表格编辑器在格子上自己会拦下 pointerdown，冒泡阶段等不到
     wrap.addEventListener(
       "pointerdown",
       (ev: PointerEvent) => {
+        const onFsBtn = !!(ev.target as HTMLElement).closest(".ggt-fs-btn");
+        if (onFsBtn && this.editing) {
+          this.cancelTapCenter();
+          this.closePopover();
+          return;
+        }
         // 只读时按普通节点处理：点一下选中、按住拖动
         if (!editable) return;
         this.cancelTapCenter();
@@ -17545,7 +17605,37 @@ export class MindMapCanvas {
     });
     const host = this.opts.host;
     const tableHost: EditorHost = {
-      onFocus: () => this.revealTableCell(wrap),
+      onFocus: () => {
+        const cur = this.tableEds.get(id);
+        if (cur?.fsTwin || cur?.ed.isFullscreen()) return;
+        this.revealTableCell(wrap);
+      },
+      docTitle: () => plainText(live().text).replace(/\s+/g, " ").trim() || host?.fileBasename?.() || "",
+      fullscreen: this.recite
+        ? undefined
+        : (twin) => {
+            const entry = this.tableEds.get(id);
+            if (entry) entry.fsTwin = twin;
+            const release = host?.attachTable?.(twin);
+            const doc = this.el.ownerDocument;
+            return () => {
+              if (!this.rebuilding && this.tableEds.get(id)?.fsTwin === twin) twin.flush();
+              const cur = this.tableEds.get(id);
+              if (cur && cur.fsTwin === twin) cur.fsTwin = null;
+              release?.();
+              queueMicrotask(() => {
+                if (
+                  this.el.isConnected &&
+                  this.el.classList.contains("gg-mm-root") &&
+                  !this.isPopoverEditing() &&
+                  !this.editing &&
+                  (!doc.activeElement || doc.activeElement === doc.body)
+                ) {
+                  this.el.focus({ preventScroll: true });
+                }
+              });
+            };
+          },
       renderMarkdown: host?.renderNote ? (cell, md) => host.renderNote!(cell, md) : undefined,
       setIcon: host?.setIcon,
       onChange: (next) => this.onTableEdit(live(), next),
@@ -17609,10 +17699,16 @@ export class MindMapCanvas {
       onDeleteTable: editable ? () => this.deleteNodeTable(live()) : undefined,
     };
     const ed = new TableEditor(wrap, table, tableHost);
+    this.syncTableFullscreenBtn(ed);
     const releaseKeys = host?.attachTable?.(ed);
-    this.tableEds.set(id, { ed, src: tableSource(table), node: first, releaseKeys });
+    this.tableEds.set(id, { ed, src: tableSource(table), node: first, releaseKeys, fsTwin: null });
     // 格子里的图片、公式渲染完会变高：节点跟着重新排
     this.noteRo?.observe(wrap);
+  }
+
+  /** 仅同步节点表格的右上角全屏按钮显隐（不套用 gogoga Table 的整套页面级默认样式） */
+  private syncTableFullscreenBtn(ed: TableEditor): void {
+    ed.root.classList.toggle("is-no-fs-btn", this.opts.host?.showTableFullscreenBtn?.() === false);
   }
 
   /** 节点 DOM 留着、表格在别处改了（备注弹窗、撤销）：把新表交给编辑器 */
@@ -17620,6 +17716,7 @@ export class MindMapCanvas {
     const e = this.tableEds.get(node.id);
     if (!e) return;
     e.node = node;
+    this.syncTableFullscreenBtn(e.ed);
     const src = tableSource(table);
     if (e.src === src) return;
     e.src = src;
@@ -17629,6 +17726,10 @@ export class MindMapCanvas {
   private dropTable(id: string): void {
     const e = this.tableEds.get(id);
     if (!e) return;
+    if (!this.rebuilding) {
+      e.fsTwin?.flush();
+      e.ed.flush();
+    }
     this.tableEds.delete(id);
     const wrap = e.ed.root.parentElement;
     if (wrap) this.noteRo?.unobserve(wrap);
@@ -17641,8 +17742,11 @@ export class MindMapCanvas {
     if (!this.opts.editable) return;
     node.note = withTable(node.note, next, node.kind === "list");
     const e = this.tableEds.get(node.id);
-    if (e) e.src = tableSource(next);
-    if (this.doc && this.els.has(node.id)) this.reflow(node);
+    if (e) {
+      e.src = tableSource(next);
+      e.ed.update(next);
+    }
+    if (this.doc && this.els.has(node.id) && !this.rebuilding) this.reflow(node);
     this.notify();
   }
 
@@ -18455,6 +18559,9 @@ export class MindMapCanvas {
   private hasNoteTableFullscreen(): boolean {
     for (const t of this.noteTableEds) {
       if (t.ed.isFullscreen()) return true;
+    }
+    for (const e of this.tableEds.values()) {
+      if (e.fsTwin || e.ed.isFullscreen()) return true;
     }
     return false;
   }
