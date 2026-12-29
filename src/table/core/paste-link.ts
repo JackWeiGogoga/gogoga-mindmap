@@ -31,16 +31,56 @@ export function linkDestination(clip: string): string | null {
   return "file://" + escapeDest(path.replace(/%/g, "%25"));
 }
 
+export interface ParsedWikilink {
+  target: string;
+  alias?: string;
+}
+
+export type ClipboardLink =
+  | { kind: "wiki"; target: string; alias?: string }
+  | { kind: "url"; url: string; display: string };
+
+/** 解析单个无嵌入前缀的 [[...]] 双链；包含多段链接、换行、空目标或纯 #/^ 时返回 null */
+export function parseWikilink(clip: string): ParsedWikilink | null {
+  const s = clip.trim();
+  if (!s || /[\r\n]/.test(s)) return null;
+  const m = /^\[\[([^[\]\r\n]+)\]\]$/.exec(s);
+  if (!m) return null;
+  const inner = m[1];
+  const bar = inner.indexOf("|");
+  const target = (bar >= 0 ? inner.slice(0, bar) : inner).trim();
+  if (!target || /^#?\^?$/.test(target)) return null;
+  if (bar >= 0) return { target, alias: inner.slice(bar + 1).trim() };
+  return { target };
+}
+
+/** 选中的文字能不能当双链别名：一行、不含 [ ] | */
+export function wikilinkLabelable(selected: string): boolean {
+  return linkableLabel(selected) && !selected.includes("|");
+}
+
+/** 解析剪贴板里的单个链接（双链优先，保留可选 alias；其次 URL / 本地路径） */
+export function parseClipboardLink(clip: string): ClipboardLink | null {
+  const wiki = parseWikilink(clip);
+  if (wiki) return { kind: "wiki", target: wiki.target, ...(wiki.alias !== undefined ? { alias: wiki.alias } : {}) };
+  const url = linkDestination(clip);
+  if (url) return { kind: "url", url, display: clip.trim() };
+  return null;
+}
+
 /** 选中的文字能不能当链接文字：一行、不含方括号（会把 [文字] 截断） */
 export function linkableLabel(selected: string): boolean {
   return !!selected.trim() && !/[\n[\]]/.test(selected);
 }
 
-/** 选中文字 + 粘贴的网址 → [文字](网址)；不适用返回 null，照常粘贴 */
+/** 选中文字 + 粘贴的网址或无别名双链 → [文字](网址) 或 [[目标|文字]]；不适用返回 null，照常粘贴 */
 export function pastedLink(selected: string, clip: string): string | null {
   if (!linkableLabel(selected)) return null;
   const dest = linkDestination(clip);
-  return dest ? `[${selected}](${dest})` : null;
+  if (dest) return `[${selected}](${dest})`;
+  const wiki = parseWikilink(clip);
+  if (!wiki || wiki.alias !== undefined || selected.includes("|")) return null;
+  return selected === wiki.target ? `[[${wiki.target}]]` : `[[${wiki.target}|${selected}]]`;
 }
 
 /** 只有网页地址才去抓标题 */
