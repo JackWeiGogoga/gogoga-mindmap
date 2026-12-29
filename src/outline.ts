@@ -245,9 +245,7 @@ export class OutlinePanel {
   /** 定位到节点：收在折叠分支里就先展开上级，选中，挪进视野 */
   private locate(node: MindNode, refocus = false): void {
     this.runWithVisible("locate", () => {
-      this.canvas.unfoldAncestors(node);
-      this.canvas.select(node);
-      this.canvas.revealFromOutline(node, this.fold.edge?.() ?? false);
+      this.canvas.revealFromOutline(node, this.fold.edge?.() ?? false, true);
       if (refocus && !this.editing) this.el.focus({ preventScroll: true });
     });
   }
@@ -729,7 +727,6 @@ export class OutlinePanel {
         const next = list[ev.key === "ArrowUp" ? Math.max(0, idx - 1) : Math.min(list.length - 1, idx + 1)];
         if (next) {
           this.runWithVisible("locate", () => {
-            this.canvas.select(next);
             this.canvas.revealFromOutline(next, this.fold.edge?.() ?? false);
           });
         }

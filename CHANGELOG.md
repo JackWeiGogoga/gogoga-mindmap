@@ -5,7 +5,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 ## [Unreleased]
 
 ### Added
+- Added per-view node jump history (**Jump back to previous position** / **Jump forward to next position** commands with no default hotkeys, mouse side buttons 4/5 on the canvas, and `Mod+Alt+ArrowLeft` / `Mod+Alt+ArrowRight` which pass through to Obsidian navigation when the history stack is empty). Search, internal/self links, outline jumps, relationship jumps, fit/center/Home, branch focus/exit, minimap jumps, and locate-from-Markdown record the origin (up to 50 entries, deduplicated, search rounds merged into a single step back to the pre-search spot, cleared on switching files). Deleted origins still restore the viewport, folded origins fall back to the nearest visible ancestor without rewriting fold markers, and passive split-sync following does not pollute the stack.
 - Added a top-right "View fullscreen" button and table-menu fullscreen entry for tables inside mind map nodes (#107): wide node tables can now be viewed and edited in a fullscreen overlay with live sync back to the node table and note, including read-only viewing, honoring gogoga Table's "Show fullscreen button" setting, and excluding the button from exported PNG/SVG/PDF output.
+
+### Improved
+- Searching inside a mind map no longer jumps to the first match while typing: all matches are highlighted and listed with a `0/N` counter without moving the viewport, changing selection, or unfolding folded branches. Press `Enter`/`ArrowDown` to jump to the first match, `Shift+Enter`/`ArrowUp` to jump to the last match, or click a result item to jump.
+- Clicking an internal link that points back to the current mind map without modifier keys now jumps in place (and records the jump origin) instead of opening a split pane or new tab, even when **Open links in** is set to **Split right**; holding `Mod+Alt` / `Mod` still opens a split pane or new tab.
 
 ### Fixed
 - Fixed an issue where the close button in the embedded mind map code block "Edit in large window" modal could overlap Obsidian 1.16+ window titlebar controls on desktop or system safe areas on mobile, and fixed header padding alignment, tablet trailing-rail sizing, and mobile input blur and swipe-gesture handling on open (#107).

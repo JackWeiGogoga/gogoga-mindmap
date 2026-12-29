@@ -1,4 +1,4 @@
-import { HoverPopover, Menu, normalizePath, Notice, Platform, resolveSubpath, Scope, TextFileView, TFile, View, type ViewStateResult, WorkspaceLeaf } from "obsidian";
+import { HoverPopover, type KeymapEventHandler, Menu, normalizePath, Notice, Platform, resolveSubpath, Scope, TextFileView, TFile, View, type ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { mergeLayout, nodebarDefault, TOOLBAR_DEFAULT } from "./bar-layout";
 import { buildSvg, pdfHtml, pdfLandscape, svgToPdf, svgToPng } from "./export";
 import { describeExportLost, docToXmind, packXmind } from "./xmind-export";
@@ -140,6 +140,49 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
         return this.canvas?.handleScopeKey(ev, cmd) ?? true;
       });
     }
+  }
+
+  private jumpBackScope: KeymapEventHandler | null = null;
+  private jumpForwardScope: KeymapEventHandler | null = null;
+
+  /** 仅在跳转栈非空时在视图 Scope 注册 ⌘⌥← / ⌘⌥→；栈空时注销，避免拦住 Obsidian 原生跨文件后退/前进 */
+  private syncJumpScope(): void {
+    const scope = this.scope;
+    if (!scope) return;
+    const wantBack = !!this.canvas?.canJumpBack();
+    const wantFwd = !!this.canvas?.canJumpForward();
+    if (wantBack && !this.jumpBackScope) {
+      this.jumpBackScope = scope.register(["Mod", "Alt"], "ArrowLeft", (ev) => this.handleJumpScopeKey(ev, true));
+    } else if (!wantBack && this.jumpBackScope) {
+      scope.unregister(this.jumpBackScope);
+      this.jumpBackScope = null;
+    }
+    if (wantFwd && !this.jumpForwardScope) {
+      this.jumpForwardScope = scope.register(["Mod", "Alt"], "ArrowRight", (ev) => this.handleJumpScopeKey(ev, false));
+    } else if (!wantFwd && this.jumpForwardScope) {
+      scope.unregister(this.jumpForwardScope);
+      this.jumpForwardScope = null;
+    }
+  }
+
+  private handleJumpScopeKey(ev: KeyboardEvent, back: boolean): boolean {
+    const own = this.plugin.ownHotkeyCommand(ev);
+    const commands = (this.app as unknown as { commands?: { executeCommandById?: (id: string) => boolean } }).commands;
+    if (own && commands?.executeCommandById) {
+      commands.executeCommandById(own);
+      return false;
+    }
+    if (back) this.canvas?.jumpBack();
+    else this.canvas?.jumpForward();
+    return false;
+  }
+
+  jumpBack(): boolean {
+    return this.canvas?.jumpBack() ?? false;
+  }
+
+  jumpForward(): boolean {
+    return this.canvas?.jumpForward() ?? false;
   }
 
   linkSelectedToNote(): Promise<void> {
@@ -604,6 +647,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
           list: () => this.listSelfBlocks(),
           ensureId: (block) => this.ensureSelfBlockId(block),
         },
+        selfJump: (subpath) => this.jumpToSelf(subpath),
       }),
       onChange: (doc) => this.onDocChange(doc),
       fallbackTitle: () => this.file?.basename ?? "",
@@ -626,6 +670,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       },
       initialView: () => this.plugin.settings.openView,
       onViewChange: () => this.rememberViewportSoon(),
+      onJumpHistoryChange: () => this.syncJumpScope(),
       onRevealInMarkdown: () => {
         if (this.file) void this.plugin.openAsMarkdown(this.file, this.leaf);
       },
@@ -756,14 +801,31 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
 
   /** 链接带过来的 #^块id / #标题（Obsidian 打开 [[笔记#…]] 时传进来）：内容还没读进来就先记着 */
   private pendingSubpath: string | null = null;
+  private pendingFocusPath: string | null = null;
+
+  getEphemeralState(): Record<string, unknown> {
+    const state = super.getEphemeralState();
+    const focusPath = this.getFocusPath();
+    if (focusPath !== null) {
+      state.focusPath = focusPath;
+      const line = lineOfPath(this.data, focusPath, this.plugin.rootRule());
+      if (line !== null) state.line = line;
+    }
+    return state;
+  }
 
   setEphemeralState(state: unknown): void {
     super.setEphemeralState(state);
-    const st = state as { subpath?: unknown; line?: unknown } | null;
+    const st = state as { subpath?: unknown; focusPath?: unknown; line?: unknown } | null;
     const sub = st?.subpath;
     if (typeof sub === "string" && sub.replace(/^#/, "")) {
       if (this.doc && this.canvas) this.revealLink(sub);
       else this.pendingSubpath = sub;
+      return;
+    }
+    if (typeof st?.focusPath === "string") {
+      if (this.doc && this.canvas) this.revealPath(st.focusPath, true, false);
+      else this.pendingFocusPath = st.focusPath;
       return;
     }
     // 按行号跳过来的（PDF++ 点标注回到笔记里引用它的那一行、反向链接）：选中这一行所在的节点
@@ -775,20 +837,28 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     }
   }
 
+  /** 自引用双链原地跳：清掉待补位节点、关掉备注查看弹窗，有 subpath 就原地定位并记录起跳点，无 subpath 则停在原地 */
+  private jumpToSelf(subpath: string): boolean {
+    this.canvas?.clearLinkNode();
+    this.canvas?.closeViewPopover();
+    if (!subpath.replace(/^#/, "")) return true;
+    return this.revealLink(subpath);
+  }
+
   /**
    * 链接的 #… 指向的节点。按节点文字找不到时，用 Obsidian 的方法找标题在哪一行：它补全出来的链接
    * 去掉了标题里的 | # : 这些符号、带着末尾标记里的字（「甲乙 %%box=2%%」是 #甲乙 box=2），和节点文字对不上
    */
-  private revealLink(sub: string): boolean {
-    if (this.canvas?.revealSubpath(sub)) return true;
+  private revealLink(sub: string, recordJump = true): boolean {
+    if (this.canvas?.revealSubpath(sub, recordJump)) return true;
     const normalized = sub.startsWith("#") ? sub : `#${sub}`;
     const cache = this.file && this.app.metadataCache.getFileCache(this.file);
     const target = cache && resolveSubpath(cache, normalized);
-    if ((target?.type === "heading" || target?.type === "block") && this.revealLine(target.start.line)) return true;
+    if ((target?.type === "heading" || target?.type === "block") && this.revealLine(target.start.line, recordJump)) return true;
     if (normalized.startsWith("#^")) {
       const id = normalized.slice(2).toLowerCase();
       const hit = extractBlocks(this.data).find((b) => b.id?.toLowerCase() === id);
-      if (hit) return this.revealLine(hit.startLine);
+      if (hit) return this.revealLine(hit.startLine, recordJump);
     }
     return false;
   }
@@ -859,14 +929,14 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
 
   private pendingLine: number | null = null;
 
-  private revealLine(line: number): boolean {
+  private revealLine(line: number, recordJump = true): boolean {
     const path = pathAtLine(this.data, line, this.plugin.rootRule());
-    return path !== null && !!this.canvas?.revealPathFlash(path);
+    return path !== null && !!this.canvas?.revealPathFlash(path, recordJump);
   }
 
   /** 选中路径对应的节点并移到中间（从 Markdown 切回来时）；steady：节点在眼前就不动视口 */
-  revealPath(path: string, steady = false): void {
-    this.canvas?.revealPath(path, steady);
+  revealPath(path: string, steady = false, recordJump = true): void {
+    this.canvas?.revealPath(path, steady, recordJump);
   }
 
   /** 选中的节点，没选中就是画面中间的那个 */
@@ -1051,6 +1121,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     this.outline = null;
     this.canvas?.destroy();
     this.canvas = null;
+    this.syncJumpScope();
     this.plugin.onMindMapViewClosed(this);
   }
 
@@ -1231,7 +1302,10 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
   }
 
   private applyViewData(data: string, clear: boolean): void {
-    if (clear) this.history.reset();
+    if (clear) {
+      this.history.reset();
+      this.canvas?.clearJumpHistory();
+    }
     const path = this.file?.path;
     if (path && this.plugin.diag?.on) {
       if (clear) this.plugin.diag.log("load", { file: path, len: data.length, lines: data.split("\n").length });
@@ -1280,11 +1354,17 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     }
     const sub = this.pendingSubpath;
     this.pendingSubpath = null;
+    const focusPath = this.pendingFocusPath;
+    this.pendingFocusPath = null;
     const line = this.pendingLine;
     this.pendingLine = null;
     // 从链接点进来的，定位到链接指的节点；不然恢复上次的选中
-    if (sub && this.revealLink(sub)) return;
-    if (line !== null && this.revealLine(line)) return;
+    if (sub && this.revealLink(sub, !clear)) return;
+    if (focusPath !== null) {
+      this.canvas?.revealPath(focusPath, true, false);
+      return;
+    }
+    if (line !== null && this.revealLine(line, !clear)) return;
     if (saved?.sel != null) this.canvas?.selectPath(saved.sel);
   }
 
@@ -1412,6 +1492,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     this.disk = null;
     this.doc = null;
     this.history.reset();
+    this.canvas?.clearJumpHistory();
   }
 
   private applyFrontmatterOptions(doc: MindDoc): void {

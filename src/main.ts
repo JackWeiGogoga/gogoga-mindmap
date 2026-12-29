@@ -2615,7 +2615,7 @@ export default class MindMapPlugin extends Plugin {
       if (path === "") path = null;
     }
     await leaf.setViewState({ type: VIEW_TYPE_MINDMAP, state: { file: file.path }, active: true });
-    if (path !== null && leaf.view instanceof MindMapView) leaf.view.revealPath(path, true);
+    if (path !== null && leaf.view instanceof MindMapView) leaf.view.revealPath(path, true, false);
   }
 
   /** 把 toggleTableMarkerAt 算好的那一行写回编辑器（一次改动，⌘Z 能撤销） */
@@ -2985,6 +2985,8 @@ export default class MindMapPlugin extends Plugin {
     exportCommand("copy-node-link", t("command.copyNodeLink"), (v) => v.copySelectedNodeLink());
     exportCommand("copy-node-link-alias", t("command.copyNodeLinkAlias"), (v) => v.copySelectedNodeLink(true));
     exportCommand("search", t("command.search"), async (v) => v.openSearch());
+    exportCommand("jump-back", t("command.jumpBack"), async (v) => void v.jumpBack());
+    exportCommand("jump-forward", t("command.jumpForward"), async (v) => void v.jumpForward());
     // 画布里的按键（/、数字键、⌘⇧B…）不是命令，快捷键面板里看不到；这里再注册一份，用户可以自己绑键。不设默认热键
     exportCommand("toggle-fold", t("command.toggleFold"), async (v) => v.toggleFoldSelected());
     for (const n of [1, 2, 3, 4, 5]) exportCommand(`show-level-${n}`, t("command.showLevel", { n }), async (v) => v.showLevelFromSelected(n));
@@ -4034,6 +4036,7 @@ export default class MindMapPlugin extends Plugin {
         list: () => BlockCandidate[];
         ensureId: (block: BlockCandidate) => string | null;
       };
+      selfJump?: (subpath: string) => boolean;
     } = {},
   ): CanvasHost {
     return {
@@ -4345,6 +4348,14 @@ export default class MindMapPlugin extends Plugin {
           // ⌘ 点新标签页、⌘⌥ 点右侧分屏……照 Obsidian 的习惯；不按修饰键时按设置
           const mod = Keymap.isModEvent(ev);
           const sp = sourcePath();
+          if (!mod && opts.selfJump && sp) {
+            const { path, subpath } = parseLinktext(target);
+            const dest = path ? this.app.metadataCache.getFirstLinkpathDest(path, sp) : null;
+            if (!path || dest?.path === sp) {
+              opts.selfJump(subpath);
+              return;
+            }
+          }
           if (!mod && this.revealInOpenPdf(target, sp)) return;
           if (!mod && this.settings.linkReuseOpen && this.revealInOpenLeaf(target, sp)) return;
           void (async () => {
