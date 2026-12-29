@@ -833,14 +833,17 @@ const en = {
 
   // 选择器
   "picker.navigate": "Navigate",
+  "picker.drillDown": "Heading / block",
   "picker.use": "Use",
   "picker.link": "Link",
   "picker.dismiss": "Dismiss",
   "iconPicker.placeholder": "Search icon names, or paste an emoji",
   "iconPicker.useEmoji": "Use this emoji",
   "iconPicker.builtIn": "Built-in",
-  "notePicker.placeholder": "Type a note name to link an existing note or create a new one",
+  "notePicker.placeholder": "Type a note name, #heading, or #^block",
   "notePicker.create": "Create note \"{name}\"",
+  "notePicker.useClipboard": "Use clipboard link: {target}",
+  "notePicker.useLink": "Link to: {target}",
   "propertyIcon.choose": "Choose icon",
   "propertyIcon.chooseCurrent": "Choose icon · current: {value}",
 
@@ -2159,14 +2162,17 @@ const zh: Record<Key, string> = {
   "outline.foldSync": "折叠时脑图跟着折叠",
 
   "picker.navigate": "选择",
+  "picker.drillDown": "标题 / 块",
   "picker.use": "使用",
   "picker.link": "链接",
   "picker.dismiss": "取消",
   "iconPicker.placeholder": "搜索图标名，或直接粘贴一个 emoji",
   "iconPicker.useEmoji": "使用这个 emoji",
   "iconPicker.builtIn": "插件自带",
-  "notePicker.placeholder": "输入笔记名：选择已有笔记，或回车新建",
+  "notePicker.placeholder": "输入笔记名，# 选标题、^ 选块，或回车新建",
   "notePicker.create": "新建笔记「{name}」",
+  "notePicker.useClipboard": "使用剪贴板链接：{target}",
+  "notePicker.useLink": "链接到：{target}",
   "propertyIcon.choose": "选择图标",
   "propertyIcon.chooseCurrent": "选择图标 · 当前 {value}",
 

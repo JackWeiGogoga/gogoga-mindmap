@@ -77,6 +77,7 @@ import { MARKDOWN_ICON, MINDMAP_ICON, MINDMAP_LIST_ICON, registerMindMapIcon } f
 import { PropertyIconDecorator } from "./property-icon";
 import { MenuLike, registerNotebookNavigatorMenus } from "./nn-menus";
 import { NotePickerModal } from "./note-picker";
+import { isValidNoteName } from "./note-picker-core";
 import { BlockEditorModal } from "./block-editor";
 import { isStructure } from "./layout";
 import { History } from "./history";
@@ -4039,6 +4040,40 @@ export default class MindMapPlugin extends Plugin {
       selfJump?: (subpath: string) => boolean;
     } = {},
   ): CanvasHost {
+    const listHeadings = (path: string) => {
+      const file = this.app.metadataCache.getFirstLinkpathDest(path, sourcePath());
+      return headingCandidates((file && this.app.metadataCache.getFileCache(file)?.headings) ?? [], stripHeadingForLink);
+    };
+    const listBlocks = (path: string) => {
+      const sp = sourcePath();
+      const file = this.app.metadataCache.getFirstLinkpathDest(path, sp);
+      if (!file || file.extension !== "md") return [];
+      if (opts.selfBlocks && file.path === sp) return opts.selfBlocks.list();
+      const hit = this.blockCache.get(file.path);
+      if (hit && hit.mtime === file.stat.mtime) return hit.blocks;
+      return this.app.vault.cachedRead(file).then((text) => {
+        const blocks = extractBlocks(text);
+        this.blockCache.set(file.path, { mtime: file.stat.mtime, blocks });
+        return blocks;
+      });
+    };
+    const ensureBlockId = (path: string, block: BlockCandidate) => {
+      if (block.id) return block.id;
+      const sp = sourcePath();
+      const file = this.app.metadataCache.getFirstLinkpathDest(path, sp);
+      if (!file || file.extension !== "md") return null;
+      if (opts.selfBlocks && file.path === sp) return opts.selfBlocks.ensureId(block);
+      return (async () => {
+        let resolvedId: string | null = null;
+        await this.app.vault.process(file, (latest) => {
+          const res = applyBlockId(latest, block);
+          resolvedId = res.id;
+          return res.text;
+        });
+        this.blockCache.delete(file.path);
+        return resolvedId;
+      })();
+    };
     return {
       // 节点里的 ![[另一张脑图]]：显示成只读预览（预览里的节点再嵌脑图就不展开了，只嵌一层；嵌自己也不展开）
       mapPreview:
@@ -4401,46 +4436,23 @@ export default class MindMapPlugin extends Plugin {
             linktext: this.app.metadataCache.fileToLinktext(f, sourcePath(), true),
             isNote: f.extension === "md",
           })),
-      listHeadings: (path) => {
-        const file = this.app.metadataCache.getFirstLinkpathDest(path, sourcePath());
-        return headingCandidates((file && this.app.metadataCache.getFileCache(file)?.headings) ?? [], stripHeadingForLink);
-      },
-      listBlocks: (path) => {
-        const sp = sourcePath();
-        const file = this.app.metadataCache.getFirstLinkpathDest(path, sp);
-        if (!file || file.extension !== "md") return [];
-        if (opts.selfBlocks && file.path === sp) return opts.selfBlocks.list();
-        const hit = this.blockCache.get(file.path);
-        if (hit && hit.mtime === file.stat.mtime) return hit.blocks;
-        return this.app.vault.cachedRead(file).then((text) => {
-          const blocks = extractBlocks(text);
-          this.blockCache.set(file.path, { mtime: file.stat.mtime, blocks });
-          return blocks;
-        });
-      },
-      ensureBlockId: (path, block) => {
-        if (block.id) return block.id;
-        const sp = sourcePath();
-        const file = this.app.metadataCache.getFirstLinkpathDest(path, sp);
-        if (!file || file.extension !== "md") return null;
-        if (opts.selfBlocks && file.path === sp) return opts.selfBlocks.ensureId(block);
-        return (async () => {
-          let resolvedId: string | null = null;
-          await this.app.vault.process(file, (latest) => {
-            const res = applyBlockId(latest, block);
-            resolvedId = res.id;
-            return res.text;
-          });
-          this.blockCache.delete(file.path);
-          return resolvedId;
-        })();
-      },
+      listHeadings,
+      listBlocks,
+      ensureBlockId,
       pickNote: (suggested) =>
         new Promise<string | null>((resolve) => {
-          new NotePickerModal(this.app, suggested, (item) => {
-            if (!item) return resolve(null);
-            if (item.kind === "file") return resolve(item.file.basename);
-            void this.createLinkedNote(item.name, sourcePath()).then((f) => resolve(f ? f.basename : null));
+          new NotePickerModal(this.app, {
+            suggested,
+            sourcePath: sourcePath(),
+            listHeadings,
+            listBlocks,
+            ensureBlockId,
+            onPick: (item) => {
+              if (!item) return resolve(null);
+              if (item.kind === "link") return resolve(item.target);
+              if (!isValidNoteName(item.name)) return resolve(null);
+              void this.createLinkedNote(item.name, sourcePath()).then((f) => resolve(f ? f.basename : null));
+            },
           }).open();
         }),
     };

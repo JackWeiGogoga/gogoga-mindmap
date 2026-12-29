@@ -59,7 +59,7 @@ test("光标贴着格式开头或结尾换行：换行挪到标签外面，不�
   assert.deepEqual(formatBreak(t, t.indexOf("当")), { pos: t.indexOf("当"), insert: `</span>\n${RED}` });
 });
 
-import { linkRange, linkWholeText, unlinkText, wikilinkOf } from "../../src/inline";
+import { linkRange, linkWholeText, mdHref, noteHref, pasteLinkRange, unlinkText, wikilinkOf } from "../../src/inline";
 
 test("整个节点做成链接：保留颜色，每段文字各自带链接", () => {
   const t = `我是，${RED}红色的字</span>`;
@@ -128,4 +128,57 @@ test("font 颜色标签：跨行拆开、复制补全、换行避开边界、做
   assert.equal(unlinkText(linked, "笔记"), whole);
   const sub = linkRange(`${FONT}前面蓝字后面</font>`, `${FONT}前面`.length, `${FONT}前面蓝字`.length, "笔记");
   assert.equal(sub, `${FONT}前面</font>[${FONT}蓝字</font>](笔记.md)${FONT}后面</font>`);
+});
+
+test("mdHref / noteHref 子路径与 URL 兼容", () => {
+  assert.equal(mdHref("笔记#^k8ue85"), "笔记.md#^k8ue85");
+  assert.equal(mdHref("笔记 甲#标题 (1)"), "笔记%20甲.md#标题%20%281%29");
+  assert.equal(mdHref("#^k8ue85"), "#^k8ue85");
+  assert.equal(mdHref("#标题"), "#标题");
+  assert.equal(mdHref("笔记.md#^k8ue85"), "笔记.md#^k8ue85");
+  assert.equal(mdHref("https://example.com/a (b)"), "https://example.com/a%20%28b%29");
+
+  assert.equal(noteHref("笔记.md#^k8ue85"), "笔记#^k8ue85");
+  assert.equal(noteHref("笔记%20甲.md#标题%20%281%29"), "笔记 甲#标题 (1)");
+  assert.equal(noteHref("#^k8ue85"), "#^k8ue85");
+  assert.equal(noteHref("#标题"), "#标题");
+  assert.equal(noteHref("笔记.md"), "笔记");
+});
+
+test("带颜色节点链接到块/标题/URL 全链路闭环", () => {
+  const whole = `${RED}整段红字</span>`;
+  const linkedBlock = linkWholeText(whole, "笔记#^k8ue85");
+  assert.equal(linkedBlock, `[${RED}整段红字</span>](笔记.md#^k8ue85)`);
+  assert.deepEqual(wikilinkOf(linkedBlock), { target: "笔记#^k8ue85" });
+  assert.equal(unlinkText(linkedBlock, "笔记#^k8ue85"), whole);
+
+  const mixed = `前${RED}红字</span>后`;
+  const linkedSelf = linkWholeText(mixed, "#^abc123");
+  assert.equal(linkedSelf, `[[#^abc123|前]][${RED}红字</span>](#^abc123)[[#^abc123|后]]`);
+  assert.deepEqual(wikilinkOf(linkedSelf), { target: "#^abc123" });
+  assert.equal(unlinkText(linkedSelf, "#^abc123"), mixed);
+
+  const linkedUrl = linkWholeText(mixed, "https://example.com/x");
+  assert.equal(linkedUrl, `[前](https://example.com/x)[${RED}红字</span>](https://example.com/x)[后](https://example.com/x)`);
+  assert.equal(linkWholeText("纯文字", "https://example.com/x"), "[纯文字](https://example.com/x)");
+});
+
+test("pasteLinkRange：HTML 标签内自动拆分，普通文字包双链，不覆盖别名", () => {
+  const apply = (doc: string, from: number, to: number, clip: string) => {
+    const r = pasteLinkRange(doc, from, to, clip);
+    return r ? doc.slice(0, r.from) + r.insert + doc.slice(r.to) : null;
+  };
+  assert.equal(apply("选中文字", 0, 4, "[[笔记#^k8ue85]]"), "[[笔记#^k8ue85|选中文字]]");
+  assert.equal(apply("笔记", 0, 2, "[[笔记]]"), "[[笔记]]");
+  assert.equal(apply("选中文字", 0, 4, "[[笔记#^k8ue85|原别名]]"), null);
+  assert.equal(apply("a|b", 0, 3, "[[笔记#^k8ue85]]"), null);
+
+  const colored = `前${RED}红字</span>后`;
+  const i = colored.indexOf("红");
+  assert.equal(apply(colored, i, i + 2, "[[笔记#^k8ue85]]"), `前[${RED}红字</span>](笔记.md#^k8ue85)后`);
+  assert.equal(apply(colored, i, i + 1, "[[笔记#^k8ue85]]"), `前[${RED}红</span>](笔记.md#^k8ue85)${RED}字</span>后`);
+  assert.equal(apply(colored, i, i + 2, "https://example.com"), `前[${RED}红字</span>](https://example.com)后`);
+
+  // 部分跨标签边界（红字</span>后）
+  assert.equal(apply(colored, i, colored.length, "[[笔记#^k8ue85]]"), `前[${RED}红字</span>](笔记.md#^k8ue85)[[笔记#^k8ue85|后]]`);
 });

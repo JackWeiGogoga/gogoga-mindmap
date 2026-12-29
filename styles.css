@@ -2087,7 +2087,10 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
 
 /* ---------- 节点 ⇄ 笔记链接 ---------- */
 .gg-mm-node.is-linked .mm-label .mm-link { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 2px; }
-.mm-picker-new { color: var(--interactive-accent, #155dff); }
+.mm-picker-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.mm-picker-main { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-picker-meta { flex: 0 0 auto; font-size: 11.5px; color: var(--text-faint, #999); }
+.mm-picker-new, .mm-picker-clipboard-text { color: var(--interactive-accent, #155dff); }
 
 /* ---------- 公式与图片 ---------- */
 /* 公式不能折行：最宽到节点为止，超长的（B站 ReniaG）在公式里横向滚动，不撑出节点 */
