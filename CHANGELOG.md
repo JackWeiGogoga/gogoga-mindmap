@@ -4,6 +4,11 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Fixed
+- Fixed truncated outline row tooltips being clipped outside the screen edge when the outline sidebar is stretched wide or placed in the main editor area; tooltips now pick a side with enough room and fall back to below or above the row (#105).
+- Fixed clicking inside the inline editor after double-clicking an outline row exiting edit mode instead of placing the cursor for partial edits, and preserved single-click commit-and-switch when clicking another row (#105).
+- Fixed clicking or double-clicking rows in a standalone outline tab placed in the main editor area unexpectedly switching back to the hidden mind map tab; it now stays in the outline for navigation and in-place editing (and refreshes immediately while the mind map tab is hidden), while keeping sidebar-docked click-to-reveal and double-clicking a note row to edit the note unchanged (#105).
+
 ## [1.59.0] - 2026-12-28
 
 ### Added

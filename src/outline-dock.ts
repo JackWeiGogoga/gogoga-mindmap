@@ -4,7 +4,62 @@
 
 export type OutlineDock = "view" | "sidebar";
 
+export type OutlineTipPlacement = "left" | "right" | "top" | "bottom";
+
+export type OutlineEnsureVisibleReason = "locate" | "open-note";
+
+export const OUTLINE_TIP_MIN_SIDE_SPACE = 340;
+export const OUTLINE_TIP_MIN_VERTICAL_SPACE = 180;
+
 export type ToggleOutlineAction = "open-inline" | "close-inline" | "open-sidebar" | "reveal-sidebar" | "close-sidebar";
+
+/**
+ * 为大纲行的悬停预览框选择弹出方向：
+ * 优先按期望侧（视图内靠边侧栏的对侧）或剩余更宽的一侧；
+ * 当左右两边都放不下时，改用下方或上方，避免宽侧栏 / 主面板下被视口裁掉。
+ */
+export function chooseOutlineTipPlacement(input: {
+  rect: { left: number; right: number; top: number; bottom: number; width: number };
+  viewport: { width: number; height: number };
+  preferredSide: "left" | "right" | null;
+  minSideSpace?: number;
+  minVerticalSpace?: number;
+}): OutlineTipPlacement {
+  const { rect, viewport, preferredSide } = input;
+  const minSide = input.minSideSpace ?? OUTLINE_TIP_MIN_SIDE_SPACE;
+  const minVert = input.minVerticalSpace ?? OUTLINE_TIP_MIN_VERTICAL_SPACE;
+  if (rect.width <= 0 || viewport.width <= 0) return preferredSide ?? "left";
+
+  const spaceLeft = rect.left;
+  const spaceRight = viewport.width - rect.right;
+  const first: "left" | "right" = preferredSide ?? (spaceLeft >= spaceRight ? "left" : "right");
+  const second: "left" | "right" = first === "left" ? "right" : "left";
+
+  if ((first === "left" ? spaceLeft : spaceRight) >= minSide) return first;
+  if ((second === "left" ? spaceLeft : spaceRight) >= minSide) return second;
+
+  if (viewport.height <= 0) return "bottom";
+  const spaceBelow = viewport.height - rect.bottom;
+  const spaceAbove = rect.top;
+  if (spaceBelow >= minVert || spaceBelow >= spaceAbove) return "bottom";
+  return "top";
+}
+
+/**
+ * 独立大纲视图操作节点前，是否需要切回并显示后台脑图标签页：
+ * - 脑图已可见时无需切换；
+ * - 打开备注编辑器需要在脑图画布里进行，始终切回；
+ * - 普通定位 / 选中在大纲停靠主编辑区时留在大纲内（支持原地编辑），停靠侧边栏时照旧显示脑图。
+ */
+export function shouldRevealOutlineTarget(input: {
+  targetShown: boolean;
+  inMainArea: boolean;
+  reason: OutlineEnsureVisibleReason;
+}): boolean {
+  if (input.targetShown) return false;
+  if (input.reason === "open-note") return true;
+  return !input.inMainArea;
+}
 
 /** 兼容旧版 data.json：缺少或异常值一律退回视图内停靠 */
 export function normalizeOutlineDock(value: unknown): OutlineDock {

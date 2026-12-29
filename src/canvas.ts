@@ -2674,6 +2674,7 @@ export class MindMapCanvas {
     this.readViewSize();
     if (!this.viewW && !this.viewH) {
       this.needsRender = true;
+      this.opts.onRender?.();
       return;
     }
     // 插件刚启用时 styles.css 可能晚于首次渲染注入，测出来的尺寸全是错的；等样式就绪再画

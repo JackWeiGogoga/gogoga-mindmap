@@ -8,7 +8,7 @@ import { t } from "./i18n";
 import type MindMapPlugin from "./main";
 import type { MindNode } from "./model";
 import { OutlinePanel, type OutlineTab } from "./outline";
-import { resolveSidebarTarget } from "./outline-dock";
+import { resolveSidebarTarget, shouldRevealOutlineTarget, type OutlineEnsureVisibleReason } from "./outline-dock";
 import type { MindMapView } from "./view";
 
 export const VIEW_TYPE_MINDMAP_OUTLINE = "gogoga-mindmap-outline";
@@ -126,6 +126,7 @@ export class OutlineSidebarView extends ItemView {
     });
     if (next === this.target) {
       if (next === null && !this.contentEl.firstElementChild) this.mountTarget(null);
+      else if (next !== null) this.panel?.updateTips();
       return;
     }
     this.mountTarget(next);
@@ -166,7 +167,7 @@ export class OutlineSidebarView extends ItemView {
       edge: () => this.plugin.settings.outlineReveal === "edge",
       dock: "sidebar",
       onToggleDock: () => void this.plugin.moveOutlineToView(view, this.tab),
-      ensureVisible: () => this.ensureTargetVisible(view),
+      ensureVisible: (reason = "locate") => this.ensureTargetVisible(view, reason),
       tab: this.tab,
       onTab: (tab) => {
         this.tab = tab;
@@ -194,8 +195,13 @@ export class OutlineSidebarView extends ItemView {
     box.createDiv({ cls: "mm-outline-empty is-sidebar-empty", text: t("outline.noMindMap") });
   }
 
-  private ensureTargetVisible(view: MindMapView): Promise<void> | undefined {
-    if (view.containerEl.isShown()) return undefined;
+  private ensureTargetVisible(view: MindMapView, reason: OutlineEnsureVisibleReason = "locate"): Promise<void> | undefined {
+    const shouldReveal = shouldRevealOutlineTarget({
+      targetShown: view.containerEl.isShown(),
+      inMainArea: this.leaf.getRoot() === this.app.workspace.rootSplit,
+      reason,
+    });
+    if (!shouldReveal) return undefined;
     return this.app.workspace.revealLeaf(view.leaf).then(
       () =>
         new Promise<void>((resolve) => {

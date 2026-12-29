@@ -2342,7 +2342,7 @@ body.gg-mm-outline-wrap .mm-outline-row > :not(.mm-outline-text) { margin-top: 0
 .mm-outline-text .mm-math { font-size: 0.95em; }
 .mm-outline-row[style*="--depth: 0"] .mm-outline-text { font-weight: 600; }
 .mm-outline-row[style*="--depth: 1"] .mm-outline-text { font-weight: 500; }
-.mm-outline-row.is-editing .mm-outline-text { white-space: pre-wrap; user-select: text; -webkit-user-select: text; background: var(--background-primary, #fff); border-radius: 3px; padding: 0 3px; }
+.mm-outline-row.is-editing .mm-outline-text { white-space: pre-wrap; cursor: text; user-select: text; -webkit-user-select: text; background: var(--background-primary, #fff); border-radius: 3px; padding: 0 3px; }
 /* 大纲配色「按标题样式」（gogoga德米安 2026-12-10）：第几层用主题里 H几 的颜色、粗细，字号只按 3 成变化（和 gogoga Outline 一样），
    中心主题 H1、主主题 H2……第 6 层往下都是 H6；没设标题颜色的主题就只有粗细、字号的区别 */
 body.gg-mm-outline-hstyle .mm-outline-row[data-h="1"] .mm-outline-text:not(.is-placeholder) { color: var(--h1-color, inherit); font-weight: var(--h1-weight, 600); font-size: calc(1em + (var(--h1-size, 1em) - 1em) * 0.3); }

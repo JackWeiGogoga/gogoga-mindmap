@@ -12,7 +12,7 @@ import { InlineEditor } from "./inline-editor";
 import { plainText } from "./inline";
 import { NO_FILL } from "./markdown";
 import { isSummaryTopic, MindNode, numberLabel, topicsOf, walkMap, withTopics } from "./model";
-import type { OutlineDock } from "./outline-dock";
+import { chooseOutlineTipPlacement, type OutlineDock, type OutlineEnsureVisibleReason, type OutlineTipPlacement } from "./outline-dock";
 import { BRANCH_COLOR_COUNT } from "./theme";
 
 /** 大纲折叠（#49）：默认大纲自己记折叠，不动脑图；打开 sync 就和以前一样直接折叠脑图 */
@@ -31,7 +31,7 @@ export interface OutlineFoldOptions {
   /** 切换停靠位置（移到侧边栏 / 移回脑图） */
   onToggleDock?: () => void;
   /** 定位节点或打开备注前确保目标脑图标签页可见（例如侧栏中点击后台脑图的节点） */
-  ensureVisible?: () => Promise<void> | undefined;
+  ensureVisible?: (reason?: OutlineEnsureVisibleReason) => Promise<void> | undefined;
   /** 打开时停在哪一页；换页时告诉宿主，关掉再开还在那一页 */
   tab?: OutlineTab;
   onTab?: (tab: OutlineTab) => void;
@@ -53,6 +53,8 @@ export class OutlinePanel {
   private keep: Set<string> | null = null;
   /** 备注页的行，按节点编号留着复用：编辑完点另一条时，按下鼠标就会存备注、重新画列表，行换掉了这一下点击就丢了 */
   private noteRows = new Map<string, { el: HTMLElement; title: HTMLElement; body: HTMLElement; key: string; node: MindNode }>();
+  /** 大纲页的行，按节点编号留着复用：改名途中直接点另一行时，按下鼠标就会提交并刷新，行换掉了这一下点击就丢了 */
+  private rowEntries = new Map<string, { el: HTMLElement; node: MindNode; key: string }>();
   private rows = new Map<string, HTMLElement>();
   private editing: { node: MindNode; editor: InlineEditor; isNew: boolean } | null = null;
   private disposers: (() => void)[] = [];
@@ -135,6 +137,19 @@ export class OutlinePanel {
     const onKey = (ev: KeyboardEvent) => this.onKeyDown(ev);
     this.el.addEventListener("keydown", onKey);
     this.disposers.push(() => this.el.removeEventListener("keydown", onKey));
+    const onPointerOver = (ev: PointerEvent) => {
+      const hit = targetElement(ev.target)?.closest<HTMLElement>(".mm-outline-row");
+      if (hit && this.list.contains(hit)) this.syncRowTip(hit);
+    };
+    this.list.addEventListener("pointerover", onPointerOver, true);
+    this.disposers.push(() => this.list.removeEventListener("pointerover", onPointerOver, true));
+    const onScroll = () => this.updateTips();
+    this.list.addEventListener("scroll", onScroll, { passive: true });
+    this.disposers.push(() => this.list.removeEventListener("scroll", onScroll));
+    const win = this.el.win ?? window;
+    const onResize = () => this.updateTips();
+    win.addEventListener("resize", onResize);
+    this.disposers.push(() => win.removeEventListener("resize", onResize));
     this.refresh();
   }
 
@@ -143,6 +158,9 @@ export class OutlinePanel {
     this.editing?.editor.destroy();
     this.editing = null;
     for (const d of this.disposers) d();
+    this.rowEntries.clear();
+    this.rows.clear();
+    this.noteRows.clear();
     this.el.replaceChildren();
     this.el.classList.remove("mm-outline", "is-notes", "is-searching");
     (this.el.win ?? window).cancelAnimationFrame(this.tipFrame);
@@ -213,8 +231,8 @@ export class OutlinePanel {
     else this.refreshOutline();
   }
 
-  private runWithVisible(fn: () => void): void {
-    const pending = this.fold.ensureVisible?.();
+  private runWithVisible(reason: OutlineEnsureVisibleReason, fn: () => void): void {
+    const pending = this.fold.ensureVisible?.(reason);
     if (!pending) {
       fn();
       return;
@@ -226,11 +244,11 @@ export class OutlinePanel {
 
   /** 定位到节点：收在折叠分支里就先展开上级，选中，挪进视野 */
   private locate(node: MindNode, refocus = false): void {
-    this.runWithVisible(() => {
+    this.runWithVisible("locate", () => {
       this.canvas.unfoldAncestors(node);
       this.canvas.select(node);
       this.canvas.revealFromOutline(node, this.fold.edge?.() ?? false);
-      if (refocus) this.el.focus({ preventScroll: true });
+      if (refocus && !this.editing) this.el.focus({ preventScroll: true });
     });
   }
 
@@ -289,7 +307,7 @@ export class OutlinePanel {
     });
     el.addEventListener("dblclick", (ev) => {
       ev.preventDefault();
-      this.runWithVisible(() => this.canvas.openNote(row.node));
+      this.runWithVisible("open-note", () => this.canvas.openNote(row.node));
     });
     return row;
   }
@@ -322,14 +340,96 @@ export class OutlinePanel {
     return true;
   }
 
-  /** 按当前树重建所有行；折叠的子树不显示，搜索时只留命中的和它们的上级 */
+  private isEditingRow(row: HTMLElement, node: MindNode, target: EventTarget | null): boolean {
+    return this.editing?.node === node || row.classList.contains("is-editing") || !!targetElement(target)?.closest(".mm-has-editor");
+  }
+
+  private createOutlineRow(node: MindNode): { el: HTMLElement; node: MindNode; key: string } {
+    const row = createDiv();
+    row.className = "mm-outline-row";
+    row.dataset.id = node.id;
+    const entry = { el: row, node, key: "" };
+    row.addEventListener("click", (ev) => {
+      if (this.isEditingRow(entry.el, entry.node, ev.target)) return;
+      // 大纲自己折叠时，这一项在脑图上可能还收在折叠分支里：展开它的上级再选中
+      this.locate(entry.node, true);
+    });
+    row.addEventListener("dblclick", (ev) => {
+      if (this.isEditingRow(entry.el, entry.node, ev.target)) return;
+      ev.preventDefault();
+      this.startRename(entry.node);
+    });
+    return entry;
+  }
+
+  private fillOutlineRow(
+    entry: { el: HTMLElement; node: MindNode; key: string },
+    node: MindNode,
+    meta: { branchCol: string; isContext: boolean; canFold: boolean; folded: boolean; hasNote: boolean; tableText: string; num: string | null },
+  ): void {
+    const row = entry.el;
+    row.dataset.id = node.id;
+    row.style.setProperty("--depth", String(node.depth));
+    // 大纲配色「按标题样式」：中心主题 H1、主主题 H2……第 6 层往下都按 H6
+    row.dataset.h = String(Math.min(node.depth + 1, 6));
+    if (meta.branchCol) row.style.setProperty("--mm-ol-branch", meta.branchCol);
+    else row.style.removeProperty("--mm-ol-branch");
+    // 概要主题按 Markdown 里的位置列在它括住的兄弟后面，标一下是概要
+    row.classList.toggle("is-summary-topic", isSummaryTopic(node));
+    row.classList.toggle("is-context", meta.isContext);
+    row.replaceChildren();
+
+    const chevron = createSpan();
+    chevron.className = "mm-outline-chevron" + (meta.canFold ? "" : " is-leaf") + (meta.folded ? " is-folded" : "");
+    // 和 gogoga Outline 一样用 chevron-right 图标（以前是 11px 的 ▾ 字符，太小不好点）；没有子节点的行留空位，文字对齐
+    if (meta.canFold) setIcon(chevron, "chevron-right");
+    chevron.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.toggle(entry.node);
+    });
+    row.append(chevron);
+
+    if (node.color && node.color !== NO_FILL) {
+      const dot = createSpan();
+      dot.className = "mm-outline-dot";
+      dot.dataset.color = node.color;
+      if (!/^[a-z]+$/.test(node.color)) dot.style.background = node.color;
+      row.append(dot);
+    }
+
+    const text = createSpan();
+    text.className = "mm-outline-text";
+    if (plainText(node.text)) {
+      if (!this.mark(text, plainText(node.text))) {
+        this.canvas.renderOutlineText(text, node.text);
+      }
+    } else if (node.depth === 0) text.textContent = t("canvas.centralTopic");
+    else if (node.table) {
+      // 只放了一张表格的节点（没写文字）：以前大纲里是一行空白，现在写「表格：表头几列」
+      text.classList.add("is-placeholder");
+      text.textContent = meta.tableText;
+    }
+    // 同级编号：和脑图里一样显示在前面
+    if (meta.num) text.prepend(createSpan({ cls: "mm-num", text: `${meta.num} ` }));
+    row.append(text);
+
+    // 节点里显示的表格也存在备注里：备注里只有这张表时不算有备注，不画标记
+    if (meta.hasNote) {
+      const n = createSpan();
+      n.className = "mm-outline-note";
+      // 和右键「添加备注」同一个图标，不再和标题栏的层级按钮撞
+      setIcon(n, "sticky-note");
+      row.append(n);
+    }
+  }
+
+  /** 按当前树更新所有行（按编号复用 DOM）；折叠的子树不显示，搜索时只留命中的和它们的上级 */
   private refreshOutline(): void {
     const doc = this.canvas.getDoc();
     if (!doc) return;
     if (this.editing) return; // 改名途中不重建，免得丢焦点
     const scroll = this.list.scrollTop;
-    this.list.replaceChildren();
-    this.rows.clear();
+    this.list.querySelector(".mm-outline-empty")?.remove();
     this.keep = this.query ? this.matching(doc.root) : null;
     const primary = this.canvas.getPrimary();
     // 大纲配色「按分支颜色」：和画布 rebuild 同一套分法（第几个主主题 % 6，主主题这层的概要跟着它括住的第一个）；
@@ -342,80 +442,48 @@ export class OutlinePanel {
     }
     const cs = (this.canvas.el.win ?? window).getComputedStyle(this.canvas.el);
     const branchColor = Array.from({ length: BRANCH_COLOR_COUNT }, (_, i) => cs.getPropertyValue(`--mm-branch-${i}`).trim());
+    const seen = new Set<string>();
+    let at = this.list.firstElementChild;
     const visit = (node: MindNode) => {
-      const row = createDiv();
-      row.className = "mm-outline-row";
-      row.dataset.id = node.id;
-      row.style.setProperty("--depth", String(node.depth));
-      // 大纲配色「按标题样式」：中心主题 H1、主主题 H2……第 6 层往下都按 H6
-      row.dataset.h = String(Math.min(node.depth + 1, 6));
+      seen.add(node.id);
+      let entry = this.rowEntries.get(node.id);
+      if (!entry) {
+        entry = this.createOutlineRow(node);
+        this.rowEntries.set(node.id, entry);
+      }
+      entry.node = node;
       const b = branchOf.get(node.id);
-      if (b !== undefined && branchColor[b]) row.style.setProperty("--mm-ol-branch", branchColor[b]);
-      if (node === primary) row.classList.add("is-selected");
-      // 概要主题按 Markdown 里的位置列在它括住的兄弟后面，标一下是概要
-      if (isSummaryTopic(node)) row.classList.add("is-summary-topic");
-
-      const chevron = createSpan();
+      const branchCol = b !== undefined && branchColor[b] ? branchColor[b] : "";
+      const plain = plainText(node.text);
+      const matched = Boolean(this.query && plain.toLowerCase().includes(this.query));
+      const isContext = Boolean(this.keep && plain && !matched);
       // 搜索时命中的都露出来，不看折叠：不画箭头
       const canFold = node.children.length > 0 && !this.keep;
-      chevron.className = "mm-outline-chevron" + (canFold ? "" : " is-leaf") + (this.isFolded(node) ? " is-folded" : "");
-      // 和 gogoga Outline 一样用 chevron-right 图标（以前是 11px 的 ▾ 字符，太小不好点）；没有子节点的行留空位，文字对齐
-      if (canFold) setIcon(chevron, "chevron-right");
-      chevron.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        this.toggle(node);
-      });
-      row.append(chevron);
-
-      if (node.color && node.color !== NO_FILL) {
-        const dot = createSpan();
-        dot.className = "mm-outline-dot";
-        dot.dataset.color = node.color;
-        if (!/^[a-z]+$/.test(node.color)) dot.style.background = node.color;
-        row.append(dot);
-      }
-
-      const text = createSpan();
-      text.className = "mm-outline-text";
-      if (plainText(node.text)) {
-        if (!this.mark(text, plainText(node.text))) {
-          this.canvas.renderOutlineText(text, node.text);
-          if (this.keep) row.classList.add("is-context");
-        }
-      } else if (node.depth === 0) text.textContent = t("canvas.centralTopic");
-      else if (node.table) {
-        // 只放了一张表格的节点（没写文字）：以前大纲里是一行空白（zhiqiang 反馈），现在写「表格：表头几列」
-        text.classList.add("is-placeholder");
-        text.textContent = tableLabel(node.note);
-      }
-      // 同级编号：和脑图里一样显示在前面
+      const folded = this.isFolded(node);
+      const hasNote = Boolean(node.note && !(node.table && onlyTable(node.note)));
+      const tableText = node.table ? tableLabel(node.note) : "";
       const num = numberLabel(node);
-      if (num) text.prepend(createSpan({ cls: "mm-num", text: `${num} ` }));
-      row.append(text);
-
-      // 节点里显示的表格也存在备注里：备注里只有这张表时不算有备注，不画标记
-      if (node.note && !(node.table && onlyTable(node.note))) {
-        const n = createSpan();
-        n.className = "mm-outline-note";
-        // 和右键「添加备注」同一个图标，不再和标题栏的层级按钮撞
-        setIcon(n, "sticky-note");
-        row.append(n);
+      const isSummary = isSummaryTopic(node);
+      const key = `${this.query}\n${isContext ? 1 : 0}\n${node.depth}\n${branchCol}\n${isSummary ? 1 : 0}\n${canFold ? 1 : 0}\n${folded ? 1 : 0}\n${node.color ?? ""}\n${node.text}\n${tableText}\n${hasNote ? 1 : 0}\n${num ?? ""}`;
+      if (entry.key !== key || entry.el.classList.contains("is-editing")) {
+        entry.key = key;
+        entry.el.classList.remove("is-editing");
+        this.fillOutlineRow(entry, node, { branchCol, isContext, canFold, folded, hasNote, tableText, num });
       }
-
-      row.addEventListener("click", () => {
-        // 大纲自己折叠时，这一项在脑图上可能还收在折叠分支里：展开它的上级再选中
-        this.locate(node, true);
-      });
-      row.addEventListener("dblclick", (ev) => {
-        ev.preventDefault();
-        this.startRename(node);
-      });
-      this.list.append(row);
-      this.rows.set(node.id, row);
+      entry.el.classList.toggle("is-selected", node === primary);
+      if (entry.el === at) at = at.nextElementSibling;
+      else this.list.insertBefore(entry.el, at);
+      this.rows.set(node.id, entry.el);
       for (const c of this.shownKids(node)) visit(c);
     };
     if (!this.keep || this.keep.size) visit(doc.root);
-    else this.list.createDiv({ cls: "mm-outline-empty", text: t("outline.noMatch") });
+    for (const [id, entry] of this.rowEntries) {
+      if (seen.has(id)) continue;
+      entry.el.remove();
+      this.rowEntries.delete(id);
+      this.rows.delete(id);
+    }
+    if (this.keep && !this.keep.size) this.list.createDiv({ cls: "mm-outline-empty", text: t("outline.noMatch") });
     this.list.scrollTop = scroll;
     this.updateTips();
   }
@@ -433,14 +501,46 @@ export class OutlinePanel {
     return out;
   }
 
-  private rowTipPlacement(): "left" | "right" {
-    if (this.fold.dock === "sidebar") {
-      const r = this.el.getBoundingClientRect();
-      const width = (this.el.win ?? window).innerWidth;
-      if (r.width <= 0 || !width) return "left";
-      return r.left + r.width / 2 >= width / 2 ? "left" : "right";
+  private rowTipPlacement(row: HTMLElement): OutlineTipPlacement {
+    const win = this.el.win ?? window;
+    const rr = row.getBoundingClientRect();
+    const rect = rr.width > 0 ? rr : this.el.getBoundingClientRect();
+    return chooseOutlineTipPlacement({
+      rect,
+      viewport: { width: win.innerWidth, height: win.innerHeight },
+      preferredSide: this.fold.dock === "view" ? (this.onRight() ? "left" : "right") : null,
+    });
+  }
+
+  private clearRowTip(row: HTMLElement): void {
+    if (row.hasAttribute("aria-label") || row.hasAttribute("data-tooltip-position")) {
+      setTooltip(row, "");
+      row.removeAttribute("aria-label");
+      row.removeAttribute("data-tooltip-position");
     }
-    return this.onRight() ? "left" : "right";
+  }
+
+  private syncRowTip(row: HTMLElement): void {
+    if (row.classList.contains("is-editing")) {
+      this.clearRowTip(row);
+      return;
+    }
+    const text = row.querySelector<HTMLElement>(".mm-outline-text");
+    if (!text) return;
+    const cut = text.scrollWidth > text.clientWidth + 1;
+    const full = cut ? (text.textContent ?? "").trim() : "";
+    if (!full) {
+      this.clearRowTip(row);
+      return;
+    }
+    const placement = this.rowTipPlacement(row);
+    const curText = row.getAttribute("aria-label");
+    const curPos = row.getAttribute("data-tooltip-position") ?? "bottom";
+    if (curText !== full || curPos !== placement) {
+      // Obsidian 的 setTooltip 切到默认的 "bottom" 时不会清掉旧的 data-tooltip-position，先清再设
+      this.clearRowTip(row);
+      setTooltip(row, full, { placement });
+    }
   }
 
   /** 被省略号截断的行：鼠标停上去显示全文（宽度变了要重算，拖大纲宽度时调用） */
@@ -450,17 +550,8 @@ export class OutlinePanel {
     this.tipFrame = win.requestAnimationFrame(() => {
       // 在右边时右下角的状态栏压在面板上：列表底下多留一截，最后几行能滚出来
       this.el.style.setProperty("--mm-ol-inset", `${Math.round(this.canvas.coverOver(this.el))}px`);
-      const placement = this.rowTipPlacement();
       for (const row of this.rows.values()) {
-        const text = row.querySelector<HTMLElement>(".mm-outline-text");
-        if (!text) continue;
-        const cut = text.scrollWidth > text.clientWidth + 1;
-        const full = cut ? (text.textContent ?? "").trim() : "";
-        if (full) setTooltip(row, full, { placement });
-        else if (row.hasAttribute("aria-label")) {
-          row.removeAttribute("aria-label");
-          row.removeAttribute("data-tooltip-position");
-        }
+        this.syncRowTip(row);
       }
     });
   }
@@ -623,7 +714,7 @@ export class OutlinePanel {
         if (next) this.locate(next);
       } else if ((ev.key === "Enter" || ev.key === "F2") && node && idx >= 0) {
         ev.preventDefault();
-        this.runWithVisible(() => this.canvas.openNote(node));
+        this.runWithVisible("open-note", () => this.canvas.openNote(node));
       }
       return;
     }
@@ -637,7 +728,7 @@ export class OutlinePanel {
         }
         const next = list[ev.key === "ArrowUp" ? Math.max(0, idx - 1) : Math.min(list.length - 1, idx + 1)];
         if (next) {
-          this.runWithVisible(() => {
+          this.runWithVisible("locate", () => {
             this.canvas.select(next);
             this.canvas.revealFromOutline(next, this.fold.edge?.() ?? false);
           });
@@ -684,7 +775,10 @@ export class OutlinePanel {
     const text = row?.querySelector<HTMLElement>(".mm-outline-text");
     if (!row || !text) return;
     this.canvas.select(node);
+    this.clearRowTip(row);
     row.classList.add("is-editing");
+    const entry = this.rowEntries.get(node.id);
+    if (entry) entry.key = "";
     const editor: InlineEditor = new InlineEditor(text, {
       text: node.text,
       selectAll: true,
@@ -711,6 +805,10 @@ export class OutlinePanel {
     this.editing = null;
     const raw = e.editor.savedText.replace(/\s*\n\s*/g, " ").trim();
     e.editor.destroy();
+    const row = this.rows.get(e.node.id);
+    if (row) row.classList.remove("is-editing");
+    const entry = this.rowEntries.get(e.node.id);
+    if (entry) entry.key = "";
     if (cancel ? e.isNew : raw === "" && e.isNew) {
       this.canvas.deleteNode(e.node);
       if (refocus) this.el.focus({ preventScroll: true });
@@ -720,6 +818,12 @@ export class OutlinePanel {
     else this.refresh();
     if (refocus) this.el.focus({ preventScroll: true });
   }
+}
+
+function targetElement(target: EventTarget | null): Element | null {
+  const t = target as (Node & Partial<Element>) | null;
+  if (!t) return null;
+  return typeof t.closest === "function" ? (t as Element) : t.parentElement ?? null;
 }
 
 /** 只有表格的节点在大纲里的名字：「表格：甲、乙、丙」（取备注里第一张表的表头）；读不出表头就只写「表格」 */
