@@ -14,6 +14,7 @@
 
 import { fontSizeOk } from "./table/core/table";
 import { normalizeBreaks } from "./paste-link";
+import { parseMermaidClipboard } from "./mermaid-paste";
 import { headingRe, maxHeading } from "./heading-limit";
 import { attachSummaryTopics, type BorderStyle, borderWidthOk, type BranchLayout, type CrossSummary, isBorderStyle, isBranchLayout, inheritsHierarchy, isNumStyle, type NodeSide, type NumStyle, numberLabel, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, BOX_ANCHOR_RE, FRAME_ANCHOR_RE, type RelHolder, Boundary, createNode, findByPath, FloatPos, type FloatFrame, HiddenSpan, unifyFrames, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes, toHeading } from "./model";
 import { groupRange } from "./model";
@@ -673,6 +674,8 @@ export function serializeCopiedNodes(nodes: MindNode[]): string {
 export function parseClipboard(text: string): MindNode[] {
   const trimmed = normalizeBreaks(text).trim();
   if (!trimmed) return [];
+  const mermaid = parseMermaidClipboard(trimmed);
+  if (mermaid) return mermaid;
   const quoted = parseQuoteBlocks(trimmed);
   if (quoted) return quoted;
   const doc = parseMarkdown(trimmed, { fallbackTitle: "" });
