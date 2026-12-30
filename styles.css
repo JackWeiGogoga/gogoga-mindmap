@@ -2964,6 +2964,89 @@ body.gg-mm-bar-dragging > .tooltip { display: none; }
 
 /* ---------- 自定义主题编辑器 ---------- */
 .modal.mm-theme-modal { width: min(1100px, 94vw); max-width: none; }
+
+/* ---------- 拆分为新脑图弹窗 ---------- */
+.modal.mm-extract-modal { width: min(520px, 94vw); }
+.mm-extract-body .setting-item { border-top: none; padding: 8px 0; }
+.mm-extract-body .mm-extract-name-input { width: min(260px, 100%); }
+.mm-extract-path-wrap {
+  margin: 2px 0 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small, 13px);
+}
+.mm-extract-path-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mm-extract-path-label { color: var(--text-muted); flex: none; }
+.mm-extract-path-value {
+  color: var(--text-normal);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller, 12px);
+  overflow-wrap: anywhere;
+  min-width: 0;
+  flex: 1;
+}
+.mm-extract-hint {
+  margin-top: 6px;
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.4;
+}
+.mm-extract-hint.is-hidden { display: none; }
+.mm-extract-hint.is-warn { color: var(--text-warning); }
+.mm-extract-hint.is-error { color: var(--text-error); }
+.mm-extract-section-label {
+  margin: 6px 0 8px;
+  font-size: var(--font-ui-small, 13px);
+  font-weight: var(--font-medium, 500);
+  color: var(--text-normal);
+}
+.mm-extract-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.mm-extract-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.mm-extract-option:hover { background: var(--background-secondary); }
+.mm-extract-option.is-selected {
+  border-color: var(--interactive-accent);
+  background: var(--background-secondary);
+}
+.mm-extract-radio { margin: 2px 0 0; flex: none; }
+.mm-extract-option-body { min-width: 0; flex: 1; }
+.mm-extract-option-title {
+  font-size: var(--font-ui-small, 13px);
+  font-weight: var(--font-medium, 500);
+  color: var(--text-normal);
+  line-height: 1.35;
+}
+.mm-extract-option-desc {
+  margin-top: 2px;
+  font-size: var(--font-ui-smaller, 12px);
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+.is-mobile .modal.mm-extract-modal .mm-extract-option { min-height: 44px; padding: 11px 12px; }
+@media (max-width: 520px) {
+  .modal.mm-extract-modal { width: 96vw; }
+  .mm-extract-body .setting-item { flex-direction: column; align-items: stretch; gap: 6px; }
+  .mm-extract-body .setting-item-control { justify-content: flex-start; }
+  .mm-extract-body .mm-extract-name-input { width: 100%; }
+}
 .mm-theme-editor {
   display: grid;
   grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);

@@ -1212,7 +1212,19 @@ export function attachSubtree(node: MindNode, parent: MindNode, style: DocStyle,
 
 /** 关联线那两项的拷贝；没有的不带上 */
 function cloneLinks(h: RelHolder): RelHolder {
-  return { ...(h.anchor ? { anchor: h.anchor } : {}), ...(h.rels ? { rels: h.rels.map((r) => ({ ...r, c: r.c && { ...r.c } })) } : {}) };
+  return {
+    ...(h.anchor ? { anchor: h.anchor } : {}),
+    ...(h.rels
+      ? {
+          rels: h.rels.map((r) => ({
+            ...r,
+            c: r.c && { ...r.c },
+            ...(r.c1 ? { c1: { ...r.c1 } } : {}),
+            ...(r.c2 ? { c2: { ...r.c2 } } : {}),
+          })),
+        }
+      : {}),
+  };
 }
 
 /** 深拷贝一棵子树（不含 parent 指针的循环），用于历史或测试 */

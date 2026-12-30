@@ -46,6 +46,7 @@ export const MENU_ITEMS: MenuItemDef[] = [
   { id: "review", place: "more", label: "menu.reviewGroup" },
   { id: "convert", place: "more", label: "menuLayout.convert" },
   { id: "split", place: "more", label: "menu.splitInto" },
+  { id: "extractBranch", place: "more", label: "menu.extractBranch" },
   { id: "hide", place: "more", label: "menu.hideNode" },
   { id: "progress", place: "more", label: "menu.progressSum" },
   { id: "branchLayout", place: "more", label: "menu.branchLayout" },

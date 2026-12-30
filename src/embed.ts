@@ -235,7 +235,7 @@ export class MindMapEmbed extends Component {
           if (this.canvas?.hasUserView()) this.plugin.rememberEmbedView(this.zoomKey(), v);
         },
         // 宿主笔记改名、移动后嵌入不重画：用时取宿主现在的路径
-        host: this.plugin.canvasHost(hostPath, this, undefined, { mapPreview: !this.inNode }),
+        host: this.plugin.canvasHost(hostPath, this, undefined, { mapPreview: !this.inNode, extractBranch: false }),
         onOpenFile: () => void this.plugin.app.workspace.openLinkText(this.file.path, hostPath()),
         onLayout: (bounds) => {
           this.bounds = bounds;
