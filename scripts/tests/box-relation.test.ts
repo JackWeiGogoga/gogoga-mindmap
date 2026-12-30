@@ -170,6 +170,24 @@ test("默认线形：不管框多大、离多近、怎么摆，线都不穿进�
   }
 });
 
+test("直角折线连着外框并自定义折点：中间和外侧绕行都不穿进框或节点", () => {
+  const box = { x: 0, y: 0, w: 260, h: 160 };
+  const node = { x: 420, y: 220, w: 120, h: 40 };
+  for (const arrows of ["end", "both", "none"] as const) {
+    for (const off of [-260, -80, 0, 80, 260]) {
+      const geo = relGeometry(box, node, { x: off, y: 0 }, undefined, "elbow", arrows, { a: true, b: false });
+      const bad = sample(geo.d).filter(([x, y]) => inside(box, x, y) || inside(node, x, y));
+      assert.equal(bad.length, 0, `elbow box ${arrows} ${off}: ${geo.d} @${bad[0]}`);
+    }
+  }
+  const node2 = { x: 180, y: 260, w: 120, h: 40 };
+  for (const off of [-200, -50, 0, 50, 200]) {
+    const geo = relGeometry(box, node2, { x: 0, y: off }, undefined, "elbow", "both", { a: true, b: false });
+    const bad = sample(geo.d).filter(([x, y]) => inside(box, x, y) || inside(node2, x, y));
+    assert.equal(bad.length, 0, `elbow box vert ${off}: ${geo.d} @${bad[0]}`);
+  }
+});
+
 test("左右两个框：从左框右边出发，到右框左边结束", () => {
   const a = { x: 0, y: 0, w: 300, h: 200 };
   const b = { x: 420, y: 20, w: 260, h: 180 };

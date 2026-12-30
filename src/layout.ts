@@ -1978,6 +1978,8 @@ export interface RelGeometry {
   top: Pt;
   /** 弧顶相对两个节点中心连线中点的偏移（就是存进 c= 的值） */
   c: Pt;
+  /** 直角折线的拖动轴：x 表示横—竖—横（左右拖中间竖段），y 表示竖—横—竖（上下拖中间横段） */
+  elbowAxis?: "x" | "y";
 }
 
 const REL_GAP = 4;
@@ -2091,7 +2093,7 @@ export function relGeometry(
 ): RelGeometry {
   const [ca, cb] = relOrigins(a, b, ends);
   if (shape === "straight") return straightRel(a, b, ca, cb, arrows);
-  if (shape === "elbow") return elbowRel(a, b, ca, cb, arrows);
+  if (shape === "elbow") return elbowRel(a, b, ca, cb, arrows, c);
   if (cubic) return cubicRel(a, b, ca, cb, cubic.c1, cubic.c2, arrows);
   const off = c ?? (ends?.a || ends?.b ? boxRelOffset(a, b, ca, cb) : null) ?? defaultRelOffset(ca, cb);
   const top = { x: (ca.x + cb.x) / 2 + off.x, y: (ca.y + cb.y) / 2 + off.y };
@@ -2139,9 +2141,9 @@ function straightRel(a: { x: number; y: number; w: number; h: number }, b: { x: 
 
 /**
  * 直角折线（#53）：左右离得远就从侧边出发「横—竖—横」，上下离得远（或左右叠在一起）就从上下边出发「竖—横—竖」，
- * 文字在中间那一段的中点
+ * 文字在中间那一段的中点。传入 c 时按主轴偏移自定义中间折段位置；拖到起点或终点外侧（且另一侧不穿框）时自动从外侧绕回
  */
-function elbowRel(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, ca: Pt, cb: Pt, arrows: RelArrow): RelGeometry {
+function elbowRel(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, ca: Pt, cb: Pt, arrows: RelArrow, c?: Pt): RelGeometry {
   const dx = cb.x - ca.x;
   const dy = cb.y - ca.y;
   const sx = Math.sign(dx) || 1;
@@ -2150,31 +2152,76 @@ function elbowRel(a: { x: number; y: number; w: number; h: number }, b: { x: num
   const apartX = sx > 0 ? b.x - (a.x + a.w) > 2 * REL_GAP : a.x - (b.x + b.w) > 2 * REL_GAP;
   const apartY = sy > 0 ? b.y - (a.y + a.h) > 2 * REL_GAP : a.y - (b.y + b.h) > 2 * REL_GAP;
   const horiz = apartX && (Math.abs(dx) >= Math.abs(dy) || !apartY);
-  let s: Pt;
-  let e: Pt;
-  let d: string;
-  let top: Pt;
-  let ux = 0;
-  let uy = 0;
-  if (horiz) {
-    s = { x: sx > 0 ? a.x + a.w + REL_GAP : a.x - REL_GAP, y: a.y + a.h / 2 };
-    e = { x: sx > 0 ? b.x - REL_GAP : b.x + b.w + REL_GAP, y: b.y + b.h / 2 };
-    ux = sx;
-    const mx = (s.x + e.x) / 2;
-    const { from, to } = tips(s, { x: -sx, y: 0 }, e, { x: ux, y: 0 }, arrows);
-    d = `M${r2(from.x)},${r2(from.y)} H${r2(mx)} V${r2(e.y)} H${r2(to.x)}`;
-    top = { x: mx, y: (s.y + e.y) / 2 };
+  const a0 = horiz ? a.x : a.y;
+  const a1 = horiz ? a.x + a.w : a.y + a.h;
+  const aMid = (a0 + a1) / 2;
+  const aSec = horiz ? a.y + a.h / 2 : a.x + a.w / 2;
+  const b0 = horiz ? b.x : b.y;
+  const b1 = horiz ? b.x + b.w : b.y + b.h;
+  const bMid = (b0 + b1) / 2;
+  const bSec = horiz ? b.y + b.h / 2 : b.x + b.w / 2;
+  const sign = horiz ? sx : sy;
+  const apart = horiz ? apartX : apartY;
+  const sNear = sign > 0 ? a1 + REL_GAP : a0 - REL_GAP;
+  const sFar = sign > 0 ? a0 - REL_GAP : a1 + REL_GAP;
+  const eNear = sign > 0 ? b0 - REL_GAP : b1 + REL_GAP;
+  const eFar = sign > 0 ? b1 + REL_GAP : b0 - REL_GAP;
+  const m0 = (sNear + eNear) / 2;
+  const off = c ? (horiz ? c.x : c.y) : 0;
+  const hasOff = !!c && off !== 0;
+  const rawM = m0 + off;
+  const aClear = horiz ? (bSec < a.y - REL_GAP || bSec > a.y + a.h + REL_GAP) : (bSec < a.x - REL_GAP || bSec > a.x + a.w + REL_GAP);
+  const bClear = horiz ? (aSec < b.y - REL_GAP || aSec > b.y + b.h + REL_GAP) : (aSec < b.x - REL_GAP || aSec > b.x + b.w + REL_GAP);
+  const padS = arrows === "both" ? ARROW_LEN : 0;
+  const padE = arrows !== "none" ? ARROW_LEN : 0;
+  const pastA = sign > 0 ? rawM < aMid : rawM > aMid;
+  const pastB = sign > 0 ? rawM > bMid : rawM < bMid;
+  let dirS: number;
+  let dirE: number;
+  let sMain: number;
+  let eMain: number;
+  let m: number;
+  if (hasOff && apart && pastA && aClear) {
+    dirS = -sign;
+    dirE = sign;
+    sMain = sFar;
+    eMain = eNear;
+    const bound = sFar - sign * ARROW_LEN;
+    m = sign > 0 ? Math.min(rawM, bound) : Math.max(rawM, bound);
+  } else if (hasOff && apart && pastB && bClear) {
+    dirS = sign;
+    dirE = -sign;
+    sMain = sNear;
+    eMain = eFar;
+    const bound = eFar + sign * ARROW_LEN;
+    m = sign > 0 ? Math.max(rawM, bound) : Math.min(rawM, bound);
   } else {
-    s = { x: a.x + a.w / 2, y: sy > 0 ? a.y + a.h + REL_GAP : a.y - REL_GAP };
-    e = { x: b.x + b.w / 2, y: sy > 0 ? b.y - REL_GAP : b.y + b.h + REL_GAP };
-    uy = sy;
-    const my = (s.y + e.y) / 2;
-    const { from, to } = tips(s, { x: 0, y: -sy }, e, { x: 0, y: uy }, arrows);
-    d = `M${r2(from.x)},${r2(from.y)} V${r2(my)} H${r2(e.x)} V${r2(to.y)}`;
-    top = { x: (s.x + e.x) / 2, y: my };
+    dirS = sign;
+    dirE = sign;
+    sMain = sNear;
+    eMain = eNear;
+    if (!hasOff) {
+      m = m0;
+    } else {
+      const lo = sign > 0 ? sNear + padS : eNear + padE;
+      const hi = sign > 0 ? eNear - padE : sNear - padS;
+      m = lo <= hi ? Math.max(lo, Math.min(hi, rawM)) : m0;
+    }
   }
-  const { arrow } = tips(s, { x: horiz ? -sx : 0, y: horiz ? 0 : -sy }, e, { x: ux, y: uy }, arrows);
-  return { d, arrow, top, c: { x: top.x - (ca.x + cb.x) / 2, y: top.y - (ca.y + cb.y) / 2 }, s, e, h1: s, h2: e };
+  if (horiz) {
+    const s: Pt = { x: sMain, y: aSec };
+    const e: Pt = { x: eMain, y: bSec };
+    const { arrow, from, to } = tips(s, { x: -dirS, y: 0 }, e, { x: dirE, y: 0 }, arrows);
+    const d = `M${r2(from.x)},${r2(from.y)} H${r2(m)} V${r2(e.y)} H${r2(to.x)}`;
+    const top: Pt = { x: m, y: (s.y + e.y) / 2 };
+    return { d, arrow, top, c: { x: m - m0, y: 0 }, s, e, h1: s, h2: e, elbowAxis: "x" };
+  }
+  const s: Pt = { x: aSec, y: sMain };
+  const e: Pt = { x: bSec, y: eMain };
+  const { arrow, from, to } = tips(s, { x: 0, y: -dirS }, e, { x: 0, y: dirE }, arrows);
+  const d = `M${r2(from.x)},${r2(from.y)} V${r2(m)} H${r2(e.x)} V${r2(to.y)}`;
+  const top: Pt = { x: (s.x + e.x) / 2, y: m };
+  return { d, arrow, top, c: { x: 0, y: m - m0 }, s, e, h1: s, h2: e, elbowAxis: "y" };
 }
 
 /** p 指向 from 的单位向量（p 和 from 重合时退到 alt） */

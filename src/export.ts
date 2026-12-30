@@ -163,7 +163,7 @@ export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}):
       return `<rect x="${a("x")}" y="${a("y")}" width="${a("width")}" height="${a("height")}" rx="${a("rx")}" fill="${cs.fill}" fill-opacity="${cs.fillOpacity}" stroke="${cs.stroke}" stroke-opacity="${cs.strokeOpacity}" stroke-width="${cs.strokeWidth}" stroke-dasharray="${cs.strokeDasharray}"/>`;
     });
   // 连线和概要的括号；用不上的 path 只是藏起来（display: none）留着复用，不能导出去
-  const paths = [...edges.querySelectorAll<SVGPathElement>("path")].filter((p) => p.style.display !== "none" && !p.classList.contains("is-peek") && !p.classList.contains("mm-rel-hit") && !p.classList.contains("mm-summary-hit") && !p.classList.contains("mm-rel-draft")).map((p) => {
+  const paths = [...edges.querySelectorAll<SVGPathElement>("path")].filter((p) => p.style.display !== "none" && !p.classList.contains("is-peek") && !p.classList.contains("mm-rel-hit") && !p.classList.contains("mm-rel-guide") && !p.classList.contains("mm-summary-hit") && !p.classList.contains("mm-rel-draft")).map((p) => {
     const cs = getComputedStyle(p);
     const d = p.getAttribute("d") ?? "";
     const dash = cs.strokeDasharray && cs.strokeDasharray !== "none" ? ` stroke-dasharray="${cs.strokeDasharray}"` : "";
@@ -244,7 +244,7 @@ export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}):
     card.setCssStyles({ display: "flex", alignItems: "center", justifyContent: "center", width: p.style.getPropertyValue("--mm-map-w") || "320px", height: p.style.getPropertyValue("--mm-map-h") || "200px", boxSizing: "border-box", border: "1px solid #d0d0d0", borderRadius: "8px", fontSize: "13px", color: "#666" });
     p.replaceWith(card);
   });
-  clone.querySelectorAll(".mm-toggle:not(.is-folded), .mm-img-handle, .mm-width-handle, .mm-range-handle, .mm-summary-handle, .mm-callout-icon, .mm-callout.is-peek, .mm-note-card-fold, .mm-note-card-resize, .mm-quiz-tag, .mm-pdf-jump, .ggt-corner, .ggt-fs-btn, .ggt-add, .ggt-handle, .ggt-resize, .ggt-fill, .ggt-fill-preview, .ggt-range-box, .ggt-cross-band, .ggt-input, .ggt-suggest").forEach((t) => t.remove());
+  clone.querySelectorAll(".mm-toggle:not(.is-folded), .mm-img-handle, .mm-width-handle, .mm-range-handle, .mm-summary-handle, .mm-rel-handle, .mm-callout-icon, .mm-callout.is-peek, .mm-note-card-fold, .mm-note-card-resize, .mm-quiz-tag, .mm-pdf-jump, .ggt-corner, .ggt-fs-btn, .ggt-add, .ggt-handle, .ggt-resize, .ggt-fill, .ggt-fill-preview, .ggt-range-box, .ggt-cross-band, .ggt-input, .ggt-suggest").forEach((t) => t.remove());
   clone.querySelectorAll(".is-selected, .is-drop-target, .mm-rel-label.is-active").forEach((n) => {
     (n as HTMLElement).setCssStyles({ boxShadow: "none" });
   });

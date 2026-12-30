@@ -176,7 +176,7 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 | `rel=r1` / `rel=r1 "depends on"` | Line from this node to the node with `id=r1` (by default a dashed line with an arrow at the end), optionally labeled. `<br>` for a line break in the label; the label can use inline formatting such as bold and colors (colors as `<span style='color: …'>` with single quotes, as in summaries). A node can have several |
 | `id=_box1` | Names the `box` on this node, so a relationship can end at the boundary: `rel=_box1` on another node points to it. Written after the node's own `id=` and `rel=`; every `rel=` **after** it starts from the boundary instead of the node |
 | `id=_frame1` | The same for the `frame=` around floating topics; written on the first topic in it |
-| `c=40,-60` | After a `rel=`: a curve dragged by hand (one control point) |
+| `c=40,-60` | After a `rel=`: a dragged curve control point (one control point) or a dragged right-angled (`line=elbow`) bend offset from the default midpoint (`x,0` or `0,y`) |
 | `c1=…,… c2=…,…` | After a `rel=`: two control-point handles dragged by hand (relative to the centers of the start and end nodes; for a boundary, to the middle of the side facing the other end, slightly inside it) |
 | `line=curve` / `straight` / `elbow` | After a `rel=`: shape of that line |
 | `arrow=end` / `both` / `none` | After a `rel=`: arrowhead at the end, at both ends, or none |

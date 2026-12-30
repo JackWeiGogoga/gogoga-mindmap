@@ -224,6 +224,8 @@ body { --gg-mm-styles-loaded: 1; }
   user-select: none;
 }
 .mm-rel-label.is-active { opacity: 1; box-shadow: 0 0 0 1.5px var(--mm-selection); }
+.mm-rel-label[data-elbow="x"]:not(.is-editing) { cursor: ew-resize; touch-action: none; }
+.mm-rel-label[data-elbow="y"]:not(.is-editing) { cursor: ns-resize; touch-action: none; }
 .mm-rel-label.is-editing { cursor: text; user-select: text; min-width: 40px; outline: none; box-shadow: 0 0 0 1.5px var(--mm-selection); }
 .mm-rel-label.is-empty { display: none; }
 /* 编辑框通用的 max-width: 100% 是按外层算的，关联线标签挂在一层宽度为 0 的图层上，会被压成 0（一个字一行）：按自己的最宽 240px */
@@ -247,7 +249,21 @@ body { --gg-mm-styles-loaded: 1; }
   touch-action: none;
 }
 .mm-rel-handle.is-shown { display: block; }
-.mm-rel-handle:hover { background: var(--mm-selection); }
+.mm-rel-handle:hover, .mm-rel-handle.is-dragging { background: var(--mm-selection); }
+.mm-rel-handle.is-elbow[data-axis="x"] {
+  width: 10px;
+  height: 22px;
+  margin: -11px 0 0 -5px;
+  border-radius: 5px;
+  cursor: ew-resize;
+}
+.mm-rel-handle.is-elbow[data-axis="y"] {
+  width: 22px;
+  height: 10px;
+  margin: -5px 0 0 -11px;
+  border-radius: 5px;
+  cursor: ns-resize;
+}
 .mm-rel-label.is-empty.is-active {
   display: block;
   width: 10px;
@@ -257,6 +273,7 @@ body { --gg-mm-styles-loaded: 1; }
   background: var(--mm-selection);
   box-shadow: 0 0 0 2px var(--mm-bg);
 }
+.mm-rel-label.is-empty.is-active.has-elbow-handle { visibility: hidden; }
 .mm-rel-hint {
   position: absolute;
   top: 12px;
@@ -283,8 +300,10 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-root.is-connecting[data-toolbar="top"] .mm-rel-hint { top: 64px; }
 @media (pointer: coarse) {
   .mm-rel-hint button.mm-rel-hint-close { width: 32px; height: 32px; }
+  .mm-rel-handle.is-elbow::before { content: ""; position: absolute; inset: -10px; }
 }
 .is-mobile .mm-rel-hint button.mm-rel-hint-close { width: 32px; height: 32px; }
+.is-mobile .mm-rel-handle.is-elbow::before { content: ""; position: absolute; inset: -10px; }
 
 .mm-summary {
   position: absolute;

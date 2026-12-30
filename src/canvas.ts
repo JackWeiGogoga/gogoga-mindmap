@@ -4483,20 +4483,44 @@ export class MindMapCanvas {
           r.label.dataset.raw = rel.label;
           renderInline(r.label, rel.label, this.summaryInlineOptions());
         }
-        r.label.classList.toggle("is-empty", !rel.label && this.editingRel !== rel);
+        const emptyLabel = !rel.label && this.editingRel !== rel;
+        r.label.classList.toggle("is-empty", emptyLabel);
         r.label.classList.toggle("is-active", active);
+        if (shape === "elbow" && geo.elbowAxis) r.label.dataset.elbow = geo.elbowAxis;
+        else delete r.label.dataset.elbow;
         r.label.style.left = `${round2(geo.top.x)}px`;
         r.label.style.top = `${round2(geo.top.y)}px`;
-        // 选中的线：两头各一个控制点手柄，用细线连到线头（#28）
-        const handles = active && !!this.opts.editable && shape === "curve";
-        r.g.classList.toggle("has-handles", handles);
-        r.guides.setAttribute("d", handles ? `M${round2(geo.s.x)},${round2(geo.s.y)} L${round2(geo.h1.x)},${round2(geo.h1.y)} M${round2(geo.e.x)},${round2(geo.e.y)} L${round2(geo.h2.x)},${round2(geo.h2.y)}` : "");
-        [geo.h1, geo.h2].forEach((h, j) => {
-          const el = r.handles[j];
-          el.classList.toggle("is-shown", handles);
-          el.style.left = `${round2(h.x)}px`;
-          el.style.top = `${round2(h.y)}px`;
-        });
+        // 选中的线：曲线两头各一个控制点手柄（#28）；直角折线在中间折段放一个折点拖动手柄
+        const curveHandles = active && !!this.opts.editable && shape === "curve";
+        const elbowHandle = active && !!this.opts.editable && shape === "elbow" && !!geo.elbowAxis && this.editingRel !== rel;
+        r.label.classList.toggle("has-elbow-handle", elbowHandle && emptyLabel);
+        r.g.classList.toggle("has-handles", curveHandles);
+        r.guides.setAttribute("d", curveHandles ? `M${round2(geo.s.x)},${round2(geo.s.y)} L${round2(geo.h1.x)},${round2(geo.h1.y)} M${round2(geo.e.x)},${round2(geo.e.y)} L${round2(geo.h2.x)},${round2(geo.h2.y)}` : "");
+        if (elbowHandle) {
+          let hx = geo.top.x;
+          let hy = geo.top.y;
+          if (!emptyLabel) {
+            if (geo.elbowAxis === "x") hy = geo.top.y + (r.label.offsetHeight || 20) / 2 + 14;
+            else hx = geo.top.x - (r.label.offsetWidth || 40) / 2 - 14;
+          }
+          const el = r.handles[0];
+          el.classList.add("is-shown", "is-elbow");
+          el.dataset.axis = geo.elbowAxis!;
+          el.style.left = `${round2(hx)}px`;
+          el.style.top = `${round2(hy)}px`;
+          const other = r.handles[1];
+          other.classList.remove("is-shown", "is-elbow");
+          delete other.dataset.axis;
+        } else {
+          [geo.h1, geo.h2].forEach((h, j) => {
+            const el = r.handles[j];
+            el.classList.toggle("is-shown", curveHandles);
+            el.classList.remove("is-elbow");
+            delete el.dataset.axis;
+            el.style.left = `${round2(h.x)}px`;
+            el.style.top = `${round2(h.y)}px`;
+          });
+        }
       });
     }
     for (const [key, r] of this.relEls) {
@@ -4534,9 +4558,23 @@ export class MindMapCanvas {
         if (!r || ev.button !== 0) return;
         ev.preventDefault();
         this.el.focus({ preventScroll: true });
-        this.dragRelHandle(r.src, r.rel, j as 0 | 1, h, ev);
+        if (this.relShapeOf(r.rel) === "elbow") this.dragRelElbow(r.src, r.rel, h, ev);
+        else this.dragRelHandle(r.src, r.rel, j as 0 | 1, h, ev);
       });
       h.addEventListener("click", (ev) => ev.stopPropagation());
+      h.addEventListener("dblclick", (ev) => {
+        ev.stopPropagation();
+        const r = this.relOf.get(label);
+        if (r && this.relShapeOf(r.rel) === "elbow") this.editRelLabel(r.rel);
+      });
+      h.addEventListener("contextmenu", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const r = this.relOf.get(label);
+        if (!r || !this.opts.editable) return;
+        this.activateRel(r.rel);
+        this.showContextMenu(this.relMenuEntries(r.src, r.rel), ev);
+      });
     });
     const info = (el: Element) => this.relOf.get(el) ?? null;
     // 点线、拖文字和手柄都把键盘焦点给画布：之后按 ⌘Z、Delete 才作用在脑图上
@@ -4632,8 +4670,13 @@ export class MindMapCanvas {
 
   /** 拖线上的文字 / 手柄改弯曲：弧顶跟着鼠标走。没怎么动就当单击（选中） */
   private dragRelCurve(src: RelHolder, rel: Relation, label: HTMLElement, down: PointerEvent): void {
-    // 直线、直角折线没有弯曲可拖：按一下就是选中
-    if (this.relShapeOf(rel) !== "curve") {
+    const shape = this.relShapeOf(rel);
+    if (shape === "elbow") {
+      this.dragRelElbow(src, rel, label, down);
+      return;
+    }
+    // 直线没有弯曲可拖：按一下就是选中
+    if (shape !== "curve") {
       this.activateRel(rel);
       return;
     }
@@ -4674,6 +4717,57 @@ export class MindMapCanvas {
     label.addEventListener("pointermove", move);
     label.addEventListener("pointerup", up);
     label.addEventListener("pointercancel", up);
+  }
+
+  /** 拖直角折线的文字或中间折段手柄：沿主轴调整转折位置，复用 rel.c 持久化并清掉曲线的 c1/c2 */
+  private dragRelElbow(src: RelHolder, rel: Relation, el: HTMLElement, down: PointerEvent): void {
+    const geo = this.relGeoOf(src, rel);
+    if (!geo?.elbowAxis) {
+      this.activateRel(rel);
+      return;
+    }
+    const axis = geo.elbowAxis;
+    const start = { x: down.clientX, y: down.clientY };
+    const from = axis === "x" ? geo.c.x : geo.c.y;
+    const before = JSON.stringify([rel.c, rel.c1, rel.c2]);
+    let moved = false;
+    el.setPointerCapture(down.pointerId);
+    const move = (e: PointerEvent) => {
+      if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 3) return;
+      if (!this.opts.editable) return;
+      if (!moved) {
+        moved = true;
+        el.classList.add("is-dragging");
+        this.activateRel(rel);
+      }
+      const delta = (axis === "x" ? e.clientX - start.x : e.clientY - start.y) / this.k;
+      const off = Math.round(from + delta);
+      rel.c = off === 0 ? undefined : axis === "x" ? { x: off, y: 0 } : { x: 0, y: off };
+      rel.c1 = undefined;
+      rel.c2 = undefined;
+      this.drawRels();
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      el.classList.remove("is-dragging");
+      if (!moved) {
+        this.activateRel(rel);
+        return;
+      }
+      const settled = this.relGeoOf(src, rel);
+      if (settled?.elbowAxis === axis) {
+        const off = Math.round(axis === "x" ? settled.c.x : settled.c.y);
+        rel.c = off === 0 ? undefined : axis === "x" ? { x: off, y: 0 } : { x: 0, y: off };
+        this.drawRels();
+      }
+      if (before !== JSON.stringify([rel.c, rel.c1, rel.c2])) this.notify();
+      this.activateRel(rel);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
   }
 
   private relGeoOf(src: RelHolder, rel: Relation): ReturnType<typeof relGeometry> | null {
@@ -4889,6 +4983,9 @@ export class MindMapCanvas {
 
   private relMenuEntries(src: RelHolder, rel: Relation): MenuEntry[] {
     const dst = this.relTarget(rel);
+    const shape = this.relShapeOf(rel);
+    const elbowGeo = shape === "elbow" ? this.relGeoOf(src, rel) : null;
+    const elbowBent = shape === "elbow" && !!rel.c && (!elbowGeo?.elbowAxis || (elbowGeo.elbowAxis === "x" ? rel.c.x !== 0 : rel.c.y !== 0));
     return [
       { title: t("menu.relGoSource"), icon: "locate", run: () => this.jumpToEnd(src) },
       { title: t("menu.relGoTarget"), icon: "locate-fixed", disabled: !dst, why: t("why.relTargetGone"), run: () => dst && this.jumpToEnd(dst) },
@@ -4921,8 +5018,9 @@ export class MindMapCanvas {
         icon: "minus",
         submenu: REL_STROKES.map((s) => ({ title: t(`rel.stroke.${s}`), icon: s === "dashed" ? "ellipsis" : "minus", checked: this.relStrokeOf(rel) === s, run: () => this.setRelStroke(rel, s) })),
       },
-      // 没拖过弯度就没有可恢复的：不出现
-      ...(this.relShapeOf(rel) === "curve" && (rel.c || rel.c1 || rel.c2) ? [{ title: t("menu.resetRelCurve"), icon: "spline", run: () => this.resetRelCurve(rel) }] : []),
+      // 没拖过弯度或折点就没有可恢复的：不出现
+      ...(shape === "curve" && (rel.c || rel.c1 || rel.c2) ? [{ title: t("menu.resetRelCurve"), icon: "spline", run: () => this.resetRelCurve(rel) }] : []),
+      ...(elbowBent ? [{ title: t("menu.resetRelElbow"), icon: "corner-down-right", run: () => this.resetRelCurve(rel) }] : []),
       { separator: true },
       { title: t("menu.deleteRel"), icon: "trash", run: () => this.deleteRel(src, rel) },
     ];
@@ -4968,7 +5066,7 @@ export class MindMapCanvas {
     const before = rel.label;
     this.activateRel(rel);
     this.editingRel = rel;
-    this.positionRelbar();
+    this.drawRels();
     label.classList.remove("is-empty");
     label.classList.add("is-editing");
     delete label.dataset.raw;

@@ -140,10 +140,124 @@ test("直角折线：左右分开时横—竖—横，上下分开时竖—横�
   const v = relGeometry(a, { x: 20, y: 300, w: 100, h: 40 }, undefined, undefined, "elbow");
   assert.match(v.d, /^M50,[\d.]+ V[\d.]+ H70 V[\d.]+$/);
   assert.equal(v.top.x, 60);
-  // 往左上：从左边出发
+  // 往左上：从左上角外侧出发
   const back = relGeometry({ x: 400, y: 200, w: 100, h: 40 }, a, undefined, undefined, "elbow");
   assert.ok(back.s.x < 400 && back.e.x > 100, back.d);
 });
+
+type BoxRect = { x: number; y: number; w: number; h: number };
+const insideRect = (r: BoxRect, x: number, y: number) => x > r.x + 0.01 && x < r.x + r.w - 0.01 && y > r.y + 0.01 && y < r.y + r.h - 0.01;
+function sampleElbow(d: string): [number, number][] {
+  const out: [number, number][] = [];
+  let p: [number, number] = [0, 0];
+  for (const m of d.matchAll(/([MHV])([^MHV]*)/g)) {
+    const n = m[2].trim().split(/[ ,]+/).map(Number);
+    const next: [number, number] = m[1] === "M" ? [n[0], n[1]] : m[1] === "H" ? [n[0], p[1]] : [p[0], n[0]];
+    if (m[1] !== "M") {
+      for (let i = 0; i <= 40; i++) out.push([p[0] + ((next[0] - p[0]) * i) / 40, p[1] + ((next[1] - p[1]) * i) / 40]);
+    }
+    p = next;
+  }
+  return out;
+}
+function parseArrows(arrow: string): { tip: [number, number]; baseMid: [number, number] }[] {
+  return [...arrow.matchAll(/M(-?[\d.]+),(-?[\d.]+) L(-?[\d.]+),(-?[\d.]+) L(-?[\d.]+),(-?[\d.]+) Z/g)].map((m) => ({
+    tip: [Number(m[1]), Number(m[2])],
+    baseMid: [(Number(m[3]) + Number(m[5])) / 2, (Number(m[4]) + Number(m[6])) / 2],
+  }));
+}
+
+test("直角折线自定义折点：横/竖方向偏移、忽略另一轴、对称反转", () => {
+  const a = { x: 0, y: 0, w: 100, h: 40 };
+  const b = { x: 300, y: 200, w: 100, h: 40 };
+  const h0 = relGeometry(a, b, undefined, undefined, "elbow");
+  assert.equal(h0.elbowAxis, "x");
+  assert.deepEqual(h0.c, { x: 0, y: 0 });
+  // 曲线留下的纯 y 偏移不影响横—竖—横折线
+  assert.equal(relGeometry(a, b, { x: 0, y: -80 }, undefined, "elbow").d, h0.d);
+
+  const h1 = relGeometry(a, b, { x: 40, y: 0 }, undefined, "elbow");
+  assert.equal(h1.top.x, h0.top.x + 40);
+  assert.equal(h1.top.y, 120);
+  assert.deepEqual(h1.c, { x: 40, y: 0 });
+  assert.match(h1.d, /^M[\d.]+,20 H240 V220 H[\d.]+$/);
+
+  // sx = -1 反向
+  const hr = relGeometry(b, a, { x: 40, y: 0 }, undefined, "elbow");
+  assert.equal(hr.elbowAxis, "x");
+  assert.equal(hr.top.x, h1.top.x);
+  assert.deepEqual(hr.c, { x: 40, y: 0 });
+
+  // 竖—横—竖（斜向堆叠）
+  const c = { x: 160, y: 300, w: 100, h: 40 };
+  const v0 = relGeometry(a, c, undefined, undefined, "elbow");
+  assert.equal(v0.elbowAxis, "y");
+  assert.deepEqual(v0.c, { x: 0, y: 0 });
+  assert.equal(relGeometry(a, c, { x: 75, y: 0 }, undefined, "elbow").d, v0.d);
+
+  const v1 = relGeometry(a, c, { x: 0, y: 50 }, undefined, "elbow");
+  assert.equal(v1.top.y, v0.top.y + 50);
+  assert.equal(v1.top.x, v0.top.x);
+  assert.deepEqual(v1.c, { x: 0, y: 50 });
+
+  // sy = -1 反转对称
+  const vr = relGeometry(c, a, { x: 0, y: 50 }, undefined, "elbow");
+  assert.equal(vr.elbowAxis, "y");
+  assert.equal(vr.top.y, v1.top.y);
+  assert.deepEqual(vr.c, { x: 0, y: 50 });
+});
+
+test("直角折线自定义折点：中间走廊钳制、外侧绕行箭头朝向、不穿框", () => {
+  const cases: [string, BoxRect, BoxRect, "x" | "y", number[]][] = [
+    ["horiz-pos", { x: 0, y: 0, w: 100, h: 40 }, { x: 300, y: 200, w: 100, h: 40 }, "x", [-300, -160, -120, -90, 90, 160, 260]],
+    ["horiz-neg", { x: 300, y: 0, w: 100, h: 40 }, { x: 0, y: 200, w: 100, h: 40 }, "x", [-300, -160, -120, -90, 90, 160, 260]],
+    ["vert-pos", { x: 0, y: 0, w: 100, h: 40 }, { x: 160, y: 300, w: 100, h: 40 }, "y", [-300, -160, -130, -110, 110, 160, 300]],
+    ["vert-neg", { x: 0, y: 300, w: 100, h: 40 }, { x: 160, y: 0, w: 100, h: 40 }, "y", [-300, -160, -130, -110, 110, 160, 300]],
+  ];
+  for (const [name, a, b, axis, offs] of cases) {
+    for (const arrows of ["end", "both", "none"] as const) {
+      for (const off of offs) {
+        const c = axis === "x" ? { x: off, y: 0 } : { x: 0, y: off };
+        const g = relGeometry(a, b, c, undefined, "elbow", arrows);
+        assert.equal(g.elbowAxis, axis, name);
+        assert.match(g.d, axis === "x" ? /^M-?[\d.]+,-?[\d.]+ H-?[\d.]+ V-?[\d.]+ H-?[\d.]+$/ : /^M-?[\d.]+,-?[\d.]+ V-?[\d.]+ H-?[\d.]+ V-?[\d.]+$/, `${name} ${arrows} ${off}: ${g.d}`);
+        const bad = sampleElbow(g.d).filter(([x, y]) => insideRect(a, x, y) || insideRect(b, x, y));
+        assert.equal(bad.length, 0, `${name} ${arrows} ${off}: ${g.d} @${bad[0]}`);
+        const heads = parseArrows(g.arrow);
+        assert.equal(heads.length, arrows === "both" ? 2 : arrows === "end" ? 1 : 0, `${name} ${arrows} ${off}`);
+        // 每个箭头尖对着节点中心的方向必须指向节点里面（底边在节点外侧）
+        for (const h of heads) {
+          const nearA = Math.hypot(h.tip[0] - g.s.x, h.tip[1] - g.s.y) < 0.1;
+          const r = nearA ? a : b;
+          const dx = h.tip[0] - h.baseMid[0];
+          const dy = h.tip[1] - h.baseMid[1];
+          assert.ok(insideRect(r, h.tip[0] + dx, h.tip[1] + dy) && !insideRect(r, h.baseMid[0], h.baseMid[1]), `${name} ${arrows} ${off} arrow ${JSON.stringify(h)}`);
+        }
+        // 中间走廊靠近箭头处不被反转
+        const segs = [...g.d.matchAll(/([MHV])([^MHV]*)/g)];
+        const m0 = axis === "x" ? Number(segs[0][2].split(",")[0]) : Number(segs[0][2].split(",")[1]);
+        const mEnd = Number(segs[3][2]);
+        const mMid = Number(segs[1][2]);
+        if (Math.abs(mMid - m0) > 1e-6 && arrows === "both") {
+          assert.ok(Math.sign(mMid - m0) === (nearDir(g.s, a, axis)), `${name} ${arrows} ${off} stub start ${g.d}`);
+        }
+        assert.ok(Math.sign(mEnd - mMid) === -nearDir(g.e, b, axis) || Math.abs(mEnd - mMid) < 1e-6, `${name} ${arrows} ${off} stub end ${g.d}`);
+      }
+    }
+  }
+  // 同一行无法从外侧绕过（aClear/bClear 为 false）：钳制在中间走廊，不穿框
+  const rowA = { x: 0, y: 0, w: 100, h: 40 };
+  const rowB = { x: 300, y: 0, w: 100, h: 40 };
+  for (const off of [-200, 200]) {
+    const g = relGeometry(rowA, rowB, { x: off, y: 0 }, undefined, "elbow", "both");
+    assert.equal(sampleElbow(g.d).filter(([x, y]) => insideRect(rowA, x, y) || insideRect(rowB, x, y)).length, 0);
+    assert.ok(g.top.x >= 113 && g.top.x <= 287, JSON.stringify(g.top));
+  }
+});
+
+function nearDir(pt: { x: number; y: number }, r: BoxRect, axis: "x" | "y"): number {
+  return axis === "x" ? (pt.x > r.x + r.w / 2 ? 1 : -1) : (pt.y > r.y + r.h / 2 ? 1 : -1);
+}
 
 test("关联线颜色 rc= 和带格式的文字（GitHub #83）：读出来，写回一字不差", () => {
   const src = "# T\n\n## 甲\n%%rel=r1 \"**依赖** <span style='color: #e03131'>强</span>\" stroke=solid rc=red rel=r2 rc=3b82f6%%\n\n## 乙\n%%id=r1%%\n\n## 丙\n%%id=r2%%\n";
