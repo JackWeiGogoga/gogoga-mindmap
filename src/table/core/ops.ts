@@ -54,10 +54,12 @@ export function firstMovable(t: Table): number {
   return headRows(t) === 0 ? 0 : 1;
 }
 
-/** 表头设成 h 行：要有足够的数据行，也不能有合并区域横跨表头和正文的分界线。0 是没有表头 */
+/** 表头设成 h 行：要有足够的数据行（单行表头且无合计时允许 0 行数据），也不能有合并区域横跨表头和正文的分界线。0 是没有表头 */
 export function canSetHead(t: Table, h: number): boolean {
   if (h === 0) return true;
-  if (!Number.isInteger(h) || h < 1 || t.cells.length - h < 1) return false;
+  if (!Number.isInteger(h) || h < 1) return false;
+  const minData = h === 1 && !hasTotal(t) ? 0 : 1;
+  if (t.cells.length - h < minData) return false;
   return !merges(t).some((m) => m.r1 < h && m.r2 >= h);
 }
 
@@ -167,12 +169,51 @@ export function insertRow(t: Table, at: number): Table {
   return n;
 }
 
-/** 删第 r 行；第一行表头和最后一行数据删不掉（至少留一行数据）。删的是表头区的行，表头跟着少一行 */
+/**
+ * 能否删掉连续的 [r1, r2] 几行（和 deleteRow / deleteRows 完全一致，O(1) 给菜单禁用判断用）。
+ * - 整张表始终至少留 1 行
+ * - 选多行时，有表头不能带上第 0 行（删唯一表头行只限单选第 0 行，#17）
+ * - 单行表头且无合计行（#45）：可删到只剩表头，也可在剩 1 行数据时删表头行
+ * - 多行表头或保留合计行时：数据行（不含表头与合计行）至少留 1 行
+ */
+export function canDeleteRows(t: Table, r1: number, r2: number): boolean {
+  const rows = rowCount(t);
+  if (r1 > r2 || r1 < 0 || r2 >= rows || rows <= 1) return false;
+  const h = headRows(t);
+  const total = hasTotal(t);
+  if (r1 === r2) {
+    if (r1 === 0 && h === 1) {
+      const body = rows - 1 - (total ? 1 : 0);
+      return body >= (total ? 2 : 1);
+    }
+    if (r1 < h) return true;
+    const isTotalRow = total && r1 === rows - 1;
+    if (isTotalRow) return !(h > 1 && rows - 1 - h < 1);
+    const dataRows = rows - h - (total ? 1 : 0);
+    return !((h > 1 || total) && dataRows <= 1);
+  }
+  if (r1 < firstMovable(t)) return false;
+  const count = r2 - r1 + 1;
+  if (rows - count < 1) return false;
+  const deletesTotal = total && r2 === rows - 1;
+  if (deletesTotal && h > 1 && rows - 1 - h < 1) return false;
+  const dataEnd = deletesTotal ? r2 - 1 : r2;
+  const deletedData = Math.max(0, dataEnd - Math.max(r1, h) + 1);
+  const origData = rows - h - (total ? 1 : 0);
+  const totalRemains = total && !deletesTotal;
+  if (deletedData > 0 && (h > 1 || totalRemains) && origData - deletedData < 1) return false;
+  return true;
+}
+
+/**
+ * 删第 r 行；整张表至少留一行。
+ * 单行表头且无合计行时可删到只剩表头（#45）；多行表头或有合计行时正文至少留一行数据（删合计行本身会去掉 calc）。
+ * 删的是表头区的行，表头跟着少一行
+ */
 export function deleteRow(t: Table, r: number): Table {
+  if (!canDeleteRows(t, r, r)) return t;
   const h = headRows(t);
   if (r === 0 && h === 1) return deleteFirstHeadRow(t);
-  // 没有表头：哪一行都能删（下一行顶上去当 Markdown 的表头行），至少留一行
-  if (r < 0 || r >= rowCount(t) || (r >= h && rowCount(t) - h <= 1)) return t;
   const n = cloneTable(t);
   if (r < h) withHead(n, h - 1);
   if (hasTotal(t) && r === rowCount(t) - 1) delete n.meta.calc;
@@ -180,17 +221,20 @@ export function deleteRow(t: Table, r: number): Table {
   remapCells(n.meta, (rr, c) => (rr === r ? null : [rr > r ? rr - 1 : rr, c]));
   remapRows(n.meta, (rr) => (rr === r ? null : rr > r ? rr - 1 : rr));
   remapMerges(n.meta, (rr) => (rr === r ? null : rr > r ? rr - 1 : rr), (c) => c, false);
+  // 删到只剩表头时，不再保留无意义的折叠标记
+  if (n.cells.length <= headRows(n)) delete n.meta.fold;
   return n;
 }
 
 /**
  * 删掉唯一的表头行（gogoga-table#17：从别处复制来的表第一行常是空的）：下一行变成表头。
- * 和删正文的行一样，正文至少留一行（不算合计行）：正文不到两行时不删；
+ * 无合计行时允许剩 1 行数据顶上来当表头（#45）；有合计行时正文至少留 2 行（避免出现表头 + 合计行无数据）；
  * 顶上来以后会横跨表头和正文的合并拆开（字留在各格里）
  */
 function deleteFirstHeadRow(t: Table): Table {
-  const body = rowCount(t) - 1 - (hasTotal(t) ? 1 : 0);
-  if (body < 2) return t;
+  const total = hasTotal(t);
+  const body = rowCount(t) - 1 - (total ? 1 : 0);
+  if (body < (total ? 2 : 1)) return t;
   const n = cloneTable(t);
   n.cells.splice(0, 1);
   remapCells(n.meta, (rr, c) => (rr === 0 ? null : [rr - 1, c]));
@@ -203,6 +247,16 @@ function deleteFirstHeadRow(t: Table): Table {
     });
     if (!n.meta.merge.length) delete n.meta.merge;
   }
+  if (n.cells.length <= 1) delete n.meta.fold;
+  return n;
+}
+
+/** 删掉连续的 [r1, r2] 几行；只要按规则删不完就整次不删（不半途跳过） */
+export function deleteRows(t: Table, r1: number, r2: number): Table {
+  if (!canDeleteRows(t, r1, r2)) return t;
+  if (r1 === r2) return deleteRow(t, r1);
+  let n = t;
+  for (let i = r2; i >= r1; i--) n = deleteRow(n, i);
   return n;
 }
 

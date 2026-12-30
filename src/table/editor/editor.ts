@@ -16,7 +16,7 @@
 import { type ColorMemory } from "../core/color-palette";
 import { createFormatBar } from "../core/format-bar";
 import { type Align, type Calc, CALCS, CELL_COLORS, type CellColor, colName, type ColType, CURRENCIES, FONT_SIZES, fontSizeOk, finishCellText, isDelimiterRow, parseTable, type Rect, ROW_MIN_H, serializeTable, trimCell, type Table, TABLE_DENSITIES, TABLE_STYLES, type TableDensity, type TableStyle, type VAlign } from "../core/table";
-import { firstMovable, headRows, setFolded, setColLock, setFit, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, cellAlignOf, setCellAlign, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, effectiveFrozenCols, frozenCols, PIN_DEFAULTS, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, colCount, deleteCol, deleteRow, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, moveRows, rowMoveCrossesMerge, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
+import { firstMovable, headRows, setFolded, setColLock, setFit, canSetHead, crossesHead, MAX_HEAD_ROWS, alignAll, autoWidthAll, bgOf, cellAlignOf, setCellAlign, hasTotal, normalize, setCalc, setOptionColor, fgOf, setFg, fontSizeOf, setFontSize, setTableFontSize, setWide, setWidths, canSortRows, CHECK_RE, duplicateCol, duplicateRow, insertCols, insertRows, sortRows, toggleCheck, toggleTask, editCell, mergedText, shownText, clearAllBg, clearCells, fillRange, setTableLook, type FillDir, isCovered, effectiveFrozenCols, frozenCols, PIN_DEFAULTS, setFreeze, rowHeightOf, setRowHeight, truncOf, setTrunc, rangeStats, type RangeStats, canDeleteRows, colCount, deleteCol, deleteRow, deleteRows, insertCol, insertRow, mergeAt, mergeCells, merges, moveCol, moveRow, moveRows, rowMoveCrossesMerge, pasteGrid, rowCount, setAlign, setBg, setCell, setWidth, subTable, unmergeAt, widthOf, setVAlign, vAlignAll, vAlignOf } from "../core/ops";
 import { filterRows, safeWhileFiltered } from "../core/rowfilter";
 import { CARD_MAX_W, CARD_MIN_W, CARD_WIDTHS, autoCover, cardLabels, cardLayout, cardWidth, hasImage, isCardView, setCardCover, setCardField, setCardView, setCardWidth } from "../core/cards";
 import { hiddenCols, setHidden, visibleCols, withoutHiddenCols, COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
@@ -1285,18 +1285,9 @@ export class TableEditor {
         this.apply(duplicateCol(tb, p.c), { r: p.r, c: p.c + 1 });
         return true;
       case "delete-row": {
-        // 只选着表头那一行：删掉它、下一行变成表头（#17）；选了好几行时表头还是删不了
-        if (rows === 1 && r.r1 === 0) {
-          const n = deleteRow(tb, 0);
-          if (n === tb) return false;
-          this.apply(n, { r: 0, c: p.c });
-          return true;
-        }
-        if (r.r1 < firstMovable(tb) || rowCount(tb) - rows < 2) return false;
-        if (deleteRow(tb, r.r2) === tb) return false;
-        let n = tb;
-        for (let i = r.r2; i >= r.r1; i--) n = deleteRow(n, i);
-        this.apply(n, { r: Math.min(r.r1, rowCount(n) - 1), c: p.c });
+        const n = deleteRows(tb, r.r1, r.r2);
+        if (n === tb) return false;
+        this.apply(n, { r: Math.max(0, Math.min(r.r1, rowCount(n) - 1)), c: p.c });
         return true;
       }
       case "delete-col": {
@@ -6677,7 +6668,7 @@ export class TableEditor {
           title: i === 0 ? t("headerRowsNone") : t("headerRowsN").replace("{n}", String(i)),
           checked: curHead === i,
           disabled: curHead !== i && !canSetHead(tb, i),
-          why: rowCount(tb) - i < 1 ? t("whyHeadRowsFew").replace("{n}", String(i)) : t("whyHeadRowsMerge").replace("{n}", String(i)),
+          why: rowCount(tb) - i < (i === 1 && !hasTotal(tb) ? 0 : 1) ? t("whyHeadRowsFew").replace("{n}", String(i)) : t("whyHeadRowsMerge").replace("{n}", String(i)),
           run: () => keep(setTableLook(this.table, { head: i })),
         }));
       })(),
@@ -7067,7 +7058,18 @@ export class TableEditor {
       })(),
       { separator: true },
       // 选中了好几行时和插入一样按选区来
-      this.isMulti() ? this.deleteItems(p)[0] : { title: p.r < firstMovable(tb) ? t("deleteHeadRow") : t("deleteRow"), icon: "trash-2", danger: true, disabled: deleteRow(tb, p.r) === tb, run: () => this.apply(deleteRow(tb, p.r), { r: Math.min(p.r, rowCount(tb) - 2), c: p.c }) },
+      this.isMulti()
+        ? this.deleteItems(p)[0]
+        : {
+            title: p.r < firstMovable(tb) ? t("deleteHeadRow") : t("deleteRow"),
+            icon: "trash-2",
+            danger: true,
+            disabled: !canDeleteRows(tb, p.r, p.r),
+            run: () => {
+              const n = deleteRow(tb, p.r);
+              this.apply(n, { r: Math.max(0, Math.min(p.r, rowCount(n) - 1)), c: p.c });
+            },
+          },
     ];
   }
 
@@ -7285,7 +7287,8 @@ export class TableEditor {
   }
 
   /**
-   * 删除行 / 列：选区跨了几行（几列）就一次删几行（#4）；至少留下表头和一行、一列。
+   * 删除行 / 列：选区跨了几行（几列）就一次删几行（#4）；至少留下一行、一列。
+   * 单行表头且无合计行时可删到只剩表头（#45）；多行表头或保留合计行时仍至少留一行数据。
    * 只选着表头那一行时也能删，下一行变成表头（#17）；选了好几行时表头还是删不了
    */
   private deleteItems(p: Pos): MenuItem[] {
@@ -7299,7 +7302,7 @@ export class TableEditor {
         title: rows > 1 ? t("deleteRows").replace("{n}", String(rows)) : r.r1 < firstMovable(tb) ? t("deleteHeadRow") : t("deleteRow"),
         icon: "trash-2",
         danger: true,
-        disabled: rows === 1 ? deleteRow(tb, r.r1) === tb : r.r1 < firstMovable(tb) || rowCount(tb) - rows < 2 || deleteRow(tb, r.r2) === tb,
+        disabled: !canDeleteRows(tb, r.r1, r.r2),
         run: () => this.runCommand("delete-row"),
       },
       {
