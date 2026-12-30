@@ -25,6 +25,7 @@ import { type BarItem, EMBED_TOOLBAR_DEFAULT, encodeLayout, isSep, mergeLayout, 
 import { DEFAULT_SUMMARY_RANGE_STYLE, type SummaryRangeStyle } from "./summary-range";
 import type { OutlineDock } from "./outline-dock";
 import { normalizeEditCaret, type EditCaretMode } from "./edit-caret";
+import { normalizeFoldCount, type FoldCountMode } from "./fold-count";
 
 /** 嵌入的脑图选了「自定义」就用自己那份按钮清单，否则和打开的脑图一样 */
 export function embedToolbarLayout(s: MindMapSettings): BarItem[] {
@@ -117,6 +118,8 @@ export interface MindMapSettings {
   summaryRangeStyle: SummaryRangeStyle;
   /** 触屏上的折叠按钮：一直显示（默认）/ 只在选中和已折叠时显示 */
   touchToggles: "always" | "selected";
+  /** 折叠按钮显示的数量：仅直接下一级子节点（默认）/ 全部子节点（含下级） */
+  foldCount: FoldCountMode;
   /** 新建的节点自带名字「主题1」，不写字也留着（默认关） */
   newNodeName: boolean;
   /** 编辑时开头打「1.」就给这组同级编号（默认开：关着时手打的「1.」写进文件是 `- 1. 文字`，Markdown 里显示不对） */
@@ -469,6 +472,7 @@ export const DEFAULT_SETTINGS: MindMapSettings = {
   crossHover: true,
   summaryRangeStyle: DEFAULT_SUMMARY_RANGE_STYLE,
   touchToggles: "always",
+  foldCount: "children",
   newNodeName: false,
   numberByTyping: true,
   strikeDoneTasks: false,
@@ -531,12 +535,19 @@ export class MindMapSettingTab extends PluginSettingTab {
   getControlValue(key: string): unknown {
     const v = (this.plugin.settings as unknown as Record<string, unknown>)[key];
     if (key === "editCaret") return normalizeEditCaret(v);
+    if (key === "foldCount") return normalizeFoldCount(v);
     return NUMBER_DROPDOWNS.has(key) ? String(v) : v;
   }
 
   async setControlValue(key: string, value: unknown): Promise<void> {
     const settings = this.plugin.settings as unknown as Record<string, unknown>;
-    settings[key] = NUMBER_DROPDOWNS.has(key) ? Number(value) : key === "editCaret" ? normalizeEditCaret(value) : value;
+    settings[key] = NUMBER_DROPDOWNS.has(key)
+      ? Number(value)
+      : key === "editCaret"
+        ? normalizeEditCaret(value)
+        : key === "foldCount"
+          ? normalizeFoldCount(value)
+          : value;
     if (key === "rememberViewport" && !value) this.plugin.viewports.clear();
     await this.plugin.saveSettings();
     this.afterChange(key as Key, settings[key]);
@@ -599,6 +610,7 @@ export class MindMapSettingTab extends PluginSettingTab {
       case "colorLegend":
         return refreshAllMinimaps();
       case "virtualize":
+      case "foldCount":
         return redrawAllCanvases();
       case "embedToolbar":
         p.applyEmbedToolbar();
@@ -687,6 +699,13 @@ export class MindMapSettingTab extends PluginSettingTab {
           toggle("virtualize", t("settings.virtualize.name"), t("settings.virtualize.desc"), ["performance", "性能", "卡", "慢", "大图", "large"]),
           toggle("whatsNew", t("settings.whatsNew.name"), t("settings.whatsNew.desc"), ["update", "changelog", "更新", "新功能"]),
           dropdown("touchToggles", t("settings.touchToggles.name"), t("settings.touchToggles.desc"), { always: t("settings.touchToggles.always"), selected: t("settings.touchToggles.selected") }, ["fold", "折叠", "按钮", "touch", "手机", "平板"]),
+          dropdown(
+            "foldCount",
+            t("settings.foldCount.name"),
+            t("settings.foldCount.desc"),
+            { children: t("settings.foldCount.children"), descendants: t("settings.foldCount.descendants") },
+            ["fold", "collapse", "count", "total", "descendants", "折叠", "计数", "数量", "总节点数", "子节点"],
+          ),
           dropdown("defaultStructure", t("settings.structure.name"), t("settings.structure.desc"), Object.fromEntries(STRUCTURES.map((x) => [x.id, x.label])), ["layout", "布局"]),
           dropdown("defaultTheme", t("settings.theme.name"), t("settings.theme.desc"), Object.fromEntries(themeIds().map((id) => [id, themeLabel(id)])), ["style", "风格", "配色"]),
           this.scaleSetting("spacingScale", t("settings.spacing.name"), t("settings.spacing.desc"), 25, 300),

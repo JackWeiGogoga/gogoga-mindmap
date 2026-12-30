@@ -796,6 +796,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       relShape: () => this.plugin.settings.relShape,
       relArrow: () => this.plugin.settings.relArrow,
       relStroke: () => this.plugin.settings.relStroke,
+      foldCount: () => this.plugin.settings.foldCount,
       onNotesExpandedChange: (expanded) => {
         if (this.file) this.plugin.setNotesExpanded(this.file.path, expanded);
       },

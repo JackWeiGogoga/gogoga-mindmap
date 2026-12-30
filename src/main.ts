@@ -88,6 +88,7 @@ import { fillTemplate, foldPlan, frontmatterValue, lineOfPath, parseMarkdown, pa
 import { cleanColorNames, useColorNames } from "./color-names";
 import { DEFAULT_LEVEL_COLORS, DEFAULT_SETTINGS, embedToolbarLayout, indentString, MindMapSettings, MindMapSettingTab, SavedViewport } from "./settings";
 import { normalizeSummaryRangeStyle } from "./summary-range";
+import { normalizeFoldCount } from "./fold-count";
 import { BACKGROUND_KEY, edgeFromFrontmatter, isThemeId } from "./theme";
 import { customThemeCss, getCustomTheme, normalizeCustomTheme, PREVIEW_ID, setCustomThemes } from "./custom-theme";
 import { MindMapView, useFallbackViewType, VIEW_TYPE_MINDMAP, VIEW_TYPE_MINDMAP_FALLBACK } from "./view";
@@ -725,6 +726,7 @@ export default class MindMapPlugin extends Plugin {
     if (!EXPORT_LOCATIONS.includes(this.settings.exportLocation)) this.settings.exportLocation = DEFAULT_SETTINGS.exportLocation;
     if (typeof this.settings.exportFolder !== "string") this.settings.exportFolder = "";
     this.settings.summaryRangeStyle = normalizeSummaryRangeStyle(raw.summaryRangeStyle);
+    this.settings.foldCount = normalizeFoldCount(raw.foldCount);
     // 手机上分享导出时留下的临时文件：分享面板关掉后用不着了，启动时清掉
     if (Platform.isMobileApp) void clearExportTmp(this.app, this.exportTmpDir());
     this.fileState = new FileStateStore(this.app.vault.adapter, `${this.manifest.dir}/state.json`);
@@ -3682,6 +3684,7 @@ export default class MindMapPlugin extends Plugin {
       relShape: () => this.settings.relShape,
       relArrow: () => this.settings.relArrow,
       relStroke: () => this.settings.relStroke,
+      foldCount: () => this.settings.foldCount,
       notePopoverSize: this.notePopoverSize,
     };
   }
