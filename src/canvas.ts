@@ -501,7 +501,7 @@ export interface CanvasOptions {
   copyPlain?: () => boolean;
   /** 选中节点时显示浮动工具栏（关掉后这些操作在右键菜单里） */
   showNodebar?: () => boolean;
-  /** 工具栏的「浮动工具栏」按钮：开关设置 showNodebar（插件那边改设置、重建各张图的工具栏） */
+  /** 工具栏的「浮动工具栏」按钮：主视图切换当前标签页的状态，嵌入脑图切换全局默认值 */
   onToggleNodebar?: () => void;
   /** 背诵模式的两个开关（存在设置里，各张图共用）：加粗也遮、只留标点 */
   reciteOpts?: ReciteOptions;
@@ -801,7 +801,7 @@ export function repositionAllNodebars(): void {
   for (const c of liveCanvases) c.positionNodebar();
 }
 
-/** 只重画浮动工具栏（快捷设置里开关它时用，主工具栏和开着的快捷设置面板不动） */
+/** 只刷新各画布的浮动工具栏和主工具栏按钮激活态（不重建主工具栏和开着的快捷设置面板） */
 export function refreshAllNodebars(): void {
   for (const c of liveCanvases) c.refreshNodebar();
 }
@@ -2325,10 +2325,11 @@ export class MindMapCanvas {
     this.el.classList.remove("is-panning");
   }
 
-  /** 设置里改了工具栏的按钮：主工具栏重建，浮动工具栏下次显示时按新的清单建 */
+  /** 只刷新当前画布的浮动工具栏（含触屏关联线工具栏）和主工具栏按钮激活态，不重建主工具栏 */
   refreshNodebar(): void {
     this.dropNodebar();
     this.positionNodebar();
+    this.updateNodebarButton();
   }
 
   refreshBars(): void {
@@ -2338,6 +2339,7 @@ export class MindMapCanvas {
     this.toolbarHandle?.remove();
     this.toolbarHandle = null;
     this.relButton = null;
+    this.nodebarButton = null;
     this.closeToolPanel();
     this.buildToolbar();
     this.dropNodebar();
@@ -2464,6 +2466,7 @@ export class MindMapCanvas {
 
   private splitSyncButton: HTMLElement | null = null;
   private followButton: HTMLElement | null = null;
+  private nodebarButton: HTMLElement | null = null;
 
   /** 同一篇的 Markdown 有没有显示着：有才显示分屏联动按钮 */
   setSplitSyncAvailable(available: boolean): void {
@@ -2479,6 +2482,11 @@ export class MindMapCanvas {
     const on = f.on();
     b.classList.toggle("is-active", on);
     this.tip(b, on ? t("canvas.followOn") : t("canvas.followOff"), "toolbar");
+  }
+
+  /** 主工具栏的「浮动工具栏」按钮：亮着是当前视图开着 */
+  updateNodebarButton(): void {
+    this.nodebarButton?.classList.toggle("is-active", this.opts.showNodebar?.() !== false);
   }
 
   /** 按设置刷新分屏联动按钮：开着是高亮的分屏图标，关着加一道斜线 */
@@ -8578,10 +8586,10 @@ export class MindMapCanvas {
     this.calloutButton = btn("callout", t("canvas.toggleCallouts"), () => this.toggleCallouts());
     // 只在图里有备注时出现
     this.notesButton = btn("note", t("canvas.toggleNotes"), () => this.toggleNotes());
-    // 「选中节点时显示浮动工具栏」开关（#56）：亮着是开（设置里同一项）
+    // 「选中节点时显示浮动工具栏」开关（#56 / #114）：亮着是当前视图开着
     if (this.opts.onToggleNodebar) {
-      const nb = btn("nodebar", t("canvas.toggleNodebar"), () => this.opts.onToggleNodebar?.());
-      nb.classList.toggle("is-active", this.opts.showNodebar?.() !== false);
+      this.nodebarButton = btn("nodebar", t("canvas.toggleNodebar"), () => this.opts.onToggleNodebar?.());
+      this.updateNodebarButton();
     }
     // 只在图里有隐藏的节点时出现
     this.hiddenButton = btn("hiddenNodes", t("canvas.showHidden"), () => this.opts.onToggleHidden?.());

@@ -15,7 +15,7 @@ import { ConfirmModal, CustomThemeModal, themeFromBase } from "./custom-theme-mo
 import { THEME_LIST, themeShortLabel, type ThemeName } from "./theme";
 import type MindMapPlugin from "./main";
 import type { RelArrow, RelShape, RelStroke } from "./model";
-import { colorLabel, plainColorLabel, redrawAllCanvases, refreshAllBars, refreshAllMinimaps, syncAllMarquee, syncAllToolbarAuto, syncNoteHoverPreviewAll, syncNotesExpandedAll, toolIcon } from "./canvas";
+import { colorLabel, plainColorLabel, redrawAllCanvases, refreshAllBars, refreshAllMinimaps, refreshAllNodebars, syncAllMarquee, syncAllToolbarAuto, syncNoteHoverPreviewAll, syncNotesExpandedAll, toolIcon } from "./canvas";
 import { type ColorKind, createPalette, paintColor, THEME_HIGHLIGHT } from "./color-palette";
 import { colorTitle } from "./format-bar-text";
 import { colorKey, colorNameIn, type ColorNames, moveColorName, withColorName } from "./color-names";
@@ -589,6 +589,8 @@ export class MindMapSettingTab extends PluginSettingTab {
         return p.applyInlineTitle();
       case "toolbarAutoHide":
         return syncAllToolbarAuto();
+      case "showNodebar":
+        return refreshAllNodebars();
       case "barPlacement":
         // 换了位置的设置：拖过的不再算数
         void p.setNodebarPos(null);

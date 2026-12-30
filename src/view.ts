@@ -1,5 +1,6 @@
 import { HoverPopover, type KeymapEventHandler, Menu, normalizePath, Notice, Platform, resolveSubpath, Scope, TextFileView, TFile, View, type ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { mergeLayout, nodebarDefault, TOOLBAR_DEFAULT } from "./bar-layout";
+import { readTabNodebarState, resolveTabNodebar, writeTabNodebarState } from "./tab-nodebar";
 import { buildSvg, pdfHtml, pdfLandscape, svgToPdf, svgToPng } from "./export";
 import { describeExportLost, docToXmind, packXmind } from "./xmind-export";
 import { loadXmindImage } from "./xmind-images";
@@ -71,22 +72,41 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
   private doc: MindDoc | null = null;
   /** 这个标签页跟不跟随当前笔记（#56）；null 是没单独设过，按设置里的默认。记在标签页的状态里（重开 Obsidian 还在） */
   follow: boolean | null = null;
+  /** 这个标签页选中节点时显不显示浮动工具栏（#114）；null 是没单独设过，按设置里的默认。记在标签页的状态里（重开 Obsidian 还在） */
+  nodebar: boolean | null = null;
 
   followsActive(): boolean {
     return this.follow ?? this.plugin.settings.followActiveNote;
   }
 
+  showsNodebar(): boolean {
+    return resolveTabNodebar(this.nodebar, this.plugin.settings.showNodebar);
+  }
+
+  setTabNodebar(on: boolean): boolean {
+    this.nodebar = on;
+    this.app.workspace.requestSaveLayout();
+    this.canvas?.refreshNodebar();
+    return this.showsNodebar();
+  }
+
+  toggleTabNodebar(): boolean {
+    return this.setTabNodebar(!this.showsNodebar());
+  }
+
   getState(): Record<string, unknown> {
     const s = super.getState();
     if (this.follow !== null) s.follow = this.follow;
-    return s;
+    return writeTabNodebarState(s, this.nodebar);
   }
 
   async setState(state: unknown, result: ViewStateResult): Promise<void> {
     const f = (state as { follow?: unknown } | null)?.follow;
     if (typeof f === "boolean") this.follow = f;
+    this.nodebar = readTabNodebarState(state, this.nodebar);
     await super.setState(state, result);
     this.canvas?.updateFollowButton();
+    this.canvas?.refreshNodebar();
   }
 
   constructor(leaf: WorkspaceLeaf, private plugin: MindMapPlugin) {
@@ -733,7 +753,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       split: () => this.plugin.splitPrefs(),
       keepBlankLines: () => this.plugin.settings.keepBlankLines,
       keepEdgeSpaces: () => this.plugin.settings.keepEdgeSpaces,
-      quickSettings: () => this.plugin.quickSettings(),
+      quickSettings: () => this.plugin.quickSettings(this),
       centerOnSelect: () => this.plugin.settings.centerOnSelect,
       crossGuides: () => this.plugin.settings.crossGuides,
       crossHover: () => this.plugin.settings.crossHover,
@@ -748,8 +768,8 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       newNodeName: () => this.plugin.settings.newNodeName,
       autoNumber: () => this.plugin.settings.numberByTyping,
       copyPlain: () => this.plugin.settings.copyPlain,
-      showNodebar: () => this.plugin.settings.showNodebar,
-      onToggleNodebar: () => void this.plugin.toggleNodebar(),
+      showNodebar: () => this.showsNodebar(),
+      onToggleNodebar: () => void this.toggleTabNodebar(),
       reciteOpts: this.plugin.reciteOptions(),
       barPlacement: () => this.plugin.settings.barPlacement,
       nodebarLayout: () => mergeLayout(this.plugin.settings.nodebarLayout, nodebarDefault(Platform.isMobile)),
