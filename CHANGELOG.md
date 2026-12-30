@@ -7,6 +7,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 ### Added
 - Drag a node's note icon onto another node to move its note (appends after a blank line when the target already has a note, preserves in-node tables on both nodes, undoable in one step).
 - Click the "Extract as table child node" button at the top-left corner of a table in the note popover or expanded note card to turn that exact table (along with its comment, caption title, and caption note) into a table child node, undoable in one step.
+- Added a "Folded branch count" setting (Settings → Opening and display): keeps showing direct child nodes by default, or switches to all descendant nodes (including nested folded branches). Folded badges expand as adaptive pills, display 999+ for counts over 999 while keeping the exact count in tooltips, and preserve offset transforms and edge padding when exporting SVG/PNG/PDF.
 
 ### Fixed
 - Rapidly double-clicking a node's note icon no longer triggers node title editing.
