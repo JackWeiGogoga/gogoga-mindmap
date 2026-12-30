@@ -19,6 +19,8 @@ export interface InlineEditorOptions {
   text: string;
   /** 进入时全选（打字直接替换）；否则光标放在末尾 */
   selectAll: boolean;
+  /** 显式指定进入时的初始选区/光标位置；传了就优先于 selectAll */
+  initialCaret?: "select" | "end" | "start";
   /** Shift+Enter 换行；单行的（概要、关联线文字、外框标题）不开 */
   multiline: boolean;
   placeholder?: string;
@@ -97,13 +99,19 @@ export class InlineEditor {
     const addon = currentAddon();
     host.replaceChildren();
     host.classList.add("mm-has-editor");
+    const initialCaret = opts.initialCaret ?? (opts.selectAll ? "select" : "end");
     this.view = new EditorView({
       parent: host,
       // 独立窗口里的画布：编辑器要挂在那个窗口的 document 上
       root: host.ownerDocument,
       state: EditorState.create({
         doc: text,
-        selection: opts.selectAll ? EditorSelection.single(0, text.length) : EditorSelection.cursor(text.length),
+        selection:
+          initialCaret === "select"
+            ? EditorSelection.single(0, text.length)
+            : initialCaret === "start"
+              ? EditorSelection.cursor(0)
+              : EditorSelection.cursor(text.length),
         extensions: [
           // 宿主的按键（回车提交、Esc、Tab、链接补全的上下键……）排在编辑器自己的按键前面
           Prec.highest(
@@ -295,6 +303,12 @@ export class InlineEditor {
     this.view.dispatch({ selection: EditorSelection.single(from, to) });
   }
 
+  /** 把光标放到屏幕上的这一点（点在文字外面时放到最近的位置） */
+  selectAt(x: number, y: number): void {
+    const pos = this.view.posAtCoords({ x, y }, false);
+    this.select(Math.max(0, Math.min(pos ?? this.text.length, this.text.length)));
+  }
+
   /** 把 [from, to) 换成 insert，换完选中 [selFrom, selTo)；进撤销历史，⌘Z 能撤回 */
   replace(from: number, to: number, insert: string, selFrom: number, selTo = selFrom, userEvent = "input"): void {
     this.view.dispatch({
@@ -360,4 +374,36 @@ export class InlineEditor {
     this.view.destroy();
     this.host.classList.remove("mm-has-editor");
   }
+}
+
+const TEXT_ORIGIN_MEDIA = "img.mm-img, video, audio, iframe, .mm-pdf-crop, .mm-map-preview";
+
+/** 找到容器里第一段可见文字（或行内元素）的左上角起点；遇到媒体节点返回 null，避免按媒体位置误偏移 */
+export function measureTextOrigin(host: HTMLElement, skipSelector?: string): { left: number; top: number } | null {
+  const doc = host.ownerDocument;
+  const walk = (node: Node): { left: number; top: number } | null => {
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        if (!child.textContent) continue;
+        const range = doc.createRange();
+        range.selectNodeContents(child);
+        const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
+        if (rect.width > 0 || rect.height > 0) return { left: rect.left, top: rect.top };
+        continue;
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+      const el = child as HTMLElement;
+      if (el.matches(".cm-widgetBuffer")) continue;
+      if (skipSelector && el.matches(skipSelector)) continue;
+      if (el.matches(TEXT_ORIGIN_MEDIA)) return null;
+      const inner = walk(el);
+      if (inner) return inner;
+      if (el.matches("input, .mm-task, .mm-math")) {
+        const rect = el.getClientRects()[0] ?? el.getBoundingClientRect();
+        if (rect.width > 0 || rect.height > 0) return { left: rect.left, top: rect.top };
+      }
+    }
+    return null;
+  };
+  return walk(host);
 }

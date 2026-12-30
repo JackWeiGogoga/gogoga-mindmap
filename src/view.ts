@@ -7,6 +7,7 @@ import { getImageMaxWidth } from "./inline";
 import { canExportPdf, type ExportExt, printMobilePdf, saveExport } from "./export-save";
 import { mergeExternal, preserveFormat } from "./merge";
 import { confirmBox } from "./confirm";
+import { normalizeEditCaret } from "./edit-caret";
 import type { DiagOrigin } from "./diag";
 import { under } from "./review/service";
 import { blankBeforeNodeTables } from "./node-table";
@@ -759,7 +760,7 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
       highlightColors: () => parseColorList(this.plugin.settings.highlightColors, true),
       colorMemory: this.plugin.colorMemory,
       marqueeDrag: () => this.plugin.settings.leftDrag === "select",
-      caretAtEnd: () => this.plugin.settings.editCaret === "end",
+      editCaret: () => normalizeEditCaret(this.plugin.settings.editCaret),
       enterNewline: () => Platform.isMobile && this.plugin.settings.mobileEnter !== "commit",
       autoPair: () => this.plugin.settings.autoPair,
       dragToFloat: () => this.plugin.settings.dragToFloat,

@@ -8,7 +8,8 @@
 import { Menu, setIcon, setTooltip } from "obsidian";
 import type { MindMapCanvas } from "./canvas";
 import { t } from "./i18n";
-import { InlineEditor } from "./inline-editor";
+import { InlineEditor, measureTextOrigin } from "./inline-editor";
+import { adjustClickPoint, resolveInitialEditCaret, type EditCaretPoint } from "./edit-caret";
 import { plainText } from "./inline";
 import { NO_FILL } from "./markdown";
 import { isSummaryTopic, MindNode, numberLabel, topicsOf, walkMap, withTopics } from "./model";
@@ -355,7 +356,7 @@ export class OutlinePanel {
     row.addEventListener("dblclick", (ev) => {
       if (this.isEditingRow(entry.el, entry.node, ev.target)) return;
       ev.preventDefault();
-      this.startRename(entry.node);
+      this.startRename(entry.node, false, { x: ev.clientX, y: ev.clientY });
     });
     return entry;
   }
@@ -765,20 +766,29 @@ export class OutlinePanel {
     }
   }
 
-  startRename(node: MindNode, isNew = false): void {
+  startRename(node: MindNode, isNew = false, point?: EditCaretPoint): void {
     if (!this.canvas.isEditable()) return;
+    if (this.editing?.node === node) return;
     if (this.editing) this.commitRename();
     const row = this.rows.get(node.id);
     const text = row?.querySelector<HTMLElement>(".mm-outline-text");
     if (!row || !text) return;
     this.canvas.select(node);
     this.clearRowTip(row);
+    const initial = resolveInitialEditCaret({
+      mode: this.canvas.editCaret(),
+      selectDefault: isNew && node.text.length > 0,
+      point,
+    });
+    const mountCaret = initial.kind === "point" ? "select" : initial.kind;
+    const beforeOrigin = initial.kind === "point" && node.text.length > 0 ? measureTextOrigin(text, ".mm-num") : null;
     row.classList.add("is-editing");
     const entry = this.rowEntries.get(node.id);
     if (entry) entry.key = "";
     const editor: InlineEditor = new InlineEditor(text, {
       text: node.text,
-      selectAll: true,
+      selectAll: mountCaret === "select",
+      initialCaret: mountCaret,
       multiline: false,
       linkTitle: this.canvas.linkTitle,
       hideSyntax: this.canvas.hideSyntax(),
@@ -793,6 +803,10 @@ export class OutlinePanel {
         if (this.editing?.editor === editor) this.commitRename(false, false);
       },
     });
+    if (initial.kind === "point") {
+      const target = adjustClickPoint(initial.point, beforeOrigin, measureTextOrigin(editor.view.contentDOM));
+      editor.selectAt(target.x, target.y);
+    }
     this.editing = { node, editor, isNew };
   }
 
