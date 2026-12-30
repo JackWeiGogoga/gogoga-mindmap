@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseMarkdown, serializeMarkdown } from "../../src/markdown";
-import { addTable, blankBeforeNodeTables, noteRest, noteTable, pastedTable, toggleTableMarkerAt, withoutTable, withTable } from "../../src/node-table";
+import { History } from "../../src/history";
+import { parseMarkdown, serializeMarkdown, unescapeNote } from "../../src/markdown";
+import { addChild } from "../../src/model";
+import { addTable, blankBeforeNodeTables, extractNoteTable, noteRest, noteTable, pastedTable, resolveNoteTableIndices, splitNoteTables, toggleTableMarkerAt, withoutTable, withTable } from "../../src/node-table";
+import { capHash, captionLines } from "../../src/table/core/caption";
+import { findTables } from "../../src/table/core/find";
 import { setCell, setBg } from "../../src/table/core/ops";
 
 const parse = (t: string) => parseMarkdown(t, { fallbackTitle: "" });
@@ -126,4 +130,135 @@ test("粘贴的文字只是一张表格：认出来，带着列宽注释，去�
   assert.equal(pastedTable("| 只有一行 |"), null);
   assert.equal(pastedTable("- 甲\n\t- 乙"), null);
   assert.equal(pastedTable("a | b"), null);
+});
+
+test("extractNoteTable：单表提取后清空原备注并保留表格注释", () => {
+  const T = '| 列一 | 列二 |\n| --- | --- |\n| 1 | 2 |\n<!-- gogoga-table: {"w":[90,140],"bg":{"A2":"yellow"}} -->';
+  const r = extractNoteTable(T, 0, true)!;
+  assert.equal(r.rest, "");
+  assert.equal(r.table, T);
+  assert.equal(noteTable(r.table)!.table.meta.bg?.A2, "yellow");
+  assert.deepEqual(noteTable(r.table)!.table.meta.w, [90, 140]);
+});
+
+test("extractNoteTable：多张表精确提取指定张（含两张内容完全相同的表）", () => {
+  const T1 = "| 表一 | 值 |\n| --- | --- |\n| A | 1 |";
+  const T2 = '| 表二 | 值 |\n| --- | --- |\n| B | 2 |\n<!-- gogoga-table: {"w":[70,120]} -->';
+  const note = `开头文字\n\n${T1}\n\n中间文字\n\n${T2}\n\n结尾文字`;
+
+  const r2 = extractNoteTable(note, 1, false)!;
+  assert.equal(r2.table, T2);
+  assert.equal(r2.rest, `开头文字\n\n${T1}\n\n中间文字\n\n结尾文字`);
+
+  const r1 = extractNoteTable(note, 0, false)!;
+  assert.equal(r1.table, T1);
+  assert.equal(r1.rest, `开头文字\n\n中间文字\n\n${T2}\n\n结尾文字`);
+
+  // 两张完全相同的表：只删第二张，保留第一张
+  const sameNote = `前\n\n${T1}\n\n中\n\n${T1}\n\n后`;
+  const rSame = extractNoteTable(sameNote, 1, false)!;
+  assert.equal(rSame.table, T1);
+  assert.equal(rSame.rest, `前\n\n${T1}\n\n中\n\n后`);
+
+  // 越界返回 null
+  assert.equal(extractNoteTable(note, 2, false), null);
+});
+
+test("extractNoteTable：保留表标题、表注与注释且原备注收干净", () => {
+  const title = "表 1 销售汇总";
+  const capNote = "数据来源：财务部\n单位：万元";
+  const T = `| 月份 | 金额 |\n| --- | --- |\n| 一月 | 10 |\n<!-- gogoga-table: {"w":[80,100],"title":"${capHash(title)}","note":"${capHash(capNote)}"} -->`;
+  const note = `背景说明\n\n${title}\n\n${T}\n${capNote}\n\n后续结论`;
+  const r = extractNoteTable(note, 0, false)!;
+  assert.equal(r.rest, "背景说明\n\n后续结论");
+  assert.equal(r.table, `${title}\n\n${T}\n${capNote}`);
+  const extractedLines = r.table.split("\n");
+  const blocks = findTables(extractedLines);
+  assert.equal(blocks.length, 1);
+  const caps = captionLines(extractedLines, blocks[0]);
+  assert.equal(caps.title, 0);
+  assert.equal(caps.note, 6);
+  assert.equal(caps.noteEnd, 7);
+});
+
+test("extractNoteTable 与 splitNoteTables：列表嵌套表格及与顶格混合时序号一致、去缩进", () => {
+  const nested = "\t| 嵌套 | 列 |\n\t| --- | --- |\n\t| 1 | 2 |";
+  const top = "| 顶格 | 列 |\n| --- | --- |\n| 3 | 4 |";
+  const md = `- 第一项\n\n${nested}\n\n中间段落\n\n${top}\n\n- 第二项\n\n${nested.replace("1", "5")}`;
+  const parts = splitNoteTables(md, (n) => `<slot-${n}>`);
+  const indices: number[] = [];
+  for (const p of parts) {
+    if ("table" in p) indices.push(p.index);
+    else if (p.slots) for (const s of p.slots) indices.push(s.index);
+  }
+  assert.deepEqual(indices, [0, 1, 2]);
+
+  const rNested = extractNoteTable(md, 0, true)!;
+  assert.equal(rNested.table, "| 嵌套 | 列 |\n| --- | --- |\n| 1 | 2 |");
+  assert.ok(rNested.rest.startsWith("> [!note]"));
+  assert.ok(unescapeNote(rNested.rest).includes(top));
+  assert.ok(!unescapeNote(rNested.rest).includes("| 1 | 2 |"));
+
+  const rTop = extractNoteTable(md, 1, true)!;
+  assert.equal(rTop.table, top);
+  assert.ok(unescapeNote(rTop.rest).includes("| 1 | 2 |"));
+  assert.ok(unescapeNote(rTop.rest).includes("| 5 | 2 |"));
+  assert.ok(!unescapeNote(rTop.rest).includes("| 3 | 4 |"));
+});
+
+test("extractNoteTable：skipFirst 保护节点表格，且不改动无关代码块内的连续空行", () => {
+  const nodeTb = "| 节点表 | B |\n| --- | --- |\n| 1 | 2 |";
+  const extraTb = "| 备注表 | D |\n| --- | --- |\n| 3 | 4 |";
+  const codeBlock = "```js\nconst a = 1;\n\n\nconst b = 2;\n```";
+  const note = `${nodeTb}\n\n${codeBlock}\n\n${extraTb}\n\n尾注`;
+  assert.equal(extractNoteTable(note, 0, false, false, true), null);
+  const r = extractNoteTable(note, 1, false, false, true)!;
+  assert.equal(r.table, extraTb);
+  assert.equal(r.rest, `${nodeTb}\n\n${codeBlock}\n\n尾注`);
+  assert.ok(r.rest.includes("const a = 1;\n\n\nconst b = 2;"));
+});
+
+test("resolveNoteTableIndices：覆盖弹窗全文、noteRest 卡片与过滤后的卡片", () => {
+  const nodeTb = "| 节点表 | B |\n| --- | --- |\n| 1 | 2 |";
+  const listTb = "\t| 列表表 | D |\n\t| --- | --- |\n\t| 3 | 4 |";
+  const topTb = "| 顶格表 | F |\n| --- | --- |\n| 5 | 6 |";
+  const full = `${nodeTb}\n\n- 项\n\n${listTb}\n\n说明\n\n${topTb}`;
+  assert.deepEqual(resolveNoteTableIndices(full, full, true), [null, 1, 2]);
+  assert.deepEqual(resolveNoteTableIndices(full, full, false), [0, 1, 2]);
+  const rest = noteRest(full);
+  assert.deepEqual(resolveNoteTableIndices(full, rest, true), [1, 2]);
+  // 过滤后只剩列表里的那张表
+  const filtered = `- 项\n\n${listTb}`;
+  assert.deepEqual(resolveNoteTableIndices(full, filtered, true), [1]);
+});
+
+test("提取备注表格为表格子节点：写回往返无损且一步撤销/重做", () => {
+  const T1 = "| 保留表 | 列 |\n| --- | --- |\n| 甲 | 1 |";
+  const T2 = '| 移出表 | 列 |\n| --- | --- |\n| 乙 | 2 |\n<!-- gogoga-table: {"w":[80,120]} -->';
+  const before = `# 根\n\n## 父节点\n\n${T1}\n\n中间说明\n\n${T2}\n`;
+  const doc = parseMarkdown(before, { fallbackTitle: "" });
+  const parent = doc.root.children[0];
+  const r = extractNoteTable(parent.note, 1, parent.kind === "list")!;
+  parent.note = r.rest;
+  const child = addChild(parent, doc.style, "");
+  child.note = r.table;
+  child.table = true;
+  const after = serializeMarkdown(doc);
+  const back = parseMarkdown(after, { fallbackTitle: "" });
+  const bp = back.root.children[0];
+  assert.equal(bp.note, `${T1}\n\n中间说明`);
+  assert.equal(bp.children.length, 1);
+  assert.equal(bp.children[0].table, true);
+  assert.equal(bp.children[0].text, "");
+  assert.deepEqual(noteTable(bp.children[0].note)!.table.cells, [["移出表", "列"], ["乙", "2"]]);
+  assert.deepEqual(noteTable(bp.children[0].note)!.table.meta.w, [80, 120]);
+
+  const history = new History();
+  history.push(before, after);
+  const undone = history.undo(after);
+  assert.ok(undone && "text" in undone);
+  assert.equal(undone.text, before);
+  const redone = history.redo(undone.text);
+  assert.ok(redone && "text" in redone);
+  assert.equal(redone.text, after);
 });

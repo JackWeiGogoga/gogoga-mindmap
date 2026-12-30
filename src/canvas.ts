@@ -207,7 +207,7 @@ import type { OptionPreset } from "./table/core/options";
 import { type BarItem, isSep, mergeLayout, NODEBAR_DEFAULT, TOOLBAR_DEFAULT, visibleSeps } from "./bar-layout";
 import { isWebUrl, linkDestination } from "./paste-link";
 import { spotInSource } from "./note-spot";
-import { addTable, moveTableNote, noteOnlyTable, noteRest, noteTable, pastedTable, splitNoteTables, tableSource, withoutTable, withTable } from "./node-table";
+import { addTable, extractNoteTable, moveNoteText, moveTableNote, noteOnlyTable, noteRest, noteTable, pastedTable, resolveNoteTableIndices, splitNoteTables, tableSource, withoutTable, withTable } from "./node-table";
 import { moveImageWithin, putImage, type Side, takeImage } from "./node-carry";
 import { type CustomSplit, type SplitRule, splitText } from "./split";
 import { splitAtCaret } from "./caret-split";
@@ -719,8 +719,8 @@ function shiftPart(el: HTMLElement | SVGElement, x: number, y: number): void {
 
 const DRAG_THRESHOLD = 4;
 
-/** 按住节点里的图片或表格拖走：图片按原文和第几个找，表格就是节点里那张 */
-type CarryWhat = { kind: "img"; raw: string; nth: number; src: string } | { kind: "table" };
+/** 按住节点里的图片、表格或备注图标拖走：图片按原文和第几个找，表格/备注就是节点里的那一份 */
+type CarryWhat = { kind: "img"; raw: string; nth: number; src: string } | { kind: "table" } | { kind: "note" };
 
 /** 设置里的「节点间距」：所有画布的间距按这个倍数放大缩小（1 = 主题原样） */
 let spacingScale = 1;
@@ -876,6 +876,7 @@ const ICONS: Record<string, string> = {
   // 浮动工具栏的可选按钮：关联线（带箭头的虚线弧）、表格、折叠
   rel: '<svg viewBox="0 0 24 24"><path d="M4 18C4 9 11 5 19 6" stroke-dasharray="3 3"/><path d="m15 3 4 3-3 4"/></svg>',
   table: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>',
+  extractTable: '<svg viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M3 13h10M9 8v13"/></svg>',
   // Lucide image-plus（ISC）
   media: '<svg viewBox="0 0 24 24"><path d="M16 5h6M19 2v6"/><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/><circle cx="9" cy="9" r="2"/></svg>',
   fold: '<svg viewBox="0 0 24 24"><path d="m7 20 5-5 5 5M7 4l5 5 5-5"/></svg>',
@@ -1277,8 +1278,9 @@ export class MindMapCanvas {
   private pinch: { dist: number; k: number } | null = null;
   /** world：按下那一刻的画布坐标。移动 4 像素才算拖动，落点从按下的位置算起，这一段才不会丢 */
   private pendingDrag: { node: MindNode; x: number; y: number; world: { x: number; y: number }; carry?: CarryWhat } | null = null;
-  /** 正在把节点里的图片 / 表格拖去别的节点（见 startCarry） */
+  /** 正在把节点里的图片 / 表格 / 备注拖去别的节点（见 startCarry） */
   private carry: { what: CarryWhat; node: MindNode; ghost: HTMLElement; mark: HTMLElement; drop: { node: MindNode; side: Side } | null; onKey: (ev: KeyboardEvent) => void } | null = null;
+  private suppressNoteClick = false;
   private lastTap: { node: MindNode; time: number } | null = null;
   /**
    * 触屏按下时这个节点已经是唯一选中的、按在文字上（不是链接、图片、勾选框）：松手没挪动就直接进编辑，光标放在点的位置。
@@ -1390,7 +1392,7 @@ export class MindMapCanvas {
   private popoverPointerUpOff: (() => void) | null = null;
   private readonly noteHover = new NoteHoverController({
     isEnabled: () => !!this.opts.noteHoverPreview?.(),
-    isCanvasBusy: () => this.isBusy() || !!this.drag || !!this.pan || !!this.marquee || !!this.carry || !!this.rangeDragging || !!this.cardDrag || !!this.present?.anim || !!this.mapReview || !!this.relFrom,
+    isCanvasBusy: () => this.isBusy() || !!this.drag || !!this.pan || !!this.marquee || !!this.carry || !!this.pendingDrag?.carry || !!this.rangeDragging || !!this.cardDrag || !!this.present?.anim || !!this.mapReview || !!this.relFrom,
     canPreviewNode: (nodeId) => {
       const n = this.nodeById.get(nodeId);
       return !!n && !!this.noteShown(n) && !this.isNoteCardShown(n) && !!this.els.get(nodeId)?.isConnected;
@@ -3205,10 +3207,27 @@ export class MindMapCanvas {
         const n = icon("note");
         n.classList.add("mm-note-icon");
         this.updateNoteIconTip(n, "popover");
-        n.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+        n.addEventListener("pointerdown", (ev) => {
+          ev.stopPropagation();
+          if (ev.pointerType === "mouse" && ev.button === 0 && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey && this.opts.editable && !this.recite) {
+            const cur = live();
+            if (this.noteShown(cur).trim()) {
+              this.pendingDrag = { node: cur, x: ev.clientX, y: ev.clientY, world: this.toWorld(ev.clientX, ev.clientY), carry: { kind: "note" } };
+            }
+          }
+        });
         n.addEventListener("pointerenter", (ev) => this.noteHover.onIconEnter(live().id, ev.pointerType, ev.buttons));
         n.addEventListener("pointerleave", (ev) => this.noteHover.onIconLeave(live().id, ev.pointerType));
+        n.addEventListener("dblclick", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+        });
         n.addEventListener("click", (ev) => {
+          if (this.suppressNoteClick) {
+            this.suppressNoteClick = false;
+            ev.stopPropagation();
+            return;
+          }
           ev.stopPropagation();
           const cur = live();
           // 展开备注时图标管这一条的收起 / 展开；收起时（或卡片按设置没有可显示的）还是弹窗看
@@ -11254,8 +11273,8 @@ export class MindMapCanvas {
       this.cancelTouchPress();
       // 触屏、触控笔轻点节点（没挪动、没按到时）：松手这时才选中
       if (press && ev.type === "pointerup") this.touchPressSelect(press.node, press.ev);
-      // 按表格角上的按钮没拖动：那是点开表格菜单，不算点了节点（不然连点两下会进编辑）
-      const tapped = (this.pendingDrag?.carry?.kind === "table" ? null : this.pendingDrag?.node) ?? touched;
+      // 按表格角上的按钮或备注图标没拖动：不算点了节点（不然连点两下会进编辑）
+      const tapped = (this.pendingDrag?.carry?.kind === "table" || this.pendingDrag?.carry?.kind === "note" ? null : this.pendingDrag?.node) ?? touched;
       const onLink = this.downOnLink || !!(ev.target as HTMLElement | null)?.closest?.("a.mm-link, a.internal-link, a.external-link");
       this.downOnLink = false;
       this.pendingDrag = null;
@@ -11659,12 +11678,25 @@ export class MindMapCanvas {
     return { kind: "img", raw, nth, src: img.currentSrc || img.src };
   }
 
-  /** 开始把图片 / 表格拖去别的节点：跟着鼠标的小图、落点提示（节点上沿或下沿一条线，表格是整个节点一圈框） */
+  /** 开始把图片 / 表格 / 备注拖去别的节点：跟着鼠标的小图、落点提示（图片是节点上沿或下沿一条线，表格/备注是整个节点一圈框） */
   private startCarry(node: MindNode, what: CarryWhat, ev: PointerEvent): void {
+    if (what.kind === "note") {
+      this.noteHover.dismiss();
+      this.closePopover();
+      if (this.editing) this.commitEdit();
+      const cur = this.nodeById.get(node.id) ?? node;
+      if (!this.noteShown(cur).trim()) return;
+      node = cur;
+      this.suppressNoteClick = true;
+    }
     const doc = this.el.ownerDocument;
     const ghost = doc.body.createDiv({ cls: "mm-carry-ghost" });
     if (what.kind === "img") ghost.createEl("img", { attr: { src: what.src } });
-    else ghost.addClass("is-table");
+    else if (what.kind === "table") ghost.addClass("is-table");
+    else {
+      ghost.addClass("is-note");
+      ghost.append(icon("note"));
+    }
     const mark = doc.body.createDiv({ cls: "mm-carry-mark" });
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -11683,21 +11715,33 @@ export class MindMapCanvas {
     if (!c) return;
     c.ghost.setCssProps({ "--x": `${ev.clientX}px`, "--y": `${ev.clientY}px` });
     // 穿过盖在上面的浮动工具栏、图片手柄找节点（选中节点的工具栏常常压着旁边节点的上沿）
-    const nodeEl =
-      this.el.ownerDocument
-        .elementsFromPoint(ev.clientX, ev.clientY)
+    const hits = this.el.ownerDocument.elementsFromPoint(ev.clientX, ev.clientY);
+    let nodeEl =
+      hits
         .map((e) => (this.el.contains(e) ? (e as HTMLElement).closest<HTMLElement>(".gg-mm-node") : null))
         .find((e) => !!e) ?? null;
+    if (!nodeEl && c.what.kind === "note") {
+      const cardEl = hits
+        .map((e) => (this.el.contains(e) ? (e as HTMLElement).closest<HTMLElement>(".mm-note-card") : null))
+        .find((e) => !!e);
+      const cardOwner = cardEl ? this.noteNode.get(cardEl) : undefined;
+      if (cardOwner) nodeEl = this.els.get(cardOwner.id) ?? null;
+    }
     const target = nodeEl ? this.nodeFromEl(nodeEl) : null;
     let drop: { node: MindNode; side: Side } | null = null;
-    if (nodeEl && target && target.depth > 0) {
+    if (nodeEl && target) {
       const r = nodeEl.getBoundingClientRect();
-      if (c.what.kind === "img") drop = { node: target, side: ev.clientY < r.top + r.height / 2 ? "top" : "bottom" };
-      else if (target !== c.node && !target.table) drop = { node: target, side: "top" };
+      if (c.what.kind === "img") {
+        if (target.depth > 0) drop = { node: target, side: ev.clientY < r.top + r.height / 2 ? "top" : "bottom" };
+      } else if (c.what.kind === "table") {
+        if (target.depth > 0 && target !== c.node && !target.table) drop = { node: target, side: "top" };
+      } else if (target !== c.node) {
+        drop = { node: target, side: "top" };
+      }
       if (drop) {
         const m = c.mark;
-        m.toggleClass("is-box", c.what.kind === "table");
-        const box = c.what.kind === "table";
+        const box = c.what.kind !== "img";
+        m.toggleClass("is-box", box);
         m.setCssProps({
           "--l": `${r.left}px`,
           "--w": `${r.width}px`,
@@ -11719,6 +11763,7 @@ export class MindMapCanvas {
     c.mark.remove();
     this.el.ownerDocument.removeEventListener("keydown", c.onKey, true);
     this.el.classList.remove("is-carrying");
+    if (c.what.kind === "note") window.setTimeout(() => { this.suppressNoteClick = false; }, 0);
     if (!commit || !c.drop || !this.opts.editable) return;
     const src = this.nodeById.get(c.node.id) ?? c.node;
     const dst = this.nodeById.get(c.drop.node.id) ?? c.drop.node;
@@ -11734,6 +11779,23 @@ export class MindMapCanvas {
         src.text = taken;
         dst.text = putImage(dst.text, raw, c.drop.side);
       }
+    } else if (c.what.kind === "note") {
+      if (dst === src) return;
+      const headingsOnly = !!this.doc?.style.headingsOnly;
+      const moved = moveNoteText(
+        src.note,
+        !!this.nodeTable(src),
+        src.kind === "list",
+        dst.note,
+        dst.kind === "list",
+        headingsOnly && src.kind !== "list",
+        headingsOnly && dst.kind !== "list",
+      );
+      if (!moved) return;
+      this.closePopover();
+      src.note = moved.from;
+      dst.note = moved.to;
+      if (!this.noteShown(src).trim()) this.cardState.delete(src.id);
     } else {
       if (dst === src || dst.table) return;
       const moved = moveTableNote(src.note, src.kind === "list", dst.note, dst.kind === "list");
@@ -18209,6 +18271,33 @@ export class MindMapCanvas {
     this.tableEds.get(node.id)?.ed.select(0, 0);
   }
 
+  /** 从备注里一键移出指定表格为独立表格子节点（一步撤销） */
+  private extractTableFromNote(node: MindNode, tableIndex: number): void {
+    if (!this.opts.editable || this.recite || !this.doc) return;
+    const hasNodeTable = !!this.nodeTable(node);
+    const res = extractNoteTable(
+      node.note,
+      tableIndex,
+      node.kind === "list",
+      !!this.doc.style.headingsOnly && node.kind !== "list",
+      hasNodeTable,
+    );
+    if (!res) return;
+    this.closePopover();
+    if (this.editing) this.commitEdit();
+    node.note = res.rest;
+    if (!this.noteShown(node).trim()) this.cardState.delete(node.id);
+    if (node.folded) node.folded = false;
+    const child = addChild(node, this.doc.style, "");
+    child.note = this.storeNote(child, res.table);
+    child.table = true;
+    this.select(child, "replace");
+    this.render();
+    this.reflow();
+    this.notify();
+    this.followSelection(child);
+  }
+
   /**
    * 编辑节点文字时粘贴了一张 Markdown 表格：这个节点还没有表格就放进它的备注、画在节点里（新建的空节点也留下来，就是一个表格节点）；
    * 已经有表格了就另建一个表格子节点。打了一半的字照常提交
@@ -18323,7 +18412,7 @@ export class MindMapCanvas {
             const body = el.querySelector<HTMLElement>(".mm-note-card-body")!;
             body.empty();
             body.scrollTop = 0;
-            this.fillNoteBody(body, text);
+            this.fillNoteBody(body, text, n);
           }
           this.applyCardSize(el, this.cardDrag?.id === n.id ? { ...card, ...this.cardDrag.size } : card);
         }
@@ -19337,7 +19426,7 @@ export class MindMapCanvas {
           const r = pop.getBoundingClientRect();
           const inCorner = ev.clientX >= r.right - 18 && ev.clientY >= r.bottom - 18;
           const onScrollbar = target === pop && !inCorner && (ev.clientX >= r.left + pop.clientWidth || ev.clientY >= r.top + pop.clientHeight);
-          const inActions = !!target?.closest(".mm-popover-actions, .ggt-fs-btn");
+          const inActions = !!target?.closest(".mm-popover-actions, .ggt-fs-btn, .mm-note-table-extract");
           const promote = ev.button === 0 && !onScrollbar && !inActions;
           this.noteHover.onPopoverPointerDown(promote);
           if (!promote) this.armPopoverPointerUp();
@@ -19352,7 +19441,7 @@ export class MindMapCanvas {
       const body = createDiv();
       body.className = "mm-popover-body";
       this.wireNoteBody(body);
-      this.fillNoteBody(body, node.note);
+      this.fillNoteBody(body, node.note, node);
       pop.append(body);
       // 「固定显示」：关掉弹窗，这条一直显示在节点下面（没开「展开备注」时）
       const pinBtn = !this.notesExpanded && this.canPinNote(node) ? createEl("button") : null;
@@ -19808,7 +19897,7 @@ export class MindMapCanvas {
     }
   }
 
-  private fillNoteBody(body: HTMLElement, note: string): void {
+  private fillNoteBody(body: HTMLElement, note: string, owner?: MindNode): void {
     // 换掉了的卡片、关掉的窗口里的表格：销毁（表格编辑器在文档上挂着监听）
     this.pruneNoteTables(body);
     const host = this.opts.host;
@@ -19821,15 +19910,22 @@ export class MindMapCanvas {
         void host.renderNote(body, parts[0].md);
         return;
       }
+      const indexMap = owner && this.opts.editable && !this.recite ? resolveNoteTableIndices(owner.note, note, !!this.nodeTable(owner)) : null;
+      const extractFor = (shownIdx: number): (() => void) | undefined => {
+        const actual = indexMap?.[shownIdx];
+        if (actual === null || actual === undefined || !owner) return undefined;
+        const ownerId = owner.id;
+        return () => this.extractTableFromNote(this.nodeById.get(ownerId) ?? owner, actual);
+      };
       // 表格用脑图的表格组件画（只读）：合并单元格、底色、列宽和节点表格一样显示
       for (const part of parts) {
         if ("table" in part) {
-          this.mountNoteTable(body.createDiv({ cls: "mm-node-table mm-note-table" }), part.table);
+          this.mountNoteTable(body.createDiv({ cls: "mm-node-table mm-note-table" }), part.table, extractFor(part.index));
           continue;
         }
         const box = body.createDiv({ cls: "mm-note-part" });
         const done = host.renderNote(box, part.md);
-        if (part.slots) void Promise.resolve(done).then(() => this.fillNoteSlots(body, box, part, id));
+        if (part.slots) void Promise.resolve(done).then(() => this.fillNoteSlots(body, box, part, id, extractFor));
       }
     } else {
       body.classList.add("is-plain");
@@ -19838,7 +19934,7 @@ export class MindMapCanvas {
   }
 
   /** 列表里的表格：渲染好以后，把占位换成表格，还在原来那个列表项里 */
-  private fillNoteSlots(body: HTMLElement, box: HTMLElement, part: { raw?: string; slots?: { table: Table }[] }, id: string): void {
+  private fillNoteSlots(body: HTMLElement, box: HTMLElement, part: { raw?: string; slots?: { table: Table; index: number }[] }, id: string, extractFor?: (shownIdx: number) => (() => void) | undefined): void {
     // 渲染完之前又重新填过了
     if (!body.isConnected || !body.contains(box) || !part.slots) return;
     const all = [...box.querySelectorAll<HTMLElement>(`[class*="mm-slot-${id}-"]`)];
@@ -19867,12 +19963,12 @@ export class MindMapCanvas {
         if (rest.childNodes.length) wrap.after(rest);
         if (!p.childNodes.length) p.remove();
       } else slot.replaceWith(wrap);
-      this.mountNoteTable(wrap, part.slots![i].table);
+      this.mountNoteTable(wrap, part.slots![i].table, extractFor?.(part.slots![i].index));
     });
   }
 
   /** 备注里的一张表（只读） */
-  private mountNoteTable(wrap: HTMLElement, table: Table): void {
+  private mountNoteTable(wrap: HTMLElement, table: Table, onExtract?: () => void): void {
     const host = this.opts.host;
     // 格子里的链接由表格自己打开，全屏按钮由表格自己处理，不再冒到备注上触发双击编辑、选中或关闭弹窗
     wrap.addEventListener("click", (ev) => {
@@ -19913,6 +20009,22 @@ export class MindMapCanvas {
       },
     });
     host?.styleNoteTable?.(ed.root);
+    if (onExtract) {
+      const btn = ed.root.createEl("button", { cls: "mm-note-table-extract", attr: { type: "button", tabindex: "-1" } });
+      btn.append(icon("extractTable"));
+      this.tip(btn, t("canvas.extractNoteTable"));
+      btn.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      btn.addEventListener("mousedown", (ev) => ev.stopPropagation());
+      btn.addEventListener("dblclick", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      });
+      btn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        onExtract();
+      });
+    }
     const releaseKeys = host?.attachTable?.(ed);
     this.noteTableEds.add({ el: wrap, ed, releaseKeys });
   }
