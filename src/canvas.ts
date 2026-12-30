@@ -154,7 +154,8 @@ import { type ColorKind, type ColorMemory, createColorSplit, createPalette, pain
 import { colorName, colorNamesNow, legendEntries, type NamedColorKind } from "./color-names";
 import { colorFormat, createFormatBar, highlightFormat } from "./format-bar";
 import { colorTitle, formatBarText } from "./format-bar-text";
-import { InlineEditor } from "./inline-editor";
+import { InlineEditor, measureTextOrigin } from "./inline-editor";
+import { adjustClickPoint, normalizeEditCaret, resolveInitialEditCaret, resolveSwallowSecondTap, type EditCaretMode, type EditCaretPoint } from "./edit-caret";
 import {
   fromEditableText,
   getImageMaxWidth,
@@ -556,7 +557,9 @@ export interface CanvasOptions {
   colorMemory?: ColorMemory;
   /** 返回 true 时鼠标左键拖空白处是框选，右键 / 中键拖动平移；每次按下时读取 */
   marqueeDrag?: () => boolean;
-  /** 返回 true 时进入编辑把光标放在文字末尾；否则全选（默认，打字直接替换） */
+  /** 进入编辑节点时：select 全选（默认）、end 末尾、start 开头、click 点击的位置 */
+  editCaret?: () => EditCaretMode;
+  /** @deprecated 兼容旧调用；优先使用 editCaret */
   caretAtEnd?: () => boolean;
   /** 编辑节点时回车是换行（手机、平板上默认这样：键盘没有 Shift）；⌘↵ / Ctrl+↵ 照样确认 */
   enterNewline?: () => boolean;
@@ -10901,16 +10904,15 @@ export class MindMapCanvas {
             this.openLightbox(this.downOnImage);
             if (ev.pointerType !== "mouse") this.skipTapMouse();
           } else {
-            this.editOnDoubleTap(tapped);
+            this.editOnDoubleTap(tapped, { x: ev.clientX, y: ev.clientY });
             if (ev.pointerType !== "mouse" && this.editing === tapped) this.skipTapMouse();
           }
         } else if (ev.pointerType === "touch" && this.tapEditable === tapped && this.canTapEdit()) {
-          // 已经选中的节点再点一下：直接编辑，光标放在点的位置（双击照旧按设置全选或放到末尾）
+          // 已经选中的节点再点一下：直接编辑，光标放在点的位置（第二下轻点由 swallowSecondTap 按设置处理）
           this.lastTap = null;
           this.tapEditable = null;
-          this.startEdit(tapped);
+          this.startEdit(tapped, false, "point", { x: ev.clientX, y: ev.clientY });
           if (this.editing === tapped) {
-            this.caretAtPoint(ev.clientX, ev.clientY);
             this.skipTapMouse();
             this.swallowSecondTap();
           }
@@ -11099,7 +11101,7 @@ export class MindMapCanvas {
       const img = this.imageAt(ev.target as HTMLElement, ev.clientX, ev.clientY);
       if ((ev.target as HTMLElement).closest(".mm-frame-shield")) this.setLiveFrame(node.id);
       else if (img) this.openLightbox(img);
-      else this.editOnDoubleTap(node);
+      else this.editOnDoubleTap(node, { x: ev.clientX, y: ev.clientY });
     });
 
     // 悬停调宽度：记下鼠标指着哪个节点；按着键（拖动、平移、框选）时不算
@@ -11431,7 +11433,7 @@ export class MindMapCanvas {
 
   /**
    * 单击已选中的节点进了编辑，用户其实是在双击：第二下落在刚出现的编辑框里，安卓会当成双击选中一个词。
-   * 紧跟着（双击间隔内）的这一下拦掉系统手势，按双击进编辑处理：照设置全选或把光标放到末尾
+   * 紧跟着（双击间隔内）的这一下拦掉系统手势，按双击进编辑处理：click 保留第一下的光标，其余按设置重设选区或光标
    */
   private swallowSecondTap(): void {
     const dom = this.nodeEditor?.view.dom;
@@ -11444,22 +11446,17 @@ export class MindMapCanvas {
         e.preventDefault();
         const ed = this.nodeEditor;
         if (!ed || ed.view.dom !== dom) return;
-        if (this.opts.caretAtEnd?.()) ed.select(ed.text.length);
-        else ed.select(0, ed.text.length);
+        const action = resolveSwallowSecondTap(this.editCaret());
+        if (action === "keep") return;
+        if (action === "select") ed.select(0, ed.text.length);
+        else if (action === "start") ed.select(0);
+        else ed.select(ed.text.length);
       },
       { once: true, passive: false },
     );
   }
 
-  /** 编辑框里把光标放到屏幕上这一点（点在文字外面就放到最近的位置） */
-  private caretAtPoint(x: number, y: number): void {
-    const ed = this.nodeEditor;
-    if (!ed) return;
-    const pos = ed.view.posAtCoords({ x, y }, false);
-    ed.select(Math.max(0, Math.min(pos ?? ed.text.length, ed.text.length)));
-  }
-
-  private editOnDoubleTap(node: MindNode): void {
+  private editOnDoubleTap(node: MindNode, point?: EditCaretPoint): void {
     if (this.opts.onOpenFile) {
       this.opts.onOpenFile();
       return;
@@ -11468,7 +11465,7 @@ export class MindMapCanvas {
       if (!this.opts.embedded) return;
       this.setEditable(true);
     }
-    this.startEdit(node);
+    this.startEdit(node, false, undefined, point);
   }
 
   private handleKey(ev: KeyboardEvent): void {
@@ -13695,7 +13692,10 @@ export class MindMapCanvas {
   /** 编辑节点文字时自动配对引号、括号（大纲面板的编辑框也用它） */
   readonly autoPairOn = (): boolean => !!this.opts.autoPair?.();
 
-  startEdit(node: MindNode, isNew = false, caret?: "start" | "end"): void {
+  /** 进入编辑节点时的光标模式（大纲面板也用它） */
+  readonly editCaret = (): EditCaretMode => normalizeEditCaret(this.opts.editCaret?.() ?? (this.opts.caretAtEnd?.() ? "end" : undefined));
+
+  startEdit(node: MindNode, isNew = false, caret?: "start" | "end" | "point", point?: EditCaretPoint): void {
     if (!this.opts.editable) return;
     if (this.editing === node) return;
     if (this.editing) this.commitEdit();
@@ -13709,12 +13709,21 @@ export class MindMapCanvas {
     // 新建节点自带名字（设置打开时）：名字先写进节点，编辑时整个选中，打字就替换；不改直接确认、按 Esc 都留着
     const named = isNew && !node.text && !!this.opts.newNodeName?.();
     if (named) node.text = this.defaultNodeName(node);
+    const initial = resolveInitialEditCaret({
+      mode: this.editCaret(),
+      explicit: caret,
+      selectDefault: named || (isNew && node.text.length > 0),
+      point,
+    });
+    // 按点击位置落光标时先按全选挂载编辑框：Markdown 标记在全选整段时同样隐藏，编辑态和显示态文字排版一致
+    const mountCaret = initial.kind === "point" ? "select" : initial.kind;
+    const beforeOrigin = initial.kind === "point" ? measureTextOrigin(label) : null;
     this.positionNodebar();
     el.classList.add("is-editing");
     this.nodeEditor = new InlineEditor(label, {
       text: this.toEdit(node.text),
-      // 默认全选，打字直接替换；设置里可以改成光标放在末尾接着写
-      selectAll: !caret && (named || !this.opts.caretAtEnd?.()),
+      selectAll: mountCaret === "select",
+      initialCaret: mountCaret,
       autoPair: this.autoPairOn,
       multiline: true,
       // 键盘上的回车键写「换行」还是「完成」（不然安卓显示成「发送」，看着像会确认）
@@ -13766,7 +13775,10 @@ export class MindMapCanvas {
         if (this.editing === node) this.commitOnBlur(to, () => this.commitEdit());
       },
     });
-    if (caret && this.nodeEditor) this.nodeEditor.select(caret === "start" ? 0 : this.nodeEditor.text.length);
+    if (initial.kind === "point" && this.nodeEditor) {
+      const target = adjustClickPoint(initial.point, beforeOrigin, measureTextOrigin(this.nodeEditor.view.contentDOM));
+      this.nodeEditor.selectAt(target.x, target.y);
+    }
     // 手机、平板上长按选中的字，系统会当成拖动这段字：松手落回原处，编辑框失去焦点、编辑就结束了（双击进编辑默认全选，长按想调出复制菜单时最常碰到）。
     // 节点里的字没有拖出去的用处，触屏上不让拖，长按就是选字、弹系统菜单
     if (this.touchUi()) this.nodeEditor?.view.dom.addEventListener("dragstart", (e) => e.preventDefault());

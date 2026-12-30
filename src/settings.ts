@@ -24,6 +24,7 @@ import { maxHeading } from "./heading-limit";
 import { type BarItem, EMBED_TOOLBAR_DEFAULT, encodeLayout, isSep, mergeLayout, moveItem, moveTo, nodebarDefault, sameAsDefault, TOOLBAR_DEFAULT } from "./bar-layout";
 import { DEFAULT_SUMMARY_RANGE_STYLE, type SummaryRangeStyle } from "./summary-range";
 import type { OutlineDock } from "./outline-dock";
+import { normalizeEditCaret, type EditCaretMode } from "./edit-caret";
 
 /** 嵌入的脑图选了「自定义」就用自己那份按钮清单，否则和打开的脑图一样 */
 export function embedToolbarLayout(s: MindMapSettings): BarItem[] {
@@ -209,8 +210,8 @@ export interface MindMapSettings {
   virtualize: boolean;
   /** 左键拖空白处：pan 平移（Shift+拖框选），select 框选（右键或中键拖平移，XMind 的习惯） */
   leftDrag: "pan" | "select";
-  /** 进入编辑节点时：select 全选文字（打字直接替换），end 光标放在末尾 */
-  editCaret: "select" | "end";
+  /** 进入编辑节点时：select 全选文字（打字直接替换），end 光标放在末尾，start 光标放在开头，click 光标放在点击的位置 */
+  editCaret: EditCaretMode;
   /** 手机、平板上编辑节点时按回车（键盘的回车 / 发送键）：换行（默认），或者确认（B 站反馈：手机键盘没有 Shift，回车确认就没法换行） */
   mobileEnter: "newline" | "commit";
   /** 编辑节点时自动配对引号、括号、书名号（#55，默认关） */
@@ -529,15 +530,16 @@ export class MindMapSettingTab extends PluginSettingTab {
 
   getControlValue(key: string): unknown {
     const v = (this.plugin.settings as unknown as Record<string, unknown>)[key];
+    if (key === "editCaret") return normalizeEditCaret(v);
     return NUMBER_DROPDOWNS.has(key) ? String(v) : v;
   }
 
   async setControlValue(key: string, value: unknown): Promise<void> {
     const settings = this.plugin.settings as unknown as Record<string, unknown>;
-    settings[key] = NUMBER_DROPDOWNS.has(key) ? Number(value) : value;
+    settings[key] = NUMBER_DROPDOWNS.has(key) ? Number(value) : key === "editCaret" ? normalizeEditCaret(value) : value;
     if (key === "rememberViewport" && !value) this.plugin.viewports.clear();
     await this.plugin.saveSettings();
-    this.afterChange(key as Key, value);
+    this.afterChange(key as Key, settings[key]);
   }
 
   /** 改完要立刻生效的设置：重排、重画、挪工具栏…… */
@@ -732,7 +734,18 @@ export class MindMapSettingTab extends PluginSettingTab {
         () => STRUCTURES.find((x) => x.id === settings.defaultStructure)?.label ?? "",
       ),
       page(t("settings.group.edit"), t("settings.page.edit"), [
-        dropdown("editCaret", t("settings.editCaret.name"), t("settings.editCaret.desc"), { select: t("settings.editCaret.select"), end: t("settings.editCaret.end") }, ["cursor", "光标"]),
+        dropdown(
+          "editCaret",
+          t("settings.editCaret.name"),
+          t("settings.editCaret.desc"),
+          {
+            select: t("settings.editCaret.select"),
+            end: t("settings.editCaret.end"),
+            start: t("settings.editCaret.start"),
+            click: t("settings.editCaret.click"),
+          },
+          ["cursor", "caret", "start", "home", "click", "光标", "开头", "末尾", "点击", "大纲"],
+        ),
         dropdown("mobileEnter", t("settings.mobileEnter.name"), t("settings.mobileEnter.desc"), { newline: t("settings.mobileEnter.newline"), commit: t("settings.mobileEnter.commit") }, ["enter", "return", "回车", "换行", "发送", "手机", "phone", "mobile"]),
         toggle("autoPair", t("settings.autoPair.name"), t("settings.autoPair.desc"), ["pair", "bracket", "quote", "配对", "括号", "引号", "书名号", "Easy Typing"]),
         toggle("keepBlankLines", t("settings.keepBlankLines.name"), t("settings.keepBlankLines.desc"), ["blank line", "空行", "换行", "多行"]),

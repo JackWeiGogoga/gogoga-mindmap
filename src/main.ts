@@ -3,6 +3,7 @@ import { keepSpaces } from "./keep-spaces";
 import { cleanLayout } from "./menu-layout";
 import { dailyNote } from "./daily-note";
 import { confirmBox } from "./confirm";
+import { normalizeEditCaret } from "./edit-caret";
 import type { SecretBox } from "./table/core/secret-box";
 import type { OptionPreset } from "./table/core/options";
 import { createLiveNoteEditor } from "./live-note-editor";
@@ -707,6 +708,7 @@ export default class MindMapPlugin extends Plugin {
     const raw = ((await this.loadData()) as (Partial<MindMapSettings> & LegacyFileState) | null) ?? {};
     this.settings = { ...DEFAULT_SETTINGS, ...raw };
     this.settings.outlineDock = normalizeOutlineDock(raw.outlineDock);
+    this.settings.editCaret = normalizeEditCaret(raw.editCaret);
     // 复习选项是嵌套的：缺的项用默认值补上，也别和默认值共用一个对象
     this.settings.review = { ...DEFAULT_REVIEW_PREFS, ...(raw.review ?? {}) };
     // 嵌套的对象要自己一份，不能和默认值共用（记颜色时会改它）
@@ -984,13 +986,15 @@ export default class MindMapPlugin extends Plugin {
         : []),
       {
         label: t("settings.editCaret.name"),
-        value: s.editCaret,
+        value: normalizeEditCaret(s.editCaret),
         options: [
           { value: "select", label: t("settings.editCaret.select") },
           { value: "end", label: t("settings.editCaret.end") },
+          { value: "start", label: t("settings.editCaret.start") },
+          { value: "click", label: t("settings.editCaret.click") },
         ],
         set: (v) => {
-          s.editCaret = v === "end" ? "end" : "select";
+          s.editCaret = normalizeEditCaret(v);
           save();
         },
       },
@@ -3643,7 +3647,7 @@ export default class MindMapPlugin extends Plugin {
       highlightColors: () => parseColorList(this.settings.highlightColors, true),
       colorMemory: this.colorMemory,
       marqueeDrag: () => this.settings.leftDrag === "select",
-      caretAtEnd: () => this.settings.editCaret === "end",
+      editCaret: () => normalizeEditCaret(this.settings.editCaret),
       enterNewline: () => Platform.isMobile && this.settings.mobileEnter !== "commit",
       autoPair: () => this.settings.autoPair,
       dragToFloat: () => this.settings.dragToFloat,

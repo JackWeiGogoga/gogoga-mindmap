@@ -13,6 +13,7 @@ import { mergeLayout, nodebarDefault } from "./bar-layout";
 import { App, Component, Platform, TFile } from "obsidian";
 import type MindMapPlugin from "./main";
 import { findSubpathNode, MindMapCanvas } from "./canvas";
+import { normalizeEditCaret } from "./edit-caret";
 import { frontmatterValue, parseMarkdown, parseNodeColors } from "./markdown";
 import type { MindDoc } from "./model";
 import { embedToolbarLayout, indentString } from "./settings";
@@ -202,7 +203,7 @@ export class MindMapEmbed extends Component {
         highlightColors: () => parseColorList(settings.highlightColors, true),
         colorMemory: this.plugin.colorMemory,
         marqueeDrag: () => settings.leftDrag === "select",
-        caretAtEnd: () => settings.editCaret === "end",
+        editCaret: () => normalizeEditCaret(settings.editCaret),
         enterNewline: () => Platform.isMobile && settings.mobileEnter !== "commit",
         autoPair: () => settings.autoPair,
         dragToFloat: () => settings.dragToFloat,
