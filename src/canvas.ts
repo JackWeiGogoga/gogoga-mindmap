@@ -26,6 +26,7 @@ import { BAR_MARGIN, dragBar, fromFraction, inBarZone, nearestEdge, toFraction }
 import { SETTLE_STEP, settleWatch } from "./settle";
 import { type BlockCandidate, completeLinkTail, type HeadingCandidate, linkInput, rankBlocks, rankHeadings, rankLinkTargets } from "./link-rank";
 import { progressLabel, taskProgress, type TaskProgressMode } from "./task-progress";
+import { foldBadgeText, foldCountOf, type FoldCountMode } from "./fold-count";
 import { type ImageViewer, openImageViewer } from "./image-viewer";
 import { FREE_GAP, freeOffset, splitLayout } from "./free-space";
 import { centerAt, minimapScale, minimapShown, toMini, viewRect, type MinimapMode } from "./minimap-core";
@@ -587,6 +588,8 @@ export interface CanvasOptions {
   /** 没单独设的关联线的箭头、线型（#70），默认终点箭头、虚线 */
   relArrow?: () => RelArrow;
   relStroke?: () => RelStroke;
+  /** 折叠按钮显示的数量：仅直接子节点（默认）/ 全部子节点（含下级） */
+  foldCount?: () => FoldCountMode;
   /**
    * 每条展开备注单独的状态（单独收起、拖出来的大小）变了，或者节点改名、挪动让文字路径变了：把整份交回去存。
    * 打开文件时由宿主用 setNoteCards 交进来；不接就只在这次打开有效
@@ -2770,6 +2773,20 @@ export class MindMapCanvas {
       for (let p: MindNode | null = n; p; p = p.parent) if (p.review) return true;
       return false;
     };
+    let foldCacheMode: FoldCountMode = this.opts.foldCount?.() ?? "children";
+    const foldCountCache = new Map<string, number>();
+    const foldCountFor = (node: MindNode, mode: FoldCountMode): number => {
+      if (mode !== foldCacheMode) {
+        foldCacheMode = mode;
+        foldCountCache.clear();
+      }
+      let count = foldCountCache.get(node.id);
+      if (count === undefined) {
+        count = foldCountOf(node, mode);
+        foldCountCache.set(node.id, count);
+      }
+      return count;
+    };
     const describe = (node: MindNode) => {
       const rel = node.depth - base.depth;
       const branch = theme.branchColors ? branchOf.get(node.id) : undefined;
@@ -2787,7 +2804,10 @@ export class MindMapCanvas {
       const prog = progMode === "off" || inReview(node) ? null : taskProgress(node);
       const progText = prog ? progressLabel(prog, progMode) : "";
       const progBelow = !!prog && this.opts.taskProgressPos?.() === "below";
-      const contentSig = [node.text, num ?? "", progText + (progBelow ? "\u0002" : ""), this.noteShown(node) ? "n" : "", tableSig, node.folded ? "f" : "", node.children.length, this.opts.theme, node.callout && this.calloutsHidden ? "c" : "", node.hidden ? "h" : "", node.imgSide ? "is" : ""].join("\u0001");
+      // 仅对已折叠且有子节点的节点统计计数，避免在大图中编辑叶子节点导致整条祖先链重建 DOM
+      const foldMode: FoldCountMode = this.opts.foldCount?.() ?? "children";
+      const foldCount = node.folded && node.children.length ? foldCountFor(node, foldMode) : 0;
+      const contentSig = [node.text, num ?? "", progText + (progBelow ? "\u0002" : ""), this.noteShown(node) ? "n" : "", tableSig, node.folded && node.children.length ? `f:${foldMode}:${foldCount}` : "", node.children.length ? 1 : 0, this.opts.theme, node.callout && this.calloutsHidden ? "c" : "", node.hidden ? "h" : "", node.imgSide ? "is" : ""].join("\u0001");
       const sig = [
         contentSig,
         node.color ?? "",
@@ -2806,10 +2826,10 @@ export class MindMapCanvas {
       // 尺寸签名：内容加上会改变大小的外观（颜色、边框覆盖、宽度、文字缩放、下划线、层级），选中、搜索、分支配色不改大小
       const hasBorder = node.borderStyle || node.borderColor || node.borderWidth ? "b" : "";
       const sizeKey = [contentSig, node.color ?? "", hasBorder, node.width ?? "", node.textScale ?? "", underline ? "u" : (role ?? ""), Math.min(rel, 3), this.recite ? "r" : ""].join("\u0001");
-      return { rel, branch, role, underline, nt, num, prog, progText, progBelow, contentSig, sig, sizeKey };
+      return { rel, branch, role, underline, nt, num, prog, progText, progBelow, foldMode, foldCount, contentSig, sig, sizeKey };
     };
     const build = (node: MindNode, d: ReturnType<typeof describe>) => {
-      const { branch, role, underline, nt, num, prog, progText, progBelow, contentSig, sig } = d;
+      const { branch, role, underline, nt, num, prog, progText, progBelow, foldMode, foldCount, contentSig, sig } = d;
       const rel = d.rel;
       // 事件里用的节点按编号现查：重新解析后没变的节点沿用编号、DOM 留着，事件绑定时的 node 已经不在树里了
       const live = (): MindNode => this.nodeById.get(node.id) ?? node;
@@ -3048,9 +3068,14 @@ export class MindMapCanvas {
         const toggle = createEl("button");
         toggle.className = "mm-toggle" + (node.folded ? " is-folded" : "");
         toggle.type = "button";
-        if (node.folded) toggle.textContent = String(node.children.length);
+        if (node.folded) toggle.textContent = foldBadgeText(foldCount);
         else toggle.append(icon("minus"));
-        this.tip(toggle, node.folded ? t("canvas.expandChildren", { count: node.children.length }) : t("canvas.collapseBranch"));
+        this.tip(
+          toggle,
+          node.folded
+            ? t(foldMode === "descendants" ? "canvas.expandDescendants" : "canvas.expandChildren", { count: foldCount })
+            : t("canvas.collapseBranch"),
+        );
         toggle.addEventListener("pointerdown", (ev) => ev.stopPropagation());
         this.onVanishingButton(toggle, () => this.toggleFold(live()));
         el.append(toggle);

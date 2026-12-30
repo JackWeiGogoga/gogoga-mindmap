@@ -50,6 +50,7 @@ export class XmindView extends FileView {
       theme: this.plugin.settings.defaultTheme,
       editable: false,
       noteHoverPreview: () => this.plugin.settings.noteHoverPreview,
+      foldCount: () => this.plugin.settings.foldCount,
       host: this.plugin.canvasHost(() => this.file?.path ?? "", this),
     });
   }

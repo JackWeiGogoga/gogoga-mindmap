@@ -145,15 +145,51 @@ function inlineStyles(orig: Element, clone: Element): void {
   for (let i = 0; i < oc.length; i++) inlineStyles(oc[i], cc[i]);
 }
 
+export interface RectBox { left: number; top: number; right: number; bottom: number; }
+
+/** 计算导出画布包围盒：若额外元素（如最外缘折叠徽章）超出 pad 留白，只扩对应边 */
+export function exportBox(
+  bounds: { x: number; y: number; w: number; h: number },
+  pad: number,
+  extras: readonly RectBox[],
+  margin = 4,
+): { width: number; height: number; ox: number; oy: number } {
+  let x0 = bounds.x - pad;
+  let y0 = bounds.y - pad;
+  let x1 = bounds.x + bounds.w + pad;
+  let y1 = bounds.y + bounds.h + pad;
+  for (const r of extras) {
+    if (r.right <= r.left || r.bottom <= r.top) continue;
+    x0 = Math.min(x0, r.left - margin);
+    y0 = Math.min(y0, r.top - margin);
+    x1 = Math.max(x1, r.right + margin);
+    y1 = Math.max(y1, r.bottom + margin);
+  }
+  return { width: Math.ceil(x1 - x0), height: Math.ceil(y1 - y0), ox: -x0, oy: -y0 };
+}
+
 export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}): Promise<SvgExport> {
   const bounds = canvas.getBounds();
   if (!bounds) throw new Error(t("export.nothing"));
   const pad = opts.padding ?? 32;
-  const width = Math.ceil(bounds.w + pad * 2);
-  const height = Math.ceil(bounds.h + pad * 2);
-  const ox = -bounds.x + pad;
-  const oy = -bounds.y + pad;
   const { nodes, edges } = canvas.layers;
+  const scale = canvas.el.getBoundingClientRect().width / Math.max(1, canvas.el.clientWidth);
+  const zoom = (canvas as unknown as { k: number }).k || 1;
+  const unit = (scale || 1) * zoom;
+  const toggleBoxes: RectBox[] = [];
+  if (unit > 0) {
+    const nodesRect = nodes.getBoundingClientRect();
+    nodes.querySelectorAll<HTMLElement>(".mm-toggle.is-folded").forEach((el) => {
+      const tr = el.getBoundingClientRect();
+      toggleBoxes.push({
+        left: (tr.left - nodesRect.left) / unit,
+        top: (tr.top - nodesRect.top) / unit,
+        right: (tr.right - nodesRect.left) / unit,
+        bottom: (tr.bottom - nodesRect.top) / unit,
+      });
+    });
+  }
+  const { width, height, ox, oy } = exportBox(bounds, pad, toggleBoxes);
 
   const boxes = [...edges.querySelectorAll<SVGRectElement>("rect.mm-box, rect.mm-panel")]
     .filter((r) => r.style.display !== "none")
@@ -176,6 +212,13 @@ export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}):
 
   const clone = nodes.cloneNode(true) as HTMLElement;
   inlineStyles(nodes, clone);
+  // 折叠徽章靠 transform 偏移与居中：内联样式不含 transform，这里只补给保留下来的折叠徽章
+  const origFolded = nodes.querySelectorAll<HTMLElement>(".mm-toggle.is-folded");
+  const cloneFolded = clone.querySelectorAll<HTMLElement>(".mm-toggle.is-folded");
+  origFolded.forEach((el, i) => {
+    const tr = getComputedStyle(el).transform;
+    if (tr && tr !== "none") cloneFolded[i].style.transform = tr;
+  });
   // 记下节点层里每个元素的上下边，分页导出 PDF 时按它们找切开的位置、决定每页放哪些
   const spans: [number, number][] = Array.from(nodes.children).map((el, i) => {
     const h = el as HTMLElement;
@@ -226,9 +269,7 @@ export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}):
   const cloneLabels = clone.querySelectorAll<HTMLElement>(".mm-label");
   origLabels.forEach((label, i) => {
     const lh = parseFloat(getComputedStyle(label).lineHeight) || 20;
-    const scale = canvas.el.getBoundingClientRect().width / Math.max(1, canvas.el.clientWidth);
     const h = label.getBoundingClientRect().height / (scale || 1);
-    const zoom = (canvas as unknown as { k: number }).k || 1;
     if (h / zoom > lh * 1.5) return;
     // 里面的加粗、斜体、链接也各自内联了 white-space（pre-wrap 等），只改外层管不住它们：一起换成不折行的写法
     for (const el of [cloneLabels[i], ...Array.from(cloneLabels[i].querySelectorAll<HTMLElement>("*"))]) {

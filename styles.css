@@ -1127,7 +1127,7 @@ body { --gg-mm-styles-loaded: 1; }
   z-index: 1;
 }
 /* 折叠按钮压在格子朝子节点那条边线的正中，没有短线 */
-.gg-mm-node.is-cell:where(:not(.is-note-card)) .mm-toggle { --mm-toggle-off: -8px; top: 50%; }
+.gg-mm-node.is-cell:where(:not(.is-note-card)) .mm-toggle { --mm-toggle-off: -50%; top: 50%; }
 .gg-mm-node.is-cell:where(:not(.is-note-card)) .mm-toggle::before { display: none; }
 /* ---------- 框图结构（layout-panels.ts） ----------
    大框是连线下面的 rect，只有一条浅细线；标题还是节点框，没有自己的底色；
@@ -1845,6 +1845,14 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
   font-weight: 500;
   line-height: 1;
 }
+.gg-mm-root button.mm-toggle.is-folded {
+  width: auto;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .gg-mm-root button.mm-toggle:hover {
   background: var(--mm-toggle-bg);
   border-color: var(--mm-selection);
@@ -2038,6 +2046,7 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
 
 @media (pointer: coarse) {
   .gg-mm-root button.mm-toggle { --mm-toggle-off: clamp(0px, calc((var(--mm-toggle-space, 999px) - 22px) / 2), 12px); width: 22px; height: 22px; font-size: 12px; transform: translate(var(--mm-toggle-off), -50%); }
+  .gg-mm-root button.mm-toggle.is-folded { width: auto; min-width: 22px; padding: 0 5px; }
   .gg-mm-node[data-toggle="left"] .mm-toggle { transform: translate(calc(-1 * var(--mm-toggle-off)), -50%); }
   .mm-toggle::before { width: var(--mm-toggle-off); }
   body:not(.gg-mm-touch-toggle-auto) .gg-mm-node:not(:hover) .mm-toggle { opacity: 1; }

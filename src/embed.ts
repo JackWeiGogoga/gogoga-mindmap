@@ -217,6 +217,7 @@ export class MindMapEmbed extends Component {
         relShape: () => settings.relShape,
         relArrow: () => settings.relArrow,
         relStroke: () => settings.relStroke,
+        foldCount: () => settings.foldCount,
         notePopoverSize: this.plugin.notePopoverSize,
         // 用户亲手缩放了：记住这次的缩放，下次打开这张嵌入的图还用它（链接里写了 |80% 的以链接为准）。
         // 只认滚轮、捏合、± 这些：图自己第一次适应画布时框可能还没撑开，算出来很小，以前被当成用户选的记住了（#77）
