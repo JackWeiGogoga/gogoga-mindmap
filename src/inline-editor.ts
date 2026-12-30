@@ -14,6 +14,7 @@ import { pasteLinkRange } from "./inline";
 import { hasOddBreaks, isWebUrl, linkDestination, normalizeBreaks } from "./paste-link";
 import { scrollInsideEditor } from "./scroll-inside";
 import { pairBackspace, pairInput } from "./auto-pair-core";
+import { isValidRect, resolveSelectionRect, type RectBox } from "./selection-rect";
 
 export interface InlineEditorOptions {
   text: string;
@@ -331,21 +332,41 @@ export class InlineEditor {
     this.replace(start, cur.length - end, next.slice(start, next.length - end), selFrom, selTo);
   }
 
+  private contentBounds(): RectBox | null {
+    const r = this.view.contentDOM.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+  }
+
+  private domSelectionRects(): RectBox[] {
+    const sel = this.host.ownerDocument.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return [];
+    const range = sel.getRangeAt(0);
+    if (!this.view.contentDOM.contains(range.commonAncestorContainer)) return [];
+    return Array.from(range.getClientRects(), (r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }));
+  }
+
   /** 某个位置在屏幕上的矩形（跟着光标弹补全列表、格式栏用） */
   coordsAt(pos: number): { left: number; right: number; top: number; bottom: number } | null {
-    return this.view.coordsAtPos(pos);
+    const bounds = this.contentBounds();
+    const a = this.view.coordsAtPos(pos, 1);
+    if (isValidRect(a, bounds)) return a;
+    const b = this.view.coordsAtPos(pos, -1);
+    return isValidRect(b, bounds) ? b : null;
   }
 
   /** 选中文字在屏幕上的范围；没选或编辑框没焦点时为 null */
   selectionRect(): { left: number; right: number; top: number; bottom: number; width: number } | null {
-    const { from, to, empty } = this.view.state.selection.main;
-    if (empty || !this.view.hasFocus) return null;
-    const a = this.view.coordsAtPos(from, 1);
-    const b = this.view.coordsAtPos(to, -1);
-    if (!a || !b) return null;
-    const left = Math.min(a.left, b.left);
-    const right = Math.max(a.right, b.right);
-    return { left, right, top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom), width: right - left };
+    if (this.view.state.selection.main.empty || !this.view.hasFocus) return null;
+    const { from, to } = this.visibleSelection;
+    if (from >= to) return null;
+    return resolveSelectionRect({
+      from,
+      to,
+      docText: this.text,
+      bounds: this.contentBounds(),
+      coordsAtPos: (pos, side) => this.view.coordsAtPos(pos, side),
+      domRects: () => this.domSelectionRects(),
+    });
   }
 
   /**
