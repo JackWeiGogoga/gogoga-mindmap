@@ -210,6 +210,14 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
     return this.canvas?.linkSelectedToNote() ?? Promise.resolve();
   }
 
+  canExtractSelected(): boolean {
+    return !this.typingInField() && (this.canvas?.canExtractBranch() ?? false);
+  }
+
+  extractSelectedBranch(): Promise<void> {
+    return this.canvas?.extractSelectedBranch() ?? Promise.resolve();
+  }
+
   setToolbarHidden(hidden: boolean): void {
     this.canvas?.setToolbarHidden(hidden);
   }

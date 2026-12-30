@@ -212,6 +212,11 @@ import { addTable, extractNoteTable, moveNoteText, moveTableNote, noteOnlyTable,
 import { moveImageWithin, putImage, type Side, takeImage } from "./node-carry";
 import { type CustomSplit, type SplitRule, splitText } from "./split";
 import { splitAtCaret } from "./caret-split";
+import {
+  applyOriginalAfterExtract,
+  extractBranchProblem,
+  type ExtractOriginalAction,
+} from "./extract-branch";
 import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-layout";
 import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, canConvertAll, convertAllKinds, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, NO_FILL, normalizeNote, parseClipboard, serializeCopiedNodes, subtreeToList, unescapeNote } from "./markdown";
 import { maxHeading } from "./heading-limit";
@@ -311,6 +316,21 @@ export interface CanvasHost {
   showTableFullscreenBtn?: () => boolean;
   /** 确认框（把加密格子解密成明文之前问一下） */
   confirm?: (message: string, ok: string) => Promise<boolean>;
+  /** 把选中分支拆分为新建脑图文件；不提供则隐藏/禁用入口（例如只读嵌入） */
+  extractBranch?: (req: ExtractBranchRequest) => Promise<ExtractBranchHostResult | null>;
+}
+
+export interface ExtractBranchRequest {
+  node: MindNode;
+  doc: MindDoc;
+  sourceFrontmatter: string;
+}
+
+export interface ExtractBranchHostResult {
+  action: ExtractOriginalAction;
+  linkText: string;
+  path: string;
+  open: () => Promise<void>;
 }
 
 export type TooltipPlacement = "top" | "right" | "bottom" | "left";
@@ -15540,6 +15560,69 @@ export class MindMapCanvas {
 
   // ---------- 节点 ⇄ 笔记 ----------
 
+  private extracting = false;
+
+  canExtractBranch(node: MindNode | null = this.primary): boolean {
+    return (
+      extractBranchProblem({
+        editable: this.opts.editable,
+        locked: this.locked,
+        supported: !!this.opts.host?.extractBranch,
+        selectedCount: node && this.selected.has(node) ? this.selected.size : node ? 1 : 0,
+        node,
+      }) === null
+    );
+  }
+
+  async extractSelectedBranch(): Promise<void> {
+    if (this.editing) this.commitEdit();
+    if (!this.primary) return;
+    await this.extractBranch(this.primary);
+  }
+
+  async extractBranch(node: MindNode): Promise<void> {
+    if (this.editing) this.commitEdit();
+    const doc = this.doc;
+    const host = this.opts.host?.extractBranch;
+    if (!doc || !host || this.extracting) return;
+    const selectedCount = this.selected.has(node) ? this.selected.size : 1;
+    if (
+      extractBranchProblem({
+        editable: this.opts.editable,
+        locked: this.locked,
+        supported: true,
+        selectedCount,
+        node,
+      }) !== null
+    ) {
+      return;
+    }
+    this.extracting = true;
+    try {
+      const res = await host({ node, doc, sourceFrontmatter: doc.frontmatter });
+      if (!res) return;
+      const stillAttached = (() => {
+        let cur: MindNode | null = node;
+        while (cur?.parent) cur = cur.parent;
+        return cur === doc.root;
+      })();
+      if (this.doc === doc && this.opts.editable && !this.locked && stillAttached && res.action !== "keep") {
+        const applied = applyOriginalAfterExtract(doc, node, res.action, res.linkText, {
+          retargetCrosses: (victims) => this.retargetCrosses(victims, false),
+        });
+        if (applied.changed) {
+          this.select(applied.nextSelected);
+          this.render();
+          this.notify();
+        }
+      }
+      this.opts.host?.notice?.(t("notice.extracted", { path: res.path }));
+      await res.open();
+    } finally {
+      this.extracting = false;
+    }
+  }
+
   /** 已链接：弹菜单（打开 / 取消链接）；未链接：挑一篇笔记或新建，把标签变成 [[笔记|原文]] */
   async linkSelectedToNote(): Promise<void> {
     // 焦点在表格里（节点表格或备注表格）：交给表格自己处理，不误弹外层节点链接框
@@ -16597,6 +16680,29 @@ export class MindMapCanvas {
         icon: "split",
         submenu: this.splitRules().map((r) => ({ title: r.label, disabled: !this.splittable(node, r.rule).length, why: t("why.splitNone"), run: () => this.splitIntoChildren(node, r.rule) })),
       });
+      if (this.opts.host?.extractBranch) {
+        const extractProblem = extractBranchProblem({
+          editable,
+          locked: this.locked,
+          supported: true,
+          selectedCount: this.selected.has(node) ? this.selected.size : 1,
+          node,
+        });
+        const extractWhy =
+          extractProblem === "root"
+            ? t("why.extractRoot")
+            : extractProblem === "multi"
+              ? t("why.extractMulti")
+              : extractProblem === "summaryTopic"
+                ? t("why.extractTopic")
+                : undefined;
+        more.push({
+          id: "extractBranch",
+          title: t("menu.extractBranch"),
+          icon: "file-output",
+          ...(extractProblem ? { disabled: true, why: extractWhy } : { run: () => void this.extractBranch(node) }),
+        });
+      }
       if (node.parent && !topic) {
         more.push(
           node.hidden

@@ -80,9 +80,16 @@ import { MenuLike, registerNotebookNavigatorMenus } from "./nn-menus";
 import { NotePickerModal } from "./note-picker";
 import { isValidNoteName } from "./note-picker-core";
 import { BlockEditorModal } from "./block-editor";
+import {
+  buildExtractedMarkdown,
+  formatExtractTargetPath,
+  resolveUniqueFileName,
+  suggestExtractFileName,
+} from "./extract-branch";
+import { ExtractBranchModal, type ExtractModalResult } from "./extract-modal";
 import { isStructure } from "./layout";
 import { History } from "./history";
-import { CanvasHost, type ActiveGroupPath, type CanvasOptions, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, NUM_STYLE_IDS, NUM_STYLE_LABELS, redrawAllCanvases, refreshAllBars, refreshAllRecite, type ReciteOptions, refreshAllNodebars, repositionAllNodebars, restyleAllCanvases, setSpacingScale, syncAllToolbarAuto } from "./canvas";
+import { CanvasHost, type ActiveGroupPath, type CanvasOptions, type ExtractBranchHostResult, type ExtractBranchRequest, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, NUM_STYLE_IDS, NUM_STYLE_LABELS, redrawAllCanvases, refreshAllBars, refreshAllRecite, type ReciteOptions, refreshAllNodebars, repositionAllNodebars, restyleAllCanvases, setSpacingScale, syncAllToolbarAuto } from "./canvas";
 import { type MindNode, NUM_STYLES } from "./model";
 import { fillTemplate, foldPlan, frontmatterValue, lineOfPath, parseMarkdown, parseNodeColors, pathAtLine, promoteRoot, RootRule, serializeMarkdown, setFrontmatterValue, withFrontmatter } from "./markdown";
 import { cleanColorNames, useColorNames } from "./color-names";
@@ -2966,6 +2973,16 @@ export default class MindMapPlugin extends Plugin {
 
     exportCommand("link-note", t("command.linkNote"), (v) => v.linkSelectedToNote());
     this.addCommand({
+      id: "extract-branch",
+      name: t("command.extractBranch"),
+      checkCallback: (checking) => {
+        const view = this.app.workspace.getActiveViewOfType(MindMapView);
+        if (!view || !view.canExtractSelected()) return false;
+        if (!checking) void view.extractSelectedBranch();
+        return true;
+      },
+    });
+    this.addCommand({
       id: "toggle-outline",
       name: t("command.toggleOutline"),
       checkCallback: (checking) => {
@@ -3739,7 +3756,7 @@ export default class MindMapPlugin extends Plugin {
           background: frontmatterValue(doc.frontmatter, BACKGROUND_KEY),
           editable: true,
           toolbarLayout: () => mergeLayout(this.settings.toolbarLayout, TOOLBAR_DEFAULT),
-          host: this.canvasHost(target.sourcePath, component),
+          host: this.canvasHost(target.sourcePath, component, undefined, { onBeforeExtractOpen: () => modal.close() }),
           onChange: (d) => {
             if (promoteRoot(d) === "full") {
               new Notice(t("notice.rootNoRoom"));
@@ -4060,6 +4077,8 @@ export default class MindMapPlugin extends Plugin {
     hoverParent?: HoverParent,
     opts: {
       mapPreview?: boolean;
+      extractBranch?: boolean;
+      onBeforeExtractOpen?: () => void;
       selfBlocks?: {
         list: () => BlockCandidate[];
         ensureId: (block: BlockCandidate) => string | null;
@@ -4400,6 +4419,7 @@ export default class MindMapPlugin extends Plugin {
         return tp?.optionPresets ? { list: tp.optionPresets, save: (p: OptionPreset) => tp.saveOptionPreset?.(p) } : null;
       },
       confirm: (message, ok) => confirmBox(this.app, message, ok, t("customTheme.cancel")),
+      extractBranch: opts.extractBranch === false ? undefined : (req) => this.extractBranchFromHost(sourcePath, req, opts.onBeforeExtractOpen),
       listTags: () => Object.keys((this.app.metadataCache as unknown as { getTags?: () => Record<string, number> }).getTags?.() ?? {}).map((x) => x.replace(/^#/, "")),
       openLink: (href, internal, ev) => {
         runOpenLinkIfNonEmpty(href, (target) => {
@@ -4482,6 +4502,82 @@ export default class MindMapPlugin extends Plugin {
             },
           }).open();
         }),
+    };
+  }
+
+  /** 仅预览「新建的思维导图放在」的目标文件夹路径，不在弹窗取消前创建目录 */
+  private previewNewMapFolderPath(active: TFile | null): string {
+    const fallback = this.app.fileManager.getNewFileParent(active?.path ?? "").path;
+    const mode = this.settings.newMapFolder;
+    if (mode === "current") return active?.parent?.path ?? fallback;
+    if (mode !== "custom") return fallback;
+    const path = normalizePath(this.settings.newMapFolderPath.trim() || "/");
+    if (path === "/") return "/";
+    const hit = this.app.vault.getAbstractFileByPath(path);
+    if (hit instanceof TFolder) return hit.path;
+    if (hit) return fallback;
+    return path;
+  }
+
+  private async extractBranchFromHost(
+    sourcePath: () => string,
+    req: ExtractBranchRequest,
+    onBeforeOpen?: () => void,
+  ): Promise<ExtractBranchHostResult | null> {
+    const sp = sourcePath();
+    const abstract = sp ? this.app.vault.getAbstractFileByPath(sp) : null;
+    const sourceFile = abstract instanceof TFile ? abstract : null;
+    const previewFolder = this.previewNewMapFolderPath(sourceFile);
+    const existsIn = (dirPath: string, base: string) =>
+      !!this.app.vault.getAbstractFileByPath(normalizePath(formatExtractTargetPath(dirPath, base)));
+    const suggestedName = suggestExtractFileName(req.node.text, t("newFile.baseName"));
+
+    const choice = await new Promise<ExtractModalResult | null>((resolve) => {
+      new ExtractBranchModal(this.app, {
+        suggestedName,
+        folderPath: previewFolder,
+        exists: (cand) => existsIn(previewFolder, cand),
+        defaultOpenAfter: true,
+        onSubmit: resolve,
+      }).open();
+    });
+    if (!choice) return null;
+
+    const folder = await this.newMapFolder(sourceFile);
+    const uniqueName = resolveUniqueFileName(choice.fileName, (cand) => existsIn(folder.path, cand));
+    const targetPath = normalizePath(formatExtractTargetPath(folder.path, uniqueName));
+    const content = buildExtractedMarkdown({
+      node: req.node,
+      sourceFrontmatter: req.sourceFrontmatter,
+      fileName: uniqueName,
+      listIcon: this.settings.listIcon,
+      newMapFormat: this.settings.newMapFormat,
+      style: {
+        maxHeadingLevel: this.settings.maxHeadingLevel,
+        indent: indentString(this.settings.indent),
+        quoteListNotes: this.settings.quoteListNotes,
+      },
+    });
+
+    let created: TFile;
+    try {
+      created = await this.app.vault.create(targetPath, content);
+    } catch (e) {
+      new Notice(t("notice.extractFailed", { error: (e as Error).message }));
+      return null;
+    }
+
+    const linkText = this.app.fileManager.generateMarkdownLink(created, sp);
+    return {
+      action: choice.action,
+      linkText,
+      path: created.path,
+      open: async () => {
+        if (!choice.openAfter) return;
+        onBeforeOpen?.();
+        const leaf = this.app.workspace.getLeaf("tab");
+        await leaf.setViewState({ type: VIEW_TYPE_MINDMAP, state: { file: created.path }, active: true });
+      },
     };
   }
 
