@@ -114,6 +114,7 @@ import { textIsMindMap } from "./note-colors-core";
 import { noteFoldRightExtension } from "./note-fold";
 import { mindmapBlockInsert } from "./insert-block-core";
 import { pickFollowTarget } from "./follow-core";
+import { withTabState } from "./tab-nodebar";
 import { VIEW_TYPE_XMIND, XmindView } from "./xmind-view";
 import { MindMapEmbed, registerMindMapEmbeds } from "./embed";
 import { AttachmentJanitor } from "./attachment-cleanup";
@@ -932,15 +933,15 @@ export default class MindMapPlugin extends Plugin {
     this.reloadMaps();
   }
 
-  /** 工具栏的「浮动工具栏」按钮（#56）：开关「选中节点时显示浮动工具栏」，和设置页、命令是同一项 */
+  /** 嵌入脑图工具栏的「浮动工具栏」按钮：开关全局默认 showNodebar，刷新使用全局状态的画布 */
   async toggleNodebar(): Promise<void> {
     this.settings.showNodebar = !this.settings.showNodebar;
     await this.saveSettings();
-    refreshAllBars();
+    refreshAllNodebars();
   }
 
-  /** 工具栏「快捷设置」面板里的几项：编辑、拆分这些常调的细节设置；和设置页是同一份 */
-  quickSettings(): QuickSetting[] {
+  /** 工具栏「快捷设置」面板里的几项：主视图的浮动工具栏开关只管当前标签页，其余和设置页是同一份 */
+  quickSettings(view?: MindMapView): QuickSetting[] {
     const s = this.settings;
     const save = () => void this.saveSettings();
     // 手机屏幕小，浮动工具栏、触屏的折叠按钮常要随手开关，放进快捷设置（zhiqiang 的建议）
@@ -948,8 +949,12 @@ export default class MindMapPlugin extends Plugin {
     return [
       {
         label: t("settings.showNodebar.name"),
-        value: s.showNodebar,
+        value: view ? view.showsNodebar() : s.showNodebar,
         set: (v) => {
+          if (view) {
+            view.setTabNodebar(!!v);
+            return;
+          }
           s.showNodebar = !!v;
           save();
           refreshAllNodebars();
@@ -2152,9 +2157,8 @@ export default class MindMapPlugin extends Plugin {
       if (!target) return false;
       const mapView = target.view as MindMapView;
       mapView.rememberViewportNow();
-      // 带上这个标签页的跟随开关：换笔记时别丢
-      const follow = mapView.follow;
-      await target.setViewState({ type: VIEW_TYPE_MINDMAP, state: follow === null ? { file: file.path } : { file: file.path, follow }, active: false });
+      // 带上这个标签页的跟随和浮动工具栏开关：换笔记时别丢
+      await target.setViewState({ type: VIEW_TYPE_MINDMAP, state: withTabState({ file: file.path }, mapView), active: false });
       // 阅读模式没有光标：点的那一下脑图还没换过来，没跟上，换好后停在上次选中的节点。刚点过就补跟一次（#65）。
       // 编辑模式的光标过一会儿会再看一次，不用补
       const pick = this.previewPick.get(view);
@@ -2580,13 +2584,14 @@ export default class MindMapPlugin extends Plugin {
     const mapLeaf = leaf.view instanceof MindMapView ? leaf : partner;
     const mdLeaf = mapLeaf === leaf ? partner : leaf;
     const focusMap = mapLeaf === leaf;
+    const mapTabState = mapLeaf.view instanceof MindMapView ? withTabState({ file: file.path }, mapLeaf.view) : { file: file.path };
     if (mapLeaf.view instanceof MindMapView) {
       mapLeaf.view.rememberViewportNow();
       await mapLeaf.view.save();
     }
     if (mdLeaf.view instanceof MarkdownView) await mdLeaf.view.save();
     const mdState = mdLeaf.getViewState();
-    await mdLeaf.setViewState({ type: VIEW_TYPE_MINDMAP, state: { file: file.path }, active: false });
+    await mdLeaf.setViewState({ type: VIEW_TYPE_MINDMAP, state: mapTabState, active: false });
     this.markdownOverride.add(file.path);
     try {
       await mapLeaf.setViewState({ ...mdState, active: false });
@@ -3072,8 +3077,24 @@ export default class MindMapPlugin extends Plugin {
       exportCommand(`format-highlight-color-${n}`, t("command.formatHighlightColor", { n }), async (v) => v.formatColor("bg", n - 1));
     }
     exportCommand("format-clear", t("command.formatClear"), async (v) => v.formatText({ kind: "clear" }));
-    // 开关型命令：按一下打开 / 关掉对应的设置（和去设置页拨开关一样，会记住），可以绑快捷键
-    const toggleSetting = (id: string, key: "showNodebar" | "formatBar" | "formatBarInNotes", name: Parameters<typeof t>[0], label: Parameters<typeof t>[0]) =>
+    // 开关型命令：浮动工具栏在脑图视图里只切当前标签页，否则切全局默认；其余两项按一下打开 / 关掉对应的设置（和去设置页拨开关一样，会记住），可以绑快捷键
+    this.addCommand({
+      id: "toggle-nodebar",
+      name: t("command.toggleNodebar"),
+      callback: async () => {
+        const view = this.activeMindMapView();
+        if (view) {
+          const on = view.toggleTabNodebar();
+          new Notice(t(on ? "notice.toggledOn" : "notice.toggledOff", { name: t("settings.showNodebar.name") }));
+          return;
+        }
+        this.settings.showNodebar = !this.settings.showNodebar;
+        await this.saveSettings();
+        refreshAllNodebars();
+        new Notice(t(this.settings.showNodebar ? "notice.toggledOn" : "notice.toggledOff", { name: t("settings.showNodebar.name") }));
+      },
+    });
+    const toggleSetting = (id: string, key: "formatBar" | "formatBarInNotes", name: Parameters<typeof t>[0], label: Parameters<typeof t>[0]) =>
       this.addCommand({
         id,
         name: t(name),
@@ -3085,7 +3106,6 @@ export default class MindMapPlugin extends Plugin {
           new Notice(t(this.settings[key] ? "notice.toggledOn" : "notice.toggledOff", { name: t(label) }));
         },
       });
-    toggleSetting("toggle-nodebar", "showNodebar", "command.toggleNodebar", "settings.showNodebar.name");
     toggleSetting("toggle-format-bar", "formatBar", "command.toggleFormatBar", "settings.formatBar.name");
     toggleSetting("toggle-note-format-bar", "formatBarInNotes", "command.toggleNoteFormatBar", "settings.formatBarInNotes.name");
     exportCommand("expand-all", t("command.expandAll"), async (v) => v.setFoldLevel(null));
