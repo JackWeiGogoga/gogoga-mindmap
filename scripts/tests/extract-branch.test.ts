@@ -533,12 +533,12 @@ test("两阶段清理：拆出子树与原图正确处理 summary / xsummary 关
     "",
     "# 总图",
     "",
-    '- 分支A %%id=rootIn rel=_sumIn rel=_xsumIn summary "根概要" id=_sumRoot summary-to=ext2 "根跨" id=_xsumRoot%%',
-    '\t- A1 %%summary=2 "内概要" id=_sumIn rel=in2 rel=ext1 summary-to=in2 "内跨" id=_xsumIn rel=rootIn rel=ext1%%',
-    "\t- A2 %%id=in2 rel=_sumIn rel=_xsumIn rel=_sumRoot rel=_xsumRoot rel=_xsumDead%%",
-    '\t- A3 %%summary-to=ext2 "跨出" id=_xsumDead rel=in2%%',
-    '\t- A4 %%summary "仅连外部" id=_sumExtOnly rel=ext1%%',
-    '- 分支B %%id=ext1 rel=_sumIn rel=_xsumIn rel=_sumExtOnly%%',
+    '- 分支A %%summary "根概要" summary-to=ext2 "根跨" id=rootIn rel=_sum1 rel=_xsum1 id=_sum9 id=_xsum9%%',
+    '\t- A1 %%summary=2 "内概要" summary-to=in2 "内跨" id=_sum1 rel=in2 rel=ext1 id=_xsum1 rel=rootIn rel=ext1%%',
+    "\t- A2 %%id=in2 rel=_sum1 rel=_xsum1 rel=_sum9 rel=_xsum9 rel=_xsum8%%",
+    '\t- A3 %%summary-to=ext2 "跨出" id=_xsum8 rel=in2%%',
+    '\t- A4 %%summary "仅连外部" id=_sum7 rel=ext1%%',
+    "- 分支B %%id=ext1 rel=_sum1 rel=_xsum1 rel=_sum7%%",
     "- 分支C %%id=ext2%%",
     "",
   ].join("\n");
@@ -555,12 +555,12 @@ test("两阶段清理：拆出子树与原图正确处理 summary / xsummary 关
   const [a1, a2, a3, a4] = r.children;
   assert.equal(r.summary, undefined);
   assert.equal(r.xsummary, undefined);
-  assert.deepEqual(r.rels?.map((x) => x.to), ["_sumIn", "_xsumIn"]);
-  assert.equal(a1.summary?.anchor, "_sumIn");
+  assert.deepEqual(r.rels?.map((x) => x.to), ["_sum1", "_xsum1"]);
+  assert.equal(a1.summary?.anchor, "_sum1");
   assert.deepEqual(a1.summary?.rels?.map((x) => x.to), ["in2"]);
-  assert.equal(a1.xsummary?.anchor, "_xsumIn");
+  assert.equal(a1.xsummary?.anchor, "_xsum1");
   assert.deepEqual(a1.xsummary?.rels?.map((x) => x.to), ["rootIn"]);
-  assert.deepEqual(a2.rels?.map((x) => x.to), ["_sumIn", "_xsumIn"]);
+  assert.deepEqual(a2.rels?.map((x) => x.to), ["_sum1", "_xsum1"]);
   assert.equal(a3.xsummary, undefined, "指向外部的跨分支概要应先清理");
   assert.equal(a4.summary?.anchor, undefined, "仅连外部的概要锚点应清理");
   assert.equal(a4.summary?.rels, undefined);
@@ -586,7 +586,7 @@ test("两阶段清理：拆出子树与原图正确处理 summary / xsummary 关
   });
   const listBack = parse(listMd, "分支A");
   assert.equal(listBack.rootFromHeading, true);
-  assert.deepEqual(listBack.root.rels?.map((x) => x.to), ["_sumIn", "_xsumIn"]);
+  assert.deepEqual(listBack.root.rels?.map((x) => x.to), ["_sum1", "_xsum1"]);
 });
 
 test("原图 replace / delete：summary 交接收缩与指向失效 _xsumN 的外链清理", () => {
@@ -594,7 +594,7 @@ test("原图 replace / delete：summary 交接收缩与指向失效 _xsumN 的�
   const repSrc = [
     "# 总图",
     "",
-    '- 分支A %%summary "根概" id=_sumKeep rel=ext1 rel=childIn%%',
+    '- 分支A %%summary "根概" id=_sum2 rel=ext1 rel=childIn%%',
     "\t- 子节点 %%id=childIn%%",
     '- B %%summary-to=childIn "跨到子" id=_xsum1%%',
     "- C %%rel=_xsum1%%",
@@ -606,7 +606,7 @@ test("原图 replace / delete：summary 交接收缩与指向失效 _xsumN 的�
   const [repA, repB, repC, repD] = repDoc.root.children;
   assert.equal(repB.xsummary, undefined, "失效的跨分支概要应被清理");
   assert.equal(repC.rels, undefined, "指向失效 _xsum1 的外链必须同步清理");
-  assert.equal(repA.summary?.anchor, "_sumKeep");
+  assert.equal(repA.summary?.anchor, "_sum2");
   assert.deepEqual(repA.summary?.rels?.map((x) => x.to), ["ext1"]);
   assert.equal(repD.anchor, "ext1");
   const repAnchors = new Set<string>();
