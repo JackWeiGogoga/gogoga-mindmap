@@ -165,7 +165,7 @@ import { colorName, colorNamesNow, legendEntries, type NamedColorKind } from "./
 import { colorFormat, createFormatBar, highlightFormat } from "./format-bar";
 import { colorTitle, formatBarText } from "./format-bar-text";
 import { InlineEditor, measureTextOrigin } from "./inline-editor";
-import { adjustClickPoint, normalizeEditCaret, resolveInitialEditCaret, resolveSwallowSecondTap, type EditCaretMode, type EditCaretPoint } from "./edit-caret";
+import { adjustClickPoint, normalizeEditCaret, resolveInitialEditCaret, resolveSwallowSecondTap, type EditCaretMode, type EditCaretPoint, type InitialEditCaret } from "./edit-caret";
 import {
   fromEditableText,
   getImageMaxWidth,
@@ -226,7 +226,7 @@ import {
   type ExtractOriginalAction,
 } from "./extract-branch";
 import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-layout";
-import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, canConvertAll, convertAllKinds, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, NO_FILL, normalizeNote, parseClipboard, serializeCopiedNodes, subtreeToList, unescapeNote } from "./markdown";
+import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, canConvertAll, convertAllKinds, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, NO_FILL, normalizeNote, parseClipboard, serializeCopiedNodes, subtreeToList, unescapeNote, unquoteMarkerHtml } from "./markdown";
 import { maxHeading } from "./heading-limit";
 import { anchorOf, clampPopover, linkSegment, placeByAnchor, type PopRect } from "./note-popover-drag";
 import { BLOCKING_OVERLAY_SELECTOR, NoteHoverController, type PopoverMode } from "./note-hover-core";
@@ -1470,6 +1470,13 @@ export class MindMapCanvas {
   private summaryEditing: { ed: InlineEditor; g: () => { text: string } | undefined } | null = null;
   /** 记录原地编辑框对应的提交回调，供格式栏 .is-link / ⌘K 在弹选择器前提交并收尾 */
   private inPlaceCommit = new WeakMap<InlineEditor, () => void>();
+  /** 当前活跃的原地编辑框（标注、概要、关联线文字、外框标题），切换另一处编辑前先提交它 */
+  private activeInPlaceEditor: InlineEditor | null = null;
+
+  private commitActiveInPlace(): void {
+    const ed = this.activeInPlaceEditor;
+    if (ed) this.inPlaceCommit.get(ed)?.();
+  }
 
   constructor(container: HTMLElement, opts: CanvasOptions) {
     this.opts = { ...opts };
@@ -4567,7 +4574,7 @@ export class MindMapCanvas {
         r.g.classList.toggle("is-active", active);
         if (this.editingRel !== rel && r.label.dataset.raw !== rel.label) {
           r.label.dataset.raw = rel.label;
-          renderInline(r.label, rel.label, this.summaryInlineOptions());
+          renderInline(r.label, unquoteMarkerHtml(rel.label), this.summaryInlineOptions());
         }
         const emptyLabel = !rel.label && this.editingRel !== rel;
         r.label.classList.toggle("is-empty", emptyLabel);
@@ -4722,7 +4729,7 @@ export class MindMapCanvas {
     label.addEventListener("dblclick", (ev) => {
       ev.stopPropagation();
       const r = info(label);
-      if (r) this.editRelLabel(r.rel);
+      if (r && this.editingRel !== r.rel) this.editRelLabel(r.rel, r.rel.label ? { x: ev.clientX, y: ev.clientY } : undefined);
     });
     label.addEventListener("contextmenu", (ev) => {
       if (this.nativeTextMenu(ev)) return ev.stopPropagation();
@@ -5186,12 +5193,20 @@ export class MindMapCanvas {
   }
 
   /** 原地改线上的文字；Enter、Esc 完成，清空就是没有文字（线还在） */
-  editRelLabel(rel: Relation): void {
+  editRelLabel(rel: Relation, point?: EditCaretPoint): void {
     if (!this.opts.editable) return;
+    if (this.editingRel === rel) return;
+    if (this.editing) this.commitEdit();
+    this.commitActiveInPlace();
     const key = [...this.relEls].find(([, r]) => this.relOf.get(r.label)?.rel === rel)?.[0];
     const label = key ? this.relEls.get(key)?.label : null;
     if (!label) return;
     const before = rel.label;
+    const initial = resolveInitialEditCaret({
+      mode: this.editCaret(),
+      point: before ? point : undefined,
+    });
+    const beforeOrigin = initial.kind === "point" ? measureTextOrigin(label) : null;
     this.activateRel(rel);
     this.editingRel = rel;
     this.drawRels();
@@ -5201,7 +5216,8 @@ export class MindMapCanvas {
     // 和概要一样能上格式（GitHub #83）：加粗、颜色、荧光笔这些写成行内 Markdown / HTML，存进标记时双引号换成单引号
     const ed = this.editInPlace(label, {
       text: summaryFromMarker(before),
-      selectAll: true,
+      initialCaret: initial,
+      beforeOrigin,
       // Shift+Enter 换行（和概要一样存成 <br>），回车提交
       multiline: true,
       format: true,
@@ -5226,6 +5242,13 @@ export class MindMapCanvas {
       },
     };
     this.summaryEditing = { ed, g: () => (this.relSource(rel) ? proxy : undefined) };
+    // 初始全选时选区在创建编辑框时就给好了，不会触发 onSelect，格式栏要自己叫一次
+    if (before) {
+      const win = this.el.ownerDocument.defaultView ?? window;
+      win.requestAnimationFrame(() => {
+        if (this.editingRel === rel && this.summaryEditing?.ed === ed) this.updateFormatBar();
+      });
+    }
   }
 
   /** 反过来：线挪到原来的终点上，指回原来的起点 */
@@ -5775,7 +5798,7 @@ export class MindMapCanvas {
     el.addEventListener("dblclick", (ev) => {
       ev.stopPropagation();
       const start = this.boxTitleStart.get(el);
-      if (start && this.opts.editable) this.editBoxTitle(start);
+      if (start && this.opts.editable && this.editingBox !== start) this.editBoxTitle(start);
     });
     el.addEventListener("contextmenu", (ev) => {
       if (this.nativeTextMenu(ev)) return ev.stopPropagation();
@@ -6735,7 +6758,7 @@ export class MindMapCanvas {
             const textEl = el.querySelector<HTMLElement>(".mm-summary-text")!;
             if (el.dataset.raw !== raw) {
               el.dataset.raw = raw;
-              renderInline(textEl, raw, this.summaryInlineOptions());
+              renderInline(textEl, unquoteMarkerHtml(raw), this.summaryInlineOptions());
             }
             el.classList.toggle("is-empty", !c.summary.text);
           }
@@ -6821,7 +6844,7 @@ export class MindMapCanvas {
     el.addEventListener("dblclick", (ev) => {
       ev.stopPropagation();
       const start = this.summaryStart.get(el);
-      if (start && this.opts.editable) this.editSummary(start);
+      if (start && this.opts.editable && this.editingSummary !== start) this.editSummary(start);
     });
     el.addEventListener("contextmenu", (ev) => {
       if (this.nativeTextMenu(ev)) return ev.stopPropagation();
@@ -6856,7 +6879,7 @@ export class MindMapCanvas {
         const textEl = el.querySelector<HTMLElement>(".mm-summary-text")!;
         if (el.dataset.raw !== raw) {
           el.dataset.raw = raw;
-          renderInline(textEl, raw, this.summaryInlineOptions());
+          renderInline(textEl, unquoteMarkerHtml(raw), this.summaryInlineOptions());
         }
         el.classList.toggle("is-empty", !n.xsummary.text);
       }
@@ -6908,7 +6931,7 @@ export class MindMapCanvas {
     el.addEventListener("dblclick", (ev) => {
       ev.stopPropagation();
       const start = startOf();
-      if (start && this.opts.editable) this.editSummary(start, false, true);
+      if (start && this.opts.editable && this.editingX !== start) this.editSummary(start, false, true);
     });
     el.addEventListener("contextmenu", (ev) => {
       if (this.nativeTextMenu(ev)) return ev.stopPropagation();
@@ -7457,7 +7480,7 @@ export class MindMapCanvas {
     el.addEventListener("dblclick", (ev) => {
       ev.stopPropagation();
       const n = this.calloutNode.get(el);
-      if (n && this.opts.editable) this.editCallout(n);
+      if (n && this.opts.editable && this.editingCallout !== n) this.editCallout(n, { x: ev.clientX, y: ev.clientY });
     });
     el.addEventListener("contextmenu", (ev) => {
       if (this.nativeTextMenu(ev)) return ev.stopPropagation();
@@ -7813,12 +7836,20 @@ export class MindMapCanvas {
   }
 
   /** 原地编辑标注（没有就新加一条）：Enter、Esc 提交，Shift+Enter 换行；清空提交等于删除 */
-  editCallout(node: MindNode): void {
+  editCallout(node: MindNode, point?: EditCaretPoint): void {
     if (!this.opts.editable || !this.doc) return;
+    if (this.editingCallout === node) return;
     if (node.callout === undefined && this.isFileRoot(node)) return this.fileRootNotice();
     if (this.editing) this.commitEdit();
+    this.commitActiveInPlace();
     const isNew = node.callout === undefined;
     const before = node.callout ?? "";
+    const initial = resolveInitialEditCaret({
+      mode: this.editCaret(),
+      point: !isNew && before ? point : undefined,
+    });
+    const existingEl = this.calloutEls.get(node.id)?.querySelector<HTMLElement>(".mm-callout-text");
+    const beforeOrigin = initial.kind === "point" && existingEl ? measureTextOrigin(existingEl) : null;
     if (isNew) node.callout = "";
     this.editingCallout = node;
     this.select(node);
@@ -7833,11 +7864,11 @@ export class MindMapCanvas {
     this.ensureVisible(node);
     delete box.dataset.raw;
     box.classList.add("is-editing");
-    this.calloutEditor = this.editInPlace(el, {
+    const ed = this.editInPlace(el, {
       text: before,
       format: true,
-      // 改已有的：光标放末尾，接着写
-      selectAll: false,
+      initialCaret: initial,
+      beforeOrigin,
       multiline: true,
       placeholder: t("canvas.calloutPlaceholder"),
       // 文字变了气泡尺寸跟着变，周围的节点要重新让位
@@ -7858,6 +7889,14 @@ export class MindMapCanvas {
         this.refocus();
       },
     });
+    this.calloutEditor = ed;
+    // 初始全选时选区在创建编辑框时就给好了，不会触发 onSelect，格式栏要自己叫一次
+    if (!isNew && before) {
+      const win = this.el.ownerDocument.defaultView ?? window;
+      win.requestAnimationFrame(() => {
+        if (this.editingCallout === node && this.calloutEditor === ed) this.updateFormatBar();
+      });
+    }
   }
 
   /** 大括号：right / tree 尖朝右，left 尖朝左，down 横着、尖朝下，up（组织结构图向上）横着、尖朝上 */
@@ -8351,6 +8390,9 @@ export class MindMapCanvas {
   editSummary(start: MindNode, isNew = false, cross = false): void {
     const g = () => (cross ? start.xsummary : start.summary);
     if (!this.opts.editable || !g()) return;
+    if (cross ? this.editingX === start : this.editingSummary === start) return;
+    if (this.editing) this.commitEdit();
+    this.commitActiveInPlace();
     const before = g()!.text;
     const label = (cross ? this.xsumLabels : this.summaryLabels).get(start.id);
     const el = label?.querySelector<HTMLElement>(".mm-summary-text");
@@ -8401,6 +8443,14 @@ export class MindMapCanvas {
       },
     });
     this.summaryEditing = { ed, g };
+    if (!isNew) {
+      const win = this.el.ownerDocument.defaultView ?? window;
+      win.requestAnimationFrame(() => {
+        if ((cross ? this.editingX === start : this.editingSummary === start) && this.summaryEditing?.ed === ed) {
+          this.updateFormatBar();
+        }
+      });
+    }
   }
 
   /** 拖概要文字框外侧的竖条改宽度；朝外拖变宽。组织结构图里文字居中，两边一起长，所以按两倍算 */
@@ -8437,6 +8487,9 @@ export class MindMapCanvas {
   /** 原地编辑外框标题；没有标题时先给个默认字样并全选，清空即去掉标题 */
   editBoxTitle(start: MindNode): void {
     if (!this.opts.editable || !this.hasBox(start)) return;
+    if (this.editingBox === start) return;
+    if (this.editing) this.commitEdit();
+    this.commitActiveInPlace();
     const before = this.boxTitleOf(start);
     if (!before) {
       this.setBoxTitle(start, t("canvas.boxTitleDefault"));
@@ -8473,7 +8526,9 @@ export class MindMapCanvas {
     host: HTMLElement,
     opts: {
       text: string;
-      selectAll: boolean;
+      selectAll?: boolean;
+      initialCaret?: InitialEditCaret;
+      beforeOrigin?: { left: number; top: number } | null;
       multiline: boolean;
       placeholder?: string;
       onChange?: () => void;
@@ -8487,13 +8542,18 @@ export class MindMapCanvas {
     const finish = (commit: boolean, esc = false) => {
       if (finished) return;
       finished = true;
+      if (this.activeInPlaceEditor === editor) this.activeInPlaceEditor = null;
       const text = editor.savedText;
       editor.destroy();
       opts.done(commit, text, esc);
     };
+    const initial: InitialEditCaret = opts.initialCaret ?? { kind: opts.selectAll ? "select" : "end" };
+    // 按点击位置落光标时先按全选挂载编辑框：Markdown / HTML 标记在全选整段时同样隐藏，排版与显示态一致
+    const mountCaret = initial.kind === "point" ? "select" : initial.kind;
     const editor = new InlineEditor(host, {
       text: opts.text,
-      selectAll: opts.selectAll,
+      selectAll: mountCaret === "select",
+      initialCaret: mountCaret,
       multiline: opts.multiline,
       placeholder: opts.placeholder,
       linkTitle: this.linkTitle,
@@ -8537,6 +8597,11 @@ export class MindMapCanvas {
       onSelect: opts.format ? () => this.updateFormatBar() : undefined,
       onBlur: (to) => this.commitOnBlur(to, () => finish(true)),
     });
+    if (initial.kind === "point") {
+      const target = adjustClickPoint(initial.point, opts.beforeOrigin ?? null, measureTextOrigin(editor.view.contentDOM));
+      editor.selectAt(target.x, target.y);
+    }
+    this.activeInPlaceEditor = editor;
     this.inPlaceCommit.set(editor, () => finish(true));
     return editor;
   }
@@ -17218,7 +17283,7 @@ export class MindMapCanvas {
     const bar = this.formatBar;
     const host = this.el.getBoundingClientRect();
     // 竖直方向避开整个节点（选区在第一行时，紧贴选区放会压住节点边框）
-    const nodeRect = (ed.host.closest(".gg-mm-node") ?? ed.host).getBoundingClientRect();
+    const nodeRect = (ed.host.closest(".gg-mm-node, .mm-callout, .mm-summary") ?? ed.host).getBoundingClientRect();
     const w = bar.offsetWidth;
     const h = bar.offsetHeight;
     const left = Math.max(4, Math.min(host.width - w - 4, rect.left + rect.width / 2 - host.left - w / 2));

@@ -57,3 +57,27 @@ test("adjustClickPoint：按前后起点偏移修正，缺失或非有限值保�
   assert.deepEqual(adjustClickPoint(pt, { left: Number.NaN, top: 20 }, { left: 65, top: 15 }), pt);
   assert.deepEqual(adjustClickPoint(pt, { left: 50, top: 20 }, { left: Number.POSITIVE_INFINITY, top: 15 }), pt);
 });
+
+test("resolveInitialEditCaret：标注和关联线文字入口约定（已有内容传坐标、无坐标入口与空内容退回）", () => {
+  const pt = { x: 150, y: 72 };
+  // 已有非空标注 / 关联线文字：双击传坐标，四种模式生效
+  for (const [mode, hasPoint, want] of [
+    ["select", true, { kind: "select" }],
+    ["select", false, { kind: "select" }],
+    ["end", true, { kind: "end" }],
+    ["end", false, { kind: "end" }],
+    ["start", true, { kind: "start" }],
+    ["start", false, { kind: "start" }],
+    ["click", true, { kind: "point", point: pt }],
+    ["click", false, { kind: "end" }],
+  ] as const) {
+    const before = "已有内容";
+    assert.deepEqual(resolveInitialEditCaret({ mode, point: before && hasPoint ? pt : undefined }), want, `${mode}/${hasPoint}`);
+  }
+  // 新建或空标注 / 空关联线文字：不传坐标（click 模式退回末尾）
+  for (const mode of ["select", "end", "start", "click"] as const) {
+    const before = "";
+    const got = resolveInitialEditCaret({ mode, point: before ? pt : undefined });
+    assert.deepEqual(got, { kind: mode === "click" ? "end" : mode }, `empty/${mode}`);
+  }
+});

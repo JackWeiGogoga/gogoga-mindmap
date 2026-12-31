@@ -136,7 +136,7 @@ export function markerText(s: string): string {
 export function summaryToMarker(s: string): string {
   const lines = s
     .replace(/<(span|mark) style="([^"<>]*)">/g, "<$1 style='$2'>")
-    .replace(/<font\s+(color|style)="([^"<>]*)">/g, "<font $1='$2'>")
+    .replace(/<font\s+(color|style)\s*=\s*"([^"<>]*)">/g, "<font $1='$2'>")
     .split(/\r?\n/)
     .map((l) => l.trim());
   while (lines.length && !lines[lines.length - 1]) lines.pop();
@@ -144,12 +144,16 @@ export function summaryToMarker(s: string): string {
   return markerText(lines.join("<br>"));
 }
 
+/** 标记里的颜色 / 样式 HTML 标签属性还原为双引号（保留 <br>，供行内渲染与导出解析使用） */
+export function unquoteMarkerHtml(s: string): string {
+  return s
+    .replace(/<(span|mark) style='([^'<>]*)'>/g, '<$1 style="$2">')
+    .replace(/<font\s+(color|style)\s*=\s*'([^'<>]*)'>/g, '<font $1="$2">');
+}
+
 /** 标记里的概要文字 → 编辑框里的样子：<br> 换回换行，颜色属性换回双引号，格式栏才认得出已经上的颜色 */
 export function summaryFromMarker(s: string): string {
-  return s
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<(span|mark) style='([^'<>]*)'>/g, '<$1 style="$2">')
-    .replace(/<font\s+(color|style)='([^'<>]*)'>/g, '<font $1="$2">');
+  return unquoteMarkerHtml(s.replace(/<br\s*\/?>/gi, "\n"));
 }
 
 /** 从标签末尾摘出我们认识的 %% 标记；不认识的注释原样留在文本里 */
@@ -161,7 +165,7 @@ export function calloutToMarker(s: string): string {
   return s
     // 文字颜色 <span style="…">、荧光笔 <mark style="…">：属性改用单引号，不然双引号会截断标记（标注也能上颜色，群里反馈）
     .replace(/<(span|mark) style="([^"<>]*)">/g, "<$1 style='$2'>")
-    .replace(/<font\s+(color|style)="([^"<>]*)">/g, "<font $1='$2'>")
+    .replace(/<font\s+(color|style)\s*=\s*"([^"<>]*)">/g, "<font $1='$2'>")
     .replace(/"/g, () => {
       open = !open;
       return open ? "\u201c" : "\u201d";
@@ -176,11 +180,7 @@ export function calloutToMarker(s: string): string {
 
 /** 标记里的标注文字 → 内存里的（<br> 还原成换行） */
 export function calloutFromMarker(s: string): string {
-  return s
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<(span|mark) style='([^'<>]*)'>/g, '<$1 style="$2">')
-    .replace(/<font\s+(color|style)='([^'<>]*)'>/g, '<font $1="$2">')
-    .trim();
+  return unquoteMarkerHtml(s.replace(/<br\s*\/?>/gi, "\n")).trim();
 }
 
 export function splitMarker(text: string): { text: string; marker: Marker } {

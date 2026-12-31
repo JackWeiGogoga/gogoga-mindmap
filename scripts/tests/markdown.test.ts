@@ -982,3 +982,53 @@ test("概要与标注里的 font 颜色 / style 标签：属性引号往返保�
   assert.equal(cm, "<font color=' #125db3 '>文字</font>和<font style='font-weight: bold; color: #ef1234;'>红字</font>");
   assert.equal(calloutFromMarker(cm), raw);
 });
+
+test("unquoteMarkerHtml：还原单引号属性并保留 <br>，供 TOKEN_RE 与跨行着色渲染使用", async () => {
+  const { unquoteMarkerHtml, summaryToMarker, summaryFromMarker } = await import("../../src/markdown");
+  const { TOKEN_RE } = await import("../../src/tokens");
+  const { carryAcrossBreaks } = await import("../../src/inline");
+  const scanTokens = (s: string): [number, string][] => {
+    const re = new RegExp(TOKEN_RE.source, TOKEN_RE.flags);
+    const out: [number, string][] = [];
+    for (let m = re.exec(s); m; m = re.exec(s)) {
+      const g = m.findIndex((v, i) => i > 0 && v !== undefined);
+      out.push([g, m[0]]);
+    }
+    return out;
+  };
+
+  const markerCases = [
+    ["<span style='color: #2f80ed'>text</span>", '<span style="color: #2f80ed">text</span>', 21],
+    ["<span style='color: #2f80ed '>text</span>", '<span style="color: #2f80ed ">text</span>', 21],
+    ["<mark style='background: #ffd43b'>高亮</mark>", '<mark style="background: #ffd43b">高亮</mark>', 23],
+    ["<span style='color: #e03e3e; font-weight: bold'>粗红</span>", '<span style="color: #e03e3e; font-weight: bold">粗红</span>', 27],
+    ["<font color=' #125db3 '>字</font>", '<font color=" #125db3 ">字</font>', 33],
+    ["<font style = 'color: #ef1234'>红</font>", '<font style="color: #ef1234">红</font>', 35],
+  ] as const;
+  for (const [src, want, group] of markerCases) {
+    const unq = unquoteMarkerHtml(src);
+    assert.equal(unq, want);
+    const toks = scanTokens(unq);
+    assert.deepEqual(toks, [[group, want]], src);
+    assert.ok(!toks.some(([g]) => g === 17), `不应把色值识别为标签: ${src}`);
+  }
+
+  // 保留 <br> / <BR/>，而 summaryFromMarker 会把换行符还原成 \n
+  const multi = "<span style='color: #2f80ed'>第一行<br>第二行</span><BR/>第三行";
+  assert.equal(unquoteMarkerHtml(multi), '<span style="color: #2f80ed">第一行<br>第二行</span><BR/>第三行');
+  assert.equal(summaryFromMarker(multi), '<span style="color: #2f80ed">第一行\n第二行</span>\n第三行');
+
+  // 经 summaryToMarker → unquoteMarkerHtml 后按 <br> 切分并跨行补齐颜色标签
+  const round = unquoteMarkerHtml(summaryToMarker('<span style="color: #2f80ed">第一行\n第二行</span>'));
+  const segs = carryAcrossBreaks(round.split(/<br\s*\/?>/i));
+  assert.deepEqual(segs, [
+    '<span style="color: #2f80ed">第一行</span>',
+    '<span style="color: #2f80ed">第二行</span>',
+  ]);
+  for (const seg of segs) assert.equal(scanTokens(seg)[0]?.[0], 21, seg);
+
+  // font 属性等号两侧带空格也能对称转换为单引号再还原
+  const spacedFont = '<font color = " #125db3 ">字</font>';
+  assert.equal(summaryToMarker(spacedFont), "<font color=' #125db3 '>字</font>");
+  assert.equal(unquoteMarkerHtml(summaryToMarker(spacedFont)), '<font color=" #125db3 ">字</font>');
+});

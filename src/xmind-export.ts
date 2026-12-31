@@ -8,7 +8,7 @@ import { highlightColor } from "./format";
 import { IMAGE_MIN_WIDTH, isPdfCrop, mayBeMap, mediaKind, plainText, splitMarkers } from "./inline";
 import { floatDefault, type Structure } from "./layout";
 import { panelRoles } from "./layout-panels";
-import { NO_FILL, unescapeNote } from "./markdown";
+import { NO_FILL, unescapeNote, unquoteMarkerHtml } from "./markdown";
 import { type Boundary, boxGroups, type BranchLayout, type RelHolder, isFloatTopic, MindDoc, MindNode, numberLabel, ownLayout, summaryGroups } from "./model";
 import { TOKEN_RE } from "./tokens";
 
@@ -429,7 +429,7 @@ export async function docToXmind(doc: MindDoc, opts: XmindExportOptions): Promis
     const summaryTopics: Json[] = [];
     for (const [start, range] of ranges(summaryGroups(attached))) {
       const s = start.summary!;
-      const st = s.topic ? await build(s.topic) : plainTopic(s.text);
+      const st = s.topic ? await build(s.topic) : plainTopic(unquoteMarkerHtml(s.text));
       if (!s.topic) summaryIds.set(s, st.id as string);
       summaryTopics.push(st);
       summaries.push({ id: newXmindId(), class: "summary", range, topicId: st.id });
@@ -496,7 +496,7 @@ export async function docToXmind(doc: MindDoc, opts: XmindExportOptions): Promis
         class: "relationship",
         end1Id: id,
         end2Id: to,
-        title: breaks(flatten(r.label, newFlat(), true)),
+        title: breaks(flatten(unquoteMarkerHtml(r.label), newFlat(), true)),
         ...(line ? { style: { id: newXmindId(), properties: { "line-color": line } } } : {}),
       });
     }

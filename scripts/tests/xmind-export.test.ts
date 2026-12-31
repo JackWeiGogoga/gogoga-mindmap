@@ -169,3 +169,15 @@ test("font 颜色与 style 标签导出成 XMind 纯文字，不露源码", asyn
   const { kids } = await run('# 根\n\n- 前<font color=" #125db3 ">文字</font>和<font style="color: #ef1234">红字</font>后\n');
   assert.equal(kids[0].title, "前文字和红字后");
 });
+
+test("带单引号颜色 / 高亮的概要与关联线文字导出成 XMind 纯文字，不露源码", async () => {
+  const { root, sheet } = await run(
+    [
+      "# 根", "",
+      `- 甲 %%summary=1 "<span style='color: #e03e3e'>红结论</span>" rel=r1 "<span style='color: #2f80ed'>蓝关系</span>"%%`,
+      `- 乙 %%id=r1 summary=1 "<mark style='background: #ffd43b'>黄结论</mark>"%%`,
+    ].join("\n"),
+  );
+  assert.deepEqual(root.children!.summary!.map((s) => s.title), ["红结论", "黄结论"]);
+  assert.deepEqual(sheet.relationships!.map((r) => r.title), ["蓝关系"]);
+});

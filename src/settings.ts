@@ -765,7 +765,7 @@ export class MindMapSettingTab extends PluginSettingTab {
             start: t("settings.editCaret.start"),
             click: t("settings.editCaret.click"),
           },
-          ["cursor", "caret", "start", "home", "click", "光标", "开头", "末尾", "点击", "大纲"],
+          ["cursor", "caret", "start", "home", "click", "callout", "relationship", "光标", "开头", "末尾", "点击", "大纲", "标注", "关联线"],
         ),
         dropdown("mobileEnter", t("settings.mobileEnter.name"), t("settings.mobileEnter.desc"), { newline: t("settings.mobileEnter.newline"), commit: t("settings.mobileEnter.commit") }, ["enter", "return", "回车", "换行", "发送", "手机", "phone", "mobile"]),
         toggle("autoPair", t("settings.autoPair.name"), t("settings.autoPair.desc"), ["pair", "bracket", "quote", "配对", "括号", "引号", "书名号", "Easy Typing"]),
