@@ -26,6 +26,7 @@ import {
   ownLayout,
   removeNode,
   topicsOf,
+  walkAll,
 } from "./model";
 import { BACKGROUND_KEY } from "./theme";
 
@@ -162,21 +163,26 @@ export function buildExtractedFrontmatter(opts: {
 
 /** 清理子树里指向外部或已不存在目标的关联线、跨级概要，以及不再被引用的孤立 id= */
 export function pruneSubtreeLinks(root: MindNode): void {
-  const anchors = new Set<string>();
+  // 两阶段清理（与 src/model.ts 的 pruneRels 一致）：
+  // 1) 先清掉挂在新根上或目标节点已不在子树内的跨分支概要，再收集存活端点 anchor，防止指向已失效 _xsumN 的外链漏删；
+  // 2) 过滤悬空 / 自指关联线，清理无引用的孤立 id=（有出线的非节点端点保留 id= 以区分归属）。
   const nonRootNodeAnchors = new Set<string>();
-  eachRelEnd(root, (h, end) => {
-    if (!h.anchor) return;
-    anchors.add(h.anchor);
-    if (end.kind === "node" && end.node !== root) nonRootNodeAnchors.add(h.anchor);
+  walkAll(root, (n) => {
+    if (n !== root && n.anchor) nonRootNodeAnchors.add(n.anchor);
+  });
+  walkAll(root, (n) => {
+    if (n === root) n.xsummary = undefined;
+    else if (n.xsummary && !nonRootNodeAnchors.has(n.xsummary.to)) n.xsummary = undefined;
+  });
+
+  const anchors = new Set<string>();
+  eachRelEnd(root, (h) => {
+    if (h.anchor) anchors.add(h.anchor);
   });
 
   const targets = new Set<string>();
   eachRelEnd(root, (h, end) => {
-    if (end.kind === "node") {
-      if (end.node === root) end.node.xsummary = undefined;
-      else if (end.node.xsummary && !nonRootNodeAnchors.has(end.node.xsummary.to)) end.node.xsummary = undefined;
-      if (end.node.xsummary) targets.add(end.node.xsummary.to);
-    }
+    if (end.kind === "node" && end.node.xsummary) targets.add(end.node.xsummary.to);
     if (h.rels) {
       h.rels = h.rels.filter((r) => anchors.has(r.to) && r.to !== h.anchor);
       if (!h.rels.length) h.rels = undefined;

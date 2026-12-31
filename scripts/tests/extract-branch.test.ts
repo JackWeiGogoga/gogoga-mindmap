@@ -524,3 +524,147 @@ test("原节点三选一与跨兄弟外框/概要范围维护（replace / delete
   assert.deepEqual(soloTopicDoc.root.children.map((n: MindNode) => n.text), ["独立归纳", "B"]);
   assert.equal(soloTopicDoc.root.children[0].topicOf, undefined);
 });
+
+test("两阶段清理：拆出子树与原图正确处理 summary / xsummary 关联线（无漏删 _xsumN 外链）", () => {
+  const src = [
+    "---",
+    "mindmap: true",
+    "---",
+    "",
+    "# 总图",
+    "",
+    '- 分支A %%id=rootIn rel=_sumIn rel=_xsumIn summary "根概要" id=_sumRoot summary-to=ext2 "根跨" id=_xsumRoot%%',
+    '\t- A1 %%summary=2 "内概要" id=_sumIn rel=in2 rel=ext1 summary-to=in2 "内跨" id=_xsumIn rel=rootIn rel=ext1%%',
+    "\t- A2 %%id=in2 rel=_sumIn rel=_xsumIn rel=_sumRoot rel=_xsumRoot rel=_xsumDead%%",
+    '\t- A3 %%summary-to=ext2 "跨出" id=_xsumDead rel=in2%%',
+    '\t- A4 %%summary "仅连外部" id=_sumExtOnly rel=ext1%%',
+    '- 分支B %%id=ext1 rel=_sumIn rel=_xsumIn rel=_sumExtOnly%%',
+    "- 分支C %%id=ext2%%",
+    "",
+  ].join("\n");
+
+  const doc = parse(src);
+  const extracted = buildExtractedDoc({
+    node: doc.root.children[0],
+    sourceFrontmatter: doc.frontmatter,
+    fileName: "分支A",
+    listIcon: "",
+    newMapFormat: "heading",
+  });
+  const r = extracted.root;
+  const [a1, a2, a3, a4] = r.children;
+  assert.equal(r.summary, undefined);
+  assert.equal(r.xsummary, undefined);
+  assert.deepEqual(r.rels?.map((x) => x.to), ["_sumIn", "_xsumIn"]);
+  assert.equal(a1.summary?.anchor, "_sumIn");
+  assert.deepEqual(a1.summary?.rels?.map((x) => x.to), ["in2"]);
+  assert.equal(a1.xsummary?.anchor, "_xsumIn");
+  assert.deepEqual(a1.xsummary?.rels?.map((x) => x.to), ["rootIn"]);
+  assert.deepEqual(a2.rels?.map((x) => x.to), ["_sumIn", "_xsumIn"]);
+  assert.equal(a3.xsummary, undefined, "指向外部的跨分支概要应先清理");
+  assert.equal(a4.summary?.anchor, undefined, "仅连外部的概要锚点应清理");
+  assert.equal(a4.summary?.rels, undefined);
+
+  // 所有存活 rel.to 均存在对应锚点，且往返序列化无损
+  const extAnchors = new Set<string>();
+  const extRels: string[] = [];
+  eachRelEnd(r, (h) => {
+    if (h.anchor) extAnchors.add(h.anchor);
+    for (const rel of h.rels ?? []) extRels.push(rel.to);
+  });
+  for (const to of extRels) assert.ok(extAnchors.has(to), `新图存在悬空 rel=${to}`);
+  const md = serializeMarkdown(extracted);
+  assert.equal(serializeMarkdown(parse(md, "分支A")), md);
+
+  // 列表写法下根节点带连向内部概要的 rel= 时保持 H1，避免丢线
+  const listMd = buildExtractedMarkdown({
+    node: doc.root.children[0],
+    sourceFrontmatter: doc.frontmatter,
+    fileName: "分支A",
+    listIcon: "",
+    newMapFormat: "list",
+  });
+  const listBack = parse(listMd, "分支A");
+  assert.equal(listBack.rootFromHeading, true);
+  assert.deepEqual(listBack.root.rels?.map((x) => x.to), ["_sumIn", "_xsumIn"]);
+});
+
+test("原图 replace / delete：summary 交接收缩与指向失效 _xsumN 的外链清理", () => {
+  // replace（不经 retargetCrosses）：B 的跨分支概要指向分支A子树里的 childIn，C 连着 B 的 _xsum1
+  const repSrc = [
+    "# 总图",
+    "",
+    '- 分支A %%summary "根概" id=_sumKeep rel=ext1 rel=childIn%%',
+    "\t- 子节点 %%id=childIn%%",
+    '- B %%summary-to=childIn "跨到子" id=_xsum1%%',
+    "- C %%rel=_xsum1%%",
+    "- D %%id=ext1%%",
+    "",
+  ].join("\n");
+  const repDoc = parse(repSrc);
+  applyOriginalAfterExtract(repDoc, repDoc.root.children[0], "replace", "[[分支A]]");
+  const [repA, repB, repC, repD] = repDoc.root.children;
+  assert.equal(repB.xsummary, undefined, "失效的跨分支概要应被清理");
+  assert.equal(repC.rels, undefined, "指向失效 _xsum1 的外链必须同步清理");
+  assert.equal(repA.summary?.anchor, "_sumKeep");
+  assert.deepEqual(repA.summary?.rels?.map((x) => x.to), ["ext1"]);
+  assert.equal(repD.anchor, "ext1");
+  const repAnchors = new Set<string>();
+  eachRelEnd(repDoc.root, (h) => {
+    if (h.anchor) repAnchors.add(h.anchor);
+  });
+  assert.equal(repAnchors.has("_xsum1"), false);
+  eachRelEnd(repDoc.root, (h) => {
+    for (const rel of h.rels ?? []) assert.ok(repAnchors.has(rel.to), `原图(replace)存在悬空 rel=${rel.to}`);
+  });
+
+  // delete：多兄弟普通概要起始节点被删，连同 _sum1 与 rels 顺延交给下一兄弟
+  const handSrc = [
+    "# 总图",
+    "",
+    '- 甲 %%summary=2 "组" id=_sum1 rel=ext1%%',
+    "- 乙",
+    "- 丙 %%id=ext1 rel=_sum1%%",
+    "",
+  ].join("\n");
+  const handDoc = parse(handSrc);
+  applyOriginalAfterExtract(handDoc, handDoc.root.children[0], "delete", "[[甲]]");
+  const [hFirst, hExt] = handDoc.root.children;
+  assert.equal(hFirst.text, "乙");
+  assert.equal(hFirst.summary?.span, 1);
+  assert.equal(hFirst.summary?.anchor, "_sum1");
+  assert.deepEqual(hFirst.summary?.rels?.map((x) => x.to), ["ext1"]);
+  assert.deepEqual(hExt.rels?.map((x) => x.to), ["_sum1"]);
+
+  // delete：单兄弟带线普通概要被删，连带清理对方 rel=_sum1 与孤立 id=ext1
+  const soloSrc = [
+    "# 总图",
+    "",
+    '- 甲 %%summary "单" id=_sum1 rel=ext1%%',
+    "- 乙 %%id=ext1 rel=_sum1%%",
+    "",
+  ].join("\n");
+  const soloDoc = parse(soloSrc);
+  applyOriginalAfterExtract(soloDoc, soloDoc.root.children[0], "delete", "[[甲]]");
+  assert.equal(soloDoc.root.children.length, 1);
+  assert.equal(soloDoc.root.children[0].rels, undefined);
+  assert.equal(soloDoc.root.children[0].anchor, undefined);
+
+  // delete：被前一个兄弟带线 summary=3 罩住的中间节点被删，收缩为 2 且保留 _sum1 与 rels
+  const shrinkSrc = [
+    "# 总图",
+    "",
+    '- 一 %%summary=3 "组" id=_sum1 rel=ext1%%',
+    "- 二",
+    "- 三",
+    "- 四 %%id=ext1 rel=_sum1%%",
+    "",
+  ].join("\n");
+  const shrinkDoc = parse(shrinkSrc);
+  applyOriginalAfterExtract(shrinkDoc, shrinkDoc.root.children[1], "delete", "[[二]]");
+  assert.deepEqual(shrinkDoc.root.children.map((n) => n.text), ["一", "三", "四"]);
+  assert.equal(shrinkDoc.root.children[0].summary?.span, 2);
+  assert.equal(shrinkDoc.root.children[0].summary?.anchor, "_sum1");
+  assert.deepEqual(shrinkDoc.root.children[0].summary?.rels?.map((x) => x.to), ["ext1"]);
+  assert.deepEqual(shrinkDoc.root.children[2].rels?.map((x) => x.to), ["_sum1"]);
+});
