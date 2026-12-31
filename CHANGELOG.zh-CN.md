@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.62.0] - 2026-12-31
+
 ### 改进
 - **「进入编辑节点时」设置现已适用于标注和关联线文字**：在「设置 → 编辑与操作」或快捷设置中切换全选、末尾、开头或点击位置后，双击编辑标注和关联线文字会按相同规则放置选区或光标（通过键盘、菜单或线本体双击等无坐标入口进入时，点击位置模式退回末尾），并同步更新设置说明（#117）。
 
@@ -2204,7 +2206,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.61.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.62.0...HEAD
+[1.62.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.61.0...1.62.0
 [1.61.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.60.0...1.61.0
 [1.60.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.59.0...1.60.0
 [1.59.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.58.0...1.59.0

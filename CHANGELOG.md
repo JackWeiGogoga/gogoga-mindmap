@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.62.0] - 2026-12-31
+
 ### Improved
 - **Apply "When editing a node" to callouts and relationship labels**: The setting (also available in Quick settings) now governs initial selection and caret placement when double-clicking callouts and relationship labels — select all, end, start, or clicked position (falling back to the end when entered without click coordinates, such as via keyboard, menu, or relationship line double-click), with updated setting descriptions (#117).
 
@@ -2204,7 +2206,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.61.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.62.0...HEAD
+[1.62.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.61.0...1.62.0
 [1.61.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.60.0...1.61.0
 [1.60.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.59.0...1.60.0
 [1.59.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.58.0...1.59.0
