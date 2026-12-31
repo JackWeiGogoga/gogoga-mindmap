@@ -553,6 +553,64 @@ export function shrinkGroupsAround(node: MindNode): void {
   });
 }
 
+/** 从第 first 个起连着 span 个可见兄弟，中间夹着隐藏的兄弟时，笔记里要写的跨度（见 HiddenSpan）；没夹着就不用记 */
+function rawSpan(parent: MindNode, first: number, span: number): HiddenSpan | undefined {
+  const all = allChildren(parent);
+  const n = all.indexOf(parent.children[first + span - 1]) - all.indexOf(parent.children[first]) + 1;
+  return n === span ? undefined : { span: n, visible: span };
+}
+
+/**
+ * 删除、移动 movers 的前后：外框 / 概要认的是框住的那几个节点，不是个数。只按个数算的话，走掉一个，
+ * 范围就顺延到后面的兄弟身上；起始节点走掉，框也跟着跑到别处。
+ * - 留下的还归原来的框（起始节点走了就交给留下的第一个），走掉的不再算；插到框中间的一起框进去
+ * - 在同一排里换了位置、还和框里别的挨着的，照旧算框里的；上 / 下侧的分支和别的分支不算挨着
+ * - 整组一起走的不管：框本来就跟着起始节点走
+ * to：移动的目的地（它那一排的框也要按插入以后的重算）
+ */
+export function keepGroups<T>(movers: readonly MindNode[], to: MindNode | null, run: () => T): T {
+  const moving = new Set(movers);
+  const parents = new Set<MindNode>();
+  for (const m of movers) if (m.parent && !isSummaryTopic(m)) parents.add(m.parent);
+  if (to) parents.add(to);
+  type Saved = { parent: MindNode; members: MindNode[] } & ({ kind: "box"; data: Boundary } | { kind: "summary"; data: Summary });
+  const saved: Saved[] = [];
+  for (const parent of parents) {
+    for (const start of parent.children) {
+      for (const kind of ["box", "summary"] as const) {
+        if (!start[kind]) continue;
+        const [from, end] = groupRange(start, kind);
+        const members = parent.children.slice(from, end + 1);
+        if (members.length === 1 || members.every((m) => moving.has(m))) continue;
+        if (kind === "box") saved.push({ parent, members, kind, data: start.box! });
+        else saved.push({ parent, members, kind, data: start.summary! });
+      }
+    }
+  }
+  for (const g of saved) g.members[0][g.kind] = undefined;
+  const result = run();
+  const branch = (n: MindNode) => (n.side === "up" || n.side === "down" ? n.side : "");
+  for (const g of saved) {
+    const sibs = g.parent.children;
+    const stay = g.members.filter((m) => !moving.has(m) && m.parent === g.parent);
+    const near = g.members.filter((m) => m.parent === g.parent && !m.float && branch(m) === branch(stay[0]));
+    const at = (list: MindNode[]) => list.map((m) => sibs.indexOf(m)).sort((a, b) => a - b);
+    let idx = at(near);
+    if (idx[idx.length - 1] - idx[0] + 1 !== idx.length) idx = at(stay);
+    const first = idx[0];
+    const start = sibs[first];
+    const span = idx[idx.length - 1] - first + 1;
+    if (start[g.kind]) continue;
+    const range = { span, raw: rawSpan(g.parent, first, span) };
+    if (g.kind === "box") start.box = { ...g.data, ...range };
+    else {
+      start.summary = { ...g.data, ...range };
+      if (g.data.topic) g.data.topic.topicOf = start;
+    }
+  }
+  return result;
+}
+
 /** 外框 / 概要从起始节点算起括住的兄弟下标 [from, to]（含两端） */
 export function groupRange(start: MindNode, kind: GroupKind): [number, number] {
   const sibs = start.parent?.children ?? [start];
@@ -940,7 +998,17 @@ export function addSibling(node: MindNode, text = "", after = true): MindNode | 
   if (!parent || isSummaryTopic(node)) return null;
   const idx = parent.children.indexOf(node);
   const sibling = createNode({ parent, text, kind: node.kind, level: node.level, bullet: node.bullet });
-  parent.children.splice(after ? idx + 1 : idx, 0, sibling);
+  const at = after ? idx + 1 : idx;
+  parent.children.splice(at, 0, sibling);
+  // 插在外框 / 概要中间：一起框进去，不把最后那个挤出来
+  parent.children.forEach((s, i) => {
+    if (i >= at) return;
+    for (const g of [s.box, s.summary]) {
+      if (!g || i + g.span <= at) continue;
+      g.span += 1;
+      g.raw = rawSpan(parent, i, g.span);
+    }
+  });
   return sibling;
 }
 
@@ -1218,7 +1286,8 @@ export function attachSubtree(node: MindNode, parent: MindNode, style: DocStyle,
   if (!parent.numbered && orderedBullet(node.bullet)) node.bullet = "";
   const fix = (n: MindNode) => {
     const k = kindBelow(n, style);
-    for (const c of n.children) {
+    // 剪切过来的隐藏节点也在里面（挂在 hiddenFirst / hiddenAfter 上）
+    for (const c of allChildren(n)) {
       c.parent = n;
       c.kind = k.kind;
       c.level = k.level;

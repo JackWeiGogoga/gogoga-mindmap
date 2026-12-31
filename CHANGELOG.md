@@ -9,6 +9,18 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ### Fixed
 - **Fix inline color rendering and first-edit format bar on relationship labels, summaries, and cross-branch summaries**: Resolve single-quoted color/highlight/font tags showing as raw HTML (with hex values rendered as tag pills), the format bar missing on the first double-click of a relationship label or summary, double-clicking a word inside an active in-place editor resetting unsaved text, and XMind export leaving raw HTML in summary/relationship titles (#117).
+- **Fix misplaced notes and block IDs when linking to a block in the same note**: Picking a paragraph or list item after typing `[[#^` in a new, uncommitted node no longer shifts or duplicates other nodes' notes, and the block ID is written to the block you picked.
+- **Fix boundary and summary ranges after moving or deleting nodes**: Moving a node out, deleting it, or switching its side no longer makes the range slide over unrelated siblings; when the first member leaves, the range stays with the remaining members; nodes inserted in the middle are included.
+- **Fix content lost on cut and paste**: Hidden nodes, block IDs, and paragraphs after a list now move along with the branch.
+- **Fix text lost while renaming in the outline**: Text being typed in the outline panel is kept when the note changes elsewhere or is auto-saved.
+- **Fix `Cmd/Ctrl+K` changing the node title while editing a note**: It now turns the selected note text into a link.
+- **Fix edits in mind map code blocks not being saved**: A mind map code block placed after a list item containing a code block now saves normally.
+- **Improve Extract branch to new mind map**: When the new map is in another folder, images, links, and links to headings left in the original note still resolve; with "Only headings as nodes" enabled the new map no longer ends up with a single node; when the original branch is deleted, a boundary title or summary that belonged only to it is carried over; and a clear notice appears if the original note changed meanwhile and its branch was left in place.
+- **Improve pasting Mermaid flowcharts**: Support `x` and `o` arrows, named edges, and `@{ label: … }`; if a connection can't be recognized, the text is pasted as is instead of creating an incomplete map.
+- **Fix leftovers from interrupted drags**: Press Esc while dragging a boundary or summary range to restore it; dragging a note or image no longer leaves a ghost behind when the note updates.
+- **Fix several layout and display issues**: Direction of a summary topic's children in left logic charts, boundaries and summaries overlapping nodes on branches with their own structure in upward org charts, extra bends after switching a curved line to elbow, and raw tags shown when a colored summary becomes a summary topic.
+- **Fix code blocks altered when moving a note or extracting a table**: Consecutive blank lines inside code blocks in notes are kept.
+- **Fix losing the current search result**: Undoing or updating the note while search is open keeps you on the same result.
 
 ## [1.61.0] - 2026-12-31
 

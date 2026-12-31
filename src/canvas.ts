@@ -71,13 +71,16 @@ import {
   eachRelEnd,
   endHolder,
   handBoxOver,
+  keepGroups,
   handSummaryOver,
   isNodeInDoc,
   pruneRels as pruneDocRels,
   type RelEnd,
   type RelEndKind,
   type RelHolder,
+  type Boundary,
   type Summary,
+  walkAll,
   walkMap,
   isFloatTopic,
   isSummaryTopic,
@@ -159,7 +162,7 @@ import { dropEmptyColors, type InlineFormat } from "./format";
 import { dispatchTableInlineFormat } from "./table-hotkeys";
 import { applyFormat } from "./format-apply";
 import { formatLines } from "./note-lines";
-import type { LiveNoteEditor, LiveNoteEditorOptions } from "./live-note-editor";
+import { linkInLiveNote, type LiveNoteEditor, type LiveNoteEditorOptions } from "./live-note-editor";
 import { type ColorKind, type ColorMemory, createColorSplit, createPalette, paintColor, pushRecent, refreshColorSplit, THEME_HIGHLIGHT } from "./color-palette";
 import { colorName, colorNamesNow, legendEntries, type NamedColorKind } from "./color-names";
 import { colorFormat, createFormatBar, highlightFormat } from "./format-bar";
@@ -226,7 +229,7 @@ import {
   type ExtractOriginalAction,
 } from "./extract-branch";
 import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-layout";
-import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, canConvertAll, convertAllKinds, convertLevelKind, MARKER_RE, markerText, newBlockId, summaryFromMarker, summaryToMarker, NO_FILL, normalizeNote, parseClipboard, serializeCopiedNodes, subtreeToList, unescapeNote, unquoteMarkerHtml } from "./markdown";
+import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, canConvertAll, convertAllKinds, convertLevelKind, MARKER_RE, newBlockId, summaryFromMarker, summaryToMarker, NO_FILL, normalizeNote, parseClipboard, serializeCopiedNodes, subtreeToList, unescapeNote, unquoteMarkerHtml } from "./markdown";
 import { maxHeading } from "./heading-limit";
 import { anchorOf, clampPopover, linkSegment, placeByAnchor, type PopRect } from "./note-popover-drag";
 import { BLOCKING_OVERLAY_SELECTOR, NoteHoverController, type PopoverMode } from "./note-hover-core";
@@ -1343,7 +1346,7 @@ export class MindMapCanvas {
   private touchMenu: { ev: MouseEvent; node: MindNode | null; x: number; y: number } | null = null;
   /** 正在拖的节点是触屏长按拖起来的（系统长按发的 contextmenu 的 button 是 2，靠它分不出来） */
   private touchDrag = false;
-  private search: { bar: HTMLElement; input: HTMLInputElement; count: HTMLElement; results: HTMLElement; matches: Set<MindNode>; list: MindNode[]; index: number; listOpen: boolean; session: string } | null = null;
+  private search: { bar: HTMLElement; input: HTMLInputElement; count: HTMLElement; results: HTMLElement; matches: Set<MindNode>; list: MindNode[]; index: number; listOpen: boolean; session: string; query: string } | null = null;
   private jumpHistory = new JumpHistory();
   private searchSessionSeq = 0;
   private swallowSideBtn: { button: number; until: number } | null = null;
@@ -1643,6 +1646,8 @@ export class MindMapCanvas {
     this.flush();
     // 拖到一半内容换了（撤销、别处改了笔记）：手里的是旧节点，放下也存不进去
     if (this.drag) this.endDrag(false);
+    this.endCarry(false);
+    this.cancelRange?.();
     if (this.marquee) this.endMarquee();
     const paths = [...this.selected].map(pathOf);
     const primaryPath = this.primary ? pathOf(this.primary) : null;
@@ -2596,9 +2601,12 @@ export class MindMapCanvas {
    * 把进行中的编辑（标签、备注）同步到树上并通知，但不关闭编辑界面。
    * 视图自动保存前调用，保证写盘内容包含正在输入的文字。
    */
+  /** 大纲面板里正在改名：还没提交的字也要跟着保存、合并，不然别处改了这篇笔记就丢了 */
+  outlineRename: { node: MindNode; text: () => string; commit: () => void } | null = null;
+
   /** 画布上正在改文字或备注：这时外面来的内容先不要覆盖 */
   isBusy(): boolean {
-    return !!this.editing || !!this.popoverApply || [...this.tableEds.values()].some((e) => e.ed.isEditing() || !!e.fsTwin?.isEditing());
+    return !!this.editing || !!this.outlineRename || !!this.popoverApply || [...this.tableEds.values()].some((e) => e.ed.isEditing() || !!e.fsTwin?.isEditing());
   }
 
   syncPending(): boolean {
@@ -2607,6 +2615,15 @@ export class MindMapCanvas {
       const text = this.fromEdit(this.nodeEditor.savedText);
       if (text && text !== this.editing.text) {
         this.editing.text = text;
+        changed = true;
+      }
+    }
+    const rename = this.outlineRename;
+    if (rename) {
+      const text = rename.text();
+      if (text && text !== rename.node.text) {
+        rename.node.text = text;
+        this.render();
         changed = true;
       }
     }
@@ -2628,6 +2645,7 @@ export class MindMapCanvas {
   /** 结束所有进行中的编辑并落到树上；视图卸载或换文档前调用 */
   flush(): void {
     if (this.editing) this.commitEdit(false, false);
+    this.outlineRename?.commit();
     this.closePopover();
     for (const e of [...this.tableEds.values()]) {
       e.fsTwin?.flush();
@@ -2706,6 +2724,8 @@ export class MindMapCanvas {
   }
 
   destroy(): void {
+    this.endCarry(false);
+    this.cancelRange?.();
     this.noteHover.reset();
     this.closePopover();
     this.cancelRel();
@@ -5094,7 +5114,7 @@ export class MindMapCanvas {
     const dst = this.relTarget(rel);
     const shape = this.relShapeOf(rel);
     const elbowGeo = shape === "elbow" ? this.relGeoOf(src, rel) : null;
-    const elbowBent = shape === "elbow" && !!rel.c && (!elbowGeo?.elbowAxis || (elbowGeo.elbowAxis === "x" ? rel.c.x !== 0 : rel.c.y !== 0));
+    const elbowBent = shape === "elbow" && !!rel.c && (rel.c.x === 0 || rel.c.y === 0) && (!elbowGeo?.elbowAxis || (elbowGeo.elbowAxis === "x" ? rel.c.x !== 0 : rel.c.y !== 0));
     return [
       { title: t("menu.relGoSource"), icon: "locate", run: () => this.jumpToEnd(src) },
       { title: t("menu.relGoTarget"), icon: "locate-fixed", disabled: !dst, why: t("why.relTargetGone"), run: () => dst && this.jumpToEnd(dst) },
@@ -6263,6 +6283,8 @@ export class MindMapCanvas {
   }
 
   private rangeDragging: MindNode | null = null;
+  /** 正在拖外框 / 概要的范围：放弃，范围还原（Esc、系统打断、拖到一半内容换了） */
+  private cancelRange: (() => void) | null = null;
   private rangeDraggingKind: GroupKind = "box";
   /** 正在拖的东西来自备注弹窗 */
   private dragFromPopover = false;
@@ -6365,6 +6387,7 @@ export class MindMapCanvas {
     const parent = start.parent!;
     const fixedNode = sibs[fixed];
     const start0 = start;
+    const group0 = { ...start[kind]! };
     const orig = kind === "summary" && start.summary && !start.summary.topic && !start.summary.raw ? { ...start.summary } : null;
     let plainAnchor = orig?.anchor;
     let xsumAnchor: string | undefined;
@@ -6572,10 +6595,19 @@ export class MindMapCanvas {
         });
       }
     };
-    const up = (ev: PointerEvent) => {
+    const cancel = () => up({ type: "pointercancel", clientX: 0, clientY: 0 });
+    const onEsc = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      cancel();
+    };
+    const up = (ev: { type: string; clientX: number; clientY: number }) => {
       doc.removeEventListener("pointermove", move);
       doc.removeEventListener("pointerup", up);
       doc.removeEventListener("pointercancel", up);
+      doc.removeEventListener("keydown", onEsc, true);
+      this.cancelRange = null;
       if (rafId !== null) {
         win.cancelAnimationFrame(rafId);
         rafId = null;
@@ -6600,6 +6632,17 @@ export class MindMapCanvas {
         };
         changed = false;
         this.pruneRels();
+        this.render();
+      } else if (ev.type === "pointercancel" && changed && !cross) {
+        // 拖到一半被打断：范围还原，不写进笔记
+        start[kind] = undefined;
+        start = start0;
+        if (kind === "box") start.box = group0 as Boundary;
+        else {
+          start.summary = { ...(group0 as Summary), ...(plainAnchor ? { anchor: plainAnchor } : {}) };
+          if (start.summary.topic) start.summary.topic.topicOf = start;
+        }
+        changed = false;
         this.render();
       }
       const hadPreview = !!this.rangePreview;
@@ -6638,6 +6681,8 @@ export class MindMapCanvas {
     doc.addEventListener("pointermove", move);
     doc.addEventListener("pointerup", up);
     doc.addEventListener("pointercancel", up);
+    doc.addEventListener("keydown", onEsc, true);
+    this.cancelRange = cancel;
     this.syncRangeHandles();
   }
 
@@ -8073,7 +8118,7 @@ export class MindMapCanvas {
     let topic = start.summary.topic;
     if (!topic) {
       const oldSum = start.summary;
-      topic = createNode({ parent: start.parent, text: oldSum.text || t("canvas.summaryDefault") });
+      topic = createNode({ parent: start.parent, text: unquoteMarkerHtml(oldSum.text) || t("canvas.summaryDefault") });
       if (oldSum.rels?.length) topic.rels = oldSum.rels;
       if (oldSum.anchor && this.isAnchorTargeted(oldSum.anchor)) {
         const nextId = this.newRelId("r");
@@ -8108,7 +8153,7 @@ export class MindMapCanvas {
     const g = start.summary;
     const topic = g?.topic;
     if (!this.opts.editable || !g || !topic || topic.children.length || topic.note || topic.callout !== undefined) return;
-    const next: Summary = { span: g.span, raw: g.raw, text: markerText(topic.text), width: topic.width };
+    const next: Summary = { span: g.span, raw: g.raw, text: summaryToMarker(topic.text), width: topic.width };
     const targeted = !!topic.anchor && this.isAnchorTargeted(topic.anchor);
     if (topic.rels?.length || targeted) {
       const sumId = this.newRelId("_sum");
@@ -12682,6 +12727,11 @@ export class MindMapCanvas {
     return this.editing;
   }
 
+  /** 正在编辑的新节点：还没提交，笔记里没有它 */
+  getEditingNewNode(): MindNode | null {
+    return this.editingIsNew ? this.editing : null;
+  }
+
   private navigate(node: MindNode, key: string): void {
     if (!this.layout) return;
     let p = this.layout.placed.get(node.id);
@@ -13792,7 +13842,8 @@ export class MindMapCanvas {
           target.kind === "node" && (target.side === "up" || target.side === "down") && this.acceptsBranchSide(target.parent, target.side)
             ? insertIndexForSide(target.parent, target.side, kindForNewChild(target.parent, this.doc.style).kind, this.forbiddenSideBranch(target.parent))
             : target.index;
-        moveNode(node, target.parent, insertAt, this.doc.style, this.promoted);
+        const { style } = this.doc;
+        keepGroups([node], target.parent, () => moveNode(node, target.parent, insertAt, style, this.promoted));
         this.select(node);
         this.render();
         this.notify();
@@ -13822,34 +13873,37 @@ export class MindMapCanvas {
         }
       }
       if (!sameSpot) {
-        if (target.side && this.acceptsBranchSide(parent, target.side)) {
-          // 第一次在左右分布里拖主主题时，把所有主主题当前在哪边都记下来，免得别的分支被自动挤到另一边
-          // 时间轴（左右两侧）由 keepSides 管，只标需要标的；上下分支（up/down）绝不往兄弟上写 left/right
-          if ((target.side === "left" || target.side === "right") && this.isMapRoot(parent) && !this.isBothMain(parent))
-            for (const c of parent.children) {
-              const s = this.layout?.placed.get(c.id)?.side;
-              if (!c.side && !c.float && (s === "left" || s === "right")) c.side = s;
-            }
-          this.putOnSide(node, parent, target.side);
-        } else if (node.side === "up" || node.side === "down" || parent !== (this.focusRoot ?? this.doc.root) || (node.parent && this.isBothMain(node.parent))) {
-          node.side = undefined;
-        }
+        const { style } = this.doc;
+        const center = this.focusRoot ?? this.doc.root;
+        const setSide = () => {
+          if (target.side && this.acceptsBranchSide(parent, target.side)) {
+            // 第一次在左右分布里拖主主题时，把所有主主题当前在哪边都记下来，免得别的分支被自动挤到另一边
+            // 时间轴（左右两侧）由 keepSides 管，只标需要标的；上下分支（up/down）绝不往兄弟上写 left/right
+            if ((target.side === "left" || target.side === "right") && this.isMapRoot(parent) && !this.isBothMain(parent))
+              for (const c of parent.children) {
+                const s = this.layout?.placed.get(c.id)?.side;
+                if (!c.side && !c.float && (s === "left" || s === "right")) c.side = s;
+              }
+            this.putOnSide(node, parent, target.side);
+          } else if (node.side === "up" || node.side === "down" || parent !== center || (node.parent && this.isBothMain(node.parent))) {
+            node.side = undefined;
+          }
+        };
         if (sideChange && parent.children.indexOf(node) === target.index) {
+          // 位置不用动，只换了一侧：框也要重算，不然一个外框跨在两侧
+          keepGroups([node], parent, setSide);
+          fixTopics(this.doc.root);
           this.select(node);
           this.render();
           this.notify();
           return;
         }
         if (parent.folded) parent.folded = false;
-        if (node.parent !== parent) {
-          handBoxOver([node]);
-          handSummaryOver([node]);
-        }
         const insertAt =
           node.parent !== parent && target.kind === "node" && (target.side === "up" || target.side === "down") && this.acceptsBranchSide(parent, target.side)
             ? insertIndexForSide(parent, target.side, kindForNewChild(parent, this.doc.style).kind, this.forbiddenSideBranch(parent))
             : target.index;
-        if (moveNode(node, parent, insertAt, this.doc.style, this.promoted)) {
+        if (keepGroups([node], parent, () => (setSide(), moveNode(node, parent, insertAt, style, this.promoted)))) {
           this.select(node);
           this.render();
           this.notify();
@@ -13880,17 +13934,17 @@ export class MindMapCanvas {
       }
     }
     if (parent.folded) parent.folded = false;
-    const leaving = movers.filter((m) => m.parent !== parent);
-    handBoxOver(leaving);
-    handSummaryOver(leaving);
-    for (const m of movers) {
-      const at = anchor ? parent.children.indexOf(anchor) : parent.children.length;
-      // 自由主题被拖进树里就挂上了
-      if (m.float) clearFloat(m);
-      if (!moveNode(m, parent, at, this.doc.style, this.promoted)) continue;
-      if (target.side && this.acceptsBranchSide(parent, target.side)) this.putOnSide(m, parent, target.side);
-      else if (m.side === "up" || m.side === "down" || parent !== (this.focusRoot ?? this.doc.root)) m.side = undefined;
-    }
+    const { style } = this.doc;
+    keepGroups(movers, parent, () => {
+      for (const m of movers) {
+        const at = anchor ? parent.children.indexOf(anchor) : parent.children.length;
+        // 自由主题被拖进树里就挂上了
+        if (m.float) clearFloat(m);
+        if (!moveNode(m, parent, at, style, this.promoted)) continue;
+        if (target.side && this.acceptsBranchSide(parent, target.side)) this.putOnSide(m, parent, target.side);
+        else if (m.side === "up" || m.side === "down" || parent !== (this.focusRoot ?? this.doc?.root)) m.side = undefined;
+      }
+    });
     this.select(null);
     for (const m of movers) this.select(m, "add");
     this.setPrimary(primary);
@@ -14047,41 +14101,43 @@ export class MindMapCanvas {
         const dir = op === "up" ? -1 : 1;
         const order = op === "up" ? group : [...group].reverse();
         const stuck = new Set<MindNode>();
-        for (const m of order) {
-          const j = this.sibIndex(m, dir);
-          const other = kids[j];
-          if (j < 0 || j >= kids.length || (stuck.has(other) && group.includes(other))) {
-            stuck.add(m);
-            continue;
+        keepGroups(group, null, () => {
+          for (const m of order) {
+            const j = this.sibIndex(m, dir);
+            const other = kids[j];
+            if (j < 0 || j >= kids.length || (stuck.has(other) && group.includes(other))) {
+              stuck.add(m);
+              continue;
+            }
+            if (group.includes(other)) {
+              stuck.add(m);
+              continue;
+            }
+            moveNode(m, parent, dir < 0 ? j : j + 1, style, this.promoted);
+            changed = true;
           }
-          if (group.includes(other)) {
-            stuck.add(m);
-            continue;
-          }
-          moveNode(m, parent, dir < 0 ? j : j + 1, style, this.promoted);
-          changed = true;
-        }
+        });
       } else if (op === "indent") {
         const first = kids.indexOf(group[0]);
         const prev = kids.slice(0, first).reverse().find((c) => !group.includes(c));
         if (!prev) continue;
         if (prev.folded) prev.folded = false;
-        handBoxOver(group);
-        handSummaryOver(group);
-        for (const m of group) {
-          if (moveNode(m, prev, prev.children.length, style, this.promoted)) this.sanitizeSideForParent(m, prev);
-        }
+        keepGroups(group, prev, () => {
+          for (const m of group) {
+            if (moveNode(m, prev, prev.children.length, style, this.promoted)) this.sanitizeSideForParent(m, prev);
+          }
+        });
         changed = true;
       } else {
         const grand = parent.parent;
         if (!grand) continue;
         let at = grand.children.indexOf(parent) + 1;
-        handBoxOver(group);
-        handSummaryOver(group);
-        for (const m of group) {
-          if (moveNode(m, grand, at, style, this.promoted)) this.sanitizeSideForParent(m, grand);
-          at = grand.children.indexOf(m) + 1;
-        }
+        keepGroups(group, grand, () => {
+          for (const m of group) {
+            if (moveNode(m, grand, at, style, this.promoted)) this.sanitizeSideForParent(m, grand);
+            at = grand.children.indexOf(m) + 1;
+          }
+        });
         changed = true;
       }
     }
@@ -14166,9 +14222,7 @@ export class MindMapCanvas {
     const parent = node.parent;
     const idx = parent.children.indexOf(node);
     this.retargetCrosses([node], false);
-    handBoxOver([node]);
-    handSummaryOver([node]);
-    removeNode(node);
+    keepGroups([node], null, () => removeNode(node));
     this.pruneRels();
     this.select(parent.children[Math.min(idx, parent.children.length - 1)] ?? parent);
     this.render();
@@ -14191,11 +14245,8 @@ export class MindMapCanvas {
     if (!this.opts.editable || !this.doc) return false;
     const oldParent = node.parent;
     if (parent.folded) parent.folded = false;
-    if (node.parent !== parent && !isAncestor(node, parent) && node !== parent) {
-      handBoxOver([node]);
-      handSummaryOver([node]);
-    }
-    if (!moveNode(node, parent, index, this.doc.style, this.promoted)) return false;
+    const { style } = this.doc;
+    if (!keepGroups([node], parent, () => moveNode(node, parent, index, style, this.promoted))) return false;
     if (oldParent !== parent) this.sanitizeSideForParent(node, parent);
     this.select(node);
     this.render();
@@ -14324,9 +14375,7 @@ export class MindMapCanvas {
     const fallback = isSummaryTopic(primary) ? primary.topicOf! : null;
     const idx = parent.children.indexOf(primary);
     this.retargetCrosses(victims, false);
-    handBoxOver(victims);
-    handSummaryOver(victims);
-    for (const v of victims) removeNode(v);
+    keepGroups(victims, null, () => victims.forEach((v) => removeNode(v)));
     // 删掉的节点上连出去、连进来的关联线一起去掉
     this.pruneRels();
     const next = (fallback?.parent ? fallback : null) ?? parent.children[Math.min(Math.max(0, idx), parent.children.length - 1)] ?? parent;
@@ -14659,7 +14708,7 @@ export class MindMapCanvas {
     // 新节点没写字就当没加；但编辑中贴了图片（进了备注）的要留着，不然图片就丢了
     if (text === "" && isNew && !node.note) {
       const parent = node.parent;
-      removeNode(node);
+      keepGroups([node], null, () => removeNode(node));
       if (revert && revert.start.summary?.topic === revert.topic && !revert.topic.children.length) {
         revert.start.summary = revert.prev;
         if (revert.topic.anchor && revert.prev.anchor) this.retargetAnchor(revert.topic.anchor, revert.prev.anchor);
@@ -15258,7 +15307,7 @@ export class MindMapCanvas {
       tool("close", t("canvas.closeSearch", { key: "Esc" }), () => this.closeSearch()),
     );
     this.el.append(bar);
-    this.search = { bar, input, count, results, matches: new Set(), list: [], index: -1, listOpen: true, session: `search:${++this.searchSessionSeq}` };
+    this.search = { bar, input, count, results, matches: new Set(), list: [], index: -1, listOpen: true, session: `search:${++this.searchSessionSeq}`, query: "" };
     input.addEventListener("input", () => {
       this.setSearchQuiet(true);
       this.setSearchList(true);
@@ -15305,6 +15354,9 @@ export class MindMapCanvas {
     const s = this.search;
     if (!s || !this.doc) return;
     const q = query.trim().toLowerCase();
+    // 图变了重新搜（撤销、别处改了笔记）：停在哪一个还停在哪一个；换了要搜的字才从头来
+    const keep = q === s.query ? s.list[s.index]?.id : undefined;
+    s.query = q;
     const list: MindNode[] = [];
     if (q) {
       walkMap(this.doc.root, (n) => {
@@ -15313,7 +15365,7 @@ export class MindMapCanvas {
     }
     s.list = list;
     s.matches = new Set(list);
-    s.index = reveal && list.length ? Math.min(Math.max(s.index, 0), list.length - 1) : -1;
+    s.index = reveal && list.length ? Math.min(Math.max(s.index, 0), list.length - 1) : keep !== undefined ? list.findIndex((n) => n.id === keep) : -1;
     this.renderSearchList(q);
     this.applyMatchClasses();
     if (reveal && s.index >= 0) this.revealMatch();
@@ -15733,7 +15785,7 @@ export class MindMapCanvas {
   copySelection(cut = false): string | null {
     const nodes = this.topLevelSelection();
     if (!nodes.length) return null;
-    const text = cut ? nodes.map((n) => subtreeToList(n)).join("") : serializeCopiedNodes(nodes);
+    const text = cut ? nodes.map((n) => subtreeToList(n, "\t", false, undefined, true)).join("") : serializeCopiedNodes(nodes);
     this.clipboardText = text;
     // 设置里打开「复制时去掉脑图标记」：剪贴板里放干净的 Markdown，带标记的完整版记在本地，
     // 粘回脑图时认出是同一份就用完整版，宽度、标注这些不丢
@@ -15795,6 +15847,13 @@ export class MindMapCanvas {
     return files;
   }
 
+  /** 剪切的节点带着块 id：第一次粘贴原样留着（链接还指得到），再粘一份时图里已经有了，就去掉 */
+  private dropTakenBlockIds(nodes: MindNode[]): void {
+    const taken = new Set<string>();
+    if (this.doc) walkAll(this.doc.root, (n) => n.blockId && taken.add(n.blockId.toLowerCase()));
+    for (const top of nodes) walkAll(top, (n) => n.blockId && taken.has(n.blockId.toLowerCase()) && (n.blockId = undefined));
+  }
+
   /** 把文本解析成节点挂到当前节点下（无选中则挂到根） */
   /**
    * 剪贴板文字粘成选中节点的子节点。select：选中粘进来的节点（平常的粘贴）；
@@ -15813,6 +15872,7 @@ export class MindMapCanvas {
     if (!nodes.length) return false;
     if (this.editing) this.commitEdit();
     this.remapPastedAnchors(nodes);
+    this.dropTakenBlockIds(nodes);
     const target = this.pasteTarget() ?? this.doc.root;
     if (target.folded) target.folded = false;
     for (const n of nodes) attachSubtree(n, target, this.doc.style);
@@ -15894,7 +15954,8 @@ export class MindMapCanvas {
         while (cur?.parent) cur = cur.parent;
         return cur === doc.root;
       })();
-      if (this.doc === doc && this.opts.editable && !this.locked && stillAttached && res.action !== "keep") {
+      const usable = this.doc === doc && this.opts.editable && !this.locked && stillAttached;
+      if (usable && res.action !== "keep") {
         const applied = applyOriginalAfterExtract(doc, node, res.action, res.linkText, {
           retargetCrosses: (victims) => this.retargetCrosses(victims, false),
         });
@@ -15904,11 +15965,30 @@ export class MindMapCanvas {
           this.notify();
         }
       }
-      this.opts.host?.notice?.(t("notice.extracted", { path: res.path }));
+      // 弹窗开着时别处改了这篇笔记：手里的是旧节点，原分支没法处理，要说清楚
+      this.opts.host?.notice?.(t(usable || res.action === "keep" ? "notice.extracted" : "notice.extractedKept", { path: res.path }));
       await res.open();
     } finally {
       this.extracting = false;
     }
+  }
+
+  /** 焦点在备注里：选中的字变成 [字]()，光标停在括号里 */
+  private linkInNote(): boolean {
+    const active = this.el.ownerDocument.activeElement;
+    if (active && this.el.contains(active) && linkInLiveNote(active)) return true;
+    const ta = active as HTMLTextAreaElement | null;
+    if (ta?.tagName !== "TEXTAREA" || !this.popover?.contains(ta)) return false;
+    const { selectionStart: from, selectionEnd: to } = ta;
+    const link = `[${ta.value.slice(from, to)}]()`;
+    // 走 insertText 才留在输入框自己的撤销记录里
+    if (!this.el.ownerDocument.execCommand("insertText", false, link)) {
+      ta.setRangeText(link, from, to);
+      ta.dispatchEvent(new Event("input"));
+    }
+    const caret = to > from ? from + link.length - 1 : from + 1;
+    ta.setSelectionRange(caret, caret);
+    return true;
   }
 
   /** 已链接：弹菜单（打开 / 取消链接）；未链接：挑一篇笔记或新建，把标签变成 [[笔记|原文]] */
@@ -15919,6 +15999,7 @@ export class MindMapCanvas {
       if (!tbl.readonly) tbl.ed.formatCommand("link");
       return;
     }
+    if (this.linkInNote()) return;
     // 正在编辑：链接选中的那段字（没选中就是整个节点）。⌘K 绑在命令上时也走这里
     if (this.editing) return this.linkEditSelection();
     const node = this.primary;

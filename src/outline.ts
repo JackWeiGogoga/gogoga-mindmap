@@ -158,6 +158,7 @@ export class OutlinePanel {
     this.destroyed = true;
     this.editing?.editor.destroy();
     this.editing = null;
+    this.releaseRename();
     for (const d of this.disposers) d();
     this.rowEntries.clear();
     this.rows.clear();
@@ -808,13 +809,26 @@ export class OutlinePanel {
       editor.selectAt(target.x, target.y);
     }
     this.editing = { node, editor, isNew };
+    this.rename = { node, text: () => this.renameText(editor), commit: () => this.commitRename(false, false) };
+    this.canvas.outlineRename = this.rename;
+  }
+
+  private rename: MindMapCanvas["outlineRename"] = null;
+  private releaseRename(): void {
+    if (this.rename && this.canvas.outlineRename === this.rename) this.canvas.outlineRename = null;
+    this.rename = null;
+  }
+
+  private renameText(editor: InlineEditor): string {
+    return editor.savedText.replace(/\s*\n\s*/g, " ").trim();
   }
 
   commitRename(cancel = false, refocus = true): void {
     const e = this.editing;
     if (!e) return;
     this.editing = null;
-    const raw = e.editor.savedText.replace(/\s*\n\s*/g, " ").trim();
+    this.releaseRename();
+    const raw = this.renameText(e.editor);
     e.editor.destroy();
     const row = this.rows.get(e.node.id);
     if (row) row.classList.remove("is-editing");

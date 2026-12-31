@@ -76,9 +76,10 @@ const coords = (r: LayoutResult) => ({
   bounds: rect(r.bounds),
 });
 
-const NOTES_DIGEST = "7f41a901196884a08ccaac255df5154f1a37ae32";
+// 和 1.49.0 只差一种：向上的组织结构图里，自己设了结构的分支上的外框 / 概要（原来压着节点，已修）
+const NOTES_DIGEST = "b97cc8fe7b8df2c1c5f8b0469c4e4ce4c7d3a8b4";
 
-test("单独一个框（默认）：所有结构的坐标和 1.49.0 一样", () => {
+test("单独一个框（默认）：所有结构的坐标不变", () => {
   const rand = rng(20261218);
   const hash = createHash("sha1");
   for (let i = 0; i < 60; i++) {

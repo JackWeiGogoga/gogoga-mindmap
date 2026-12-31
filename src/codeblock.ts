@@ -5,7 +5,10 @@
 
 const FENCE_OPEN_RE = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
 const MINDMAP_INFO_RE = /^\s*(?:gogoga-)?mindmap(?![\w-])/;
-const CLOSE_RE = /^\s{0,3}(`{3,}|~{3,})\s*$/;
+const CLOSE_RE = /^\s*(`{3,}|~{3,})\s*$/;
+/** 列表项那一行直接开的围栏：「- ```bash」「1. ```js」，可以套好几层 */
+const LIST_FENCE_RE = /^(\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)+)(`{3,}|~{3,})(.*)$/;
+const indentOf = (s: string) => s.length - s.trimStart().length;
 
 export interface BlockRange {
   /** 开围栏所在行（0 起） */
@@ -37,21 +40,28 @@ function normalizeInner(s: string): string {
 export function findMindmapBlocks(text: string): (BlockRange & { inner: string })[] {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const blocks: (BlockRange & { inner: string })[] = [];
-  let open: { line: number; fence: string; mindmap: boolean } | null = null;
+  /** indent：围栏里的内容至少缩进多少（列表项里的围栏），少于它的非空行说明列表项结束了，围栏跟着结束 */
+  let open: { line: number; fence: string; mindmap: boolean; indent: number } | null = null;
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     if (open) {
       const m = CLOSE_RE.exec(l);
-      if (m && m[1][0] === open.fence[0] && m[1].length >= open.fence.length) {
+      if (m && indentOf(l) <= open.indent + 3 && m[1][0] === open.fence[0] && m[1].length >= open.fence.length) {
         if (open.mindmap) blocks.push({ lineStart: open.line, lineEnd: i, inner: lines.slice(open.line + 1, i).join("\n") });
         open = null;
+        continue;
       }
-      continue;
+      if (!l.trim() || indentOf(l) >= open.indent) continue;
+      open = null;
     }
     const m = FENCE_OPEN_RE.exec(l);
     if (m && (m[1][0] !== "`" || !m[2].includes("`"))) {
-      open = { line: i, fence: m[1], mindmap: MINDMAP_INFO_RE.test(m[2]) };
+      open = { line: i, fence: m[1], mindmap: MINDMAP_INFO_RE.test(m[2]), indent: 0 };
+      continue;
     }
+    // 列表项里的脑图块不收（写回时补不出缩进），只为了不把它的闭围栏当成开围栏
+    const li = LIST_FENCE_RE.exec(l);
+    if (li && (li[2][0] !== "`" || !li[3].includes("`"))) open = { line: i, fence: li[2], mindmap: false, indent: li[1].length };
   }
   return blocks;
 }

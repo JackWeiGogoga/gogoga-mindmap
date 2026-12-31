@@ -110,3 +110,20 @@ test("自由主题里的概要主题也排上", () => {
   const src = `# 根\n\n## 主\n\n## 自由\n%%float x=400 y=200%%\n- a\n- b\n- 小结 %%summary-topic=2%%\n\t- 子\n`;
   for (const s of structures) check(src, s);
 });
+
+test("逻辑图（向左）：概要主题的子节点接着往左长", () => {
+  const { root } = parseMarkdown("# 根\n\n- 甲\n- 总 %%summary-topic=1%%\n\t- 细\n");
+  const r = layoutMap(root, measure, { ...DEFAULT_LAYOUT, structure: "logic-left" }, measureSummary);
+  const topic = root.children[0].summary!.topic!;
+  const x = (n: MindNode) => r.placed.get(n.id)!.x;
+  assert.ok(x(root.children[0]) > x(topic) && x(topic) > x(topic.children[0]));
+  assert.equal(r.placed.get(topic.children[0].id)!.side, "left");
+});
+
+test("组织结构图（向上）：自己设了结构的分支上的概要，括号在分支外面、不压节点", () => {
+  const { root } = parseMarkdown('# 根\n\n- 甲 %%layout=timeline-h summary=2 "概要"%%\n\t- 一\n\t- 二\n- 乙\n');
+  const r = layoutMap(root, measure, { ...DEFAULT_LAYOUT, structure: "org-up" }, measureSummary);
+  const { brace, label } = r.summaries[0];
+  for (const p of r.placed.values()) assert.ok(!overlap(p, brace) && !overlap(p, label!), p.node.text);
+  assert.ok(brace.y < r.placed.get(root.children[1].id)!.y, "向上长：括号在上面");
+});

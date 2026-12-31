@@ -616,23 +616,37 @@ export function normalizeNote(plain: string, inList = true, listsOk = false): st
 // ---------- 剪贴板 ----------
 
 /** 把子树写成缩进列表：复制节点时放进剪贴板，任何地方都能粘贴成 Markdown */
-/** plain：不带 %%…%% 标记（宽度、折叠、标注这些只有脑图用得上），复制到别处用 */
+/**
+ * plain：不带 %%…%% 标记（宽度、折叠、标注这些只有脑图用得上），复制到别处用。
+ * moving：剪切，原处要删掉的，所以隐藏的节点、块 id 也要带走，粘回来才不少东西
+ */
 export function subtreeToList(
   node: MindNode,
   indent = "\t",
   plain = false,
   marker: (node: MindNode, noTopic: boolean) => string = formatMarker,
+  moving = false,
 ): string {
   const lines: string[] = [];
+  /** 列表项前后夹着的段落（lead / tail），和 serializeMarkdown 一样前后空一行 */
+  const block = (text: string, depth: number) => {
+    lines.push("");
+    for (const l of normalizeNote(text).split("\n")) lines.push(l === "" ? "" : `${indent.repeat(depth)}${l}`);
+    lines.push("");
+  };
   const walk = (n: MindNode, depth: number) => {
+    // 最外层的 lead 是父节点那一层的，留在原处
+    if (n.lead && depth && !plain) block(n.lead, depth);
     // 单独复制概要主题：粘到别处就是普通节点，不带 summary-topic
-    lines.push(`${indent.repeat(depth)}- ${n.text}${plain ? "" : marker(n, depth === 0 && isSummaryTopic(n))}`.trimEnd());
+    const id = moving && n.blockId ? ` ^${n.blockId}` : "";
+    lines.push(`${indent.repeat(depth)}- ${n.text}${plain ? "" : marker(n, depth === 0 && isSummaryTopic(n))}${id}`.trimEnd());
     if (n.note) {
       const note = normalizeNote(n.note);
       for (const l of note.split("\n")) lines.push(l === "" ? "" : `${indent.repeat(depth + 1)}${l}`);
       if (isEscapedNote(note)) lines.push(indent.repeat(depth + 1));
     }
-    for (const c of withTopics(n.children)) walk(c, depth + 1);
+    for (const c of moving ? fileChildren(n) : withTopics(n.children)) walk(c, depth + 1);
+    if (n.tail && !plain) block(n.tail, depth + 1);
   };
   walk(node, 0);
   return lines.join("\n") + "\n";

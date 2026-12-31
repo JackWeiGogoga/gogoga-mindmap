@@ -33,17 +33,6 @@ export function noteTable(note: string): NoteTable | null {
   return null;
 }
 
-/** 前后的空行收掉，中间连着的空行并成一个 */
-function tidy(lines: string[]): string {
-  const out: string[] = [];
-  for (const l of lines) {
-    if (l.trim() === "" && (out.length === 0 || out[out.length - 1].trim() === "")) continue;
-    out.push(l);
-  }
-  while (out.length && out[out.length - 1].trim() === "") out.pop();
-  return out.join("\n");
-}
-
 /** 把备注里的第一张表换成 table；没有表就什么都不改 */
 export function withTable(note: string, table: Table, inList: boolean): string {
   const nt = noteTable(note);
@@ -56,7 +45,7 @@ export function withTable(note: string, table: Table, inList: boolean): string {
 export function withoutTable(note: string, inList: boolean): string {
   const nt = noteTable(note);
   if (!nt) return note;
-  return normalizeNote(tidy([...nt.lines.slice(0, nt.start), ...nt.lines.slice(nt.stop)]), inList);
+  return normalizeNote(spliceLines(nt.lines, nt.start, nt.stop), inList);
 }
 
 /** 节点表格这一块（连同紧跟其后隔空行单独成行的 ^id）结束于哪一行之后 */
@@ -112,7 +101,7 @@ export function noteRest(note: string): string {
   if (!nt) return unescapeNote(note);
   // 表格的块标识（「拷贝块链接」时 Obsidian 写在表格下面，隔一个空行单独一行 ^id）是这张表的，跟着表格不显示；
   // 紧贴表格的那种已经算在表格块里（tail）。只影响显示，原文不动
-  return tidy([...nt.lines.slice(0, nt.start), ...nt.lines.slice(noteTableStop(nt))]);
+  return spliceLines(nt.lines, nt.start, noteTableStop(nt));
 }
 
 const BLOCK_ID_LINE = /^\^[A-Za-z0-9-]+[ \t]*$/;
@@ -192,7 +181,7 @@ export function moveNoteText(
   const nt = fromHasNodeTable ? noteTable(from) : null;
   if (nt) {
     const stop = noteTableStop(nt);
-    moving = tidy([...nt.lines.slice(0, nt.start), ...nt.lines.slice(stop)]);
+    moving = spliceLines(nt.lines, nt.start, stop);
     const kept = nt.lines.slice(nt.start, stop).join("\n");
     nextFrom = normalizeNote(kept, fromInList, fromListsOk);
   } else {

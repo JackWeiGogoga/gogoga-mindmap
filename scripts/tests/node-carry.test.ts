@@ -111,3 +111,10 @@ test("拖备注图标移动备注：空目标、已有备注空一行追加、�
   assert.ok(redone && "text" in redone);
   assert.equal(redone.text, after);
 });
+
+test("拖走备注、删节点表格：代码块里连着的空行不动", () => {
+  const code = "```\na\n\n\nb\n```";
+  const note = `| a | b |\n| --- | --- |\n| 1 | 2 |\n\n${code}`;
+  assert.equal(moveNoteText(note, true, true, "", true)!.to, code);
+  assert.equal(noteRest(note), code);
+});

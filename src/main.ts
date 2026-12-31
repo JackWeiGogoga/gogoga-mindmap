@@ -56,7 +56,8 @@ import {
   editorInfoField,
   editorLivePreviewField,
 } from "obsidian";
-import { applyBlockId, type BlockCandidate, extractBlocks, headingCandidates } from "./link-rank";
+import { plainBlockId } from "./self-block";
+import { applyBlockId, type BlockCandidate, collectBlockIds, extractBlocks, headingCandidates } from "./link-rank";
 import type { ViewState as MapViewState } from "./canvas";
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"]);
@@ -83,15 +84,16 @@ import { BlockEditorModal } from "./block-editor";
 import {
   buildExtractedMarkdown,
   formatExtractTargetPath,
+  rebaseLinks,
   resolveUniqueFileName,
   suggestExtractFileName,
 } from "./extract-branch";
 import { ExtractBranchModal, type ExtractModalResult } from "./extract-modal";
 import { isStructure } from "./layout";
 import { History } from "./history";
-import { CanvasHost, type ActiveGroupPath, type CanvasOptions, type ExtractBranchHostResult, type ExtractBranchRequest, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, NUM_STYLE_IDS, NUM_STYLE_LABELS, redrawAllCanvases, refreshAllBars, refreshAllRecite, type ReciteOptions, refreshAllNodebars, repositionAllNodebars, restyleAllCanvases, setSpacingScale, syncAllToolbarAuto } from "./canvas";
+import { CanvasHost, type ActiveGroupPath, type CanvasOptions, type ExtractBranchHostResult, type ExtractBranchRequest, findSubpathNode, flattenMenu, MenuEntry, MindMapCanvas, NodeCommand, nodeDecor, NUM_STYLE_IDS, NUM_STYLE_LABELS, redrawAllCanvases, refreshAllBars, refreshAllRecite, type ReciteOptions, refreshAllNodebars, repositionAllNodebars, restyleAllCanvases, setSpacingScale, syncAllToolbarAuto } from "./canvas";
 import { type MindNode, NUM_STYLES } from "./model";
-import { fillTemplate, foldPlan, frontmatterValue, lineOfPath, parseMarkdown, parseNodeColors, pathAtLine, promoteRoot, RootRule, serializeMarkdown, setFrontmatterValue, withFrontmatter } from "./markdown";
+import { fillTemplate, foldPlan, frontmatterValue, isEnhancingFrontmatter, lineOfPath, parseMarkdown, parseNodeColors, pathAtLine, promoteRoot, RootRule, serializeMarkdown, setFrontmatterValue, withFrontmatter } from "./markdown";
 import { cleanColorNames, useColorNames } from "./color-names";
 import { DEFAULT_LEVEL_COLORS, DEFAULT_SETTINGS, embedToolbarLayout, indentString, MindMapSettings, MindMapSettingTab, SavedViewport } from "./settings";
 import { normalizeSummaryRangeStyle } from "./summary-range";
@@ -4114,7 +4116,10 @@ export default class MindMapPlugin extends Plugin {
         await this.app.vault.process(file, (latest) => {
           const res = applyBlockId(latest, block);
           resolvedId = res.id;
-          return res.text;
+          const fm = /^---\r?\n[\s\S]*?\r?\n---/.exec(latest)?.[0] ?? "";
+          if (!res.id || res.text === latest || !isEnhancingFrontmatter(fm)) return res.text;
+          resolvedId = plainBlockId(res.id, true);
+          return res.text.replace(`^${res.id}`, `^${resolvedId}`);
         });
         this.blockCache.delete(file.path);
         return resolvedId;
@@ -4546,17 +4551,32 @@ export default class MindMapPlugin extends Plugin {
     const folder = await this.newMapFolder(sourceFile);
     const uniqueName = resolveUniqueFileName(choice.fileName, (cand) => existsIn(folder.path, cand));
     const targetPath = normalizePath(formatExtractTargetPath(folder.path, uniqueName));
-    const content = buildExtractedMarkdown({
+    const { metadataCache } = this.app;
+    const moved = buildExtractedMarkdown({
       node: req.node,
       sourceFrontmatter: req.sourceFrontmatter,
       fileName: uniqueName,
       listIcon: this.settings.listIcon,
-      newMapFormat: this.settings.newMapFormat,
+      // 「只把标题当节点」时列表是备注：一律写成标题，不然新图只剩一个节点
+      newMapFormat: this.settings.headingsOnly ? "heading" : this.settings.newMapFormat,
+      removing: choice.action === "delete",
       style: {
-        maxHeadingLevel: this.settings.maxHeadingLevel,
+        maxHeadingLevel: this.settings.headingsOnly ? maxHeading() : this.settings.maxHeadingLevel,
         indent: indentString(this.settings.indent),
         quoteListNotes: this.settings.quoteListNotes,
       },
+    });
+
+    const movedRoot = parseMarkdown(moved, { fallbackTitle: uniqueName, ...this.rootRule() }).root;
+    const movedIds = collectBlockIds(moved);
+    const content = rebaseLinks(moved, {
+      retarget: (path, wiki) => {
+        const dest = metadataCache.getFirstLinkpathDest(path, sp);
+        if (!dest || metadataCache.getFirstLinkpathDest(path, targetPath) === dest) return null;
+        return wiki ? metadataCache.fileToLinktext(dest, targetPath, true) : dest.path;
+      },
+      hasSubpath: (sub) => (sub.startsWith("#^") ? movedIds.has(sub.slice(2).toLowerCase()) : !!findSubpathNode(movedRoot, sub)),
+      source: sourceFile ? { wiki: metadataCache.fileToLinktext(sourceFile, targetPath, true), md: sourceFile.path } : null,
     });
 
     let created: TFile;

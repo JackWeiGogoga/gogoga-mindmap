@@ -361,3 +361,18 @@ test("remapPastedAnchors：已有 r1 时重映射且不碰撞，连续粘贴两�
   const md2 = serializeMarkdown(parseMarkdown(md1, { fallbackTitle: "根" }));
   assert.equal(md2, md1);
 });
+
+test("flowchart：线上的文字两边不留空格、带名字的线、@{ } 写法的节点，一句都不丢", () => {
+  const md = (body: string) => {
+    const roots = parseMermaidClipboard("```mermaid\nflowchart LR\n" + body + "\n```");
+    return roots && roots.map((r) => [r.text, r.children.map((c) => c.text.split("：").pop())]);
+  };
+  for (const link of ["A--文字-->B", "A==文字==>B", "A-.文字.->B", "A--文字---B", "A<--文字-->B", "A e1@--> B", "A e1@-- 文字 --> B", "A --x B", "A-.-xB", "A -. v1.o .-> B"]) {
+    assert.deepEqual(md(link), [["A", ["B"]]], link);
+  }
+  assert.deepEqual(md("A--一-->B--二-->C"), [["A", ["B"]]]);
+  assert.deepEqual(md('A@{ shape: rect, label: "甲, 乙" }\nA --> B@{ shape: circle }'), [["甲, 乙", ["B"]]]);
+  assert.deepEqual(md("A@{\n  shape: rect\n  label: 甲\n}\nA e1@--> B\ne1@{ animate: true }"), [["甲", ["B"]]]);
+  // 有连线却认不出来：不转，留给普通粘贴
+  assert.equal(md("A --> B\nA -->"), null);
+});

@@ -204,6 +204,20 @@ export function createLiveNoteEditor(app: App, parent: HTMLElement, o: LiveNoteE
   }
 }
 
+/**
+ * 焦点在备注的「所见即所得」编辑框里：选中的字变成 [字]()，光标停在括号里（没选中就停在方括号里）。
+ * Obsidian 自己的 ⌘K 在这个编辑框里不生效，得自己来。返回 false 表示焦点不在这种编辑框里
+ */
+export function linkInLiveNote(active: Element): boolean {
+  if (!active.closest(".mm-note-live")) return false;
+  const cm = EditorView.findFromDOM(active as HTMLElement);
+  if (!cm) return true;
+  const { from, to } = cm.state.selection.main;
+  const link = `[${cm.state.sliceDoc(from, to)}]()`;
+  cm.dispatch({ changes: { from, to, insert: link }, selection: { anchor: to > from ? from + link.length - 1 : from + 1 }, userEvent: "input", scrollIntoView: true });
+  return true;
+}
+
 let mdLanguage: Extension | null | undefined;
 
 /**

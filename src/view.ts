@@ -27,7 +27,8 @@ import { Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { isStructure, Structure } from "./layout";
 import { blankAfterQuotedNotes, frontmatterValue, lineOfPath, parseMarkdown, parseNodeColors, matchLine, pathAtLine, serializeMarkdown, setFrontmatterValue, strippedMarkerRenames } from "./markdown";
-import { findByPath, pathOf, walk, type MindDoc, type MindNode, adoptIds } from "./model";
+import { carryNoteChange, pairWithParsed, plainBlockId } from "./self-block";
+import { pathOf, walk, walkAll, type MindDoc, type MindNode, adoptIds } from "./model";
 import type { EdgeOptions, ThemeId } from "./theme";
 import { validFraction } from "./bar-drag";
 import { BACKGROUND_KEY, edgeFromFrontmatter, isThemeId } from "./theme";
@@ -897,7 +898,8 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
   private listSelfBlocks(): BlockCandidate[] {
     const blocks = extractBlocks(this.data);
     const editing = this.canvas?.getEditingNode();
-    if (!editing) return blocks;
+    // 新节点还没写进笔记，按它的位置去找行号会找到后面那个兄弟
+    if (!editing || this.canvas?.getEditingNewNode()) return blocks;
     const editLine = lineOfPath(this.data, pathOf(editing), this.plugin.rootRule());
     if (editLine === null) return blocks;
     return blocks.filter((b) => !((b.kind === "heading" || b.kind === "listItem") && b.startLine === editLine));
@@ -905,50 +907,42 @@ export class MindMapView extends TextFileView implements ExcerptTarget {
 
   /**
    * 为当前脑图笔记自身的块生成并写回 ^id，保持与内存 doc 及 TextFileView 保存生命周期同步：
-   * 列表项与标题直接写 live node.blockId 再走 onDocChange；备注/段落等原地更新 doc 字段，不销毁 nodeEditor
+   * 列表项与标题写节点的 blockId，备注/段落等原地更新节点的字段，不销毁 nodeEditor。
+   * 找不到画布上对应的节点时返回 null，笔记不动
    */
   private ensureSelfBlockId(block: BlockCandidate): string | null {
     if (block.id) return block.id;
     if (!this.doc || !this.canvas || this.canvas.isLocked()) return null;
     const used = collectBlockIds(this.data);
-    walk(this.doc.root, (n) => {
+    walkAll(this.doc.root, (n) => {
       if (n.blockId) used.add(n.blockId.toLowerCase());
       if (n.foldId) used.add(n.foldId.toLowerCase());
     });
+    // 正在编辑的新节点还没写进笔记（见 self-block.ts）；编辑已有的节点时它在笔记里，照常配对
+    const fresh = this.canvas.getEditingNewNode();
+    const lines = new Map<MindNode, number>();
+    const before = this.parseText(this.data, lines);
     if (block.kind === "listItem" || block.kind === "heading") {
-      const lines = new Map<MindNode, number>();
-      this.parseText(this.data, lines);
-      let matched: MindNode | null = null;
-      for (const [node, line] of lines) {
-        if (line === block.startLine) {
-          matched = node;
-          break;
-        }
-      }
-      const liveNode = matched && findByPath(this.doc.root, pathOf(matched));
+      const matched = [...lines].find(([, line]) => line === block.startLine)?.[0];
       const wantKind = block.kind === "heading" ? "heading" : "list";
-      if (liveNode && liveNode.kind === wantKind && (liveNode !== this.doc.root || this.doc.rootFromHeading)) {
-        if (liveNode.blockId) return liveNode.blockId;
-        const id = generateBlockId(used);
-        liveNode.blockId = id;
-        this.onDocChange(this.doc);
+      if (matched && matched.kind === wantKind && (matched !== before.root || before.rootFromHeading)) {
+        const live = pairWithParsed(this.doc.root, before.root, fresh).get(matched);
+        if (!live) return null;
+        if (live.blockId) return live.blockId;
+        const id = plainBlockId(generateBlockId(used), !!before.style.foldIds);
+        live.blockId = id;
+        // 只把 id 写进笔记，画布上没打完的新节点不跟着写
+        matched.blockId = id;
+        this.onDocChange(before);
         return id;
       }
     }
     const res = applyBlockId(this.data, block, used);
     if (!res.id) return null;
     if (res.text !== this.data) {
-      const reparsed = this.parseText(res.text);
-      this.doc.preamble = reparsed.preamble;
-      const syncNode = (live: MindNode, fresh: MindNode) => {
-        live.note = fresh.note;
-        live.lead = fresh.lead;
-        live.tail = fresh.tail;
-        live.blockId = fresh.blockId;
-        const count = Math.min(live.children.length, fresh.children.length);
-        for (let i = 0; i < count; i++) syncNode(live.children[i], fresh.children[i]);
-      };
-      syncNode(this.doc.root, reparsed.root);
+      const after = this.parseText(res.text);
+      if (!carryNoteChange(this.doc.root, before.root, after.root, fresh)) return null;
+      this.doc.preamble = after.preamble;
       this.history.push(this.data, res.text);
       this.data = this.local = res.text;
       this.pushToEditors();

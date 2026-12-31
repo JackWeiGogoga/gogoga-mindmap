@@ -271,3 +271,11 @@ test("关联线颜色 rc= 和带格式的文字（GitHub #83）：读出来，�
   const lone = parse("# T\n\n## 甲\n%%rc=red%%\n");
   assert.equal(lone.root.children[0].rels, undefined);
 });
+
+test("画曲线时留下的弧度，折线不用；折线自己拖出来的照用", () => {
+  const a = { x: 0, y: 0, w: 100, h: 36 };
+  const b = { x: 400, y: 200, w: 100, h: 36 };
+  const plain = relGeometry(a, b, undefined, undefined, "elbow").d;
+  assert.equal(relGeometry(a, b, { x: -260, y: -40 }, undefined, "elbow").d, plain);
+  assert.notEqual(relGeometry(a, b, { x: 40, y: 0 }, undefined, "elbow").d, plain);
+});

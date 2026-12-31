@@ -7,6 +7,7 @@ import {
   buildExtractedMarkdown,
   extractBranchProblem,
   formatExtractTargetPath,
+  rebaseLinks,
   resolveUniqueFileName,
   suggestExtractFileName,
   validateExtractFileName,
@@ -667,4 +668,50 @@ test("原图 replace / delete：summary 交接收缩与指向失效 _xsumN 的�
   assert.equal(shrinkDoc.root.children[0].summary?.anchor, "_sum1");
   assert.deepEqual(shrinkDoc.root.children[0].summary?.rels?.map((x) => x.to), ["ext1"]);
   assert.deepEqual(shrinkDoc.root.children[2].rels?.map((x) => x.to), ["_sum1"]);
+});
+
+test("搬到别的文件夹：链接、图片改成在新笔记里还指向原来那个", () => {
+  const md = [
+    "# 甲",
+    "",
+    "- ![[图.png|200]] 和 [[同名|别名]] 和 [[不变]]",
+    "- [[#甲]] [[#^in1]] 搬过来了 ^in1",
+    "- [[#乙]] [[#丙|叫丙]] [[#^out1]] ![[#乙]]",
+    "- ![a](./图%201.png) [b](<别 处.md#节>) [c](https://x.com/a.png) [d](#乙)",
+    "- `[[#乙]]` 不动",
+    "",
+    "\t```",
+    "\t[[#乙]]",
+    "\t```",
+    "",
+    "| [[#乙]] |",
+  ].join("\n");
+  const map: Record<string, string> = { "图.png": "旧/图.png", 同名: "旧/同名", "./图 1.png": "旧/图 1.png", "别 处.md": "旧/别 处.md" };
+  const out = rebaseLinks(md, { retarget: (p) => map[p] ?? null, hasSubpath: (s) => s === "#甲" || s === "#^in1", source: { wiki: "原图", md: "旧/原图.md" } });
+  assert.equal(
+    out,
+    [
+      "# 甲",
+      "",
+      "- ![[旧/图.png|200]] 和 [[旧/同名|别名]] 和 [[不变]]",
+      "- [[#甲]] [[#^in1]] 搬过来了 ^in1",
+      "- [[原图#乙|乙]] [[原图#丙|叫丙]] [[原图#^out1|out1]] ![[原图#乙]]",
+      "- ![a](旧/图%201.png) [b](<旧/别 处.md#节>) [c](https://x.com/a.png) [d](旧/原图.md#乙)",
+      "- `[[#乙]]` 不动",
+      "",
+      "\t```",
+      "\t[[#乙]]",
+      "\t```",
+      "",
+      "| [[原图#乙\\|乙]] |",
+    ].join("\n"),
+  );
+  assert.equal(rebaseLinks("- [[#乙]]", { retarget: () => null, hasSubpath: () => false, source: null }), "- [[#乙]]");
+});
+
+test("原分支要删掉时：只框着它的外框标题、只括着它的概要文字收进新图", () => {
+  const doc = parse("# 根\n\n## 甲 %%box \"框标题\" summary \"概要<br>第二行\"%%\n\n备注\n\n## 乙\n");
+  const build = (removing: boolean) => buildExtractedMarkdown({ node: doc.root.children[0], sourceFrontmatter: "", fileName: "甲", listIcon: "x", newMapFormat: "heading", removing });
+  assert.ok(build(true).includes("框标题\n\n备注") && build(true).includes("## 概要<br>第二行"), build(true));
+  assert.ok(!build(false).includes("框标题"));
 });

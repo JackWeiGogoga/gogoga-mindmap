@@ -595,7 +595,8 @@ export function layoutTree(
     let r = topicCache.get(key);
     if (!r) {
       const structure: Structure = down ? "org-down" : "logic-right";
-      r = layoutTree(topic, measure, { ...opts, structure, gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
+      // 一律朝右排，挂在左边的由 placeTopic 镜像；带着 leftward 排（逻辑图向左）会镜像两遍，子节点反而朝里
+      r = layoutTree(topic, measure, { ...opts, structure, leftward: false, gapRoot: opts.gapLevel, gapMain: opts.gapSibling }, measureSummary, undefined, measureCallout, measureNote);
       topicCache.set(key, r);
     }
     return r;
@@ -1720,6 +1721,8 @@ function mirrorUp(r: LayoutResult, root: MindNode): LayoutResult {
     blockBounds.set(b, { x, y, w: Math.max(o.x + o.w, q.x + q.w) - x, h: Math.max(o.y + o.h, q.y + q.h) - y });
   };
   const inBlock = (n: MindNode) => blockOf.get(n.id);
+  /** 外框、概要归哪一块：起始节点就是整块的根时，它括的是这一块（和旁边的兄弟），在块的外面，跟着大图一起翻 */
+  const groupBlock = (start: MindNode) => (blockOf.get(start.id) === start ? undefined : blockOf.get(start.id));
   const spineBlock = (sp: Spine) => {
     for (const id of sp.segs.keys()) {
       const b = blockOf.get(id);
@@ -1730,10 +1733,10 @@ function mirrorUp(r: LayoutResult, root: MindNode): LayoutResult {
   for (const p of r.placed.values()) grow(inBlock(p.node), outerBox(p));
   for (const x of r.callouts) grow(inBlock(x.node), x);
   for (const x of r.notes) grow(inBlock(x.node), x);
-  for (const x of r.boxes) grow(inBlock(x.start), x);
+  for (const x of r.boxes) grow(groupBlock(x.start), x);
   for (const x of r.summaries) {
-    grow(inBlock(x.start), x.brace);
-    grow(inBlock(x.start), x.label);
+    grow(groupBlock(x.start), x.brace);
+    grow(groupBlock(x.start), x.label);
   }
   for (const sp of r.spines ?? []) {
     const b = spineBlock(sp);
@@ -1774,14 +1777,14 @@ function mirrorUp(r: LayoutResult, root: MindNode): LayoutResult {
     return b ? moveBy(x, shift.get(b)!) : { ...x, y: flipY(x) };
   });
   const boxes = r.boxes.map((x) => {
-    const b = inBlock(x.start);
+    const b = groupBlock(x.start);
     if (b) return moveBy(x, shift.get(b)!);
     // 原来上面留的是标题那一行、下面是 BOX_PAD；翻过来以后照样标题在上
     const top = BOX_PAD + (x.start.box?.title ? BOX_TITLE_H : 0);
     return { ...x, y: flipY(x) + BOX_PAD - top, side: upSide(x.side) };
   });
   const summaries = r.summaries.map((x) => {
-    const b = inBlock(x.start);
+    const b = groupBlock(x.start);
     if (b) {
       const dy = shift.get(b)!;
       return { ...x, inner: moveBy(x.inner, dy), brace: moveBy(x.brace, dy), label: x.label && moveBy(x.label, dy) };
@@ -2093,7 +2096,8 @@ export function relGeometry(
 ): RelGeometry {
   const [ca, cb] = relOrigins(a, b, ends);
   if (shape === "straight") return straightRel(a, b, ca, cb, arrows);
-  if (shape === "elbow") return elbowRel(a, b, ca, cb, arrows, c);
+  // 折线拖出来的偏移总有一个方向是 0；两个方向都有的是以前画曲线时留下的弧度，折线不用它
+  if (shape === "elbow") return elbowRel(a, b, ca, cb, arrows, c && (c.x === 0 || c.y === 0) ? c : undefined);
   if (cubic) return cubicRel(a, b, ca, cb, cubic.c1, cubic.c2, arrows);
   const off = c ?? (ends?.a || ends?.b ? boxRelOffset(a, b, ca, cb) : null) ?? defaultRelOffset(ca, cb);
   const top = { x: (ca.x + cb.x) / 2 + off.x, y: (ca.y + cb.y) / 2 + off.y };

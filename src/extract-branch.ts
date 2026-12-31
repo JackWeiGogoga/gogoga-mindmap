@@ -11,10 +11,12 @@ import {
   normalizeKinds,
   serializeMarkdown,
   setFrontmatterValue,
+  unquoteMarkerHtml,
 } from "./markdown";
 import {
   type BranchLayout,
   cloneTree,
+  createNode,
   type DocStyle,
   eachRelEnd,
   fileChildren,
@@ -238,6 +240,63 @@ function promoteToH1(root: MindNode): void {
   root.level = 1;
 }
 
+export interface RebaseLinksOptions {
+  /** 链接里的路径（没解码过的已经解码）在新笔记里该怎么写；在新笔记里照样找得到同一个文件就返回 null（不改） */
+  retarget: (path: string, wiki: boolean) => string | null;
+  /** 只写了 #… 的链接，指的东西有没有一起搬过来 */
+  hasSubpath: (subpath: string) => boolean;
+  /** 原笔记在新笔记里的写法（[[…]] 里的、(…) 里的）；原来不在笔记里（白板的文本卡片）就是 null */
+  source: { wiki: string; md: string } | null;
+}
+
+const LINKS_RE = /(`+)[^`\n](?:.*?[^`])?\1(?!`)|(!?)\[\[([^\]|\n]*?)(\\?\|[^\]\n]*)?\]\]|(\]\()(<[^>\n]+>|[^)\s]+)(?=[)\s])/g;
+
+const decodePath = (s: string) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+const encodePath = (s: string) => s.replace(/[%\s()<>]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
+
+/** 分支搬到新笔记以后，相对路径、同名文件、[[#…]] 指的东西就变了：改成在新笔记里还指向原来那个。代码里的不动 */
+export function rebaseLinks(md: string, o: RebaseLinksOptions): string {
+  let fence: string | null = null;
+  return md
+    .split("\n")
+    .map((line) => {
+      const f = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(`{3,}|~{3,})(.*)$/.exec(line);
+      if (fence) {
+        if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = null;
+        return line;
+      }
+      if (f && !(f[1][0] === "`" && f[2].includes("`"))) {
+        fence = f[1];
+        return line;
+      }
+      return line.replace(LINKS_RE, (all: string, code: string | undefined, bang: string, target: string | undefined, alias: string | undefined, open: string | undefined, dest: string | undefined) => {
+        if (code) return all;
+        const wiki = target !== undefined;
+        const angled = !wiki && dest!.startsWith("<");
+        const raw = wiki ? target : angled ? dest!.slice(1, -1) : dest!;
+        if (!wiki && /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) return all;
+        const at = raw.indexOf("#");
+        const path = at < 0 ? raw : raw.slice(0, at);
+        const sub = at < 0 ? "" : raw.slice(at);
+        let next: string | null;
+        if (path.trim()) next = o.retarget(wiki ? path.trim() : decodePath(path), wiki);
+        else next = o.source && sub.length > 1 && !o.hasSubpath(wiki ? sub : decodePath(sub)) ? (wiki ? o.source.wiki : o.source.md) : null;
+        if (next === null) return all;
+        // [[#甲]] 显示成「甲」，补上笔记名以后照样显示「甲」。表格里的 | 要转义
+        const label = alias ?? (!path.trim() && !bang ? `${/^\s*\|/.test(line) ? "\\" : ""}|${sub.replace(/^#\^?/, "").replace(/#/g, " > ")}` : "");
+        if (wiki) return `${bang}[[${next}${sub}${label}]]`;
+        return angled ? `${open}<${next}${sub}>` : `${open}${encodePath(next)}${sub}`;
+      });
+    })
+    .join("\n");
+}
+
 export interface BuildExtractedOptions {
   node: MindNode;
   sourceFrontmatter: string;
@@ -245,6 +304,8 @@ export interface BuildExtractedOptions {
   listIcon: string;
   newMapFormat: "heading" | "list";
   style?: Partial<DocStyle>;
+  /** 原分支随后要删掉：只框着它一个的外框标题、只括着它一个的概要文字也收进新脑图，不然两边都没有了 */
+  removing?: boolean;
 }
 
 export function buildExtractedDoc(opts: BuildExtractedOptions): MindDoc {
@@ -252,6 +313,13 @@ export function buildExtractedDoc(opts: BuildExtractedOptions): MindDoc {
   const branchLayout = ownLayout(opts.node);
 
   // 清理新根节点不适用的标记与原位置上下文（保留 hiddenFirst 作为隐藏子节点，丢弃原图兄弟 hiddenAfter）
+  if (opts.removing) {
+    const { box, summary } = opts.node;
+    if (box?.title && box.span <= 1) newRoot.note = [box.title, newRoot.note].filter(Boolean).join("\n\n");
+    if (summary?.text && !summary.topic && summary.span <= 1) {
+      newRoot.children.push(createNode({ parent: newRoot, text: unquoteMarkerHtml(summary.text), kind: newRoot.children[newRoot.children.length - 1]?.kind ?? "list" }));
+    }
+  }
   newRoot.parent = null;
   newRoot.depth = 0;
   newRoot.lead = "";

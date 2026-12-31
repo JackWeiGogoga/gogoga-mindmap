@@ -279,3 +279,26 @@ test("#26 前面有 frontmatter：一级标题写在 frontmatter 后面", () => 
   const { out } = rename("---\nmindmap-structure: logic-right\n---\n- 甲\n", "根");
   assert.equal(out, "---\nmindmap-structure: logic-right\n---\n\n# 根\n- 甲\n");
 });
+
+test("前面的列表项那一行直接开了代码块：后面的脑图块照样找得到、写得回", () => {
+  const block = "```mindmap\n# 根\n- A\n```\n";
+  const hosts = {
+    无序: "- ```bash\n  npm i\n  ```\n\n",
+    有序: "1. ```js\n   x\n   ```\n\n",
+    嵌套: "- 甲\n\t- ```bash\n\t  npm i\n\t  ```\n\n",
+    两层标记: "- - ```bash\n    npm i\n    ```\n\n",
+    波浪号: "* ~~~\n  x\n  ~~~\n\n",
+    没闭合: "- ```bash\n  npm i\n\n",
+    闭围栏没缩进: "- ```bash\n  npm i\n```\n\n",
+    行内代码: "- ```npm i``` 安装\n\n",
+    里面有脑图写法: "- ```md\n  ```mindmap\n  ```\n\n",
+  };
+  for (const [name, head] of Object.entries(hosts)) {
+    const text = head + block;
+    const line = head.split("\n").length - 1;
+    assert.deepEqual(findMindmapBlocks(text), [{ lineStart: line, lineEnd: line + 3, inner: "# 根\n- A" }], name);
+    assert.ok(replaceBlock(text, locateBlock(text, { lineStart: line, lineEnd: line + 3 }, "# 根\n- A")!, "# 根\n- A\n- B").includes("- A\n- B\n```"), name);
+  }
+  // 顶格的围栏里缩进很深的 ``` 不是闭围栏
+  assert.equal(findMindmapBlocks("```md\n    ```\n```mindmap\n```\n").length, 0);
+});

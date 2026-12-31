@@ -43,6 +43,7 @@ interface ParsedNodeToken {
 }
 
 interface ParsedEdgeToken {
+  id?: string;
   label: string;
   dashed: boolean;
   arrow?: RelArrow;
@@ -57,6 +58,9 @@ const ACC_STMT_RE = /^(?:accTitle|accDescr)(?:\s*:|\s+)/i;
 const ACC_DESCR_BLOCK_RE = /^accDescr\s*\{/i;
 const SUBGRAPH_STMT_RE = /^subgraph(?:\s+([\s\S]*))?$/i;
 const SUBGRAPH_ID_TITLE_RE = /^([^\s[\](){}|&;:"']+)[ \t]*\[([\s\S]+)\]$/;
+const NODE_LABEL_ATTR_RE = /(?:^|[,\s])label\s*:\s*(?:"((?:\\.|[^"\\])*)"|'([^']*)'|([^,}\n]+))/;
+/** 「A@{ …」分几行写，还没收尾 */
+const OPEN_ATTR_RE = /@\{[^}]*$/;
 const CLASS_SUFFIX_RE = /^:::[A-Za-z0-9_-]+(?:,[A-Za-z0-9_-]+)*/;
 const MINDMAP_ICON_RE = /^[ \t]*::icon[ \t]*\([^)]*\)[ \t]*$/;
 const MINDMAP_CLASS_ONLY_RE = /^[ \t]*:::[A-Za-z0-9_-]+(?:[ \t,]+[A-Za-z0-9_-]+)*[ \t]*$/;
@@ -65,16 +69,17 @@ const MD_HEADING_RE = /^#{1,6}[ \t]/;
 const MD_BULLET_RE = /^[-*+][ \t]+/;
 const MINDMAP_ID_SHAPE_RE = /^([A-Za-z_][A-Za-z0-9_-]*)([\s\S]+)$/;
 const BI_ARROW_RE = /^(?:<--+>|<-+\.+-+>|<==+>|o--+o|x--+x)/;
-const DIR_ARROW_RE = /^(?:--+>|--+o|--+x|-+\.+-+>|==+>)/;
+const DIR_ARROW_RE = /^(?:--+>|--+o|--+x|-+\.+-+[>ox]|==+[>ox])/;
 const UNDIR_ARROW_RE = /^(?:---+|-+\.+-+|===+|~~~+)/;
+const EDGE_LIKE_RE = /--|==|-\.|~~~/;
+/** 给线起的名字：A e1@--> B */
+const EDGE_ID_RE = /^[^\s@"|&;]+@(?=[<xo]?(?:--|-\.|==)|~~~)/;
 
-const INLINE_EDGE_SPECS: readonly { prefix: string; closeRe: RegExp; dashed: boolean; arrowFromClose: (close: string) => RelArrow | undefined }[] = [
-  { prefix: "<-- ", closeRe: /^--+>/, dashed: false, arrowFromClose: () => "both" },
-  { prefix: "<-. ", closeRe: /^\.+-?>/, dashed: true, arrowFromClose: () => "both" },
-  { prefix: "<== ", closeRe: /^==+>/, dashed: false, arrowFromClose: () => "both" },
-  { prefix: "-- ", closeRe: /^(?:--+o|--+x|--+>|---+)/, dashed: false, arrowFromClose: (c) => (c.endsWith("-") ? "none" : undefined) },
-  { prefix: "-. ", closeRe: /^(?:\.+-?>|\.+-+)/, dashed: true, arrowFromClose: (c) => (c.endsWith("-") ? "none" : undefined) },
-  { prefix: "== ", closeRe: /^(?:==+>|===+)/, dashed: false, arrowFromClose: (c) => (c.endsWith("=") ? "none" : undefined) },
+/** 文字写在线中间的写法，文字两边有没有空格都行：A -- 文字 --> B、A--文字-->B */
+const INLINE_EDGE_SPECS: readonly { open: RegExp; closeRe: RegExp; dashed: boolean }[] = [
+  { open: /^[<xo]?--/, closeRe: /^(?:--+[>ox]|---+)/, dashed: false },
+  { open: /^[<xo]?-\./, closeRe: /^-?\.+(?:-+[>ox]|>|-+)/, dashed: true },
+  { open: /^[<xo]?==/, closeRe: /^(?:==+[>ox]|===+)/, dashed: false },
 ];
 
 const MINDMAP_SHAPES: readonly { open: string; close: string; balanced?: boolean; skipDoubleBracket?: boolean; nonEmpty?: boolean }[] = [
@@ -476,7 +481,7 @@ function collectFlowStatements(bodyLines: string[]): string[] {
     }
     if (pending) {
       pending += `\n${rawLine}`;
-      if (!hasUnclosedDoubleQuote(pending)) {
+      if (!hasUnclosedDoubleQuote(pending) && !OPEN_ATTR_RE.test(pending)) {
         logicalLines.push(stripInlineCommentOutsideQuotes(pending));
         pending = "";
       }
@@ -493,7 +498,7 @@ function collectFlowStatements(bodyLines: string[]): string[] {
       if (!trimmed.includes("}")) inAccBlock = true;
       continue;
     }
-    if (hasUnclosedDoubleQuote(rawLine)) {
+    if (hasUnclosedDoubleQuote(rawLine) || OPEN_ATTR_RE.test(rawLine)) {
       pending = rawLine;
       continue;
     }
@@ -657,10 +662,19 @@ function scanNodeToken(s: string, start: number): { token: ParsedNodeToken; next
     }
     i++;
   }
-  const id = s.slice(idStart, i);
+  let id = s.slice(idStart, i);
   if (!id) return null;
 
   let hasShape = false;
+  // 新写法：A@{ shape: rect, label: "甲" }，文字在 label 里；没写 label 就还是节点名
+  if (id.endsWith("@") && id.length > 1 && s[i] === "{") {
+    const end = findBalancedClose(s, i + 1, "{", "}");
+    if (end < 0) return null;
+    id = id.slice(0, -1);
+    const attr = NODE_LABEL_ATTR_RE.exec(s.slice(i + 1, end));
+    const text = attr ? sanitizeNodeText(attr[1] !== undefined ? attr[1].replace(/\\"/g, '"') : (attr[2] ?? attr[3])) : "";
+    return { token: { id, label: text || sanitizeNodeText(id), hasShape: !!text }, nextPos: end + 1 };
+  }
   let label = sanitizeNodeText(id);
   const shape = parseNodeShape(s, i);
   if (shape) {
@@ -717,13 +731,13 @@ function scanPipeLabel(s: string, start: number): { label: string; nextPos: numb
   return null;
 }
 
-function scanEdgeToken(s: string, start: number): { edge: ParsedEdgeToken; nextPos: number } | null {
-  const pos = skipWs(s, start);
+/** 文字写在线中间的线，pos 在线的开头 */
+function scanInlineEdge(s: string, pos: number): { edge: ParsedEdgeToken; nextPos: number } | null {
   const rest = s.slice(pos);
-
   for (const spec of INLINE_EDGE_SPECS) {
-    if (!rest.startsWith(spec.prefix)) continue;
-    const bodyStart = pos + spec.prefix.length;
+    const open = spec.open.exec(rest)?.[0];
+    if (!open) continue;
+    const bodyStart = pos + open.length;
     let inDouble = false;
     for (let i = bodyStart; i < s.length; i++) {
       const ch = s[i];
@@ -736,21 +750,25 @@ function scanEdgeToken(s: string, start: number): { edge: ParsedEdgeToken; nextP
         inDouble = true;
         continue;
       }
-      if (s[i - 1] === " " || s[i - 1] === "\t") {
-        const cm = spec.closeRe.exec(s.slice(i));
-        if (cm) {
-          const rawLabel = s.slice(bodyStart, i).trim();
-          const close = cm[0];
-          const arrow = spec.arrowFromClose(close);
-          return {
-            edge: { label: unwrapQuotes(rawLabel, true), dashed: spec.dashed, arrow },
-            nextPos: i + close.length,
-          };
-        }
-      }
+      const close = i > bodyStart ? spec.closeRe.exec(s.slice(i))?.[0] : undefined;
+      if (!close) continue;
+      const arrow: RelArrow | undefined = /[-=.]$/.test(close) ? "none" : /^[<xo]/.test(open) ? "both" : undefined;
+      return { edge: { label: unwrapQuotes(s.slice(bodyStart, i).trim(), true), dashed: spec.dashed, arrow }, nextPos: i + close.length };
     }
     return null;
   }
+  return null;
+}
+
+function scanEdgeToken(s: string, start: number): { edge: ParsedEdgeToken; nextPos: number } | null {
+  const pos = skipWs(s, start);
+  const named = EDGE_ID_RE.exec(s.slice(pos))?.[0];
+  if (named) {
+    const res = scanEdgeToken(s, pos + named.length);
+    if (res) res.edge.id = named.slice(0, -1);
+    return res;
+  }
+  const rest = s.slice(pos);
 
   let match = BI_ARROW_RE.exec(rest);
   let arrow: RelArrow | undefined;
@@ -761,7 +779,7 @@ function scanEdgeToken(s: string, start: number): { edge: ParsedEdgeToken; nextP
   } else if ((match = UNDIR_ARROW_RE.exec(rest))) {
     arrow = "none";
   }
-  if (!match) return null;
+  if (!match) return scanInlineEdge(s, pos);
 
   const token = match[0];
   const dashed = token.includes(".");
@@ -780,6 +798,8 @@ function parseFlowchart(bodyLines: string[], fenced: boolean): MindNode[] | null
   const subgraphs = new Map<string, SubgraphEntry>();
   const nodes = new Map<string, FlowNodeEntry>();
   const edges: FlowEdge[] = [];
+  /** 起了名字的线：后面的「e1@{ animate: true }」说的是线，不是节点 */
+  const edgeIds = new Set<string>();
   const scopeStack: string[] = [ROOT_SCOPE];
   let orderSeq = 0;
   let sgSeq = 0;
@@ -869,7 +889,7 @@ function parseFlowchart(bodyLines: string[], fenced: boolean): MindNode[] | null
     const chainEdges: ParsedEdgeToken[] = [];
     const first = scanNodeGroup(stmt, 0);
     if (!first) {
-      if (!fenced) return null;
+      if (!fenced || EDGE_LIKE_RE.test(stmt)) return null;
       continue;
     }
     groups.push(first.tokens);
@@ -893,9 +913,12 @@ function parseFlowchart(bodyLines: string[], fenced: boolean): MindNode[] | null
     }
 
     if (!valid || skipWs(stmt, pos) < stmt.length) {
-      if (!fenced) return null;
+      // 有连线却认不出来：整段不转，当普通文字粘贴，不能悄悄丢掉几句
+      if (!fenced || EDGE_LIKE_RE.test(stmt)) return null;
       continue;
     }
+    if (!chainEdges.length && groups[0].length === 1 && edgeIds.has(groups[0][0].id)) continue;
+    for (const e of chainEdges) if (e.id) edgeIds.add(e.id);
 
     const currentScope = scopeStack[scopeStack.length - 1];
     const isStandalone = chainEdges.length === 0;
