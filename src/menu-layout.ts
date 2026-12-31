@@ -59,6 +59,7 @@ export const MENU_ITEMS: MenuItemDef[] = [
   { id: "fontSize", place: "more", label: "menu.fontSize" },
   { id: "nodeBorder", place: "more", label: "menu.border" },
   { id: "applyStyle", place: "more", label: "menu.applyStyle" },
+  { id: "applyWidth", place: "more", label: "menu.applyWidth" },
 ];
 
 const DEFS = new Map(MENU_ITEMS.map((d) => [d.id, d]));

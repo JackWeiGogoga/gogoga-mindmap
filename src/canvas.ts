@@ -72,6 +72,7 @@ import {
   type RelEnd,
   type RelHolder,
   walkMap,
+  isFloatTopic,
   isSummaryTopic,
   BRANCH_LAYOUTS,
   type BranchLayout,
@@ -15987,16 +15988,25 @@ export class MindMapCanvas {
   }
 
   /**
-   * 「样式应用到」的目标：同一层 = 整张图（聚焦时是聚焦的分支）里和它同一层的节点；整个分支 = 它下面所有节点。
+   * 「样式应用到」「宽度应用到」的目标：
+   * - level：整张图（聚焦时是聚焦的分支）里和它同一层的节点
+   * - branch：它下面所有节点
+   * - sibling：同一父节点下的其他兄弟节点（不含自由主题）
    * 都不含它自己；概要主题、用文件名当中心主题的不算（后者存不下标记）
    */
-  styleTargets(node: MindNode, scope: "level" | "branch"): MindNode[] {
+  styleTargets(node: MindNode, scope: "level" | "branch" | "sibling"): MindNode[] {
     if (!this.doc) return [];
     const out: MindNode[] = [];
     if (scope === "branch") {
       walkMap(node, (n) => {
         if (n !== node) out.push(n);
       });
+    } else if (scope === "sibling") {
+      const top = this.focusRoot ?? this.doc.root;
+      if (node === top || !node.parent || !isAncestor(top, node) || isSummaryTopic(node) || isFloatTopic(node)) return [];
+      for (const c of node.parent.children) {
+        if (c !== node && !isFloatTopic(c)) out.push(c);
+      }
     } else {
       const top = this.focusRoot ?? this.doc.root;
       if (node === top || !isAncestor(top, node)) return [];
@@ -16037,6 +16047,33 @@ export class MindMapCanvas {
         changed = true;
       }
       if (fmt && this.formatNode(n, fmt)) changed = true;
+    }
+    if (!changed) return;
+    this.render();
+    this.notify();
+  }
+
+  /** 计算「宽度应用到」的目标宽度：有手动宽度直接套用；自动宽度按当前渲染宽度取整并夹取到合法范围 */
+  private resolveApplyWidth(from: MindNode): number | undefined {
+    const clamp = (v: number) => Math.round(Math.max(NODE_MIN_WIDTH, Math.min(NODE_MAX_WIDTH, v)));
+    if (from.width !== undefined && Number.isFinite(from.width) && from.width > 0) return clamp(from.width);
+    const el = this.els?.get(from.id);
+    const measured = el && el.offsetWidth > 0 ? el.offsetWidth : (this.sizes?.get(from.id)?.w ?? 0);
+    if (measured > 0 && Number.isFinite(measured)) return clamp(measured);
+    return undefined;
+  }
+
+  /** 把 from 的宽度套用到 targets 上（手动宽度直接套用，自动宽度按当前渲染宽度锁定为同宽）；一步撤销 */
+  applyWidth(from: MindNode, targets: MindNode[]): void {
+    if (!this.opts.editable || !targets.length || this.isFileRoot(from)) return;
+    const width = this.resolveApplyWidth(from);
+    let changed = false;
+    for (const n of targets) {
+      if (this.isFileRoot(n) || isSummaryTopic(n)) continue;
+      if (n.width !== width) {
+        n.width = width;
+        changed = true;
+      }
     }
     if (!changed) return;
     this.render();
@@ -16769,6 +16806,16 @@ export class MindMapCanvas {
         submenu: [
           { title: t("menu.applyStyleLevel"), disabled: !level.length, why: t("why.applyStyleLevel"), run: () => this.applyStyle(node, level) },
           { title: t("menu.applyStyleBranch"), disabled: !branch.length, why: t("why.applyStyleBranch"), run: () => this.applyStyle(node, branch) },
+        ],
+      });
+      const sibling = this.styleTargets(node, "sibling");
+      more.push({
+        id: "applyWidth",
+        title: t("menu.applyWidth"),
+        icon: "move-horizontal",
+        submenu: [
+          { title: t("menu.applyWidthSibling"), disabled: !sibling.length, why: t("why.applyWidthSibling"), run: () => this.applyWidth(node, sibling) },
+          { title: t("menu.applyWidthLevel"), disabled: !level.length, why: t("why.applyWidthLevel"), run: () => this.applyWidth(node, level) },
         ],
       });
     }

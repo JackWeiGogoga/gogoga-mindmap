@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { arrangeMenu, cleanLayout, MORE_SLOT, placeOf } from "../../src/menu-layout";
+import { arrangeMenu, cleanLayout, MENU_ITEMS, MORE_SLOT, placeOf } from "../../src/menu-layout";
 
 type E = { id?: string; separator?: boolean; title?: string };
 const sep = (): E => ({ separator: true });
@@ -38,4 +38,15 @@ test("右键菜单：核心操作不能隐藏，只能挪到「更多」", () =>
 test("右键菜单：存设置只留和默认不一样的、认识的", () => {
   assert.deepEqual(cleanLayout({ edit: "hidden", note: "top", review: "top", bogus: "more", rel: "x" }), { review: "top" });
   assert.deepEqual(cleanLayout(undefined), {});
+});
+
+test("右键菜单：applyWidth 登记在 applyStyle 后面，默认在「更多」里", () => {
+  const iStyle = MENU_ITEMS.findIndex((d) => d.id === "applyStyle");
+  const iWidth = MENU_ITEMS.findIndex((d) => d.id === "applyWidth");
+  assert.ok(iStyle >= 0);
+  assert.equal(iWidth, iStyle + 1);
+  assert.deepEqual(MENU_ITEMS[iWidth], { id: "applyWidth", place: "more", label: "menu.applyWidth" });
+  assert.equal(placeOf("applyWidth", undefined), "more");
+  assert.deepEqual(cleanLayout({ applyWidth: "more" }), {});
+  assert.deepEqual(cleanLayout({ applyWidth: "top" }), { applyWidth: "top" });
 });
