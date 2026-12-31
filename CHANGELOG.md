@@ -4,6 +4,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Improved
+- **Apply "When editing a node" to callouts and relationship labels**: The setting (also available in Quick settings) now governs initial selection and caret placement when double-clicking callouts and relationship labels — select all, end, start, or clicked position (falling back to the end when entered without click coordinates, such as via keyboard, menu, or relationship line double-click), with updated setting descriptions (#117).
+
+### Fixed
+- **Fix inline color rendering and first-edit format bar on relationship labels, summaries, and cross-branch summaries**: Resolve single-quoted color/highlight/font tags showing as raw HTML (with hex values rendered as tag pills), the format bar missing on the first double-click of a relationship label or summary, double-clicking a word inside an active in-place editor resetting unsaved text, and XMind export leaving raw HTML in summary/relationship titles (#117).
+
 ## [1.61.0] - 2026-12-31
 
 ### Added
