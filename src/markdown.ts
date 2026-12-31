@@ -16,7 +16,7 @@ import { fontSizeOk } from "./table/core/table";
 import { normalizeBreaks } from "./paste-link";
 import { parseMermaidClipboard } from "./mermaid-paste";
 import { headingRe, maxHeading } from "./heading-limit";
-import { attachSummaryTopics, type BorderStyle, borderWidthOk, type BranchLayout, type CrossSummary, isBorderStyle, isBranchLayout, inheritsHierarchy, isNumStyle, type NodeSide, type NumStyle, numberLabel, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, BOX_ANCHOR_RE, FRAME_ANCHOR_RE, type RelHolder, Boundary, createNode, findByPath, FloatPos, type FloatFrame, HiddenSpan, unifyFrames, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes, toHeading } from "./model";
+import { attachSummaryTopics, type BorderStyle, borderWidthOk, type BranchLayout, type CrossSummary, isBorderStyle, isBranchLayout, inheritsHierarchy, isNumStyle, type NodeSide, type NumStyle, numberLabel, orderedBullet, walkAll, fileChildren, fixTopics, isSummaryTopic, withTopics, BOX_ANCHOR_RE, FRAME_ANCHOR_RE, SUMMARY_ANCHOR_RE, XSUMMARY_ANCHOR_RE, type RelHolder, Boundary, createNode, findByPath, FloatPos, type FloatFrame, HiddenSpan, unifyFrames, isAncestor, pathOf, Relation, type RelArrow, type RelShape, type RelStroke, stripHidden, Summary, DocStyle, MindDoc, MindNode, NODE_MAX_WIDTH, NODE_MIN_WIDTH, NodeKind, normalizeBoxes, toHeading } from "./model";
 import { groupRange } from "./model";
 
 export const COLOR_NAMES = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"] as const;
@@ -332,6 +332,8 @@ function splitBoxLinks(marker: Marker, ids: string[], under: string[]): void {
   };
   take(marker.box, BOX_ANCHOR_RE);
   if (marker.float) take(marker.frame, FRAME_ANCHOR_RE);
+  take(marker.summary, SUMMARY_ANCHOR_RE);
+  take(marker.xsummary, XSUMMARY_ANCHOR_RE);
   if (!marker.rels?.length) delete marker.rels;
   if (!marker.anchor) delete marker.anchor;
 }
@@ -419,6 +421,8 @@ export function formatMarker(
   if (node.box) pushLinks(parts, node.box);
   // 自由主题外框上的线和标题一样，只写在第一个成员上
   if (node.frame && frameTitle) pushLinks(parts, node.frame);
+  if (node.summary && !node.summary.topic) pushLinks(parts, node.summary);
+  if (node.xsummary) pushLinks(parts, node.xsummary);
   return parts.length ? ` %%${parts.join(" ")}%%` : "";
 }
 
@@ -634,7 +638,7 @@ export function subtreeToList(
   return lines.join("\n") + "\n";
 }
 
-/** 复制的关联线只连这一批节点和完整的外框，粘贴时自由主题会挂回树里，没有原先的自由主题外框。 */
+/** 复制的关联线只连这一批节点、完整的外框 / 普通概要以及两端都在批内的跨分支概要，粘贴时自由主题会挂回树里，没有原先的自由主题外框。 */
 export function serializeCopiedNodes(nodes: MindNode[]): string {
   const copied = new Set<MindNode>();
   const collect = (n: MindNode) => {
@@ -642,29 +646,56 @@ export function serializeCopiedNodes(nodes: MindNode[]): string {
     for (const child of withTopics(n.children)) collect(child);
   };
   for (const n of nodes) collect(n);
-  const anchors = new Set<string>();
+  const nodeAnchors = new Set<string>();
+  for (const n of copied) if (n.anchor) nodeAnchors.add(n.anchor);
+  const anchors = new Set<string>(nodeAnchors);
   const boxes = new Set<Boundary>();
+  const summaries = new Set<Summary>();
+  const xsums = new Set<CrossSummary>();
   for (const n of copied) {
-    if (n.anchor) anchors.add(n.anchor);
     const box = n.box;
-    if (!box || (!box.anchor && !box.rels?.length)) continue;
-    const siblings = n.parent?.children ?? [n];
-    const [from, to] = groupRange(n, "box");
-    if (siblings.slice(from, to + 1).every((sibling) => copied.has(sibling))) {
-      boxes.add(box);
-      if (box.anchor) anchors.add(box.anchor);
+    if (box && (box.anchor || box.rels?.length)) {
+      const siblings = n.parent?.children ?? [n];
+      const [from, to] = groupRange(n, "box");
+      if (siblings.slice(from, to + 1).every((sibling) => copied.has(sibling))) {
+        boxes.add(box);
+        if (box.anchor) anchors.add(box.anchor);
+      }
+    }
+    const sum = n.summary;
+    if (sum && !sum.topic && (sum.anchor || sum.rels?.length)) {
+      const siblings = n.parent?.children ?? [n];
+      const [from, to] = groupRange(n, "summary");
+      if (siblings.slice(from, to + 1).every((sibling) => copied.has(sibling))) {
+        summaries.add(sum);
+        if (sum.anchor) anchors.add(sum.anchor);
+      }
+    }
+    const xs = n.xsummary;
+    if (xs && nodeAnchors.has(xs.to) && (xs.anchor || xs.rels?.length)) {
+      xsums.add(xs);
+      if (xs.anchor) anchors.add(xs.anchor);
     }
   }
-  const keptRels = (holder: RelHolder) => holder.rels?.filter((r) => anchors.has(r.to));
+  const keptRels = (holder: RelHolder) => {
+    const rels = holder.rels?.filter((r) => anchors.has(r.to));
+    return rels?.length ? rels : undefined;
+  };
   const marker = (n: MindNode, noTopic = false) => {
     const box = n.box;
     const keepBoxLinks = box && boxes.has(box);
+    const sum = n.summary;
+    const keepSumLinks = sum && !sum.topic && summaries.has(sum);
+    const xs = n.xsummary;
+    const keepXsumLinks = xs && xsums.has(xs);
     return formatMarker({
       ...n,
       topicSpan: n.topicOf?.summary?.topic === n ? spanOf(n.topicOf.summary) : n.topicSpan,
       rels: keptRels(n),
       box: box && { ...box, anchor: keepBoxLinks ? box.anchor : undefined, rels: keepBoxLinks ? keptRels(box) : undefined },
       frame: n.frame && { ...n.frame, anchor: undefined, rels: undefined },
+      summary: sum && (sum.topic ? sum : { ...sum, anchor: keepSumLinks ? sum.anchor : undefined, rels: keepSumLinks ? keptRels(sum) : undefined }),
+      xsummary: xs && { ...xs, anchor: keepXsumLinks ? xs.anchor : undefined, rels: keepXsumLinks ? keptRels(xs) : undefined },
     }, noTopic);
   };
   return nodes.map((n) => subtreeToList(n, "\t", false, marker)).join("");

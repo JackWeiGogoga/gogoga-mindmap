@@ -185,7 +185,7 @@ export const NODE_MIN_WIDTH = 60;
 export const NODE_MAX_WIDTH = 4000;
 
 /** 跨级概要：括住从起点（写着它的节点）到 anchor 为 to 的节点之间的一整段 */
-export interface CrossSummary {
+export interface CrossSummary extends RelHolder {
   to: string;
   /** 行内 Markdown（链接、加粗……），不能含 " 和 %% */
   text: string;
@@ -243,7 +243,7 @@ export interface FloatPos {
 }
 
 /**
- * 关联线的一头：节点、外框（box）、自由主题外框（frame）都能挂线（GitHub #93）。
+ * 关联线的一头：节点、外框（box）、自由主题外框（frame）、普通概要（summary）、跨分支概要（xsummary）都能挂线。
  * anchor 是被指到的标识（%%id=…%%），rels 是从这里出发的线
  */
 export interface RelHolder {
@@ -251,9 +251,11 @@ export interface RelHolder {
   rels?: Relation[];
 }
 
-/** 外框的标识用 _box1、自由主题外框的用 _frame1：旧版本读得懂，当成写着它的那个节点的 id，线画到框里第一个节点上 */
+/** 非节点关联线端点的标识前缀：旧版本读得懂，当成写着它的那个节点的 id，线画到对应节点上 */
 export const BOX_ANCHOR_RE = /^_box\d+$/;
 export const FRAME_ANCHOR_RE = /^_frame\d+$/;
+export const SUMMARY_ANCHOR_RE = /^_sum\d+$/;
+export const XSUMMARY_ANCHOR_RE = /^_xsum\d+$/;
 
 /** 自由主题外框：id 在整篇笔记里唯一（字母、数字、- 和 _）。同一个外框的成员共用同一个对象（见 unifyFrames） */
 export interface FloatFrame extends RelHolder {
@@ -275,7 +277,7 @@ export interface HiddenSpan {
   visible: number;
 }
 
-export interface Summary {
+export interface Summary extends RelHolder {
   /** 括住的兄弟数，含本节点，至少 1 */
   span: number;
   /**
@@ -805,8 +807,20 @@ export function insertParents(nodes: MindNode[], style: DocStyle): MindNode[] {
       const start = sibs[lo];
       const prev = start[g.kind];
       const span = Math.max(hi - lo + 1, prev?.span ?? 0);
-      if (g.kind === "box") start.box = { ...(data.get(g) as Boundary), ...(prev as Boundary | undefined), span, ...mergeLinks(parent, prev as Boundary | undefined, data.get(g) as Boundary) };
-      else start.summary = { ...(data.get(g) as Summary), ...(prev as Summary | undefined), span };
+      if (g.kind === "box") start.box = { ...(data.get(g) as Boundary), ...(prev as Boundary | undefined), span, ...mergeLinks(parent, prev, data.get(g) as Boundary) };
+      else {
+        const prevSum = prev as Summary | undefined;
+        const goneSum = data.get(g) as Summary;
+        if (!prevSum?.topic && !goneSum.topic) {
+          start.summary = { ...goneSum, ...prevSum, span, ...mergeLinks(parent, prevSum, goneSum) };
+        } else {
+          const topic = (prevSum?.topic ?? goneSum.topic)!;
+          const otherHolder: RelHolder | undefined = prevSum?.topic ? (goneSum.topic ?? goneSum) : prevSum;
+          start.summary = { span, raw: prevSum?.raw ?? goneSum.raw, text: "", topic };
+          topic.topicOf = start;
+          if (otherHolder) mergeIntoTopic(parent, topic, otherHolder);
+        }
+      }
     }
     created.push(wrap);
   }
@@ -1013,12 +1027,13 @@ export function stripHidden(node: MindNode, onRemove?: (n: MindNode) => void): v
 }
 
 /** 右键「在脑图中隐藏」：打上 %%hide%%，从树里摘掉（写回时原位放回） */
-export function hideNode(node: MindNode): boolean {
+export function hideNode(node: MindNode, handOver = true): boolean {
   const parent = node.parent;
   if (!parent) return false;
   const idx = parent.children.indexOf(node);
   if (idx < 0) return false;
   passTopic(node);
+  if (handOver) handSummaryOver([node]);
   node.hidden = true;
   const prev = parent.children[idx - 1];
   const moving = [node, ...(node.hiddenAfter ?? [])];
@@ -1093,6 +1108,10 @@ export function removeNodeKeepChildren(node: MindNode, style: DocStyle): MindNod
     kids[0].summary = { ...own, span: own.span + extra, raw: undefined };
     own.topic.topicOf = kids[0];
   }
+  if (own && !own.topic && own.anchor && kids.length && !kids[0].summary) {
+    node.summary = undefined;
+    kids[0].summary = { ...own, span: own.span + extra, raw: undefined };
+  } else if (own && !own.topic && !kids.length) handSummaryOver([node]);
   // 连着关联线的外框也一样交给接上来的第一个；没有子节点就交给框里的下一个
   const box = node.box;
   if (box?.anchor && kids.length && !kids[0].box) {
@@ -1218,7 +1237,7 @@ function cloneLinks(h: RelHolder): RelHolder {
       ? {
           rels: h.rels.map((r) => ({
             ...r,
-            c: r.c && { ...r.c },
+            ...(r.c ? { c: { ...r.c } } : {}),
             ...(r.c1 ? { c1: { ...r.c1 } } : {}),
             ...(r.c2 ? { c2: { ...r.c2 } } : {}),
           })),
@@ -1242,7 +1261,7 @@ export function cloneTree(node: MindNode, parent: MindNode | null = null): MindN
     borderStyle: node.borderStyle,
     folded: node.folded,
     box: node.box && { ...node.box, ...cloneLinks(node.box) },
-    summary: node.summary && { ...node.summary },
+    summary: node.summary && { ...node.summary, ...cloneLinks(node.summary) },
     width: node.width,
     textScale: node.textScale,
     imgSide: node.imgSide,
@@ -1265,7 +1284,7 @@ export function cloneTree(node: MindNode, parent: MindNode | null = null): MindN
     numbered: node.numbered,
     numStyle: node.numStyle,
     ...cloneLinks(node),
-    xsummary: node.xsummary && { ...node.xsummary },
+    xsummary: node.xsummary && { ...node.xsummary, ...cloneLinks(node.xsummary) },
     topicSpan: node.topicSpan,
   });
   if (node.summary?.topic) {
@@ -1450,21 +1469,32 @@ export function newFrameId(root: MindNode): string {
   return `f${i}`;
 }
 
-// ---------- 连在外框上的关联线（GitHub #93） ----------
+// ---------- 连在外框 / 概要上的关联线（GitHub #93、#116） ----------
 
-export type RelEndKind = "node" | "box" | "frame";
-/** 关联线的一头在哪：节点自己，或者以它为起始节点的外框、它所在的自由主题外框 */
+export type RelEndKind = "node" | "box" | "frame" | "summary" | "xsummary";
+/** 关联线的一头在哪：节点自己，或以它为起始节点的外框 / 普通概要 / 跨分支概要、它所在的自由主题外框 */
 export interface RelEnd {
   kind: RelEndKind;
   node: MindNode;
 }
 
-/** 这一头挂线的对象；外框已经没了返回 undefined */
+/** 这一头挂线的对象；对应元素已经没了返回 undefined */
 export function endHolder(e: RelEnd): RelHolder | undefined {
-  return e.kind === "node" ? e.node : e.kind === "box" ? e.node.box : e.node.frame;
+  switch (e.kind) {
+    case "node":
+      return e.node;
+    case "box":
+      return e.node.box;
+    case "frame":
+      return e.node.frame;
+    case "summary":
+      return e.node.summary && !e.node.summary.topic ? e.node.summary : undefined;
+    case "xsummary":
+      return e.node.xsummary;
+  }
 }
 
-/** 走一遍图里所有能挂关联线的：节点、它的外框、自由主题外框（每个只走一次）。hidden：连隐藏的节点 */
+/** 走一遍图里所有能挂关联线的：节点、它的外框、自由主题外框（每个只走一次）、普通概要、跨分支概要。hidden：连隐藏的节点 */
 export function eachRelEnd(root: MindNode, fn: (holder: RelHolder, end: RelEnd) => void, hidden = true): void {
   const frames = new Set<FloatFrame>();
   (hidden ? walkAll : walkMap)(root, (node) => {
@@ -1474,11 +1504,13 @@ export function eachRelEnd(root: MindNode, fn: (holder: RelHolder, end: RelEnd) 
       frames.add(node.frame);
       fn(node.frame, { kind: "frame", node });
     }
+    if (node.summary && !node.summary.topic) fn(node.summary, { kind: "summary", node });
+    if (node.xsummary) fn(node.xsummary, { kind: "xsummary", node });
   });
 }
 
-/** 两个外框并成一个（给起始节点插入父节点时）：线都留下，指到被并掉那个的改指留下的 */
-function mergeLinks(at: MindNode, keep: Boundary | undefined, gone: Boundary): RelHolder {
+/** 两个外框或普通概要并成一个（给起始节点插入父节点时）：线都留下，指到被并掉那个的改指留下的 */
+function mergeLinks(at: MindNode, keep: RelHolder | undefined, gone: RelHolder): RelHolder {
   if (!keep || (!keep.anchor && !gone.anchor)) return {};
   const anchor = keep.anchor ?? gone.anchor!;
   const rels = [...(keep.rels ?? []), ...(gone.rels ?? [])];
@@ -1491,6 +1523,46 @@ function mergeLinks(at: MindNode, keep: Boundary | undefined, gone: Boundary): R
   rels.forEach(redirect);
   const left = rels.filter((r) => r.to !== anchor);
   return { anchor, rels: left.length ? left : undefined };
+}
+
+function freshNodeAnchor(root: MindNode): string {
+  const used = new Set<string>();
+  eachRelEnd(root, (h, end) => {
+    if (h.anchor) used.add(h.anchor);
+    for (const r of h.rels ?? []) used.add(r.to);
+    if (end.kind === "node" && end.node.xsummary) used.add(end.node.xsummary.to);
+  });
+  let i = 1;
+  while (used.has(`r${i}`)) i++;
+  return `r${i}`;
+}
+
+function mergeIntoTopic(at: MindNode, topic: MindNode, gone: RelHolder): void {
+  if (!gone.anchor && !gone.rels?.length) return;
+  let root = at;
+  while (root.parent) root = root.parent;
+  let referenced = false;
+  if (gone.anchor) {
+    eachRelEnd(root, (h, end) => {
+      if (h.rels?.some((r) => r.to === gone.anchor)) referenced = true;
+      if (end.kind === "node" && end.node.xsummary?.to === gone.anchor) referenced = true;
+    });
+  }
+  const rels = [...(topic.rels ?? []), ...(gone.rels ?? [])];
+  if (gone.anchor && referenced) {
+    const anchor = topic.anchor ?? freshNodeAnchor(root);
+    topic.anchor = anchor;
+    const redirect = (r: Relation) => {
+      if (r.to === gone.anchor) r.to = anchor;
+    };
+    eachRelEnd(root, (h, end) => {
+      h.rels?.forEach(redirect);
+      if (end.kind === "node" && end.node.xsummary && end.node.xsummary.to === gone.anchor) end.node.xsummary.to = anchor;
+    });
+    rels.forEach(redirect);
+  }
+  const left = topic.anchor ? rels.filter((r) => r.to !== topic.anchor) : rels;
+  topic.rels = left.length ? left : undefined;
 }
 
 /**
@@ -1507,6 +1579,61 @@ export function handBoxOver(leaving: readonly MindNode[]): void {
     stay[0].box = { ...g, span: stay.length, raw: undefined };
     n.box = undefined;
   }
+}
+
+/** 同 handBoxOver：连着关联线的普通概要，起始节点要离开时交给范围里留下的第一个兄弟 */
+export function handSummaryOver(leaving: readonly MindNode[]): void {
+  for (const n of leaving) {
+    const g = n.summary;
+    if (!g || g.topic || !g.anchor || !n.parent || isSummaryTopic(n)) continue;
+    const [from, to] = groupRange(n, "summary");
+    const stay = n.parent.children.slice(from, to + 1).filter((c) => !leaving.includes(c));
+    if (!stay.length || stay[0].summary) continue;
+    stay[0].summary = { ...g, span: stay.length, raw: undefined };
+    n.summary = undefined;
+  }
+}
+
+/**
+ * 清理全图悬空关联线与无引用标识：
+ * 1) 先清掉目标节点已不在的跨分支概要，再收集存活端点 anchor，防止指向失效 _xsumN 的外链漏删；
+ * 2) 隐藏节点仍参与（它们的 id 和线还在笔记里）；有线出发的非节点端点标识保留，写回时靠它分清线归属
+ */
+export function pruneRels(root: MindNode): void {
+  const nodes = new Set<string>();
+  walkAll(root, (n) => {
+    if (n.anchor) nodes.add(n.anchor);
+  });
+  walkAll(root, (n) => {
+    if (n.xsummary && !nodes.has(n.xsummary.to)) n.xsummary = undefined;
+  });
+  const anchors = new Set<string>();
+  const targets = new Set<string>();
+  eachRelEnd(root, (h) => {
+    if (h.anchor) anchors.add(h.anchor);
+  });
+  eachRelEnd(root, (h, end) => {
+    if (end.kind === "node" && end.node.xsummary) targets.add(end.node.xsummary.to);
+    if (!h.rels) return;
+    h.rels = h.rels.filter((r) => anchors.has(r.to));
+    if (!h.rels.length) h.rels = undefined;
+    for (const r of h.rels ?? []) targets.add(r.to);
+  });
+  eachRelEnd(root, (h, end) => {
+    if (h.anchor && !targets.has(h.anchor) && (end.kind === "node" || !h.rels)) h.anchor = undefined;
+  });
+}
+
+/** 节点（含概要主题及其子树）是否还挂在当前这棵树的 root 上 */
+export function isNodeInDoc(root: MindNode, node: MindNode): boolean {
+  let n = node;
+  while (n.parent) {
+    if (!n.parent.children.includes(n)) {
+      if (!isSummaryTopic(n) || n.topicOf!.parent !== n.parent || !n.parent.children.includes(n.topicOf!)) return false;
+    }
+    n = n.parent;
+  }
+  return n === root;
 }
 
 /** 给这几个自由主题加一个共同的外框（已经在别的外框里的先离开那个外框）；返回外框 id */

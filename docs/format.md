@@ -176,6 +176,8 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 | `rel=r1` / `rel=r1 "depends on"` | Line from this node to the node with `id=r1` (by default a dashed line with an arrow at the end), optionally labeled. `<br>` for a line break in the label; the label can use inline formatting such as bold and colors (colors as `<span style='color: …'>` with single quotes, as in summaries). A node can have several |
 | `id=_box1` | Names the `box` on this node, so a relationship can end at the boundary: `rel=_box1` on another node points to it. Written after the node's own `id=` and `rel=`; every `rel=` **after** it starts from the boundary instead of the node |
 | `id=_frame1` | The same for the `frame=` around floating topics; written on the first topic in it |
+| `id=_sum1` | The same for a plain `summary` on this node; `rel=_sum1` elsewhere points to the summary label, and any `rel=` after `id=_sum1` starts from it |
+| `id=_xsum1` | The same for a cross-branch summary (`summary-to=`) written on this node |
 | `c=40,-60` | After a `rel=`: a dragged curve control point (one control point) or a dragged right-angled (`line=elbow`) bend offset from the default midpoint (`x,0` or `0,y`) |
 | `c1=…,… c2=…,…` | After a `rel=`: two control-point handles dragged by hand (relative to the centers of the start and end nodes; for a boundary, to the middle of the side facing the other end, slightly inside it) |
 | `line=curve` / `straight` / `elbow` | After a `rel=`: shape of that line |
@@ -197,6 +199,18 @@ Either end of a relationship can be a boundary. Number them `_box1`, `_box2`… 
 Here the node Design and the node Ship point to each other, and a line labeled "then" runs from the boundary Phase 1 to the boundary Phase 2. On a node without a `box` (or `frame=`), `_box1` is an ordinary node id. Removing a boundary removes its lines.
 
 Plugin versions before this feature read `_box1` as the node's own id: colors, folding and boundaries are unaffected, and the line is drawn to the boundary's first node. If that node also has its own `id=`, lines pointing to that id aren't drawn there, and editing the map in the old version can drop them.
+
+Either end of a relationship can also be a plain summary (`_sum1`, `_sum2`…) or a cross-branch summary (`_xsum1`, `_xsum2`…). When one node carries links for several elements, the plugin writes them in order: node, `box`, `frame`, `summary`, `xsummary`:
+
+```markdown
+- Case A %%summary=2 "Pure resistive" id=_sum1 rel=r1 "applies"%%
+- Case B
+- Note %%id=r1 rel=_sum1%%
+- Branch 1 %%summary-to=r2 "Across" id=_xsum1 rel=r1%%
+- Branch 2 %%id=r2%%
+```
+
+On a node without a `summary` (or `summary-to=`), `_sum1` (or `_xsum1`) is an ordinary node id. Removing a summary removes its lines. Older plugin versions read `_sum1` / `_xsum1` as the node's own id and draw the line to that node instead (if that node also has its own `id=`, older versions only keep the last `id=`).
 
 ### Spaced review
 
