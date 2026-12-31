@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.61.0] - 2026-12-31
+
 ### 新增
 - 支持拖动节点上的备注图标将备注移动到其他节点（目标已有备注时在末尾空一行追加；源节点和目标节点自带的节点表格均会保留；支持一步撤销）。
 - 支持在备注查看弹窗和展开的备注卡片中，点击表格左上角的「移出为表格子节点」按钮，将对应表格（含注释、表标题与表注）一键移出为独立的表格子节点，并支持一步撤销。
@@ -2183,7 +2185,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.60.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.61.0...HEAD
+[1.61.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.60.0...1.61.0
 [1.60.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.59.0...1.60.0
 [1.59.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.58.0...1.59.0
 [1.58.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.57.0...1.58.0
