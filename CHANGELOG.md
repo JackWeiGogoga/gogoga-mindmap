@@ -21,6 +21,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 - **Fix several layout and display issues**: Direction of a summary topic's children in left logic charts, boundaries and summaries overlapping nodes on branches with their own structure in upward org charts, extra bends after switching a curved line to elbow, and raw tags shown when a colored summary becomes a summary topic.
 - **Fix code blocks altered when moving a note or extracting a table**: Consecutive blank lines inside code blocks in notes are kept.
 - **Fix losing the current search result**: Undoing or updating the note while search is open keeps you on the same result.
+- **Bring table fixes to node tables**: If the same table changes elsewhere while you edit a cell, only that cell is merged instead of overwriting the other changes; toggling bold on whole cells no longer piles up asterisks; tables without outer pipes no longer break after clearing a first cell or adding and removing columns; formulas no longer point to the wrong column after inserting, deleting, or moving columns in headerless tables, or after deleting a header row.
 
 ## [1.61.0] - 2026-12-31
 

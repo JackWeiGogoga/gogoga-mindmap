@@ -531,6 +531,16 @@ export function metaLine(meta: TableMeta): string {
   return `<!-- ${META_PREFIX} ${JSON.stringify(meta).replace(/\|/g, "\\u007c")} -->`;
 }
 
+/**
+ * 两侧不写竖线的表格里，这一行非写不可的：第一格是空的（行首就成了竖线，后面的格子整体往左错一格），
+ * 第一格开头是列表、标题、引用、代码块、HTML 的记号（这一行就不算表格了），只有一列（没有竖线就不是表格），
+ * 表头最后一格是空的（行尾的竖线被当成边线，表头比分隔行少一格，整张都不算表格了）
+ */
+function needsPipes(cells: readonly string[], head: boolean): boolean {
+  const first = cells[0].trim();
+  return cells.length === 1 || !first || (head && !cells[cells.length - 1].trim()) || /^(?:[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|#{1,6}(?:\s|$)|>|```|~~~|<)/.test(first);
+}
+
 /** 写回成几行：表格，有设置时最后一行是注释 */
 export function serializeTable(t: Table): string[] {
   const cols = t.align.length;
@@ -545,12 +555,12 @@ export function serializeTable(t: Table): string[] {
     if (a === "center") return " ".repeat(Math.floor(extra / 2)) + s + " ".repeat(Math.ceil(extra / 2));
     return s + " ".repeat(extra);
   };
-  const line = (cells: string[]) => {
+  const line = (cells: string[], head = false) => {
     const inner = cells.map((s) => ` ${s} `).join("|");
-    return t.style.outerPipes ? `|${inner}|` : inner.trim() === "" ? inner : inner.replace(/^ /, "").replace(/ $/, "");
+    return t.style.outerPipes || needsPipes(cells, head) ? `|${inner}|` : inner.replace(/^ /, "").replace(/ $/, "");
   };
   const out: string[] = [];
-  out.push(line(src[0].map(pad)));
+  out.push(line(src[0].map(pad), true));
   out.push(line(t.align.map((a, c) => delimCell(a, widths[c]))));
   for (const row of src.slice(1)) out.push(line(row.map(pad)));
   const meta = metaToWrite(t.meta, cols);

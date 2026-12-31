@@ -21,6 +21,7 @@ import { filterRows, safeWhileFiltered } from "../core/rowfilter";
 import { CARD_MAX_W, CARD_MIN_W, CARD_WIDTHS, autoCover, cardLabels, cardLayout, cardWidth, hasImage, isCardView, setCardCover, setCardField, setCardView, setCardWidth } from "../core/cards";
 import { hiddenCols, setHidden, visibleCols, withoutHiddenCols, COL_KINDS, type ColKind, colKindOf, colTypeOf, setColKind, setColType } from "../core/ops";
 import { addOption, applyPreset, cleanOptionName, moveOption, optionEntries, optionUsage, type OptionPreset, presetFor, presetFromColumn, presetMatches, recolorOption, removeOption, renameOption } from "../core/options";
+import { type MergedEdit, mergeEdit, relocate } from "../core/merge-edit";
 import { isoDate, hasOuterMark, parseLooseDate, readDate, readProgress, splitTags, toggleOuterMark, writeDate, type Ymd } from "../core/coltype";
 import { checkFormula, columnNames, formulaError, formulaOf, fxCellNote, fxPlacesOf, isCalcCell, isFxCell, setFormula, totalsAllSum } from "../core/ops";
 import { formatFx, type FxEmpty, type FxError, nameOk, prettyOps } from "../core/formula";
@@ -150,6 +151,11 @@ export interface EditorHost {
   renderMarkdown?(el: HTMLElement, markdown: string): void | Promise<void>;
   /** 表改了：宿主负责写回文件。previous 是改之前显示的那张（宿主按它在文件里找到这张表） */
   onChange(table: Table, previous: Table): void;
+  /**
+   * 编辑器拆掉时还有没保存的一格（来不及走 onChange，这时不能同步改文档）：宿主找个时候按 previous 找到这张表写回。
+   * 返回 false 是没写成，编辑器会把文字交还给用户。不给就和以前一样不管（宿主自己在拆之前调 flush）
+   */
+  onAbandon?(table: Table, previous: Table): boolean | Promise<boolean>;
   /** 在图标元素里放图标（Obsidian 的 setIcon）；不给就用文字符号 */
   setIcon?(el: HTMLElement, name: string): void;
   undo?(): void;
@@ -294,6 +300,12 @@ function clearClipboardLater(win: Window, text: string): void {
       .then((now) => (now === text ? win.navigator.clipboard.writeText("") : undefined))
       .catch(() => undefined);
   }, 30000);
+}
+
+/** next 比 prev 多出来的字：改过的第一格 */
+function changedText(prev: Table, next: Table): string {
+  for (let r = 0; r < next.cells.length; r++) for (let c = 0; c < next.align.length; c++) if (next.cells[r][c] !== prev.cells[r]?.[c]) return next.cells[r][c];
+  return "";
 }
 
 /** 内容、对齐、设置都一样（写回风格不算） */
@@ -617,6 +629,8 @@ export class TableEditor {
   private editing = false;
   /** 编辑时宿主送来的新表：等这一格改完再换上 */
   private pending: Table | null = null;
+  /** 这次编辑途中交给宿主自动保存过的（draft）：那一格的内容 → 其中别处改的部分。之后送回来的表里有它，不算别处改的 */
+  private drafts: Map<string, string | null> | null = null;
   private hover: Pos | null = null;
   /** 上一次滚动的时间：滚动中（和刚停下的一小会儿）不显示手柄，鼠标再动才出来（#2） */
   private scrolledAt = 0;
@@ -1218,8 +1232,61 @@ export class TableEditor {
    */
   draft(): Table | null {
     if (!this.editing || !this.sel) return null;
-    const edited = editCell(this.table, this.sel.r, this.sel.c, this.finishedText(this.sel));
-    return edited === this.table ? null : normalize(edited);
+    const text = this.finishedText(this.sel);
+    if (editCell(this.table, this.sel.r, this.sel.c, text) === this.table) return null;
+    const m = this.withEdit(this.sel, text);
+    if (!m) return null;
+    (this.drafts ??= new Map()).set(shownText(m.table, m.pos.r, m.pos.c), m.other ?? null);
+    return normalize(m.table);
+  }
+
+  /** 把 p 这一格改成 text：编辑途中别处改过这张表（pending）就合并到最新的那张上。找不到这一格了返回 null */
+  private withEdit(p: Pos, text: string): MergedEdit | null {
+    if (this.pending) return mergeEdit(this.table, this.pending, p, text, this.drafts ?? undefined);
+    return { table: editCell(this.table, p.r, p.c, text), pos: p, both: false };
+  }
+
+  /** 编辑途中送来的新表换上，选中的格子跟着挪 */
+  private adopt(latest: Table, p: Pos): void {
+    const at = relocate(this.table, latest, p);
+    this.table = latest;
+    if (at && this.sel) this.sel = at;
+    this.render();
+  }
+
+  /** 输入的字没地方写回：放进剪贴板，提示里也写出来 */
+  private giveBack(text: string): void {
+    if (!text.trim()) return;
+    const win = this.root.ownerDocument.defaultView ?? window;
+    void win.navigator.clipboard.writeText(text).catch(() => undefined);
+    this.host.notice?.(t("editLost").replace("{v}", () => text));
+  }
+
+  /** 不再编辑，没保存的一格交给宿主的 onAbandon 写回原处（宿主要把这张编辑器挪作他用、或者正在拆掉它） */
+  leaveEdit(): void {
+    if (!this.editing || !this.sel) return;
+    this.abandon(this.sel);
+    this.cancel();
+  }
+
+  private abandon(p: Pos): void {
+    if (!this.host.onAbandon || this.host.readonly) return;
+    const text = this.smartDate(p, this.finishedText(p));
+    if (this.isSecretCell(p) && this.secretCommit(p, text, true) !== "plain") return;
+    const base = this.table;
+    if (editCell(base, p.r, p.c, text) === base) return;
+    const m = this.withEdit(p, text);
+    if (!m) return this.giveBack(text);
+    if (m.both) this.host.notice?.(t("mergedBoth"));
+    this.handOver(normalize(m.table), this.pending ?? base, () => this.giveBack(text));
+  }
+
+  /** 交给宿主的 onAbandon 写回；没写成时调 fail（默认提示一声、把改动的那一格交还） */
+  handOver(next: Table, prev: Table, fail: () => void = () => this.giveBack(changedText(prev, next))): void {
+    if (next === prev) return;
+    void (async () => {
+      if (!(await this.host.onAbandon?.(next, prev))) fail();
+    })();
   }
 
   /** 结束编辑并把输入的内容交给宿主（宿主关掉、换文档、切只读之前调） */
@@ -1380,6 +1447,10 @@ export class TableEditor {
   }
 
   destroy(): void {
+    if (this.editing && this.sel && !this.destroyed) {
+      this.abandon(this.sel);
+      this.editing = false;
+    }
     this.touchCancel?.();
     this.closeFullscreen();
     this.hideFormatBar();
@@ -2508,7 +2579,7 @@ export class TableEditor {
    * 加密格子提交：空的照常写（plain）；明文没变不写（same）；变了加密后再写（async，加密好了自己写回）。
    * 加密的时候表格被别处改了这一格，就不写（提示重新输入）
    */
-  private secretCommit(p: Pos, text: string): "plain" | "same" | "async" {
+  private secretCommit(p: Pos, text: string, leaving = false): "plain" | "same" | "async" {
     const raw = this.table.cells[p.r][p.c];
     if (!text) return "plain";
     const before = isSealed(raw) ? this.host.secrets?.()?.peek(raw) : raw;
@@ -2518,19 +2589,27 @@ export class TableEditor {
       this.host.notice?.(t("encNoHost"));
       return "same";
     }
+    const base = this.table;
+    // 换笔记、拆掉时：this.table 之后可能是另一张表了，按这一刻最新的那张算
+    const last = leaving ? (this.pending ?? base) : null;
     void (async () => {
       if (!box.unlocked && !(await box.unlock(this.secretCells()))) {
         this.host.notice?.(t("encNotSaved"));
         return;
       }
       const sealed = await box.seal(text);
-      if (this.destroyed) return;
-      const cur = this.table;
-      // 等的时候这一格被别处改了（撤销、外部改文件）：不覆盖
-      if (cur.cells[p.r]?.[p.c] !== raw) {
+      const cur = last ?? this.table;
+      // 等的时候表格在别处改了（撤销、外部改文件）：行列挪了就跟过去，这一格自己被改了就不覆盖
+      const at = cur === base ? p : relocate(base, cur, p);
+      if (!at || cur.cells[at.r]?.[at.c] !== raw || colTypeOf(cur, at.c)?.t !== colTypeOf(base, p.c)?.t) {
         this.host.notice?.(t("encChanged"));
         return;
       }
+      if (last || this.destroyed) {
+        this.handOver(normalize(editCell(cur, at.r, at.c, sealed)), cur, () => this.host.notice?.(t("encChanged")));
+        return;
+      }
+      p = at;
       if (this.revealed.has(raw)) this.revealed.add(sealed);
       const next = normalize(editCell(cur, p.r, p.c, sealed));
       this.table = next;
@@ -2876,6 +2955,8 @@ export class TableEditor {
   /** extend：保留选区的另一头（Shift、拖选），否则只选这一格 */
   private setSel(p: Pos | null, focus: boolean, extend = false): void {
     if (this.editing) this.commit();
+    // 保存时换上了别处改过的表，行列可能变少了
+    if (p) p = { r: Math.min(p.r, rowCount(this.table) - 1), c: Math.min(p.c, colCount(this.table) - 1) };
     // 搜索着只能选一格：选一片会跨过藏起来的行（复制、清空、填充都会带上它们）
     if (this.shown) extend = false;
     if (this.shown && p && !this.shown.has(p.r)) return;
@@ -2951,6 +3032,7 @@ export class TableEditor {
       this.markSel();
     }
     this.editing = true;
+    this.drafts = null;
     this.typed = false;
     this.suggestDone = null;
     cell.classList.add("is-editing");
@@ -3020,16 +3102,26 @@ export class TableEditor {
     if (secret !== "plain") {
       const pending = this.pending;
       this.pending = null;
-      if (pending) {
-        this.table = pending;
-        this.render();
-      } else this.restoreContent(p);
+      if (pending) this.adopt(pending, p);
+      else this.restoreContent(p);
       return;
     }
     const edited = editCell(this.table, p.r, p.c, text);
-    const next = edited === this.table ? edited : normalize(edited);
     const pending = this.pending;
+    if (pending && edited !== this.table) {
+      const m = this.withEdit(p, text);
+      this.pending = null;
+      const next = m ? normalize(m.table) : pending;
+      if (m) this.sel = m.pos;
+      else this.giveBack(text);
+      if (m?.both) this.host.notice?.(t("mergedBoth"));
+      this.table = next;
+      this.render();
+      if (next !== pending) this.host.onChange(next, pending);
+      return;
+    }
     this.pending = null;
+    const next = edited === this.table ? edited : normalize(edited);
     if (next !== this.table) {
       const prev = this.table;
       this.table = next;
@@ -3037,10 +3129,8 @@ export class TableEditor {
       if (hasTotal(next) || next.meta.opts?.some(Boolean) || next.meta.fx?.some(Boolean)) this.render();
       else this.restoreContent(p);
       this.host.onChange(next, prev);
-    } else if (pending) {
-      this.table = pending;
-      this.render();
-    } else this.restoreContent(p);
+    } else if (pending) this.adopt(pending, p);
+    else this.restoreContent(p);
   }
 
   /**
@@ -3986,8 +4076,9 @@ export class TableEditor {
     const lc = this.lastCaret;
     const at = lc && lc.r === p.r && lc.c === p.c && lc.text === cur ? Math.min(lc.pos, cur.length) : cur.length;
     this.lastCaret = null;
-    this.applyKeepRange(setCell(this.table, p.r, p.c, cur.slice(0, at) + text + cur.slice(at)));
-    return this.cellEl(p);
+    const before = this.table;
+    this.applyKeepRange(setCell(before, p.r, p.c, cur.slice(0, at) + text + cur.slice(at)));
+    return this.table === before ? null : this.cellEl(p);
   }
 
   /** mark 是 null 时插链接 */
@@ -4004,7 +4095,9 @@ export class TableEditor {
     if (!mark) return true;
     // 只选中格子：选区里每格整格加上（都有了就都去掉）
     const cells = (this.rangeCells().length ? this.rangeCells() : [this.sel]).filter((p) => !isCovered(this.table, p.r, p.c) && this.table.cells[p.r][p.c].trim());
-    const all = cells.length > 0 && cells.every((p) => hasOuterMark(this.table.cells[p.r][p.c], mark));
+    const textAt = (p: Pos) => this.table.cells[p.r][p.c];
+    // 加不上的格子（有不成对的记号）不算数，不然永远「还没都加上」，别的格子取消不了
+    const all = cells.some((p) => hasOuterMark(textAt(p), mark)) && cells.every((p) => hasOuterMark(textAt(p), mark) || toggleOuterMark(textAt(p), mark, true) === textAt(p));
     let next = this.table;
     for (const p of cells) {
       next = setCell(next, p.r, p.c, toggleOuterMark(this.table.cells[p.r][p.c], mark, !all));

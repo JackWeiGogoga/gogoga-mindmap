@@ -6,7 +6,7 @@
 import { type Align, type Calc, type CellColor, type ColType, cellFromSource, cellRef, colName, MAX_HEAD_ROWS, parseRange, parseRef, rangeRef, type Rect, ROW_MAX_H, ROW_MIN_H, type Table, type TableDensity, type TableMeta, type TableStyle, type VAlign } from "./table";
 import { fillSeries } from "./fill";
 import { formatNumber, joinTags, type NumFmt, readDate, reformatDate, reformatNumber, splitOuterMarks, splitTags, trimZeros, wrapOuterMarks, type Ymd } from "./coltype";
-import { evalFormula, type FxEmpty, type FxError, type FxNode, formatFx, formulaRefs, fxEmptyOf, fxErrorOf, nameOk, parseFormula, renameInFormula } from "./formula";
+import { evalFormula, type FxEmpty, type FxError, type FxNode, formatFx, formulaRefs, fxEmptyOf, fxErrorOf, nameOk, parseFormula, renameAllInFormula } from "./formula";
 
 export function cloneTable(t: Table): Table {
   return {
@@ -223,7 +223,7 @@ export function deleteRow(t: Table, r: number): Table {
   remapMerges(n.meta, (rr) => (rr === r ? null : rr > r ? rr - 1 : rr), (c) => c, false);
   // 删到只剩表头时，不再保留无意义的折叠标记
   if (n.cells.length <= headRows(n)) delete n.meta.fold;
-  return n;
+  return r < h ? carryFormulas(t, n, (c) => c) : n;
 }
 
 /**
@@ -248,7 +248,7 @@ function deleteFirstHeadRow(t: Table): Table {
     if (!n.meta.merge.length) delete n.meta.merge;
   }
   if (n.cells.length <= 1) delete n.meta.fold;
-  return n;
+  return carryFormulas(t, n, (c) => c);
 }
 
 /** 删掉连续的 [r1, r2] 几行；只要按规则删不完就整次不删（不半途跳过） */
@@ -268,7 +268,7 @@ export function insertCol(t: Table, at: number): Table {
   spliceCols(n.meta, colCount(t), (a) => a.splice(i, 0, null));
   remapCells(n.meta, (r, c) => [r, c >= i ? c + 1 : c]);
   remapMerges(n.meta, (r) => r, (c) => (c >= i ? c + 1 : c), true);
-  return n;
+  return headRows(t) === 0 ? carryFormulas(t, n, (c) => (c >= i ? c + 1 : c)) : n;
 }
 
 /** 删第 c 列；只剩一列时不删 */
@@ -280,7 +280,7 @@ export function deleteCol(t: Table, c: number): Table {
   spliceCols(n.meta, colCount(t), (a) => a.splice(c, 1));
   remapCells(n.meta, (r, cc) => (cc === c ? null : [r, cc > c ? cc - 1 : cc]));
   remapMerges(n.meta, (r) => r, (cc) => (cc === c ? null : cc > c ? cc - 1 : cc), false);
-  return n;
+  return headRows(t) === 0 ? carryFormulas(t, n, (cc) => (cc === c ? null : cc > c ? cc - 1 : cc)) : n;
 }
 
 /** 把第 from 行挪到第 to 的位置（都是数据行，表头不动） */
@@ -332,7 +332,7 @@ export function moveCol(t: Table, from: number, to: number): Table {
   spliceCols(n.meta, colCount(t), (a) => a.splice(dest, 0, ...a.splice(from, 1)));
   remapCells(n.meta, (r, c) => [r, movedIndex(c, from, dest)]);
   remapMerges(n.meta, (r) => r, (c) => movedIndex(c, from, dest), false);
-  return n;
+  return headRows(t) === 0 ? carryFormulas(t, n, (c) => movedIndex(c, from, dest)) : n;
 }
 
 /** 一项从 from 挪到 to 之后，原来在 i 的那一项现在在哪 */
@@ -999,7 +999,8 @@ export function duplicateCol(t: Table, c: number): Table {
     opts[c + 1] = { ...t.meta.opts[c] };
     n.meta.opts = opts;
   }
-  if (formulaOf(t, c)) n = setFormula(n, c + 1, formulaOf(t, c), fxPlacesOf(t, c));
+  // 没有表头时插一列后公式里的列号已经跟着改了，复制改过的那份
+  if (formulaOf(n, c)) n = setFormula(n, c + 1, formulaOf(n, c), fxPlacesOf(n, c));
   if (truncOf(t, c)) n = setTrunc(n, [c + 1], true);
   for (const key of ["bg", "fg", "fz", "al"] as const) {
     const m: Record<string, unknown> = { ...(n.meta[key] ?? {}) };
@@ -1586,15 +1587,54 @@ function followRenames(prev: Table, next: Table): Table {
   const b = columnNames(next);
   const ia = nameIndex(prev);
   const ib = nameIndex(next);
-  let out = next;
+  const names = new Map<string, string>();
   for (let c = 0; c < Math.min(a.length, b.length); c++) {
     if (a[c] === b[c] || ia.get(a[c]) !== c || ib.get(b[c]) !== c) continue;
-    const fx = out.meta.fx!.map((f) => (f ? renameInFormula(f, a[c], b[c]) : f));
-    if (fx.every((f, i) => f === out.meta.fx![i])) continue;
-    if (out === next) out = cloneTable(next);
-    out.meta.fx = fx;
+    names.set(a[c], b[c]);
   }
+  const fx = next.meta.fx.map((f) => (f ? renameAllInFormula(f, names) : f));
+  if (fx.every((f, i) => f === next.meta.fx![i])) return next;
+  const out = cloneTable(next);
+  out.meta.fx = fx;
   return out;
+}
+
+/**
+ * 列名跟着位置变了的改动（没有表头时插、删、挪列：列名是 A、B、C；删掉表头行：下一行变成列名）之后，公式里引用的列名一起换。
+ * at 给出旧列号现在在第几列（null 是删掉了）。换不了的（引用的列删了，或者新列名是空的、重名）去掉公式、格子里的数留着：
+ * 留着旧名会算到别的列上，或者整列变空。next 是刚建出来的新表，直接改它
+ */
+function carryFormulas(prev: Table, next: Table, at: (c: number) => number | null): Table {
+  if (!prev.meta.fx?.some(Boolean) || !next.meta.fx) return next;
+  const ia = nameIndex(prev);
+  const ib = nameIndex(next);
+  const b = columnNames(next);
+  const names = new Map<string, string>();
+  const lost = new Set<string>();
+  for (const [name, c] of ia) {
+    if (c < 0) continue;
+    const to = at(c);
+    if (to !== null && ib.get(b[to]) === to) names.set(name, b[to]);
+    else lost.add(name);
+  }
+  for (let c = 0; c < colCount(prev); c++) {
+    const src = prev.meta.fx[c];
+    const to = at(c);
+    if (!src || to === null) continue;
+    let refs: string[];
+    try {
+      refs = formulaRefs(parseFormula(src));
+    } catch {
+      continue;
+    }
+    if (refs.some((x) => lost.has(x))) {
+      next.meta.fx[to] = null;
+      if (next.meta.fxd) next.meta.fxd[to] = null;
+    } else next.meta.fx[to] = renameAllInFormula(src, names);
+  }
+  if (!next.meta.fx.some(Boolean)) delete next.meta.fx;
+  if (!next.meta.fxd?.some((x) => x != null)) delete next.meta.fxd;
+  return next;
 }
 
 /** 截出来的一块里，引用的列不全在这块里的公式去掉（格子里的数留着），不然贴到别处整列变空 */
@@ -1692,5 +1732,7 @@ export function subTable(t: Table, rect: Rect): Table {
     meta,
     style: { ...t.style },
   };
+  // 没有表头：列名是位置（A、B、C），截出来的第一列又从 A 算起
+  if (oldHead === 0 && c1 > 0) carryFormulas(t, sub, (c) => (c >= c1 && c <= c2 ? c - c1 : null));
   return keepWorkingFormulas(sub);
 }

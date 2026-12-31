@@ -257,8 +257,15 @@ export function nameOk(name: string): boolean {
 
 /** 公式里的 {旧名} 换成 {新名}（改了表头时用；花括号里两头的空格也认） */
 export function renameInFormula(src: string, from: string, to: string): string {
-  const esc = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return src.replace(new RegExp(`[{｛]\\s*${esc}\\s*[}｝]`, "g"), () => `{${to}}`);
+  return renameAllInFormula(src, new Map([[from, to]]));
+}
+
+/** 一次换好几个名字：同时换，不会把刚换出来的新名又当成旧名再换一次（插一列时 A→B、B→C） */
+export function renameAllInFormula(src: string, names: ReadonlyMap<string, string>): string {
+  return src.replace(/[{｛]([^{}｛｝]*)[}｝]/g, (all, name: string) => {
+    const to = names.get(name.trim());
+    return to === undefined ? all : `{${to}}`;
+  });
 }
 
 /** 公式写成好读的样子（预览用）：* / 换成 × ÷ */

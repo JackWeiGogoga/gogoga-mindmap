@@ -94,12 +94,68 @@ export function hasOuterMark(text: string, mark: string): boolean {
   return splitOuterMarks(text).marks.includes(mark);
 }
 
-/** 开关整格文字外层的某种行内标记（开启幂等，关闭只去掉该标记并保留其他嵌套标记） */
+/**
+ * 去掉文字里成对的某种标记（`**A** 和 **B**` → `A 和 B`）：整格要加这种标记时先去掉里面的，不然两层记号挨在一起就乱了。
+ * 转义的、行内代码和链接目标里的不算；不成对的留着
+ */
+function stripInnerMark(text: string, mark: string): string {
+  const ch = mark[0];
+  const at: { i: number; open: boolean; close: boolean }[] = [];
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (text[i] === "`" && ch !== "`") {
+      const ticks = /^`+/.exec(text.slice(i))![0];
+      const end = text.indexOf(ticks, i + ticks.length);
+      i = end < 0 ? i + ticks.length : end + ticks.length;
+      continue;
+    }
+    // 双链、链接的地址里的字符不是格式
+    const link = text[i] === "[" ? /^\[\[[^\]\n]*\]\]/.exec(text.slice(i)) : text[i] === "]" ? /^\]\([^)\n]*\)/.exec(text.slice(i)) : null;
+    if (link) {
+      i += link[0].length;
+      continue;
+    }
+    if (text[i] !== ch) {
+      i++;
+      continue;
+    }
+    let e = i;
+    while (e < text.length && text[e] === ch) e++;
+    const len = e - i;
+    // *** 是粗体加斜体：找粗体取两个，找斜体取一个
+    if (mark.length === 1 ? len % 2 === 1 : len >= 2) {
+      at.push({ i, open: e < text.length && !/\s/.test(text[e]), close: i > 0 && !/\s/.test(text[i - 1]) });
+    }
+    i = e;
+  }
+  const cut: number[] = [];
+  let from: number | null = null;
+  for (const d of at) {
+    if (from !== null && d.close) {
+      cut.push(from, d.i);
+      from = null;
+    } else if (d.open) from = d.i;
+  }
+  let out = text;
+  for (const x of cut.reverse()) out = out.slice(0, x) + out.slice(x + mark.length);
+  return out;
+}
+
+/**
+ * 开关整格文字外层的某种行内标记（开启幂等，关闭只去掉该标记并保留其他嵌套标记）。
+ * 开启时里面已经有的同一种标记先去掉；加上以后认不出来的（格子里有不成对的记号）不加，免得越按越多
+ */
 export function toggleOuterMark(text: string, mark: string, on: boolean): string {
   const { marks, inner } = splitOuterMarks(text);
   if (!inner) return text;
-  if (on) return marks.includes(mark) ? wrapOuterMarks(marks, inner) : wrapOuterMarks([mark, ...marks], inner);
-  return wrapOuterMarks(marks.filter((m) => m !== mark), inner);
+  if (!on) return wrapOuterMarks(marks.filter((m) => m !== mark), inner);
+  if (marks.includes(mark)) return wrapOuterMarks(marks, inner);
+  const out = wrapOuterMarks([mark, ...marks], stripInnerMark(inner, mark));
+  return hasOuterMark(out, mark) ? out : text;
 }
 
 /** 读一格里的数：去掉千分位、货币符号；pct 是带百分号。shown 是写出来的那个数（12% 是 12），places 是它的小数位 */
