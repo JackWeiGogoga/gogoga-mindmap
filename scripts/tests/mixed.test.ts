@@ -67,7 +67,7 @@ function assignLayouts(root: MindNode, structure: Structure, seed: number): Mind
   const axisRoots = new Set<MindNode>(isAxis(structure) ? [root] : []);
   /** 表格、框图里面不再嵌别的结构（第一期）：设成它们的分支下面不抽 */
   const inTable = (n: MindNode) => {
-    for (let a = n.parent; a; a = a.parent) if (a.layout === "table" || a.layout === "panels" || (a === root && structure === "table")) return true;
+    for (let a = n.parent; a; a = a.parent) if (a.layout === "table" || a.layout === "table-top" || a.layout === "panels" || (a === root && (structure === "table" || structure === "table-top"))) return true;
     return false;
   };
   walk(root, (n) => {

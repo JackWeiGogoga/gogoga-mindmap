@@ -77,7 +77,7 @@ for (const s of STRUCTURES) {
     const start = layoutMap(root, ...a);
     const startShape = shape(start);
     // 表格里不画外框、备注、标注、概要（第一期）；框图只画备注
-    if (s.id !== "table" && s.id !== "panels") assert.deepEqual([start.boxes.filter((b) => b.start.text === "一").length, start.notes.length, start.callouts.length, start.summaries.length, (start.spines?.length ?? 0) >= 2].map(Number), [1, 1, 1, 2, 1], "每样东西都要有");
+    if (s.id !== "table" && s.id !== "table-top" && s.id !== "panels") assert.deepEqual([start.boxes.filter((b) => b.start.text === "一").length, start.notes.length, start.callouts.length, start.summaries.length, (start.spines?.length ?? 0) >= 2].map(Number), [1, 1, 1, 2, 1], "每样东西都要有");
     let cur = start;
     // 一个、两个、三个一起拖，来回过中线
     for (const group of [[0], [1, 2], [0, 1, 2]]) {

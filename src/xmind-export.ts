@@ -84,6 +84,8 @@ const STRUCTURE_CLASS: Record<Structure, string> = {
   "fishbone-right": "org.xmind.ui.fishbone.rightHeaded",
   // 官方 xmind-model 的结构表里没有树状表格，这个标识没在 XMind 里核对过
   table: "org.xmind.ui.treetable",
+  // XMind 里标题在顶部的树状表格是另一个标识，没核对过；先按普通的树状表格导出
+  "table-top": "org.xmind.ui.treetable",
   // 没有核对过的对应结构，按逻辑图导出，导出后提示（XmindExportLost.panels）
   panels: "org.xmind.ui.logic.right",
 };

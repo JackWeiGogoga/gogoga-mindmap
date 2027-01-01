@@ -176,7 +176,7 @@ test("外框、概要、标注不画，笔记原样写回", () => {
   assert.equal(serializeMarkdown(doc), src);
 });
 
-const OUTER: Structure[] = STRUCTURES.map((s) => s.id).filter((s) => s !== "table" && s !== "panels");
+const OUTER: Structure[] = STRUCTURES.map((s) => s.id).filter((s) => s !== "table" && s !== "table-top" && s !== "panels");
 
 test("分支设成框图（各种整图结构）：整块不镜像、不压到别的节点，连线接在大框边上", () => {
   for (const structure of OUTER) {

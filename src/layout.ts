@@ -24,7 +24,7 @@ import { t } from "./i18n";
 import { boxGroups, type BranchLayout, isSummaryTopic, MindNode, ownLayout, type RelArrow, type RelShape, summaryGroups, visibleChildren, walkMap } from "./model";
 import { placeCrosses, type PlacedCross } from "./cross-summary";
 import { layoutPanels, outerBox, type PanelInfo, unmirrorPanels } from "./layout-panels";
-import { layoutTable } from "./layout-table";
+import { type CellInfo, type CellSizing, isTable, layoutTable } from "./layout-table";
 
 export type Structure =
   | "logic-right"
@@ -44,6 +44,7 @@ export type Structure =
   | "fishbone-right"
   | "fishbone-left"
   | "table"
+  | "table-top"
   | "panels";
 /** label 是 getter：模块加载时界面语言还没定，用到时再取 */
 export const STRUCTURES: { id: Structure; readonly label: string }[] = [
@@ -64,6 +65,7 @@ export const STRUCTURES: { id: Structure; readonly label: string }[] = [
   { id: "fishbone-right", get label() { return t("structure.fishboneRight"); } },
   { id: "fishbone-left", get label() { return t("structure.fishboneLeft"); } },
   { id: "table", get label() { return t("structure.table"); } },
+  { id: "table-top", get label() { return t("structure.tableTop"); } },
   { id: "panels", get label() { return t("structure.panels"); } },
 ];
 export function isBrace(s: Structure | BranchLayout): boolean {
@@ -133,6 +135,8 @@ export interface LayoutOptions {
    * 备注永远紧贴标题，不会放到整个分支下面。不给就和以前完全一样。框图的卡片不看它（见 layout-panels.ts）
    */
   noteCard?: (node: MindNode) => boolean;
+  /** 表格结构的列宽和格子高度（见 layout-table.ts）；不给就用节点自己的宽度、自然高度 */
+  cells?: CellSizing;
   /** 内部用：禁止节点挂上下分支（时间轴/鱼骨图分支、非水平结构的自由主题） */
   noSideBranches?: boolean;
   /** 内部用：上下分支子排版时，外框/概要跨度按父节点完整子节点列表计算 */
@@ -207,6 +211,8 @@ export interface Placed {
    * 同一张表里的格子之间不画连线
    */
   cell?: string;
+  /** 格子在第几列、是不是跨列、是不是占一整行的标题（只有表格结构里有） */
+  cellInfo?: CellInfo;
   /** 框图结构里的标题或卡片：同一张框图里不画连线。大框的位置用 layout-panels.ts 的 panelFrame() 取 */
   panel?: PanelInfo;
 }
@@ -326,7 +332,7 @@ export function branchStructure(layout: BranchLayout, leftward: boolean, floatin
   // 左右分布（只有自由主题能用）：两边都有子节点，不随左右镜像；折叠按钮照常放右边
   if (layout === "mindmap") return { structure: layout, leftward: false, toggle: "right" };
   // 表格：挂在父节点左边时整块镜像，根格子在最右边一列，往左长
-  if (layout === "table") return { structure: layout, leftward, toggle: leftward ? "left" : "right" };
+  if (isTable(layout)) return { structure: layout, leftward, toggle: leftward ? "left" : "right" };
   // 框图：整块贴着父节点那一侧放，里面不镜像；折叠按钮在标题右边
   if (layout === "panels") return { structure: layout, leftward: false, toggle: "right" };
   return { structure: layout, leftward: false, toggle: layout === "org-down" || layout.startsWith("timeline-v") ? "down" : "right" };
@@ -460,7 +466,7 @@ export function layoutTree(
     return layoutTree(root, measure, { ...opts, structure: "logic-right", leftward: opts.structure === "brace-left" || opts.leftward, brace: true, gapRoot: rootGap(opts.structure, opts) }, measureSummary, skip, measureCallout, measureNote);
   if (opts.structure === "logic-left") return layoutTree(root, measure, { ...opts, structure: "logic-right", leftward: true }, measureSummary, skip, measureCallout, measureNote);
   if (opts.structure === "org-up") return mirrorUp(layoutTree(root, measure, { ...opts, structure: "org-down", upward: true }, measureSummary, skip, measureCallout, measureNote), root);
-  if (opts.structure === "table") return layoutTable(root, measure, !!opts.leftward, skip);
+  if (isTable(opts.structure)) return layoutTable(root, measure, opts, skip);
   if (opts.structure === "panels") return layoutPanels(root, measure, opts, skip, measureNote);
   /** 根的子节点里去掉 skip 的；没有 skip 时原样返回，和以前完全一样 */
   const childrenOf = (p: MindNode): MindNode[] => (skip?.size && p === root ? p.children.filter((c) => !skip.has(c)) : p.children);
@@ -1631,7 +1637,7 @@ export type LayoutArgs = Parameters<typeof layoutMap> extends [MindNode, ...infe
 
 /** 没设自己结构的自由主题按什么排：中心主题是这几种时跟着它，时间轴、鱼骨图、左右分布时是逻辑图 */
 export function floatDefault(map: Structure): Structure {
-  return map === "org-down" || map === "org-up" || map === "tree-right" || map === "logic-left" || isBrace(map) || map === "table" || map === "panels" ? map : "logic-right";
+  return map === "org-down" || map === "org-up" || map === "tree-right" || map === "logic-left" || isBrace(map) || isTable(map) || map === "panels" ? map : "logic-right";
 }
 
 /** 每个自由主题单独排成一棵小树，加进 main */

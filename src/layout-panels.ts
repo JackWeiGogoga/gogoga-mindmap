@@ -14,6 +14,7 @@
 
 import { branchStructure, floatDefault, growsAgainst, isFishbone, isTimeline, isTimelineH, NOTE_GAP } from "./layout";
 import type { Bounds, LayoutOptions, LayoutResult, Placed, PlacedNote, Size, Structure } from "./layout";
+import { isTable } from "./layout-table";
 import { type MindNode, ownLayout, visibleChildren, visibleTopics } from "./model";
 
 /** 大框四边到内容的留白；标题（或标题下的备注）到子项的距离 */
@@ -246,7 +247,7 @@ export function panelRoles(base: MindNode, map: Structure): Map<MindNode, PanelR
   /** n 的子节点按 s 排；up：组织结构图（向上） */
   const visit = (n: MindNode, s: Structure, up: boolean): void => {
     if (s === "panels") return mark(n);
-    if (s === "table") return;
+    if (isTable(s)) return;
     if (s === "org-up") return visit(n, "org-down", true);
     const axis = isTimeline(s) || isFishbone(s);
     const inner: Structure = isTimelineH(s) || isFishbone(s) ? "tree-right" : axis ? "logic-right" : s;

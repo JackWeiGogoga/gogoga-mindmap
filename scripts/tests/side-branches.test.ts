@@ -311,6 +311,7 @@ test("不支持结构：保留标记且排版与无标记完全一致（含 time
     "fishbone-right",
     "fishbone-left",
     "table",
+    "table-top",
     "panels",
   ];
   const snap = (r: LayoutResult) =>
@@ -622,7 +623,7 @@ test("mindmap 左侧分支与 logic-left 组合：垂直对齐且无重叠", () 
 });
 
 test("单个上下分支设其他自有结构与装饰（box/summary/callout/note/bone）：垂直对齐且无重叠", () => {
-  const upLayouts = ["org-up", "timeline-h", "timeline-h-alt", "fishbone", "table", "panels"] as const;
+  const upLayouts = ["org-up", "timeline-h", "timeline-h-alt", "fishbone", "table", "table-top", "panels"] as const;
   for (const lay of upLayouts) {
     const src = [
       "# a",
@@ -644,7 +645,7 @@ test("单个上下分支设其他自有结构与装饰（box/summary/callout/not
     }
   }
 
-  const downLayouts = ["org-down", "tree-right", "timeline-v-right", "timeline-h", "fishbone", "table", "panels"] as const;
+  const downLayouts = ["org-down", "tree-right", "timeline-v-right", "timeline-h", "fishbone", "table", "table-top", "panels"] as const;
   for (const lay of downLayouts) {
     const src = [
       "# a",

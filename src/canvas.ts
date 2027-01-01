@@ -160,6 +160,7 @@ import {
 } from "./layout";
 import { readableOn, selectionToneOn } from "./panel-colors";
 import { outerBox, panelFrame, type PanelRole, panelRoles, solidBox } from "./layout-panels";
+import { type CellSizing, isTable, tableColumn } from "./layout-table";
 import { panelDrop, panelStep } from "./panel-geometry";
 import { dropEmptyColors, type InlineFormat } from "./format";
 import { dispatchTableInlineFormat } from "./table-hotkeys";
@@ -1066,6 +1067,17 @@ function wholeColorOf(text: string): string | null {
   return m && !m[2].includes("<span") ? m[1] : null;
 }
 
+/** 表格里一列的宽度：取整，不窄于节点最小宽度 */
+function columnWidth(w: number): number {
+  return Math.round(Math.max(NODE_MIN_WIDTH, Math.min(NODE_MAX_WIDTH, w)));
+}
+
+/** 一列的宽度只存在一个格子上，同一列别的格子设过的去掉 */
+function setColumnWidth(holders: MindNode[], target: MindNode, w: number): void {
+  for (const n of holders) n.width = undefined;
+  target.width = w;
+}
+
 export class MindMapCanvas {
   readonly el: HTMLElement;
   private viewport: HTMLElement;
@@ -1367,7 +1379,7 @@ export class MindMapCanvas {
   /** 鼠标正指着的节点（悬停调宽度用） */
   private hoverNode: MindNode | null = null;
   /** 拖宽度手柄：group 是一起改宽度的节点（框选了好几个、拖的是其中一个时是选中的全部，否则只有它） */
-  private widthResize: { node: MindNode; el: HTMLElement; startWorldX: number; startW: number; dir: 1 | -1; group: { node: MindNode; el: HTMLElement; w: number }[]; moved?: boolean } | null = null;
+  private widthResize: { node: MindNode; el: HTMLElement; startWorldX: number; startW: number; dir: 1 | -1; group: { node: MindNode; el: HTMLElement; w: number }[]; moved?: boolean; column?: { holders: MindNode[]; target: MindNode; before: number } } | null = null;
   private imgResize: {
     node: MindNode;
     /** 图片或 iframe，两者都靠右下角那个手柄改大小 */
@@ -3585,6 +3597,7 @@ export class MindMapCanvas {
     if (!changed) return;
     // 大图：视口外的节点用的是以前量的尺寸、按以前的外观估的，整份不要
     this.sizeStore.clear();
+    this.cellHeights.clear();
     this.tierSig = "";
     const onScreen = (id: string) => {
       const p = this.layout?.placed.get(id);
@@ -3678,8 +3691,11 @@ export class MindMapCanvas {
         if (this.alignedEls.delete(el) && !el.classList.contains("has-width")) el.setCssStyles({ width: "" });
         if (this.cellEls.delete(el)) el.classList.remove("is-cell");
         this.naturalSizes.set(remeasure.id, { w: el.offsetWidth, h: el.offsetHeight });
+        this.cellHeights.delete(remeasure.id);
       }
     } else {
+      // 没建 DOM 的留着以前量到的
+      for (const id of this.virtual ? this.els.keys() : [...this.cellHeights.keys()]) this.cellHeights.delete(id);
       for (const el of this.alignedEls) if (!el.classList.contains("has-width")) el.setCssStyles({ width: "" });
       this.alignedEls.clear();
       for (const el of this.cellEls) el.classList.remove("is-cell");
@@ -3701,7 +3717,7 @@ export class MindMapCanvas {
     this.applySizes(base);
     const raw: LayoutOptions = { ...DEFAULT_LAYOUT, ...theme.layout, structure: this.baseStructure() };
     const sp = (v: number) => Math.round(v * spacingScale);
-    const layoutOpts: LayoutOptions = { ...raw, gapRoot: rootGap(raw.structure, { gapRoot: sp(raw.gapRoot), gapLevel: sp(raw.gapLevel) }), gapLevel: sp(raw.gapLevel), gapSibling: sp(raw.gapSibling), gapMain: sp(raw.gapMain), floatAt: (n) => this.liveFloatAt(n), ...(this.noteCards.size ? { noteCard: (n: MindNode) => this.noteCards.has(n) } : {}) };
+    const layoutOpts: LayoutOptions = { ...raw, gapRoot: rootGap(raw.structure, { gapRoot: sp(raw.gapRoot), gapLevel: sp(raw.gapLevel) }), gapLevel: sp(raw.gapLevel), gapSibling: sp(raw.gapSibling), gapMain: sp(raw.gapMain), floatAt: (n) => this.liveFloatAt(n), ...(this.noteCards.size ? { noteCard: (n: MindNode) => this.noteCards.has(n) } : {}), cells: this.cellSizing };
     // 拖节点时的占位块按这次排版实际用的间距算（主题自带的间距、设置里的节点间距缩放）
     this.layoutGaps = layoutOpts;
     this.syncSummaryLabels(base);
@@ -3774,12 +3790,13 @@ export class MindMapCanvas {
           el.classList.add("is-cell");
           this.cellEls.add(el);
         }
+        el.classList.toggle("is-band", !!p.cellInfo?.band);
         if (p.card === undefined) continue;
         // 折叠按钮朝下（组织结构图）时挂在整张卡片的底边，不压在备注上
         const nh = `${round2(p.card)}px`;
         if (el.style.getPropertyValue("--mm-card-note-h") !== nh) el.style.setProperty("--mm-card-note-h", nh);
       } else {
-        if (this.cellEls.delete(el)) el.classList.remove("is-cell");
+        if (this.cellEls.delete(el)) el.classList.remove("is-cell", "is-band");
         el.classList.remove("is-note-card");
       }
       // 折叠按钮默认离节点 10px；「间距」调小后子节点离得近，按钮会压到子节点上、被挡住一块（zhiqiang 反馈）。
@@ -4204,6 +4221,57 @@ export class MindMapCanvas {
     this.alignWidths(base);
   }
 
+  /** 正在拖的表格列：target 按 w 排，同一列里别的格子设过的宽度先不算 */
+  private cellDrag: { target: MindNode; holders: Set<MindNode>; w: number } | null = null;
+  /** 表格格子在实际宽度下的高度（宽度和自然宽度不一样的才有）；est：还没建 DOM，估的 */
+  private cellHeights = new Map<string, { w: number; h: number; key: string; est?: boolean }>();
+
+  /** 表格结构排版时要的列宽和高度，见 layout-table.ts */
+  private readonly cellSizing: CellSizing = {
+    width: (n) => {
+      const d = this.cellDrag;
+      if (d && n === d.target) return d.w;
+      return d?.holders.has(n) || this.isFileRoot(n) ? undefined : n.width;
+    },
+    rigid: (n) => {
+      const el = this.els.get(n.id);
+      return el ? !!el.querySelector("img.mm-img, iframe.mm-frame, video.mm-media, .mm-node-table") : !!n.table || /!\[/.test(n.text);
+    },
+    heights: (want) => {
+      const out = new Map<MindNode, number>();
+      const ask: [MindNode, HTMLElement, number, string][] = [];
+      const base = this.focusRoot ?? this.doc!.root;
+      for (const [n, w] of want) {
+        const nat = this.baseSizes.get(n.id);
+        const key = `${nat?.w}x${nat?.h}`;
+        const got = this.cellHeights.get(n.id);
+        const el = this.els.get(n.id);
+        if (got && got.key === key && Math.abs(got.w - w) < 0.5 && !(got.est && el)) out.set(n, got.h);
+        else if (el) ask.push([n, el, w, key]);
+        else {
+          // 没建 DOM：估的自然高度按比例换到量过的自然高度上
+          const wide = this.estimateNode(n, base, nat?.w).h;
+          const h = Math.round(this.estimateNode(n, base, w).h * (nat && wide ? nat.h / wide : 1));
+          this.cellHeights.set(n.id, { w, h, key, est: true });
+          out.set(n, h);
+        }
+      }
+      // 先统一写、再统一读，只强制一次布局
+      for (const [, el, w] of ask) {
+        el.style.setProperty("--mm-fit-w", `${round2(w)}px`);
+        el.classList.add("is-cell-fit");
+      }
+      for (const [n, el, w, key] of ask) {
+        const h = el.offsetHeight;
+        // 藏着的时候量不出来：用自然高度，不记
+        if (h) this.cellHeights.set(n.id, { w, h, key });
+        out.set(n, h || (this.baseSizes.get(n.id)?.h ?? 24));
+      }
+      for (const [, el] of ask) el.classList.remove("is-cell-fit");
+      return out;
+    },
+  };
+
   /** tierMetrics 里，和备注连成卡片的节点另记一份（内边距、字重和同一层的普通节点不同）：键加 4 */
   private tierKind(node: MindNode): number {
     return this.noteCards.has(node) ? 4 : 0;
@@ -4244,12 +4312,12 @@ export class MindMapCanvas {
   }
 
   /** 估一个没建 DOM、也没量过的节点的尺寸（建出来以后会量真实的） */
-  private estimateNode(node: MindNode, base: MindNode): Size {
+  private estimateNode(node: MindNode, base: MindNode, width = node.width): Size {
     const tier = Math.min(node.depth - base.depth, 3);
     const m = this.tierMetrics.get(tier + this.tierKind(node)) ?? this.tierMetrics.get(tier) ?? this.tierMetrics.get(Math.min(tier + 1, 3)) ?? this.tierMetrics.get(Math.max(tier - 1, 0)) ?? [...this.tierMetrics.values()][0];
     if (!m) return { w: 160, h: 36 };
     const scale = node.textScale ?? 1;
-    const metrics: TierMetrics = { ...m, lineH: m.lineH * scale, px: m.px * scale, maxW: node.width ?? m.maxW };
+    const metrics: TierMetrics = { ...m, lineH: m.lineH * scale, px: m.px * scale, maxW: width ?? m.maxW };
     if (!this.measureCtx) this.measureCtx = createEl("canvas").getContext("2d");
     const ctx = this.measureCtx;
     const font = scale === 1 ? m.font : m.font.replace(/\b[\d.]+px\b/, `${m.px * scale}px`);
@@ -4311,6 +4379,8 @@ export class MindMapCanvas {
         else this.recordSize(id, el, s);
         const used = this.baseSizes.get(id);
         if (!used || Math.abs(used.w - s.w) > 0.5 || Math.abs(used.h - s.h) > 0.5) changed = true;
+        // 表格里按估的高度排的格子：建出来了，量真的
+        if (this.cellHeights.get(id)?.est) changed = true;
       }
       // 本机缓存里的尺寸和页面上量到的好几个对不上：外观变了（主题、字体、CSS 片段），缓存整份不用
       if (this.storedMismatch >= 3) {
@@ -9777,7 +9847,7 @@ export class MindMapCanvas {
 
   /** node 在表格里（表格的根格子也算）：子节点按表格排，格子里不画展开的备注、标注 */
   private inTable(node: MindNode): boolean {
-    return this.kidsStructure(node) === "table";
+    return isTable(this.kidsStructure(node));
   }
 
   /**
@@ -9797,7 +9867,7 @@ export class MindMapCanvas {
     if (ps && (isTimeline(ps) || isFishbone(ps))) return t("menu.branchLayoutMainTopic");
     // 表格、框图里面不再嵌别的结构（第一期）
     const inside = this.kidsStructure(p);
-    if (inside === "table") return t("menu.branchLayoutInTable");
+    if (isTable(inside)) return t("menu.branchLayoutInTable");
     if (inside === "panels") return t("menu.branchLayoutInPanels");
     return null;
   }
@@ -12889,12 +12959,13 @@ export class MindMapCanvas {
           ? "ArrowDown"
           : own === "org-up"
             ? "ArrowUp"
-            : (own === "logic-right" || own === "table") && (p.toggle === "left" || this.layout.placed.get(kidsOf(node)[0]?.id ?? "")?.side === "left")
+            : (own === "logic-right" || isTable(own)) && (p.toggle === "left" || this.layout.placed.get(kidsOf(node)[0]?.id ?? "")?.side === "left")
               ? "ArrowLeft"
               : "ArrowRight";
-      if (key === into) {
+      // 标题在顶部的表格：下级就在根格子底下，往下也能进去
+      if (key === into || (own === "table-top" && key === "ArrowDown" && kidsOf(node).length)) {
         const kids = kidsOf(node);
-        if (kids.length && (own === "tree-right" || own === "table")) this.select(kids[0]);
+        if (kids.length && (own === "tree-right" || isTable(own))) this.select(kids[0]);
         else if (own === "logic-right" && this.supportsSideBranches(node)) {
           const mainKids = kids.filter((c) => {
             const s = this.layout!.placed.get(c.id)?.side;
@@ -13598,6 +13669,9 @@ export class MindMapCanvas {
       const sideZone = rawSideZone && this.forbiddenSideBranch(hit.node) !== rawSideZone ? rawSideZone : null;
       if (sideZone) return { parent: hit.node, index: hit.node.children.length, kind: "node", side: sideZone };
       const zone = root ? "child" : nodeZone(hit.side === "rib" ? { ...hit, side: hit.toggle === "left" ? "left" : "right" } : hit, wx, wy);
+      // 表格里占一整行的标题：它的下边挨着的是自己的第一个子格子，不是后一个标题
+      const under = zone === "after" && hit.cellInfo?.band ? visibleChildren(hit.node).filter((c) => !exclude.has(c)) : [];
+      if (under.length) return { parent: hit.node, index: hit.node.children.indexOf(under[0]), kind: "gap" };
       const sibling = zone === "child" ? null : this.siblingDrop(hit, zone, exclude);
       // 时间轴（左右两侧）的主主题：压在左半边挂到左边，右半边挂到右边
       const half = this.isBothMain(hit.node) ? ({ side: wx < hit.x + hit.w / 2 ? "left" : "right" } as const) : {};
@@ -13805,6 +13879,8 @@ export class MindMapCanvas {
   private dropBox(k: Placed): Bounds {
     const layout = this.layout;
     if (!layout) return k;
+    // 表格里占一整行的标题连同它下面的内容是一块
+    if (k.cellInfo?.block) return { x: k.x, y: k.y, w: k.w, h: k.cellInfo.block };
     if (this.dropBoxes?.layout !== layout) this.dropBoxes = { layout, notes: new Map(layout.notes.map((n) => [n.node, n])) };
     const n = this.dropBoxes.notes.get(k.node);
     if (!n) return k;
@@ -17077,7 +17153,7 @@ export class MindMapCanvas {
       {
         // 右键的是选中的节点之一：对选中的一起。有折行的可以拉成一行，设过宽度的可以恢复；两样都有时收进「节点宽度」二级菜单，第一层只占一项
         const group = (this.selected.size > 1 && this.selected.has(node) ? [...this.selected] : [node]).filter((n) => !this.isFileRoot(n));
-        const many = group.filter((n) => n.width);
+        const many = this.widthOwners(group);
         const wrapped = this.oneLineWidths(group).size > 0;
         const fit = { id: "width", title: t("menu.oneLine"), icon: "move-horizontal", run: () => this.fitOneLine(group) };
         const reset = { id: "width", title: t("menu.resetWidth"), icon: "rotate-ccw", run: () => this.resetWidths(many) };
@@ -18023,17 +18099,23 @@ export class MindMapCanvas {
     // 鼠标停一会儿才出提示：路过、直接拖的时候不弹出来挡住旁边的节点（B 站落尘-书生）
     this.tip(handle, t("canvas.resizeWidth"), "fixed", dir < 0 ? "left" : "right", 1200);
     el.append(handle);
+    /** 这次按下以后拖过没有：拖完松手也会来一次 click */
+    let dragged = false;
     handle.addEventListener("pointerdown", (ev) => {
       if (ev.button !== 0) return;
       ev.stopPropagation();
       ev.preventDefault();
+      dragged = false;
+      // 表格里的格子：拖的是整列（跨列的格子、标题横条拖的是最后一列），多选时也只改这一列
+      const column = this.columnOf(node);
+      if (column && !column.target) return this.fileRootNotice();
       // 框选了好几个、拖的是其中一个：选中的节点（图片、视频节点除外）一起设成同样宽度
       const group = (this.selected.size > 1 && this.selected.has(node) ? [...this.selected] : [node])
         .filter((n) => !this.isFileRoot(n))
         .map((n) => ({ node: n, el: this.els.get(n.id)! }))
         .filter((g) => g.el && !g.el.querySelector("img.mm-img, iframe.mm-frame, video.mm-media"))
         .map((g) => ({ ...g, w: g.el.offsetWidth }));
-      this.widthResize = { node, el, startWorldX: this.toWorld(ev.clientX, ev.clientY).x, startW: el.offsetWidth, dir, group };
+      this.widthResize = { node, el, startWorldX: this.toWorld(ev.clientX, ev.clientY).x, startW: el.offsetWidth, dir, group, ...(column?.target ? { column: { holders: column.holders, target: column.target, before: column.before } } : {}) };
       try {
         handle.setPointerCapture(ev.pointerId);
       } catch {
@@ -18048,6 +18130,13 @@ export class MindMapCanvas {
       const w = Math.max(NODE_MIN_WIDTH, Math.min(NODE_MAX_WIDTH, r.startW + r.dir * dx));
       if (!r.moved && Math.abs(dx) < 1) return;
       r.moved = true;
+      dragged = true;
+      if (r.column) {
+        this.cellDrag = { target: r.column.target, holders: new Set(r.column.holders), w: columnWidth(w - r.column.before) };
+        this.reflow(r.node);
+        this.positionNodebar();
+        return;
+      }
       for (const g of r.group) {
         this.alignedEls.delete(g.el);
         g.el.classList.add("has-width");
@@ -18072,7 +18161,17 @@ export class MindMapCanvas {
       this.widthResize = null;
       // 只是点了一下（双击的前两下）没拖：什么都不改。不然框选了几个时，点一下就把它们都设成这个节点的宽度，
       // 还会重画掉手柄，第二下落在新手柄上、双击不触发
+      const cell = this.cellDrag;
+      this.cellDrag = null;
       if (!r.moved) return;
+      if (r.column) {
+        if (!cell) return;
+        const same = cell.target.width === cell.w && r.column.holders.every((n) => n === cell.target || !n.width);
+        if (!same) setColumnWidth(r.column.holders, cell.target, cell.w);
+        this.render();
+        if (!same) this.notify();
+        return;
+      }
       const w = Math.round(r.el.offsetWidth);
       if (r.group.every((g) => g.w === w && (g.node.width ?? g.w) === w)) return;
       for (const g of r.group) g.node.width = w;
@@ -18082,7 +18181,13 @@ export class MindMapCanvas {
     handle.addEventListener("pointerup", finish);
     handle.addEventListener("pointercancel", finish);
     // 手柄上的单击、双击都不落到节点和画布上（不选中、不进编辑）
-    handle.addEventListener("click", (ev) => ev.stopPropagation());
+    handle.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      // 表格的格子：折叠按钮也在右边线上，和手柄叠在一起。拖是改宽度，在按钮上点一下是折叠
+      const fold = !dragged && this.cellEls.has(el) ? el.querySelector<HTMLElement>(".mm-toggle") : null;
+      const b = fold?.getBoundingClientRect();
+      if (fold && b && ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom) fold.click();
+    });
     handle.addEventListener("dblclick", (ev) => {
       ev.stopPropagation();
       ev.preventDefault();
@@ -18096,10 +18201,44 @@ export class MindMapCanvas {
   private widthHandleTarget(): MindNode | null {
     if (!this.opts.editable || this.editing || this.drag) return null;
     const hovered = this.hoverNode;
-    // 用文件名当中心主题的宽度存不下（见 isFileRoot），不给手柄
-    if (hovered && this.opts.widthHandleOnHover?.() && this.els.has(hovered.id)) return this.isFileRoot(hovered) ? null : hovered;
+    // 用文件名当中心主题的宽度存不下（见 isFileRoot），不给手柄；在表格里给：宽度能存在同列别的格子上，存不下的拖了会说明
+    const ok = (n: MindNode) => !this.isFileRoot(n) || this.inTable(n);
+    if (hovered && this.opts.widthHandleOnHover?.() && this.els.has(hovered.id)) return ok(hovered) ? hovered : null;
     // 框选了好几个：手柄在主选中的那个上，拖它就一起改（见 updateWidthHandle）
-    return this.primary && this.selected.has(this.primary) && !this.isFileRoot(this.primary) ? this.primary : null;
+    return this.primary && this.selected.has(this.primary) && ok(this.primary) ? this.primary : null;
+  }
+
+  /**
+   * node 是表格里的格子：它的宽度由哪些格子决定、存在哪个格子上。target 为 null：这一列只有文件名当的中心主题，存不下。
+   * 不在表格里返回 null
+   */
+  private columnOf(node: MindNode): { holders: MindNode[]; target: MindNode | null; before: number } | null {
+    const c = this.layout && tableColumn(this.layout.placed, node);
+    if (!c) return null;
+    const holders = c.holders.filter((n) => !this.isFileRoot(n));
+    return { holders, target: this.isFileRoot(c.target) ? (holders[0] ?? null) : c.target, before: c.before };
+  }
+
+  /** 这几个节点的宽度是谁定的：普通节点是自己，表格里的格子是同一列设过宽度的格子 */
+  private widthOwners(nodes: MindNode[]): MindNode[] {
+    const out = new Set<MindNode>();
+    for (const n of nodes) for (const h of this.columnOf(n)?.holders ?? [n]) if (h.width) out.add(h);
+    return [...out];
+  }
+
+  /** 把量好的宽度写到节点上；表格里的格子写到它那一列 */
+  private writeWidths(widths: Map<MindNode, number>): void {
+    const columns = new Map<MindNode, { holders: MindNode[]; w: number }>();
+    for (const [n, w] of widths) {
+      const c = this.columnOf(n);
+      if (!c) n.width = w;
+      else if (c.target) {
+        const key = c.holders[0];
+        const was = columns.get(key);
+        columns.set(key, { holders: c.holders, w: Math.max(was?.w ?? 0, columnWidth(w - c.before)) });
+      }
+    }
+    for (const { holders, w } of columns.values()) setColumnWidth(holders, this.columnOf(holders[0])?.target ?? holders[0], w);
   }
 
   /** 鼠标指着的节点变了：悬停调宽度打开时把手柄挪过去；移到概要主题上时也显示对应范围手柄 */
@@ -18126,6 +18265,13 @@ export class MindMapCanvas {
     if (this.selected.size > 1 && this.selected.has(node)) {
       const group = [...this.selected].filter((n) => !this.isFileRoot(n));
       if (!this.fitOneLine(group)) this.resetWidths(group);
+      return;
+    }
+    if (this.columnOf(node)) {
+      // 表格里：这一列拖过宽度就恢复，没拖过、文字折了行的拉成一行
+      const owners = this.widthOwners([node]);
+      if (owners.length) this.resetWidths(owners);
+      else this.fitOneLine([node]);
       return;
     }
     if (this.isFileRoot(node)) return;
@@ -18349,11 +18495,15 @@ export class MindMapCanvas {
       const now = el.offsetWidth;
       const had = el.classList.contains("has-width");
       const w0 = el.style.width;
+      // 表格里的格子撑满了格子，先撤掉才量得到文字有多宽
+      const cell = this.cellEls.has(el);
+      if (cell) el.classList.remove("is-cell");
       el.setCssStyles({ width: "" });
       el.classList.add("has-width");
       const one = Math.ceil(el.getBoundingClientRect().width / this.k);
       el.setCssStyles({ width: w0 });
       if (!had) el.classList.remove("has-width");
+      if (cell) el.classList.add("is-cell");
       if (one > now + 1) out.set(n, Math.max(NODE_MIN_WIDTH, Math.min(NODE_MAX_WIDTH, one)));
     }
     return out;
@@ -18364,7 +18514,7 @@ export class MindMapCanvas {
     if (!this.opts.editable) return false;
     const widths = this.oneLineWidths(nodes);
     if (!widths.size) return false;
-    for (const [n, w] of widths) n.width = w;
+    this.writeWidths(widths);
     this.render();
     this.notify();
     return true;
@@ -18372,8 +18522,9 @@ export class MindMapCanvas {
 
   /** 几个节点一起恢复自动宽度（一步撤销） */
   private resetWidths(nodes: MindNode[]): void {
-    if (!this.opts.editable || !nodes.some((n) => n.width)) return;
-    for (const n of nodes) n.width = undefined;
+    const owners = this.widthOwners(nodes);
+    if (!this.opts.editable || !owners.length) return;
+    for (const n of owners) n.width = undefined;
     this.render();
     this.notify();
   }

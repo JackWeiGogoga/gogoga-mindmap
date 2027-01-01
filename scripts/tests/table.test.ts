@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseMarkdown, serializeMarkdown } from "../../src/markdown";
 import { type Bounds, DEFAULT_LAYOUT, layoutMap, type LayoutResult, type Placed, type Structure } from "../../src/layout";
-import { TABLE_LINE } from "../../src/layout-table";
+import { type CellSizing, tableColumn, TABLE_LINE } from "../../src/layout-table";
 import { walk, type MindNode } from "../../src/model";
 
 const L = TABLE_LINE;
@@ -157,4 +157,131 @@ test("左右分布里挂在左边的表格：整块镜像，根格子在最右�
   }
   const block: Bounds[] = [...res.placed.values()].filter((q) => q.cell === t.id);
   assert.ok(block.every((q) => q.x + q.w <= p.x + p.w + 0.01), "整块都在根格子左边或就是它");
+});
+
+// ---------- 列宽：拖过宽度的格子说了算 ----------
+
+const WIDTHS = "# 根\n\n- 一级标题比较长的第一个\n\t- 二级甲\n\t\t- 三级甲\n- 短%W%\n\t- 二级乙\n\t\t- 三级乙\n- 浅的叶子，文字很长很长很长很长\n";
+/** 量高度：按宽度折行，一行 26 */
+const sizing: CellSizing = {
+  width: (n) => n.width,
+  rigid: (n) => n.text.startsWith("图"),
+  heights: (want) => new Map([...want].map(([n, w]) => [n, 26 * Math.ceil((n.text.length * 9) / Math.max(1, w - 24))])),
+};
+const layW = (src: string, structure: Structure = "table") => {
+  const doc = parseMarkdown(src);
+  const m = (n: MindNode) => (n.width ? { w: n.width, h: 26 } : measure(n));
+  return { doc, res: layoutMap(doc.root, m, { ...DEFAULT_LAYOUT, structure, cells: sizing }) };
+};
+
+test("拖窄一格：整列跟着变窄，哪怕它不是这一列最宽的；别的格子折行长高", () => {
+  const auto = layW(WIDTHS.replace("%W%", "")).res;
+  const { res } = layW(WIDTHS.replace("%W%", " %%w=80%%"));
+  const long = byText(res, "一级标题比较长的第一个");
+  assert.equal(byText(res, "短").w, 80);
+  assert.equal(long.w, 80, "没拖的那一格也是这个宽度");
+  assert.ok(byText(auto, "一级标题比较长的第一个").w > 80);
+  assert.ok(long.h > byText(auto, "一级标题比较长的第一个").h, "文字折行，格子变高");
+  near(byText(res, "二级甲").w, byText(auto, "二级甲").w, "别的列不变");
+});
+
+test("最后一列拖窄：浅的叶子不再把它撑宽，自己折行；折不了行的内容照样放得下", () => {
+  const { res } = layW("# 根\n\n- 甲\n\t- 细节一 %%w=70%%\n\t- 细节二很长很长很长\n- 浅的叶子，文字很长很长很长很长很长很长\n");
+  assert.equal(byText(res, "细节二很长很长很长").w, 70);
+  const leaf = byText(res, "浅的叶子，文字很长很长很长很长很长很长");
+  near(leaf.w, byText(res, "甲").w + 70 - L, "叶子跨到最后一列");
+  assert.ok(leaf.h > 26, "叶子折行");
+  const rigid = layW("# 根\n\n- 甲\n\t- 细节一 %%w=70%%\n\t- 图片很宽很宽很宽很宽\n").res;
+  near(byText(rigid, "细节一").w, measure(byText(rigid, "图片很宽很宽很宽很宽").node).w + 1, "图片放得下");
+});
+
+test("拖宽度改的是哪一列：同列的格子、跨列的格子、标题横条", () => {
+  const { res } = layW(WIDTHS.replace("%W%", ""));
+  const first = tableColumn(res.placed, byText(res, "短").node)!;
+  assert.deepEqual(first.holders.map((n) => n.text).sort(), ["一级标题比较长的第一个", "短"].sort());
+  assert.equal(first.before, 0);
+  const leaf = byText(res, "浅的叶子，文字很长很长很长很长");
+  const c = tableColumn(res.placed, leaf.node)!;
+  assert.ok(c.target.text.startsWith("三级"), "存在最后一列的格子上");
+  near(leaf.w - c.before, byText(res, c.target.text).w, "换算成最后一列的宽度");
+  const top = layW(PLAN, "table-top").res;
+  const band = tableColumn(top.placed, byText(top, "分工").node)!;
+  near(byText(top, "分工").w - band.before, byText(top, band.target.text).w, "横条拖的也是最后一列");
+  const flat = layW("# 根\n\n- 甲\n- 乙\n", "table-top").res;
+  assert.equal(tableColumn(flat.placed, byText(flat, "甲").node)!.target.text, "甲", "只有横条时宽度存在自己身上");
+});
+
+// ---------- 标题在顶部 ----------
+
+/** 根和它的子节点各占一整行，首尾相接；下面的内容从第一列开始排，和 table 的规则一样 */
+function checkTop(res: LayoutResult, root: MindNode, where: string, leftward = false): void {
+  const rp = res.placed.get(root.id)!;
+  let y = rp.y + rp.h - L;
+  const same = (p: Placed) => {
+    near(p.x, rp.x, `${where}：${p.node.text} 占满整行（左）`);
+    near(p.w, rp.w, `${where}：${p.node.text} 占满整行（宽）`);
+  };
+  for (const b of root.folded ? [] : root.children) {
+    const p = res.placed.get(b.id)!;
+    same(p);
+    near(p.y, y, `${where}：${b.text} 紧接着上一块`);
+    assert.ok(p.cellInfo?.band);
+    y += p.h - L;
+    for (const c of b.folded ? [] : b.children) {
+      const q = res.placed.get(c.id)!;
+      near(q.y, y, `${where}：${c.text} 紧接着上一行`);
+      near(leftward ? q.x + q.w : q.x, leftward ? rp.x + rp.w : rp.x, `${where}：${c.text} 在第一列`);
+      y += q.h - L;
+      const check = (n: MindNode) => {
+        const a = res.placed.get(n.id)!;
+        const kids = n.folded ? [] : n.children;
+        if (!kids.length) near(leftward ? a.x : a.x + a.w, leftward ? rp.x : rp.x + rp.w, `${where}：${n.text} 伸到最后一列`);
+        let at = a.y;
+        for (const k of kids) {
+          const kp = res.placed.get(k.id)!;
+          near(kp.y, at, `${where}：${k.text} 紧挨着上一个`);
+          near(leftward ? kp.x + kp.w : kp.x, leftward ? a.x + L : a.x + a.w - L, `${where}：${k.text} 在右边一列`);
+          at += kp.h - L;
+          check(k);
+        }
+        if (kids.length) near(at + L, a.y + a.h, `${where}：${n.text} 盖住下面几行`);
+      };
+      check(c);
+    }
+    near(p.y + p.cellInfo.block!, y + L, `${where}：${b.text} 这一块的高度`);
+  }
+}
+
+test("标题在顶部：根和一级主题各占一整行，下级照旧分列", () => {
+  const { doc, res } = lay(PLAN, "table-top");
+  checkTop(res, doc.root, "示例");
+  const old = lay(PLAN).res;
+  assert.ok(res.bounds.w < old.bounds.w, "比标题在左边的窄");
+  const rp = res.placed.get(doc.root.id)!;
+  near(rp.x + rp.w / 2, 0, "根格子中心在原点");
+  near(rp.y + rp.h / 2, 0, "根格子中心在原点");
+  // 各块的同一列对齐
+  assert.equal(byText(res, "三月底前上线").x, byText(res, "设计：界面稿和图标").x);
+});
+
+test("标题在顶部：标题很长、折叠、没有下级、只有根", () => {
+  for (const src of ["# 根\n", "# 根\n\n- 甲\n- 一段非常非常非常非常非常非常长的标题\n", "# 根\n\n- 一段非常非常非常非常非常非常长的标题\n\t- 短\n- 乙 %%fold%%\n\t- 乙一\n", "# 根\n\n- 高高的标题\n\t- 高高的上级\n\t\t- 一\n\t\t- 二\n"]) {
+    const { doc, res } = lay(src, "table-top");
+    checkTop(res, doc.root, JSON.stringify(src));
+    for (const p of res.placed.values()) assert.ok(p.w >= measure(p.node).w && p.h >= measure(p.node).h, `${p.node.text} 放得下`);
+  }
+});
+
+test("分支设成标题在顶部的表格：标记原样写回，不压到别的节点，挂在左边时镜像", () => {
+  const src = "# 根\n\n- 表 %%layout=table-top%%\n\t- 甲\n";
+  assert.equal(serializeMarkdown(parseMarkdown(src)), src);
+  for (const structure of ["logic-right", "mindmap", "org-down", "org-up", "tree-right"] as Structure[])
+    for (const side of structure === "mindmap" ? ["left", "right"] : ["right"]) {
+      const { doc, res } = lay(MIXED(side).replace("layout=table", "layout=table-top"), structure);
+      const t = doc.root.children[1];
+      checkTop(res, t, `${structure} ${side}`, res.placed.get(t.id)!.side === "left");
+      const block = [...res.placed.values()].filter((p) => p.cell === t.id);
+      for (const p of res.placed.values())
+        if (p.cell !== t.id) for (const q of block) assert.ok(!(p.x < q.x + q.w - 0.5 && q.x < p.x + p.w - 0.5 && p.y < q.y + q.h - 0.5 && q.y < p.y + p.h - 0.5), `${structure}：${p.node.text} 压到了 ${q.node.text}`);
+    }
 });

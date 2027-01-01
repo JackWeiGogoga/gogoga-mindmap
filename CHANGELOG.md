@@ -6,6 +6,12 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ### Added
 - **Brace map structure**: two new structures, **Brace map (rightward)** and **Brace map (leftward)**, laid out like a logic chart but with one curly brace gathering each group of subtopics. Use them for the whole map, a single branch or a floating topic; XMind import and export keep them (#120).
+- **Table (titles on top) structure**: the central topic and every main topic each get a full-width title row, with their content in columns below. Long titles no longer take up a column, and the map stays tall and narrow, which reads well on a phone. Works for the whole map, single branches and floating topics; exported to XMind as a regular tree table.
+
+### Fixed
+- **Column widths in the table structure can be dragged**: dragging the right edge of any cell now changes its whole column, and the other cells wrap to fit. Before, it only worked on the widest cell of a column. Dragging a cell that stretches to the last column, or a title row, changes the last column. Double-click the edge to go back to automatic width. When the file name is the central topic, the first column has nowhere to store its width, and dragging it says so.
+- **Fold button on a selected table cell**: the width handle covered it. Now a click folds and a drag changes the width.
+- **Row heights in the table structure**: cells that span several columns wrap at their real width, without leaving empty lines.
 
 ## [1.62.0] - 2026-12-31
 

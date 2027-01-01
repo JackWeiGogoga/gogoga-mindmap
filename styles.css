@@ -1133,11 +1133,22 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-root .gg-mm-node.is-cell {
   width: var(--mm-cell-w) !important;
   height: var(--mm-cell-h);
-  max-width: none;
+  max-width: none !important;
   border-color: transparent;
   border-radius: 0;
   outline: 1px solid var(--mm-line);
   outline-offset: -1px;
+}
+/* 量一个格子在实际宽度下有多高（canvas 的 cellSizing.heights），量完就撤 */
+.gg-mm-root .gg-mm-node.is-cell-fit {
+  width: var(--mm-fit-w) !important;
+  max-width: none !important;
+  height: auto !important;
+}
+/* 占一整行的标题居中 */
+.gg-mm-root .gg-mm-node.is-band {
+  justify-content: center;
+  text-align: center;
 }
 /* 选中、悬停的格子浮到邻格上面，选中框不被盖住 */
 .gg-mm-root .gg-mm-node.is-cell:hover,
@@ -1151,6 +1162,8 @@ body { --gg-mm-styles-loaded: 1; }
 /* 折叠按钮压在格子朝子节点那条边线的正中，没有短线 */
 .gg-mm-node.is-cell:where(:not(.is-note-card)) .mm-toggle { --mm-toggle-off: -50%; top: 50%; }
 .gg-mm-node.is-cell:where(:not(.is-note-card)) .mm-toggle::before { display: none; }
+/* 选中时宽度手柄也在这条线上：按钮露在上面，鼠标交给手柄，点一下由手柄转给按钮（canvas updateWidthHandle） */
+.gg-mm-node.is-cell:where(:not(.is-note-card)) .mm-toggle:has(~ .mm-width-handle) { z-index: 3; pointer-events: none; }
 /* ---------- 框图结构（layout-panels.ts） ----------
    大框是连线下面的 rect，只有一条浅细线；标题还是节点框，没有自己的底色；
    卡片借用 is-cell 撑到一列里最宽的那么宽，颜色是 canvas 写的 --mm-card-bg（cardColor）。

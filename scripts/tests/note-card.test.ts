@@ -84,8 +84,8 @@ test("单独一个框（默认）：所有结构的坐标不变", () => {
   const hash = createHash("sha1");
   for (let i = 0; i < 60; i++) {
     const c = randomCase(rand, true);
-    // 括号图是后加的结构，不算进这份摘要（它的坐标由 brace.test.ts 对着逻辑图查）
-    for (const s of ALL.filter((x) => !isBrace(x))) hash.update(JSON.stringify(coords(run(c, s))));
+    // 括号图、标题在顶部的表格是后加的结构，不算进这份摘要（坐标由 brace.test.ts、table.test.ts 查）
+    for (const s of ALL.filter((x) => !isBrace(x) && x !== "table-top")) hash.update(JSON.stringify(coords(run(c, s))));
   }
   const got = hash.digest("hex");
   if (process.env.PRINT_DIGEST) console.log(`DIGEST ${got}`);

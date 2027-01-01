@@ -61,6 +61,7 @@ export function childSide(s: Structure): Side | null {
     case "logic-right":
     case "brace-right":
     case "table":
+    case "table-top":
     case "panels":
       return "right";
     case "logic-left":
