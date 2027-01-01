@@ -7,6 +7,8 @@
  *   logic-left   逻辑图（向左）：逻辑图整块朝左长（就是 leftward 的逻辑图）
  *   org-up       组织结构图（向上）：按组织结构图排好再上下翻过来（mirrorUp），节点连同挂在下面的备注当一个整体翻，
  *                里面的字、备注、设了自己结构的分支不翻
+ *   brace-right  括号图（向右）/ brace-left（向左）：位置和逻辑图一样，父子之间不画一条条连线，
+ *                一组子节点前面画一个大括号，尖对着父节点（见 braceMapPath）
  *   tree-right   树形图：子节点在父节点下方向右缩进，像文件树
  *   timeline-*   时间轴：主主题按顺序串在一条带箭头的主轴上（横向从左到右、纵向从上到下），
  *                每个主主题连同分支照现成的结构排（横向用树形图、纵向用逻辑图），
@@ -27,6 +29,8 @@ import { layoutTable } from "./layout-table";
 export type Structure =
   | "logic-right"
   | "logic-left"
+  | "brace-right"
+  | "brace-left"
   | "mindmap"
   | "org-down"
   | "org-up"
@@ -45,6 +49,8 @@ export type Structure =
 export const STRUCTURES: { id: Structure; readonly label: string }[] = [
   { id: "logic-right", get label() { return t("structure.logicRight"); } },
   { id: "logic-left", get label() { return t("structure.logicLeft"); } },
+  { id: "brace-right", get label() { return t("structure.braceRight"); } },
+  { id: "brace-left", get label() { return t("structure.braceLeft"); } },
   { id: "mindmap", get label() { return t("structure.mindmap"); } },
   { id: "org-down", get label() { return t("structure.orgDown"); } },
   { id: "org-up", get label() { return t("structure.orgUp"); } },
@@ -60,6 +66,20 @@ export const STRUCTURES: { id: Structure; readonly label: string }[] = [
   { id: "table", get label() { return t("structure.table"); } },
   { id: "panels", get label() { return t("structure.panels"); } },
 ];
+export function isBrace(s: Structure | BranchLayout): boolean {
+  return s === "brace-right" || s === "brace-left";
+}
+/** 括号图排的位置、怎么拖、方向键怎么走都和逻辑图一样，只有连线不同：这些判断里当逻辑图看 */
+export function plainStructure(s: Structure): Structure {
+  return s === "brace-right" ? "logic-right" : s === "brace-left" ? "logic-left" : s;
+}
+/**
+ * 括号图里中心主题到主主题的距离：和别的层级一样宽，大括号正好占满（逻辑图那么宽的话，括号离中心主题很远）。
+ * 别的结构原样返回
+ */
+export function rootGap(s: Structure, o: Pick<LayoutOptions, "gapRoot" | "gapLevel">): number {
+  return isBrace(s) ? Math.min(o.gapRoot, o.gapLevel) : o.gapRoot;
+}
 export function isFishbone(s: Structure): boolean {
   return s === "fishbone-right" || s === "fishbone-left";
 }
@@ -98,6 +118,8 @@ export interface LayoutOptions {
   gapMain: number;
   /** 混合结构内部用：逻辑图整块朝左长（分支挂在父节点左边时） */
   leftward?: boolean;
+  /** 内部用：括号图，按逻辑图排，子节点记上 Placed.brace */
+  brace?: boolean;
   /** 混合结构内部用：组织结构图（向上）先按向下排再翻过来，排的时候是 true */
   upward?: boolean;
   /** 混合结构内部用：纵向时间轴（左右两侧）的一个主主题连同分支。子节点按 splitBoth 分两边，两边都从上往下排 */
@@ -161,6 +183,8 @@ export interface Placed {
   stem?: number;
   /** 标题和展开的备注连成一张卡片时，接在标题下面的备注有多高；整张卡片的高度是 h + card */
   card?: number;
+  /** 括号图里的子节点：和同一侧的兄弟共用一个大括号，不单独连到父节点 */
+  brace?: boolean;
   /** 鱼骨图的主主题：它那根斜骨（从主骨上的点到主题）；子主题的小骨横着接到这根线上 */
   bone?: Segment;
   /**
@@ -288,7 +312,9 @@ export function allSpines(r: Pick<LayoutResult, "spine" | "spines">): Spine[] {
  * 自由主题没有连向父节点的线、菜单里同时提供向右和向左逻辑图，显式选 logic-right 时总是朝右长。
  * 其余（组织结构图、树形图、时间轴）方向不变，整块贴着父节点那一侧放。toggle：分支根节点的折叠按钮放哪边
  */
-export function branchStructure(layout: BranchLayout, leftward: boolean, floating = false): { structure: Structure; leftward: boolean; toggle: "right" | "left" | "down" | "up" } {
+export function branchStructure(layout: BranchLayout, leftward: boolean, floating = false): { structure: Structure; leftward: boolean; toggle: "right" | "left" | "down" | "up"; brace?: boolean } {
+  // 括号图：方向的规则和逻辑图一样
+  if (layout === "brace-right" || layout === "brace-left") return { ...branchStructure(layout === "brace-right" ? "logic-right" : "logic-left", leftward, floating), brace: true };
   if (layout === "fishbone") return leftward ? { structure: "fishbone-right", leftward: false, toggle: "left" } : { structure: "fishbone-left", leftward: false, toggle: "right" };
   if (layout === "logic-right") {
     const goLeft = leftward && !floating;
@@ -311,10 +337,10 @@ export function branchStructure(layout: BranchLayout, leftward: boolean, floatin
  * 但分支根要放折叠按钮（离节点 10px、16px 见方）：时间轴、鱼骨图沿主轴的间距照主主题之间的算
  * （第一个主主题紧贴着根会压住按钮），组织结构图下面那一排照普通层级（gapLevel + 8）
  */
-function branchOptions(opts: LayoutOptions, b: { structure: Structure; leftward: boolean }): LayoutOptions {
+function branchOptions(opts: LayoutOptions, b: { structure: Structure; leftward: boolean; brace?: boolean }): LayoutOptions {
   const axis = isTimeline(b.structure) || isFishbone(b.structure);
   const gapRoot = b.structure === "org-down" || b.structure === "org-up" ? Math.ceil((opts.gapLevel + 8) / 0.6) : opts.gapLevel;
-  return { ...opts, structure: b.structure, leftward: b.leftward, upward: false, bothSides: false, noSideBranches: false, sideGroup: false, sideGapV: undefined, forbidRootSide: undefined, gapRoot, gapMain: axis ? opts.gapMain : opts.gapSibling };
+  return { ...opts, structure: b.structure, leftward: b.leftward, brace: !!b.brace, upward: false, bothSides: false, noSideBranches: false, sideGroup: false, sideGapV: undefined, forbidRootSide: undefined, gapRoot, gapMain: axis ? opts.gapMain : opts.gapSibling };
 }
 
 /**
@@ -322,7 +348,7 @@ function branchOptions(opts: LayoutOptions, b: { structure: Structure; leftward:
  * structure、leftward、upward 是分支所在那一层怎么排
  */
 export function growsAgainst(own: BranchLayout, structure: Structure, leftward: boolean, upward: boolean): boolean {
-  if (own === "logic-left") return !leftward && (structure === "logic-right" || structure === "mindmap" || structure === "tree-right");
+  if (own === "logic-left" || own === "brace-left") return !leftward && (structure === "logic-right" || structure === "mindmap" || structure === "tree-right");
   if (own === "org-up") return structure === "org-down" && !upward;
   return upward && structure === "org-down" && (own === "org-down" || own === "tree-right" || own.startsWith("timeline-v"));
 }
@@ -430,6 +456,8 @@ export function layoutTree(
   measureNote?: (node: MindNode) => Size | null,
 ): LayoutResult {
   // 逻辑图（向左）就是整块朝左长的逻辑图；组织结构图（向上）按向下排好再上下翻过来
+  if (opts.structure === "brace-right" || opts.structure === "brace-left")
+    return layoutTree(root, measure, { ...opts, structure: "logic-right", leftward: opts.structure === "brace-left" || opts.leftward, brace: true, gapRoot: rootGap(opts.structure, opts) }, measureSummary, skip, measureCallout, measureNote);
   if (opts.structure === "logic-left") return layoutTree(root, measure, { ...opts, structure: "logic-right", leftward: true }, measureSummary, skip, measureCallout, measureNote);
   if (opts.structure === "org-up") return mirrorUp(layoutTree(root, measure, { ...opts, structure: "org-down", upward: true }, measureSummary, skip, measureCallout, measureNote), root);
   if (opts.structure === "table") return layoutTable(root, measure, !!opts.leftward, skip);
@@ -1207,6 +1235,7 @@ export function layoutTree(
         const mainKids = sb ? visibleChildren(c).filter((k) => !allowedSide(c, k)) : visibleChildren(c);
         placeColumn(c, mainKids, side, ccy);
       }
+      if (opts.brace) placed.get(c.id)!.brace = true;
       y += e + after[i];
       const end = tr.find((r) => r.last === i);
       if (end) topicCenter.set(end.start.id, (runTop + y) / 2);
@@ -1602,7 +1631,7 @@ export type LayoutArgs = Parameters<typeof layoutMap> extends [MindNode, ...infe
 
 /** 没设自己结构的自由主题按什么排：中心主题是这几种时跟着它，时间轴、鱼骨图、左右分布时是逻辑图 */
 export function floatDefault(map: Structure): Structure {
-  return map === "org-down" || map === "org-up" || map === "tree-right" || map === "logic-left" || map === "table" || map === "panels" ? map : "logic-right";
+  return map === "org-down" || map === "org-up" || map === "tree-right" || map === "logic-left" || isBrace(map) || map === "table" || map === "panels" ? map : "logic-right";
 }
 
 /** 每个自由主题单独排成一棵小树，加进 main */
@@ -1882,6 +1911,30 @@ export function ribGeometry(parent: Placed, child: Placed, y: number): EdgeGeome
   const bx = b.x1 + ((b.x2 - b.x1) * (y - b.y1)) / (b.y2 - b.y1);
   const x2 = bx >= child.x + child.w / 2 ? child.x + child.w : child.x;
   return { parent, child, x1: bx, y1: y, x2, y2: y };
+}
+
+/** 括号图的大括号：离子节点多远、最宽多少 */
+const BRACE_GAP = 6;
+const BRACE_MAX_W = 36;
+
+/**
+ * 括号图：一个父节点和它同一侧子节点之间的大括号，尖对着父节点（y1），开口从第一个子节点的上沿到最后一个的下沿。
+ * x1 是父节点的边，x2 是子节点那一列朝父节点的边。父节点离得远（中间隔着上下分支）时，从父节点先连一段到括号尖
+ */
+export function braceMapPath(x1: number, y1: number, x2: number, top: number, bottom: number): string {
+  const dir = x2 >= x1 ? 1 : -1;
+  const gap = Math.abs(x2 - x1);
+  const pad = Math.min(BRACE_GAP, gap / 5);
+  const w = Math.min(BRACE_MAX_W, gap - 2 * pad);
+  const open = x2 - dir * pad;
+  const tip = open - dir * w;
+  const xm = open - (dir * w) / 2;
+  // 尖总在两头之间：只有一个矮的子节点，或者标注、外框标题让子节点偏到一边时，把括号撑开一点
+  const a = Math.min(top, y1 - 8);
+  const b = Math.max(bottom, y1 + 8);
+  const q = Math.min(w / 2, (y1 - a) / 2, (b - y1) / 2);
+  const stem = Math.abs(tip - x1) > BRACE_GAP + 2 ? `M${r(x1)},${r(y1)} L${r(tip)},${r(y1)} ` : "";
+  return `${stem}M${r(open)},${r(a)} Q${r(xm)},${r(a)} ${r(xm)},${r(a + q)} L${r(xm)},${r(y1 - q)} Q${r(xm)},${r(y1)} ${r(tip)},${r(y1)} Q${r(xm)},${r(y1)} ${r(xm)},${r(y1 + q)} L${r(xm)},${r(b - q)} Q${r(xm)},${r(b)} ${r(open)},${r(b)}`;
 }
 
 /** 按子节点方向选路径：水平/垂直 S 曲线、圆角折线、树形图的竖干折线 */

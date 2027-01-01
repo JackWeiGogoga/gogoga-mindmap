@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- **Brace map structure**: two new structures, **Brace map (rightward)** and **Brace map (leftward)**, laid out like a logic chart but with one curly brace gathering each group of subtopics. Use them for the whole map, a single branch or a floating topic; XMind import and export keep them (#120).
+
 ## [1.62.0] - 2026-12-31
 
 ### Improved

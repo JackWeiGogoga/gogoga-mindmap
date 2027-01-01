@@ -5,7 +5,7 @@
 
 import { t } from "./i18n";
 import { type Boundary, type RelHolder, type Summary, type BranchLayout, createNode, DocStyle, MindDoc, MindNode } from "./model";
-import { isFishbone, isTimeline, isTimelineH, type Structure } from "./layout";
+import { isBrace, isFishbone, isTimeline, isTimelineH, type Structure } from "./layout";
 import { DEFAULT_STYLE, NO_FILL, serializeMarkdown } from "./markdown";
 import { maxHeading as headingMax } from "./heading-limit";
 
@@ -48,6 +48,9 @@ const XMIND_STRUCTURES: Record<string, Structure> = {
   "org.xmind.ui.logic.left": "logic-left",
   "org.xmind.ui.logic-chart.right": "logic-right",
   "org.xmind.ui.logic-chart.left": "logic-left",
+  // 官方 xmind-model 的结构表里没有括号图；这两个标识照几个开源的 XMind 读写工具，没在 XMind 里核对过
+  "org.xmind.ui.brace.right": "brace-right",
+  "org.xmind.ui.brace.left": "brace-left",
   "org.xmind.ui.map": "mindmap",
   "org.xmind.ui.map.unbalanced": "mindmap",
   "org.xmind.ui.map.clockwise": "mindmap",
@@ -686,7 +689,7 @@ export function xmindSheetToDoc(
     if (!own || (axis && !float)) return undefined;
     const same = own === inner || (own === "fishbone" && isFishbone(inner));
     // 朝父节点那边长、会撞上连向父节点的线的（插件里分支结构菜单不让选），跟随上级
-    if (!float && own === "logic-left" && (inner === "logic-right" || inner === "mindmap" || inner === "tree-right")) return undefined;
+    if (!float && (own === "logic-left" || own === "brace-left") && (inner === "logic-right" || inner === "brace-right" || inner === "mindmap" || inner === "tree-right")) return undefined;
     if (!float && own === "org-up" && inner === "org-down") return undefined;
     if (!float && inner === "org-up" && (own === "org-down" || own === "tree-right" || own.startsWith("timeline-v"))) return undefined;
     return same ? undefined : own;
@@ -698,7 +701,7 @@ export function xmindSheetToDoc(
     const asHeading = depth + 1 <= maxHeading;
     const isFloat = !!(parent && !parent.parent && t.float);
     // 自由主题跟着整张图的结构单独排（组织结构图、树形图照旧，其余按逻辑图）
-    const ctx: Structure = isFloat ? (inner === "org-down" || inner === "org-up" || inner === "tree-right" || inner === "logic-left" ? inner : "logic-right") : inner;
+    const ctx: Structure = isFloat ? (inner === "org-down" || inner === "org-up" || inner === "tree-right" || inner === "logic-left" || isBrace(inner) ? inner : "logic-right") : inner;
     const layout = parent ? layoutOf(t, ctx, axis, isFloat) : undefined;
     const node = createNode({
       parent,

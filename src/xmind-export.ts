@@ -66,6 +66,9 @@ export function describeExportLost(lost: XmindExportLost): string {
 const STRUCTURE_CLASS: Record<Structure, string> = {
   "logic-right": "org.xmind.ui.logic.right",
   "logic-left": "org.xmind.ui.logic.left",
+  // 官方 xmind-model 的结构表里没有括号图；这两个标识照几个开源的 XMind 读写工具，没在 XMind 里核对过
+  "brace-right": "org.xmind.ui.brace.right",
+  "brace-left": "org.xmind.ui.brace.left",
   mindmap: "org.xmind.ui.map.unbalanced",
   "org-down": "org.xmind.ui.org-chart.down",
   "org-up": "org.xmind.ui.org-chart.up",

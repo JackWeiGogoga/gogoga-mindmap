@@ -122,6 +122,7 @@ import {
   allSpines,
   BOX_PAD,
   frameBounds,
+  braceMapPath,
   branchStructure,
   floatDefault,
   Bounds,
@@ -133,6 +134,8 @@ import {
   ribGeometry,
   isFishbone,
   edgePath,
+  plainStructure,
+  rootGap,
   isTimeline,
   settleSides,
   isTimelineH,
@@ -3698,7 +3701,7 @@ export class MindMapCanvas {
     this.applySizes(base);
     const raw: LayoutOptions = { ...DEFAULT_LAYOUT, ...theme.layout, structure: this.baseStructure() };
     const sp = (v: number) => Math.round(v * spacingScale);
-    const layoutOpts: LayoutOptions = { ...raw, gapRoot: sp(raw.gapRoot), gapLevel: sp(raw.gapLevel), gapSibling: sp(raw.gapSibling), gapMain: sp(raw.gapMain), floatAt: (n) => this.liveFloatAt(n), ...(this.noteCards.size ? { noteCard: (n: MindNode) => this.noteCards.has(n) } : {}) };
+    const layoutOpts: LayoutOptions = { ...raw, gapRoot: rootGap(raw.structure, { gapRoot: sp(raw.gapRoot), gapLevel: sp(raw.gapLevel) }), gapLevel: sp(raw.gapLevel), gapSibling: sp(raw.gapSibling), gapMain: sp(raw.gapMain), floatAt: (n) => this.liveFloatAt(n), ...(this.noteCards.size ? { noteCard: (n: MindNode) => this.noteCards.has(n) } : {}) };
     // 拖节点时的占位块按这次排版实际用的间距算（主题自带的间距、设置里的节点间距缩放）
     this.layoutGaps = layoutOpts;
     this.syncSummaryLabels(base);
@@ -3812,6 +3815,8 @@ export class MindMapCanvas {
     }
 
     let edgeIndex = 0;
+    /** 括号图：每个父节点、每一侧一个大括号，子节点走完再画 */
+    const braces = new Map<string, { parent: Placed; first: Placed; x1: number; y1: number; x2: number; top: number; bottom: number }>();
     const cover = this.virtual ? this.covered : null;
     // 表格的格子四边都有框，连线照常接在左右边的正中
     const anchorBottom = (p: Placed) => !p.cell && !p.panel && p.card === undefined && isUnderlineAt(theme, p.node.depth - base.depth) && (!p.node.color || p.node.color === NO_FILL);
@@ -3824,6 +3829,28 @@ export class MindMapCanvas {
       if (!parent) continue;
       // 同一张框图里靠框套框看出上下级，不画
       if (child.panel && child.panel.root === parent.panel?.root) continue;
+      // 括号图：这里只记下大括号括到哪，子节点不单独连线
+      const braced = !!child.brace && (child.side === "right" || child.side === "left");
+      if (braced) {
+        const o = outerBox(child);
+        const right = child.side === "right";
+        const edge = child.entry ?? (right ? o.x : o.x + o.w);
+        const out = this.nodeOutset(child);
+        const x2 = right ? edge - out : edge + out;
+        const key = `${parentNode.id}/${child.side}`;
+        const cur = braces.get(key);
+        if (cur) {
+          cur.x2 = right ? Math.min(cur.x2, x2) : Math.max(cur.x2, x2);
+          cur.top = Math.min(cur.top, o.y);
+          cur.bottom = Math.max(cur.bottom, o.y + o.h);
+        } else {
+          const under = anchorBottom(parent);
+          const po = under ? 0 : this.nodeOutset(parent);
+          braces.set(key, { parent, first: child, x1: right ? parent.x + parent.w + po : parent.x - po, y1: under ? parent.y + parent.h : parent.y + parent.h / 2, x2, top: o.y, bottom: o.y + o.h });
+        }
+        // 下划线式的主题还要画自己文字底下那条线，其余的不占线
+        if (!anchorBottom(child)) continue;
+      }
       // 大图：只画建了 DOM 的那片范围里的连线
       if (cover && !edgeInRect(parent, outerBox(child), cover)) continue;
       // 同一张表格里的格子拼在一起，不画连线（表格的根格子和表格外面的父节点照常连）
@@ -3898,12 +3925,15 @@ export class MindMapCanvas {
       const body = edgePath(g, style, (this.opts.edge?.sharp ?? theme.sharp) ? 0 : 8);
       const d = seg
         ? `M${round2(seg.x1)},${round2(seg.y1)} L${round2(seg.x2)},${round2(seg.y2)}`
-        : (lead ? lead + body.replace(/^M/, "L") : body) + straight + tail;
+        : braced
+          ? `M${round2(child.x)},${round2(g.y2)} L${round2(child.x + child.w)},${round2(g.y2)}`
+          : (lead ? lead + body.replace(/^M/, "L") : body) + straight + tail;
       if (path.getAttribute("d") !== d) path.setAttribute("d", d);
       const depth = String(Math.min(child.node.depth - base.depth, 3));
       if (path.dataset.depth !== depth) path.dataset.depth = depth;
       // 演示模式按它判断这条线跟着哪个节点淡掉
       if (path.dataset.child !== child.node.id) path.dataset.child = child.node.id;
+      if (path.dataset.brace) delete path.dataset.brace;
       this.partOwner.set(path, child.node.id);
       const branch = this.branchById.get(child.node.id);
       if (this.presentOn) path.classList.toggle("is-present-on", this.presentOn(child.node.id));
@@ -3913,6 +3943,33 @@ export class MindMapCanvas {
       if (path.style.stroke !== stroke) path.style.stroke = stroke;
       if (path.style.display) path.setCssStyles({ display: "" });
       if (this.drag?.edge) path.classList.toggle("is-drag-faded", child.node === this.drag.node);
+    }
+    // 括号图的大括号：跟着父节点（演示时一起淡、拖自由主题时一起走），颜色是父节点那个分支的
+    for (const b of braces.values()) {
+      if (cover && !edgeInRect(b.parent, { x: Math.min(b.x1, b.x2), y: b.top, w: Math.abs(b.x2 - b.x1), h: b.bottom - b.top }, cover)) continue;
+      let path = this.edgePaths[edgeIndex];
+      if (!path) {
+        path = createSvg("path");
+        path.setAttribute("class", "mm-edge");
+        this.svg.append(path);
+        this.edgePaths.push(path);
+      }
+      edgeIndex += 1;
+      const d = braceMapPath(b.x1, b.y1, b.x2, b.top, b.bottom);
+      if (path.getAttribute("d") !== d) path.setAttribute("d", d);
+      const pid = b.parent.node.id;
+      const depth = String(Math.min(b.first.node.depth - base.depth, 3));
+      if (path.dataset.depth !== depth) path.dataset.depth = depth;
+      if (path.dataset.child !== pid) path.dataset.child = pid;
+      path.dataset.brace = b.first.side;
+      this.partOwner.set(path, pid);
+      if (this.presentOn) path.classList.toggle("is-present-on", this.presentOn(pid));
+      const levelStroke = nodeDecor.levelTarget?.() === "text" ? null : (nodeDecor.levelColor?.(b.first.node.depth) ?? null);
+      const branch = this.branchById.get(pid);
+      const stroke = levelStroke ?? (branch !== undefined ? `var(--mm-branch-${branch})` : "");
+      if (path.style.stroke !== stroke) path.style.stroke = stroke;
+      if (path.style.display) path.setCssStyles({ display: "" });
+      path.classList.remove("is-drag-faded");
     }
     // 时间轴主轴的最后一段：带箭头，颜色跟最后一个主主题
     for (const sp of spines) {
@@ -3928,6 +3985,7 @@ export class MindMapCanvas {
       edgeIndex += 1;
       if (path.dataset.depth !== "1") path.dataset.depth = "1";
       if (path.dataset.child) delete path.dataset.child;
+      if (path.dataset.brace) delete path.dataset.brace;
       if (path.style.display) path.setCssStyles({ display: "" });
       const segKeys = [...sp.segs.keys()];
       const firstId = segKeys[0];
@@ -9507,8 +9565,8 @@ export class MindMapCanvas {
   /** 画出来的这张图（聚焦时是那个分支）用的结构：聚焦到设了自己结构的分支时用它的 */
   private baseStructure(): Structure {
     const fl = this.focusRoot && ownLayout(this.focusRoot);
-    // 逻辑图（向左）排版时是朝左的逻辑图，单独看这个分支时照样朝左
-    return fl ? (fl === "logic-left" ? fl : branchStructure(fl, false).structure) : this.opts.structure;
+    // 逻辑图（向左）排版时是朝左的逻辑图，单独看这个分支时照样朝左；括号图排版时是逻辑图，单独看时照样画括号
+    return fl ? (fl === "logic-left" || fl === "brace-left" || fl === "brace-right" ? fl : branchStructure(fl, false).structure) : this.opts.structure;
   }
 
   /** 纵向时间轴（左右两侧）的主主题：自己在主轴上，子节点分左右两列 */
@@ -9607,6 +9665,7 @@ export class MindMapCanvas {
       chain.push(a);
     }
     if (!root) return false;
+    struct = plainStructure(struct);
     if (struct !== "logic-right" && struct !== "logic-left" && !(struct === "mindmap" && parent !== root)) return false;
     for (const cur of chain) {
       if (isSummaryTopic(cur)) return false;
@@ -9707,13 +9766,13 @@ export class MindMapCanvas {
       if (sideDir) return sideDir;
       const float = this.isFloating(a);
       const left = float ? this.baseStructure() === "mindmap" && (a.float?.x ?? 0) < 0 : this.layout?.placed.get(a.id)?.side === "left";
-      const s = a === base ? this.baseStructure() : branchStructure(ownLayout(a)!, left, float).structure;
+      const s = plainStructure(a === base ? this.baseStructure() : branchStructure(ownLayout(a)!, left, float).structure);
       if (a === node) return s;
       if (isTimelineH(s) || isFishbone(s)) return "tree-right";
       if (isTimeline(s)) return "logic-right";
       return s;
     }
-    return sideDir ?? this.opts.structure;
+    return sideDir ?? plainStructure(this.opts.structure);
   }
 
   /** node 在表格里（表格的根格子也算）：子节点按表格排，格子里不画展开的备注、标注 */
@@ -9789,7 +9848,7 @@ export class MindMapCanvas {
     if (this.isFloating(node)) return false;
     const side = this.layout?.placed.get(node.id)?.side;
     // 树形图的子节点挂在左边的竖干上，往左长也会撞上
-    if (l === "logic-left") return side === "right" || side === "tree" || side === "tree-up";
+    if (l === "logic-left" || l === "brace-left") return side === "right" || side === "tree" || side === "tree-up";
     if (l === "org-up") return side === "down";
     return side === "up" && (l === "org-down" || l === "tree-right" || l.startsWith("timeline-v"));
   }
@@ -12788,7 +12847,7 @@ export class MindMapCanvas {
     if (isSideRoot && root && own === "logic-right") {
       const backKey = p.side === "up" ? "ArrowDown" : "ArrowUp";
       const sideKey = p.side === "up" ? "ArrowUp" : "ArrowDown";
-      const horizLeft = p.toggle === "left" || ownLayout(node) === "logic-left";
+      const horizLeft = p.toggle === "left" || ownLayout(node) === "logic-left" || ownLayout(node) === "brace-left";
       const horizInto = horizLeft ? "ArrowLeft" : "ArrowRight";
       if (key === backKey) {
         back(node);
@@ -13355,7 +13414,7 @@ export class MindMapCanvas {
     const hang = grand && this.isStructureRoot(grand) ? this.kidsStructure(grand) : null;
     const leaf: Placed["side"] | null = hang && isFishbone(hang) ? "rib" : hang && isTimelineH(hang) ? (parent.side === "up" ? "tree-up" : parent.side === "down" ? "tree" : parent.side) : parent.side === "rib" ? "tree" : parent.side;
     // 结构根还没有子节点：按结构定方向（思维导图看拖到哪一侧，时间轴、鱼骨图本身不画）
-    const left = target.parent !== base && (ownLayout(target.parent) === "logic-left" || parent.side === "left");
+    const left = target.parent !== base && (ownLayout(target.parent) === "logic-left" || ownLayout(target.parent) === "brace-left" || parent.side === "left");
     const empty = rootStructure === "logic-right" && left ? "left" : rootStructure ? childSide(rootStructure) : null;
     const side = kids[0]?.side ?? target.side ?? (this.isMapRoot(target.parent) ? null : rootStructure ? empty : leaf);
     const lo = this.layoutGaps;
@@ -13404,7 +13463,7 @@ export class MindMapCanvas {
   /** 拖普通节点：原来那条连线跟着节点一起变淡（重画连线后也要变淡） */
   private fadeDragOrigEdge(): void {
     const id = this.drag?.edge ? this.drag.node.id : null;
-    for (const p of this.edgePaths) p.classList.toggle("is-drag-faded", p.dataset.child === id);
+    for (const p of this.edgePaths) p.classList.toggle("is-drag-faded", p.dataset.child === id && !p.dataset.brace);
   }
 
   /**

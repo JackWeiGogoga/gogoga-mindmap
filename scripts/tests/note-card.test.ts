@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { parseMarkdown } from "../../src/markdown";
-import { type Bounds, DEFAULT_LAYOUT, edgeGeometry, layoutMap, type LayoutOptions, type LayoutResult, type Size, STRUCTURES, type Structure } from "../../src/layout";
+import { isBrace, type Bounds, DEFAULT_LAYOUT, edgeGeometry, layoutMap, type LayoutOptions, type LayoutResult, type Size, STRUCTURES, type Structure } from "../../src/layout";
 import { outerBox } from "../../src/layout-panels";
 import { type MindNode, pathOf, visibleChildren, walkMap } from "../../src/model";
 
@@ -84,7 +84,8 @@ test("单独一个框（默认）：所有结构的坐标不变", () => {
   const hash = createHash("sha1");
   for (let i = 0; i < 60; i++) {
     const c = randomCase(rand, true);
-    for (const s of ALL) hash.update(JSON.stringify(coords(run(c, s))));
+    // 括号图是后加的结构，不算进这份摘要（它的坐标由 brace.test.ts 对着逻辑图查）
+    for (const s of ALL.filter((x) => !isBrace(x))) hash.update(JSON.stringify(coords(run(c, s))));
   }
   const got = hash.digest("hex");
   if (process.env.PRINT_DIGEST) console.log(`DIGEST ${got}`);

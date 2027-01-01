@@ -59,10 +59,12 @@ export function sideBranchZone(p: Bounds & { side: Side }, wx: number, wy: numbe
 export function childSide(s: Structure): Side | null {
   switch (s) {
     case "logic-right":
+    case "brace-right":
     case "table":
     case "panels":
       return "right";
     case "logic-left":
+    case "brace-left":
       return "left";
     case "org-down":
       return "down";

@@ -100,7 +100,7 @@ gogoga Mind Map 在 Obsidian 插件市场的下载已经超过一万次。很多
 | 键 | 值 | 说明 |
 |---|---|---|
 | `mindmap` | `true` | 这篇笔记是脑图。代码块里不用写 |
-| `mindmap-structure` | `logic-right`（默认）、`logic-left`、`mindmap`、`org-down`、`org-up`、`tree-right`、`timeline-h`、`timeline-h-alt`、`timeline-v-right`、`timeline-v-left`、`timeline-v-alt`、`timeline-v-both`、`fishbone-right`、`fishbone-left`、`table`、`panels` | 整张图的结构：逻辑图（向右 / 向左）、左右分布、组织结构图（向下 / 向上）、树形图、六种时间轴、两种鱼骨图、表格、框图 |
+| `mindmap-structure` | `logic-right`（默认）、`logic-left`、`brace-right`、`brace-left`、`mindmap`、`org-down`、`org-up`、`tree-right`、`timeline-h`、`timeline-h-alt`、`timeline-v-right`、`timeline-v-left`、`timeline-v-alt`、`timeline-v-both`、`fishbone-right`、`fishbone-left`、`table`、`panels` | 整张图的结构：逻辑图（向右 / 向左）、括号图（向右 / 向左：排法和逻辑图一样，每组子主题前面画一个大括号，不画一条条连线）、左右分布、组织结构图（向下 / 向上）、树形图、六种时间轴、两种鱼骨图、表格、框图 |
 | `mindmap-theme` | `snow`（默认）、`rainbow`、`business`、`warm`、`mono`、`line`、`forest`，或自定义主题的 id（在工具栏切换时由插件写入） | 主题。自定义主题存在设置里，换一台没有这个主题的设备时按默认主题显示 |
 | `mindmap-edge` | `curve`、`elbow`、`straight` | 连线形状；不写就跟着主题 |
 | `mindmap-edge-dash` | `true`、`false` | 虚线 / 实线；不写就跟着主题 |
@@ -148,8 +148,8 @@ gogoga Mind Map 在 Obsidian 插件市场的下载已经超过一万次。很多
 | 标记 | 意思 |
 |---|---|
 | `left` / `right` | 左右分布的图里（或设成左右分布的自由主题下），这个子节点固定在左边 / 右边。`timeline-v-both` 里，每个主主题的子节点也这样固定：都没标时前一半在右、后一半在左；有一个标了，没标的就都在右边 |
-| `up` / `down` | 水平主轴结构（`logic-right`、`logic-left`，以及 `mindmap` 左右两侧的分支内部）里挂在父节点正上方 / 正下方的上下分支。支持多个兄弟和多层嵌套子树（横向排在父节点上方 / 下方）。在不支持的结构（组织结构图、鱼骨图、树形图、时间轴、`table`、`panels`，以及 `mindmap` 中心主题的直接子节点）里标记原样保留、排版时按无标记处理。折叠父节点时会同时收起 `up`、`down` 与主方向子节点；各上下分支自身仍可独立折叠 |
-| `layout=org-down` | 这个分支单独用一种结构。可选 `logic-right`、`logic-left`、`org-down`、`org-up`、`tree-right`、`timeline-h`、`timeline-h-alt`、`timeline-v-right`、`timeline-v-left`、`timeline-v-alt`、`timeline-v-both`、`fishbone`、`table`、`panels`（框图）；自由主题还可以用 `mindmap`（左右分布），写在普通分支上不生效。表格（`table`）、框图（`panels`）里的主题跟着它排，里面再写的 `layout=` 不生效。会长回父节点连线那一侧的结构（比如挂在父节点右边的分支写 `logic-left`）不生效，这个分支跟着父节点的结构排 |
+| `up` / `down` | 水平主轴结构（`logic-right`、`logic-left`、`brace-right`、`brace-left`，以及 `mindmap` 左右两侧的分支内部）里挂在父节点正上方 / 正下方的上下分支。支持多个兄弟和多层嵌套子树（横向排在父节点上方 / 下方）。在不支持的结构（组织结构图、鱼骨图、树形图、时间轴、`table`、`panels`，以及 `mindmap` 中心主题的直接子节点）里标记原样保留、排版时按无标记处理。折叠父节点时会同时收起 `up`、`down` 与主方向子节点；各上下分支自身仍可独立折叠 |
+| `layout=org-down` | 这个分支单独用一种结构。可选 `logic-right`、`logic-left`、`brace-right`、`brace-left`、`org-down`、`org-up`、`tree-right`、`timeline-h`、`timeline-h-alt`、`timeline-v-right`、`timeline-v-left`、`timeline-v-alt`、`timeline-v-both`、`fishbone`、`table`、`panels`（框图）；自由主题还可以用 `mindmap`（左右分布），写在普通分支上不生效。表格（`table`）、框图（`panels`）里的主题跟着它排，里面再写的 `layout=` 不生效。会长回父节点连线那一侧的结构（比如挂在父节点右边的分支写 `logic-left`、`brace-left`）不生效，这个分支跟着父节点的结构排 |
 | `float x=320 y=-80` | 自由主题：中心主题的子节点，不连线，画在相对中心主题偏移这么多像素的位置 |
 | `frame=f1` / `frame=f1 "灵感"` | 跟在 `float` 后面：框住自由主题的外框。同一个外框里的每个自由主题都写同一个 `frame=` 编号（字母、数字、`-`、`_`，最多 32 个字符），标题只写在笔记里第一个成员上。只框一个也可以。只有自由主题用它，普通分支用 `box` |
 

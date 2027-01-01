@@ -134,6 +134,8 @@ const en = {
   // 结构、主题、工具栏位置、颜色、标记分组
   "structure.logicRight": "Logic chart (rightward)",
   "structure.logicLeft": "Logic chart (leftward)",
+  "structure.braceRight": "Brace map (rightward)",
+  "structure.braceLeft": "Brace map (leftward)",
   "structure.mindmap": "Mind map (left and right)",
   "structure.orgDown": "Org chart (downward)",
   "structure.orgUp": "Org chart (upward)",
@@ -1511,6 +1513,8 @@ const zh: Record<Key, string> = {
 
   "structure.logicRight": "逻辑图（向右）",
   "structure.logicLeft": "逻辑图（向左）",
+  "structure.braceRight": "括号图（向右）",
+  "structure.braceLeft": "括号图（向左）",
   "structure.mindmap": "思维导图（左右分布）",
   "structure.orgDown": "组织结构图（向下）",
   "structure.orgUp": "组织结构图（向上）",
