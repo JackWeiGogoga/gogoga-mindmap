@@ -4,6 +4,8 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.63.0] - 2027-01-02
+
 ### Added
 - **Brace map structure**: two new structures, **Brace map (rightward)** and **Brace map (leftward)**, laid out like a logic chart but with one curly brace gathering each group of subtopics. Use them for the whole map, a single branch or a floating topic; XMind import and export keep them (#120).
 - **Table (titles on top) structure**: the central topic and every main topic each get a full-width title row, with their content in columns below. Long titles no longer take up a column, and the map stays tall and narrow, which reads well on a phone. Works for the whole map, single branches and floating topics; exported to XMind as a regular tree table.
@@ -2215,7 +2217,8 @@ First public release.
 - Export as PNG or SVG, with math and images embedded.
 - Configurable toolbar position; file list icon with an icon picker; "New mind map" in the folder menu and Notebook Navigator.
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.62.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.63.0...HEAD
+[1.63.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.62.0...1.63.0
 [1.62.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.61.0...1.62.0
 [1.61.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.60.0...1.61.0
 [1.60.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.59.0...1.60.0

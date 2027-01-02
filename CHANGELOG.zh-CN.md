@@ -4,6 +4,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 
 ## [Unreleased]
 
+## [1.63.0] - 2027-01-02
+
 ### 新增
 - **括号图结构**：新增「括号图（向右）」「括号图（向左）」，排法和逻辑图一样，每组子主题用一个大括号括起来。整张图、单个分支、自由主题都能用，导入、导出 XMind 时也会保留（#120）。
 - **「表格（标题在顶部）」结构**：中心主题和每个主主题各占一整行，内容在下面分列，标题再长也不占一列的宽度，整张图是适合手机看的竖长条。整张图、单个分支、自由主题都能用；导出 XMind 时换成普通的树状表格。
@@ -2215,7 +2217,8 @@ gogoga Mind Map 每个版本的主要变化都记在这里。格式参照 [Keep 
 - 导出 PNG / SVG，公式和图片一起嵌入。
 - 工具栏位置可选；文件列表图标和图标选择器；文件夹右键和 Notebook Navigator 里可以新建思维导图。
 
-[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.62.0...HEAD
+[Unreleased]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.63.0...HEAD
+[1.63.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.62.0...1.63.0
 [1.62.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.61.0...1.62.0
 [1.61.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.60.0...1.61.0
 [1.60.0]: https://github.com/JackWeiGogoga/gogoga-mindmap/compare/1.59.0...1.60.0
