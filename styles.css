@@ -3570,7 +3570,7 @@ body { --ggt-styles-loaded: 1; }
   --ggt-pad-y: 7px;
   --ggt-pad-x: var(--ggt-pad-user, 10px);
   --ggt-font-size: var(--ggt-tsize);
-  /* 表格底下放加行按钮的那条缝（手机上高一些，见 .is-mobile .ggt）。选区统计条比它高，多出来的落在下外边距里，不盖住下面的字 */
+  /* 表格底下留的缝（手机上高一些，见 .is-mobile .ggt）。加行按钮、选区统计条比它高，多出来的落在下外边距里，不盖住下面的字 */
   --ggt-foot: 14px;
   position: relative;
   margin: 0.4em 0 0.8em;
@@ -3879,18 +3879,20 @@ body.ggt-cell-editing .mobile-toolbar { display: none !important; }
 .ggt:hover button.ggt-add, .ggt.is-hot button.ggt-add { opacity: 1; }
 .ggt button.ggt-add:hover { background: rgba(var(--mono-rgb-100), 0.06); color: var(--text-normal); }
 .ggt-add-col { top: 10px; bottom: calc(var(--ggt-foot) + var(--ggt-sb, 0px)); right: 4px; width: 18px; height: auto; }
-.ggt-add-row { left: 14px; right: 26px; bottom: 1px; height: 12px; width: auto; }
-.ggt-add-row svg { width: 12px; height: 12px; }
-/* 手机上加号一直显示、要给手指点，留高一些 */
+/* 和右边的加号一样：离表格 4px、粗 18px（缝不够高时往下伸进外边距） */
+.ggt-add-row { left: 14px; right: 26px; bottom: calc(var(--ggt-foot) - 22px); height: 18px; width: auto; }
+/* 手机上加号一直显示、要给手指点，整个放在缝里 */
 .is-mobile .ggt { --ggt-foot: 26px; }
-.is-mobile .ggt-add-row { bottom: 4px; height: 18px; }
-.is-mobile .ggt-add-row svg { width: 14px; height: 14px; }
-/* 左边、上边的加号在表格外面：左边让开行手柄，上边让开列手柄；鼠标进了表格（is-hot）才接点击，盖着的上一行文字照常能点 */
-.ggt-add-col-first { top: 10px; bottom: calc(var(--ggt-foot) + var(--ggt-sb, 0px)); left: -12px; width: 18px; height: auto; }
-.ggt-add-row-first { left: 14px; right: 26px; top: -20px; height: 18px; width: auto; }
+/* 左边、上边的加号在表格外面，四边都离表格 4px。
+   行、列手柄出来时盖在加号上面（z-index 更高）；鼠标进了表格（is-hot）才接点击，盖着的上一行文字照常能点 */
+.ggt-add-col-first { top: 10px; bottom: calc(var(--ggt-foot) + var(--ggt-sb, 0px)); left: -8px; width: 18px; height: auto; }
+.ggt-add-row-first { left: 14px; right: 26px; top: -12px; height: 18px; width: auto; }
 /* 下面紧跟着表注（装表格的那层有 is-noted）：表格和表注之间不留那一大块空白（B 站 ZhangLe 2026-12-13：以为是删不掉的空行）。
-   去掉外边距，只剩放加行按钮的那条缝，按钮不盖到表注上（盖着的话点表注会误加一行）；只读的没有加号，再窄一点 */
+   去掉外边距，加行的加号变扁，正好放在剩下的窄缝里，不盖到表注上（盖着的话点表注会误加一行）；只读的没有加号，再窄一点。
+   手机上缝本来就高，加号照旧 */
 .is-noted > .ggt { margin-bottom: 0; }
+body:not(.is-mobile) .is-noted > .ggt .ggt-add-row { bottom: 1px; height: 12px; }
+body:not(.is-mobile) .is-noted > .ggt .ggt-add-row svg { width: 12px; height: 12px; }
 .is-noted > .ggt.is-readonly { --ggt-foot: 8px; }
 .ggt button.ggt-add-col-first, .ggt button.ggt-add-row-first { pointer-events: none; }
 .ggt.is-hot button.ggt-add-col-first, .ggt.is-hot button.ggt-add-row-first { pointer-events: auto; }
@@ -4173,7 +4175,7 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 /* 填充柄在选区左下角：左边、下边留出位置 */
 .ggt.is-rtl .ggt-scroll { padding: 0 0 12px 12px; margin: 0 0 -12px -12px; }
 .ggt.is-rtl .ggt-add-col { right: auto; left: 4px; }
-.ggt.is-rtl .ggt-add-col-first { left: auto; right: -12px; }
+.ggt.is-rtl .ggt-add-col-first { left: auto; right: -8px; }
 .ggt.is-rtl .ggt-add-row, .ggt.is-rtl .ggt-add-row-first { left: 26px; right: 14px; }
 /* 冻结的第一列贴右边；往左滚开以后（can-right）右边那道阴影、左边的渐隐 */
 .ggt.is-rtl.is-freeze .ggt-table .ggt-cell.is-frozen { left: auto; right: var(--ggt-fl, 0px); }
@@ -4200,8 +4202,9 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 /* 下拉填充：选区右下角的小方块，拖动时虚线框出要填的地方 */
 .ggt-fill { position: absolute; z-index: 6; display: none; width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid var(--background-primary); border-radius: 2px; background: var(--ggt-sel); cursor: crosshair; touch-action: none; }
 .ggt-fill.is-shown { display: block; }
-/* 往下不放大：选中最后一行时，放大的部分会盖住下面窄缝里的加行按钮，点按钮变成拖填充 */
-.ggt-fill::before { content: ""; position: absolute; inset: -6px -6px 0; }
+.ggt-fill::before { content: ""; position: absolute; inset: -6px; }
+/* 紧跟表注的表格，加行按钮是扁的：往下不放大，不然选中最后一行时会盖住按钮，点按钮变成拖填充 */
+body:not(.is-mobile) .is-noted > .ggt .ggt-fill::before { inset: -6px -6px 0; }
 .is-mobile .ggt-fill { width: 14px; height: 14px; border-radius: 50%; }
 .is-mobile .ggt-fill::before { inset: -18px; }
 .ggt-fill-preview { position: absolute; z-index: 3; display: none; border: 1.5px dashed var(--ggt-sel); border-radius: 2px; pointer-events: none; box-sizing: border-box; }
@@ -4878,6 +4881,8 @@ body.is-mobile .ggt-menu { z-index: 2147483000; backdrop-filter: none; -webkit-b
 
 /* 设置「隐藏表格上方的空行」：表格前面那个空行（Markdown 要求的）不显示，光标在这一行（.cm-active）时照常显示（B站天堂鸟0 的建议） */
 .markdown-source-view.mod-cm6 .cm-content > .cm-line:not(.cm-active):has(> br:only-child):has(+ .ggt-lp.ggt-hide-blank-above) { display: none; }
+/* 空行藏起来后文字紧挨着表格：多留 4px，上边的加行按钮才不会压到上一行的字 */
+.ggt-hide-blank-above > .ggt { margin-top: calc(0.4em + 4px); }
 
 /* 手机、平板：长按格子是「按住再拖 = 框选」，系统的长按选字会把一整行字选上、冒出选字手柄（iPhone 实测）。
    格子的显示内容不让系统选字、不弹长按气泡；编辑格子用的是单独的输入框，不受影响；只读的表格照旧能长按选字复制 */
