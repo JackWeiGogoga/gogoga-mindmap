@@ -235,7 +235,7 @@ import {
 import { arrangeMenu, type MenuPlace, MORE_SLOT, tidySeparators } from "./menu-layout";
 import { calloutFromMarker, calloutToMarker, COLOR_NAMES, setFrontmatterValue, canConvertAll, convertAllKinds, convertLevelKind, MARKER_RE, newBlockId, summaryFromMarker, summaryToMarker, NO_FILL, normalizeNote, parseClipboard, serializeCopiedNodes, subtreeToList, unescapeNote, unquoteMarkerHtml } from "./markdown";
 import { maxHeading } from "./heading-limit";
-import { anchorOf, clampPopover, linkSegment, placeByAnchor, type PopRect } from "./note-popover-drag";
+import { anchorOf, clampPopover, linkSegment, placeByAnchor, popoverZoom, type PopRect } from "./note-popover-drag";
 import { BLOCKING_OVERLAY_SELECTOR, NoteHoverController, type PopoverMode } from "./note-hover-core";
 import { bindNoteBodyInteractions } from "./note-link";
 
@@ -1432,6 +1432,8 @@ export class MindMapCanvas {
   } | null = null;
   private popover: HTMLElement | null = null;
   private popoverMode: PopoverMode | null = null;
+  /** 各个备注弹窗整体放大了几倍（transform）：offsetWidth、记下的尺寸都是没放大的，屏幕上的大小要乘它 */
+  private popZoom = new WeakMap<HTMLElement, number>();
   private popoverSave: (() => void) | null = null;
   /** 拖开的备注弹窗和节点之间的连线、跟着弹窗大小重画连线的观察器（见 armPopover） */
   private popoverLink: HTMLElement | null = null;
@@ -19897,7 +19899,9 @@ export class MindMapCanvas {
     }
     // 从查看切到编辑：沿用查看窗口的位置和大小，不突然变大或挪位置
     const prev = sameNode && edit && this.popover?.classList.contains("is-view") ? this.popover : null;
-    const keep = at ?? (prev ? { left: prev.style.left, top: prev.style.top, w: prev.offsetWidth, h: prev.offsetHeight } : null);
+    // 放大几倍：从卡片进的用卡片给的（editNoteCard），从查看切过来的沿用查看窗口的，新打开的看画布（弹窗开着时缩放画布会关掉弹窗，开时定一次就够）
+    const zoom = at ? (at.scale ?? 1) : prev ? this.zoomOf(prev) : this.newPopoverZoom();
+    const keep = at ?? (prev ? { left: prev.style.left, top: prev.style.top, w: prev.offsetWidth, h: prev.offsetHeight, scale: zoom } : null);
     this.closePopover();
     const nodeEl = this.els.get(node.id);
     if (!nodeEl) return;
@@ -19907,7 +19911,10 @@ export class MindMapCanvas {
     // 从放大了的备注卡片进编辑：备注字号（表格字号跟着它）按画布比例放大，和卡片上看到的一样大
     // 从卡片进编辑：字号和卡片一样（卡片按「备注字号」「脑图字号」算），画布放大时整个编辑框按比例放大（见 editNoteCard）
     if (at?.noteSize) pop.setCssProps({ "--mm-note-text": `${at.noteSize}px` });
-    if (at?.scale && at.scale !== 1) pop.setCssStyles({ transform: `scale(${at.scale})`, transformOrigin: "0 0" });
+    this.popZoom.set(pop, zoom);
+    if (zoom !== 1) pop.setCssStyles({ transform: `scale(${zoom})`, transformOrigin: "0 0" });
+    // 样式表里按画布大小算的上限要除以它（卡片编辑框自己算好了大小，不走这个）
+    if (!at && zoom > 1) pop.setCssProps({ "--mm-pop-zoom": String(zoom) });
     pop.addEventListener("pointerdown", (ev) => ev.stopPropagation());
     pop.addEventListener("wheel", (ev) => ev.stopPropagation());
     pop.addEventListener("dragstart", () => (this.dragFromPopover = true));
@@ -20138,8 +20145,8 @@ export class MindMapCanvas {
       if (keep && scope) {
         // 从查看切过来、开着分栏预览：位置和高度沿用，宽度放宽到够左右两栏（不超出画布）
         const host = this.el.getBoundingClientRect();
-        const w = Math.round(Math.max(keep.w, Math.min(680, host.width - 16)));
-        const left = Math.max(8, Math.min(parseFloat(keep.left) || 8, host.width - w - 8));
+        const w = Math.round(Math.max(keep.w, Math.min(680, (host.width - 16) / zoom)));
+        const left = Math.max(8, Math.min(parseFloat(keep.left) || 8, host.width - w * zoom - 8));
         pop.classList.add("is-sized");
         pop.setCssStyles({ width: `${w}px`, height: `${keep.h}px`, left: `${left}px`, top: keep.top });
       } else if (keep) {
@@ -20149,8 +20156,8 @@ export class MindMapCanvas {
         // 分栏要宽一些：两栏各有地方写字
         const host = this.el.getBoundingClientRect();
         pop.classList.add("is-sized");
-        const w = Math.max(preset?.w ?? 0, 160, Math.min(680, host.width - 16));
-        const h = preset?.h ?? Math.max(120, Math.min(340, host.height - 16));
+        const w = Math.max(preset?.w ?? 0, 160, Math.min(680, (host.width - 16) / zoom));
+        const h = preset?.h ?? Math.max(120, Math.min(340, (host.height - 16) / zoom));
         pop.setCssStyles({ width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
         this.placePopover(pop, nodeEl);
       } else if (preset) {
@@ -20160,7 +20167,7 @@ export class MindMapCanvas {
       } else {
         this.placePopover(pop, nodeEl);
       }
-      if (pop.classList.contains("is-sized")) this.wirePopoverResize(pop, at?.scale ?? 1);
+      if (pop.classList.contains("is-sized")) this.wirePopoverResize(pop, zoom);
       ta.focus();
       const caret = spot ? Math.min(spot.at, ta.value.length) : ta.value.length;
       ta.setSelectionRange(caret, caret);
@@ -20168,7 +20175,7 @@ export class MindMapCanvas {
         // 普通输入框量不出某个字在哪一行：按光标前的行数估一下，把那一行挪到鼠标原来的高度
         const lineH = parseFloat(getComputedStyle(ta).lineHeight) || 20;
         const row = ta.value.slice(0, caret).split("\n").length - 1;
-        ta.scrollTop = Math.max(0, row * lineH - (spot.y - ta.getBoundingClientRect().top));
+        ta.scrollTop = Math.max(0, row * lineH - (spot.y - ta.getBoundingClientRect().top) / zoom);
       }
     } else {
       pop.classList.add("is-view");
@@ -20180,8 +20187,8 @@ export class MindMapCanvas {
           if (this.popover !== pop || this.popoverMode !== "hover") return;
           const target = ev.target as HTMLElement | null;
           const r = pop.getBoundingClientRect();
-          const inCorner = ev.clientX >= r.right - 18 && ev.clientY >= r.bottom - 18;
-          const onScrollbar = target === pop && !inCorner && (ev.clientX >= r.left + pop.clientWidth || ev.clientY >= r.top + pop.clientHeight);
+          const inCorner = ev.clientX >= r.right - 18 * zoom && ev.clientY >= r.bottom - 18 * zoom;
+          const onScrollbar = target === pop && !inCorner && (ev.clientX >= r.left + pop.clientWidth * zoom || ev.clientY >= r.top + pop.clientHeight * zoom);
           const inActions = !!target?.closest(".mm-popover-actions, .ggt-fs-btn, .mm-note-table-extract");
           const promote = ev.button === 0 && !onScrollbar && !inActions;
           this.noteHover.onPopoverPointerDown(promote);
@@ -20348,6 +20355,18 @@ export class MindMapCanvas {
     this.popoverObs = new ResizeObserver(() => this.drawPopoverLink());
     this.popoverObs.observe(pop);
     this.drawPopoverLink();
+  }
+
+  /** 弹窗整体放大了几倍 */
+  private zoomOf(pop: HTMLElement): number {
+    return this.popZoom.get(pop) ?? 1;
+  }
+
+  /** 现在打开备注弹窗该放大几倍（见 popoverZoom） */
+  private newPopoverZoom(): number {
+    const host = this.el.getBoundingClientRect();
+    const font = parseFloat(this.el.win.getComputedStyle(this.el).getPropertyValue("--mm-font-scale")) || 1;
+    return popoverZoom(this.k, font, { w: host.width - 16, h: host.height - 16 });
   }
 
   /** 屏幕上的矩形换成画布容器里的坐标 */
@@ -20624,12 +20643,22 @@ export class MindMapCanvas {
     else {
       // 新建备注没有查看窗口可沿用：用设置里的默认大小（#86），保底和从查看切过来时一样；没设过才是 460×320
       const saved = this.savedPopoverSize(node);
-      const w = saved ? Math.max(saved.w, 320) : Math.max(200, Math.min(460, room.width - 16));
-      const h = saved ? Math.max(saved.h, 200) : Math.max(140, Math.min(320, room.height - 16));
+      const w = saved ? Math.max(saved.w, 320) : Math.max(200, Math.min(460, (room.width - 16) / this.zoomOf(pop)));
+      const h = saved ? Math.max(saved.h, 200) : Math.max(140, Math.min(320, (room.height - 16) / this.zoomOf(pop)));
       pop.setCssStyles({ width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
       this.placePopover(pop, nodeEl);
     }
-    this.wirePopoverResize(pop, keep?.scale ?? 1);
+    const zoom = this.zoomOf(pop);
+    if (keep && !keep.card && zoom > 1) {
+      // 小窗口切到编辑会撑到 320×200，放大后多出来的也翻倍：伸出画布就挪回来
+      const r = this.hostRect(pop.getBoundingClientRect());
+      const bottom = room.height - 8 - this.bottomCover(room.left + r.left, room.left + r.left + r.width);
+      if (r.left + r.width > room.width - 8 || r.top + r.height > bottom) {
+        const p = clampPopover(r.left, r.top, r.width, r.height, room.width, bottom);
+        pop.setCssStyles({ left: `${p.left}px`, top: `${p.top}px` });
+      }
+    }
+    this.wirePopoverResize(pop, zoom);
     ed.focus();
     return true;
   }
@@ -20805,7 +20834,8 @@ export class MindMapCanvas {
   private applyPopoverSize(pop: HTMLElement, node: MindNode, nodeEl: HTMLElement): void {
     const host = this.el.getBoundingClientRect();
     // 画布还没量出尺寸（刚打开、被折叠）时不按它收窄，免得记住的尺寸被压成最小
-    const room = (v: number, fallback: number) => (v > 50 ? v - 16 : fallback);
+    const zoom = this.zoomOf(pop);
+    const room = (v: number, fallback: number) => (v > 50 ? (v - 16) / zoom : fallback);
     const lift = () => pop.setCssStyles({ maxWidth: `${room(host.width, 4000)}px`, maxHeight: `${room(host.height, 4000)}px` });
     const size = () => {
       const saved = this.savedPopoverSize(node);
@@ -20818,7 +20848,7 @@ export class MindMapCanvas {
     const corner = (ev: MouseEvent) => {
       const r = pop.getBoundingClientRect();
       // 只认右下角的拖动柄那一小块
-      return ev.clientX >= r.right - 18 && ev.clientY >= r.bottom - 18;
+      return ev.clientX >= r.right - 18 * zoom && ev.clientY >= r.bottom - 18 * zoom;
     };
     pop.addEventListener("dblclick", (ev) => {
       if (!corner(ev)) return;
@@ -20853,19 +20883,23 @@ export class MindMapCanvas {
     const host = this.el.getBoundingClientRect();
     // 这条备注的弹窗拖开过：按记下的相对位置摆（还在节点同一侧、隔着同样的距离），再收进画布
     const anchor = pop.dataset.id ? this.cardState.get(pop.dataset.id)?.at : undefined;
-    const want = anchor ? placeByAnchor(anchor, this.hostRect(r), pop.offsetWidth, pop.offsetHeight) : null;
-    const left = Math.max(8, Math.min(want ? want.left : r.left - host.left, host.width - pop.offsetWidth - 8));
+    // 屏幕上的大小：整体放大过的要乘上倍数
+    const zoom = this.zoomOf(pop);
+    const pw = pop.offsetWidth * zoom;
+    const want = anchor ? placeByAnchor(anchor, this.hostRect(r), pw, pop.offsetHeight * zoom) : null;
+    const left = Math.max(8, Math.min(want ? want.left : r.left - host.left, host.width - pw - 8));
     // 右下角的状态栏浮在画布上：弹窗落在它那一段时底边要让开，不然右下角拖动改大小、双击恢复的那块被它盖住点不到
-    const bottom = host.height - 8 - this.bottomCover(host.left + left, host.left + left + pop.offsetWidth);
+    const bottom = host.height - 8 - this.bottomCover(host.left + left, host.left + left + pw);
     pop.style.removeProperty("--mm-pop-cap");
     pop.classList.remove("is-capped");
+    const ph = pop.offsetHeight * zoom;
     let top = want ? Math.max(8, want.top) : r.bottom - host.top + 8;
-    if (!want && top + pop.offsetHeight > bottom) top = Math.max(8, r.top - host.top - pop.offsetHeight - 8);
+    if (!want && top + ph > bottom) top = Math.max(8, r.top - host.top - ph - 8);
     // 上下都放不下：尽量往上挪；还是比可用的高度高，这次显示先压矮（不改记下的尺寸），右下角始终露在外面
-    if (top + pop.offsetHeight > bottom) {
-      top = Math.max(8, bottom - pop.offsetHeight);
-      if (top + pop.offsetHeight > bottom && bottom - top > 48) {
-        pop.style.setProperty("--mm-pop-cap", `${Math.floor(bottom - top)}px`);
+    if (top + ph > bottom) {
+      top = Math.max(8, bottom - ph);
+      if (top + ph > bottom && bottom - top > 48) {
+        pop.style.setProperty("--mm-pop-cap", `${Math.floor((bottom - top) / zoom)}px`);
         pop.classList.add("is-capped");
       }
     }

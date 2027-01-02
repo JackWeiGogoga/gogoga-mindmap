@@ -2,7 +2,7 @@
  * 查看 / 编辑备注的弹窗拖到别处（B 站 飞来峰下点灯人：备注窗口能挪开，不挡着图）。
  * 弹窗跟着节点打开；拖开以后记下它相对节点的位置，下次打开这条备注还在节点的同一侧、隔着同样的距离。
  *
- * 位置按「离节点哪条边多远」记，不按左上角的差值记：放大缩小后节点变大变小，弹窗本身不缩放，
+ * 位置按「离节点哪条边多远」记，不按左上角的差值记：放大缩小后节点变大变小，弹窗不完全跟着（见 popoverZoom），
  * 按左上角记的话放在节点右边的弹窗一放大就压到节点上。坐标都是画布容器里的屏幕像素。
  */
 
@@ -32,6 +32,21 @@ function axis(p0: number, pw: number, n0: number, nw: number): { side: -1 | 0 | 
   if (p0 >= n0 + nw) return { side: 1, d: Math.round(p0 - (n0 + nw)) };
   if (p0 + pw <= n0) return { side: -1, d: Math.round(p0 + pw - n0) };
   return { side: 0, d: Math.round(p0 - n0) };
+}
+
+/** 弹窗最多放大到几倍 */
+const MAX_ZOOM = 2;
+/** 放大后弹窗里至少还能排下这么大的内容（编辑框的最小尺寸）：小画布、手机上放不下就少放大一些，不挤成窄条 */
+const MIN_ROOM = { w: 320, h: 200 };
+
+/**
+ * 弹窗打开时整体放大几倍：画布放大时跟着放大、「节点字号」调大时也跟着，最多 2 倍；
+ * 画布缩小、字号调小时不跟（缩小是为了看全图，备注还是要能读）。room 是弹窗在屏幕上最多能占多大
+ */
+export function popoverZoom(k: number, fontScale: number, room: { w: number; h: number }): number {
+  const up = (v: number) => (Number.isFinite(v) ? Math.max(1, v) : 1);
+  const fit = Math.min(room.w / MIN_ROOM.w, room.h / MIN_ROOM.h);
+  return Math.round(Math.max(1, Math.min(up(k) * up(fontScale), MAX_ZOOM, up(fit))) * 1000) / 1000;
 }
 
 /** 弹窗现在的位置换成相对节点的锚点 */

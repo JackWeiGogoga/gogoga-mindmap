@@ -1362,8 +1362,8 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-popover {
   position: absolute;
   z-index: 3;
-  max-width: 360px;
-  max-height: 320px;
+  max-width: min(360px, calc((100% - 16px) / var(--mm-pop-zoom, 1)));
+  max-height: min(320px, calc((100% - 16px) / var(--mm-pop-zoom, 1)));
   overflow: auto;
   padding: 10px 12px;
   border-radius: 8px;
@@ -1380,12 +1380,13 @@ body { --gg-mm-styles-loaded: 1; }
   -webkit-user-select: text;
   cursor: auto;
 }
+/* 画布放大时弹窗整体跟着放大（canvas popoverZoom，--mm-pop-zoom 是倍数），按画布大小算的上限要除以它 */
 /* 查看备注：默认更大一些，右下角可以拖动改大小（拖过的尺寸会记住） */
 /* 放不下时这次显示先压矮，右下角露在状态栏上面（placePopover），不改记下的尺寸 */
 .mm-popover.is-view.is-capped { max-height: var(--mm-pop-cap) !important; }
 .mm-popover.is-view {
-  max-width: min(520px, calc(100% - 16px));
-  max-height: min(480px, calc(100% - 16px));
+  max-width: min(520px, calc((100% - 16px) / var(--mm-pop-zoom, 1)));
+  max-height: min(480px, calc((100% - 16px) / var(--mm-pop-zoom, 1)));
   min-width: 160px;
   min-height: 48px;
   box-sizing: border-box;
@@ -1688,8 +1689,8 @@ body.is-mobile .gg-mm-root .mm-popover, body.is-mobile .mm-popover.mm-popover { 
   box-sizing: border-box;
   min-width: 160px;
   min-height: 48px;
-  max-width: calc(100% - 16px);
-  max-height: calc(100% - 16px);
+  max-width: calc((100% - 16px) / var(--mm-pop-zoom, 1));
+  max-height: calc((100% - 16px) / var(--mm-pop-zoom, 1));
   resize: both;
 }
 .mm-popover.is-sized .mm-note-editor { flex: 1; width: auto; max-width: none; min-height: 0; resize: none; }

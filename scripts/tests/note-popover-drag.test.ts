@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { anchorOf, cleanAnchor, clampPopover, linkSegment, placeByAnchor } from "../../src/note-popover-drag";
+import { anchorOf, cleanAnchor, clampPopover, linkSegment, placeByAnchor, popoverZoom } from "../../src/note-popover-drag";
 import { FileStateStore } from "../../src/state";
 import type { DataAdapter } from "obsidian";
 
@@ -67,4 +67,20 @@ test("备注弹窗的位置：坏数据不认，state.json 读写带着它", asy
   const s = new FileStateStore(adapter, "s.json");
   await s.load();
   assert.deepEqual(s.get("noteCards", "a.md"), { 甲: { at: { ax: 1, x: 40, ay: 0, y: 0 }, pw: 300, ph: 200 } });
+});
+
+test("备注弹窗的放大倍数：跟着画布和节点字号放大，缩小不跟，最多 2 倍，小画布少放大", () => {
+  const big = { w: 1400, h: 800 };
+  assert.equal(popoverZoom(1, 1, big), 1);
+  assert.equal(popoverZoom(1.5, 1, big), 1.5);
+  assert.equal(popoverZoom(4, 1, big), 2, "最多 2 倍");
+  assert.equal(popoverZoom(0.3, 1, big), 1, "画布缩小时保持原大");
+  assert.equal(popoverZoom(1, 1.2, big), 1.2, "节点字号调大");
+  assert.equal(popoverZoom(1, 0.7, big), 1, "节点字号调小不跟");
+  assert.equal(popoverZoom(0.5, 1.2, big), 1.2);
+  assert.equal(popoverZoom(1.5, 1.5, big), 2, "乘起来也不超过 2 倍");
+  assert.equal(popoverZoom(2, 1, { w: 359, h: 600 }), 1.122, "手机：至少排得下 320 宽");
+  assert.equal(popoverZoom(2, 1, { w: 1400, h: 250 }), 1.25, "矮画布：至少排得下 200 高");
+  assert.equal(popoverZoom(2, 1, { w: -16, h: -16 }), 1, "画布还没量出大小");
+  assert.equal(popoverZoom(NaN, NaN, big), 1);
 });

@@ -4,6 +4,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Improved
+- **The note window grows with the map**: when you zoom in, the note window opened from ≡ scales up with its text and tables, up to 2× and never past the canvas. When you zoom out it keeps its normal size, so it stays readable. It also grows when you raise "Node text size". Viewing and editing use the same scale.
+
 ## [1.63.0] - 2027-01-02
 
 ### Added
