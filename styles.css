@@ -311,7 +311,9 @@ body { --gg-mm-styles-loaded: 1; }
 .mm-summary {
   position: absolute;
   box-sizing: border-box;
-  /* 字号跟括住的节点（canvas.ts matchSummaryFont 写在 style 上），最宽约 18 个字 */
+  /* 字号跟括住的节点（canvas.ts matchSummaryFont 写在 style 上），最宽约 18 个字，再长就折行；
+     宽度跟着内容走：编辑框（CodeMirror）默认按最小内容收缩，会一个字折一行（B 站 11-26） */
+  width: max-content;
   max-width: 18.5em;
   padding: 3px 9px;
   border: 1.5px solid var(--mm-line);
@@ -324,17 +326,15 @@ body { --gg-mm-styles-loaded: 1; }
   cursor: default;
   user-select: none;
 }
-/* 省略号放在里面的文字上：外层不能裁切，不然边缘的拖动竖条会被切掉 */
+/* 空格、折行都和编辑框（CodeMirror）一样，进出编辑文字不动（zhiqiang 反馈） */
 .mm-summary-text {
   display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .mm-summary.is-empty { opacity: 0.5; }
-/* 拖过宽度的：按宽度换行，不再省略号 */
+/* 拖过宽度的：按拖的宽度换行 */
 .mm-summary.has-width { max-width: none; }
-.mm-summary.has-width .mm-summary-text { white-space: normal; overflow-wrap: anywhere; }
 .mm-summary .mm-link { color: var(--link-color, var(--mm-selection)); }
 .mm-summary-handle {
   position: absolute;
@@ -449,11 +449,7 @@ body { --gg-mm-styles-loaded: 1; }
 .gg-mm-root.is-range-dragging-h .mm-nodebar { pointer-events: none; }
 .gg-mm-root.is-editable .mm-summary:not(.is-editing) { cursor: default; }
 .mm-summary.is-active { border-color: var(--mm-selection); box-shadow: 0 0 0 1px var(--mm-selection); }
-.mm-summary.is-editing .mm-summary-text { overflow: visible; text-overflow: clip; }
-/* 编辑时宽度跟着内容走：绝对定位的框默认按最小内容收缩，CodeMirror 的 break-spaces 会一个字折一行（B 站 11-26） */
 .mm-summary.is-editing {
-  width: max-content;
-  max-width: none;
   cursor: text;
   user-select: text;
   outline: 2px solid var(--mm-selection);
@@ -3234,7 +3230,9 @@ body.gg-mm-embed-toolbar-autohide :is(.markdown-preview-view, .markdown-source-v
 }
 .mm-callout .mm-link { color: var(--link-color, var(--mm-selection)); }
 .mm-callout.is-editing { cursor: text; user-select: text; min-width: 60px; }
-.mm-callout.is-editing .mm-callout-text { white-space: pre-wrap; outline: none; }
+/* 空格照原样显示，和编辑时一样宽 */
+.mm-callout-text { white-space: pre-wrap; }
+.mm-callout.is-editing .mm-callout-text { outline: none; }
 /* 隐藏标注时临时浮出的一条：盖在节点上面，带阴影区分 */
 .mm-callout.is-peek {
   z-index: 5;

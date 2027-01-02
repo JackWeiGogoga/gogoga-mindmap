@@ -997,6 +997,10 @@ export function toEditableText(text: string, keepEdgeSpaces = false): string {
 export function edgeNbspToSpaces(line: string): string {
   return line.replace(/^(?:&nbsp;)+/, (m) => " ".repeat(m.length / 6)).replace(/(?:&nbsp;)+$/, (m) => " ".repeat(m.length / 6));
 }
+/** 存着的文字（换行是 <br>）一行一行地改 */
+export function mapLines(text: string, fn: (line: string) => string): string {
+  return text.split(/<br\s*\/?>/i).map(fn).join("<br>");
+}
 export function edgeSpacesToNbsp(line: string): string {
   // 制表符这类别的空白照旧去掉，只留普通空格；整行都是空白的算空行
   const l = line.replace(/^[^\S ]+|[^\S ]+$/g, "");

@@ -2,7 +2,7 @@
  * 把选中的分支拆分为新建脑图文件的纯逻辑模块（不依赖 obsidian / DOM，便于单测）。
  */
 
-import { plainText, splitMarkers } from "./inline";
+import { mapLines, plainText, splitMarkers } from "./inline";
 import { isStructure } from "./layout";
 import {
   convertAllKinds,
@@ -317,7 +317,7 @@ export function buildExtractedDoc(opts: BuildExtractedOptions): MindDoc {
     const { box, summary } = opts.node;
     if (box?.title && box.span <= 1) newRoot.note = [box.title, newRoot.note].filter(Boolean).join("\n\n");
     if (summary?.text && !summary.topic && summary.span <= 1) {
-      newRoot.children.push(createNode({ parent: newRoot, text: unquoteMarkerHtml(summary.text), kind: newRoot.children[newRoot.children.length - 1]?.kind ?? "list" }));
+      newRoot.children.push(createNode({ parent: newRoot, text: mapLines(unquoteMarkerHtml(summary.text), (l) => l.trim()), kind: newRoot.children[newRoot.children.length - 1]?.kind ?? "list" }));
     }
   }
   newRoot.parent = null;

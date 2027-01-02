@@ -121,7 +121,7 @@ A node's style and relations live in an Obsidian comment, invisible in Reading v
 - On a **heading**, put the comment on its own line right below the heading. That keeps the heading text clean, so `[[Note#Heading]]` links don't break. A blank line in between is tolerated. Early versions put it at the end of the heading line; that is still read.
 - On a **list item**, put it at the end of the line: `- Item %%red%%`.
 - If any word in a comment isn't in the tables below, the whole comment is an ordinary comment that the plugin neither reads nor changes. Spell markers exactly as listed.
-- Text inside a marker (box title, summary, callout) can't contain straight double quotes `"` or `%%`.
+- Text inside a marker (box title, summary, callout) can't contain straight double quotes `"` or `%%`. In summaries, callouts and relationship labels, spaces at the start of a line are kept: type plain spaces, no `&nbsp;` needed.
 
 ### Style
 

@@ -126,7 +126,12 @@ const MARKER_TOKEN_RE = /(box|summary|callout)(?:=(\d+))?(?:[ \t]*"((?:[^"%]|%(?
 
 /** 写进标记的文字：去掉会截断标记的 " 和 %%（单个 % 留着） */
 export function markerText(s: string): string {
-  return s.replace(/"/g, "").replace(/%{2,}/g, "%").replace(/[\r\n]+/g, " ").trim();
+  return markerLabel(s).trim();
+}
+
+/** 同上，但留着开头的空格（概要、关联线文字）：标记里的文字有引号包着，不像列表项那样存不住 */
+function markerLabel(s: string): string {
+  return s.replace(/"/g, "").replace(/%{2,}/g, "%").replace(/[\r\n]+/g, " ").trimEnd();
 }
 
 /**
@@ -138,10 +143,11 @@ export function summaryToMarker(s: string): string {
     .replace(/<(span|mark) style="([^"<>]*)">/g, "<$1 style='$2'>")
     .replace(/<font\s+(color|style)\s*=\s*"([^"<>]*)">/g, "<font $1='$2'>")
     .split(/\r?\n/)
-    .map((l) => l.trim());
+    // 行首的空格留着（zhiqiang 反馈：概要开头不能用空格）；只有空白的行算空行
+    .map((l) => l.trimEnd());
   while (lines.length && !lines[lines.length - 1]) lines.pop();
   while (lines.length && !lines[0]) lines.shift();
-  return markerText(lines.join("<br>"));
+  return markerLabel(lines.join("<br>"));
 }
 
 /** 标记里的颜色 / 样式 HTML 标签属性还原为双引号（保留 <br>，供行内渲染与导出解析使用） */
@@ -172,15 +178,14 @@ export function calloutToMarker(s: string): string {
     })
     .replace(/%{2,}/g, "%")
     .split(/\r?\n/)
-    .map((l) => l.trim())
+    .map((l) => l.trimEnd())
     .join("<br>")
-    .replace(/^(<br>)+|(<br>)+$/g, "")
-    .trim();
+    .replace(/^(<br>)+|(<br>)+$/g, "");
 }
 
 /** 标记里的标注文字 → 内存里的（<br> 还原成换行） */
 export function calloutFromMarker(s: string): string {
-  return unquoteMarkerHtml(s.replace(/<br\s*\/?>/gi, "\n")).trim();
+  return unquoteMarkerHtml(s.replace(/<br\s*\/?>/gi, "\n")).replace(/^(?:[^\S\n]*\n)+/, "").trimEnd();
 }
 
 export function splitMarker(text: string): { text: string; marker: Marker } {
@@ -201,12 +206,12 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
     const t = tok[0];
     const lower = t.toLowerCase();
     if (tok[4] !== undefined) {
-      (marker.rels ??= []).push({ to: tok[4], label: tok[5]?.trim() ?? "" });
+      (marker.rels ??= []).push({ to: tok[4], label: tok[5]?.trimEnd() ?? "" });
       under.push(ids[ids.length - 1] ?? "");
     } else if (tok[6] !== undefined) {
       // 一个节点只认一个跨级概要；写了两个说明不是我们写的，整段当普通文字
       if (marker.xsummary) return { text: text.trimEnd(), marker: { folded: false } };
-      marker.xsummary = { to: tok[6], text: tok[7]?.trim() ?? "" };
+      marker.xsummary = { to: tok[6], text: tok[7]?.trimEnd() ?? "" };
     } else if (tok[8] !== undefined) {
       // 一个自由主题只在一个外框里；写了两个说明不是我们写的，整段当普通文字
       if (marker.frame) return { text: text.trimEnd(), marker: { folded: false } };
@@ -236,7 +241,7 @@ export function splitMarker(text: string): { text: string; marker: Marker } {
     } else if (tok[1] === "box") {
       marker.box = { span: Math.max(1, Number(tok[2] ?? 1)), title: tok[3]?.trim() ?? "" };
     } else if (tok[1] === "summary") {
-      marker.summary = { span: Math.max(1, Number(tok[2] ?? 1)), text: tok[3]?.trim() ?? "" };
+      marker.summary = { span: Math.max(1, Number(tok[2] ?? 1)), text: tok[3]?.trimEnd() ?? "" };
     } else if (tok[1] === "callout") {
       // 带数字的 callout=2 不是我们写的，整段当普通文字
       if (tok[2] !== undefined) return { text: text.trimEnd(), marker: { folded: false } };
@@ -398,13 +403,13 @@ export function formatMarker(
   const topicSpan = noTopic ? undefined : node.topicOf?.summary?.topic === node ? spanOf(node.topicOf.summary) : node.topicSpan;
   if (topicSpan !== undefined) parts.push(`summary-topic=${topicSpan}`);
   if (node.summary && !node.summary.topic) {
-    const text = markerText(node.summary.text);
+    const text = markerLabel(node.summary.text);
     const span = spanOf(node.summary);
     parts.push(`summary${span > 1 ? `=${span}` : ""}${text ? ` "${text}"` : ""}`);
     if (node.summary.width) parts.push(`sw=${Math.round(node.summary.width)}`);
   }
   if (node.xsummary) {
-    const text = markerText(node.xsummary.text);
+    const text = markerLabel(node.xsummary.text);
     parts.push(`summary-to=${node.xsummary.to}${text ? ` "${text}"` : ""}`);
     if (node.xsummary.width) parts.push(`xsw=${Math.round(node.xsummary.width)}`);
   }
@@ -430,7 +435,7 @@ export function formatMarker(
 function pushLinks(parts: string[], holder: RelHolder): void {
   if (holder.anchor) parts.push(`id=${holder.anchor}`);
   for (const r of holder.rels ?? []) {
-    const label = markerText(r.label);
+    const label = markerLabel(r.label);
     parts.push(`rel=${r.to}${label ? ` "${label}"` : ""}`);
     if (r.c1 && r.c2) parts.push(`c1=${Math.round(r.c1.x)},${Math.round(r.c1.y)}`, `c2=${Math.round(r.c2.x)},${Math.round(r.c2.y)}`);
     else if (r.c) parts.push(`c=${Math.round(r.c.x)},${Math.round(r.c.y)}`);

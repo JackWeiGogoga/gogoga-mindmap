@@ -9,6 +9,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 - **Less space below tables in notes and nodes**: about 12 px less, matching gogoga Table, and the + buttons on all four sides sit equally close to the table. The gap is unchanged on phones.
 
 ### Fixed
+- **Summaries look the same whether or not you're editing them**: consecutive spaces no longer collapse into one, and spaces at the start of a line are kept (no need to turn on "Keep spaces at the start and end of topics"). Before, just opening and closing the editor removed them. Summaries longer than about 18 Chinese characters now wrap, both on the map and while editing, instead of ending in "…" and stretching into one long line when edited. Spaces in callouts are fixed too.
 - **`<strong>` in a node shows as bold**: `<strong>`, `<b>`, `<em>`, `<i>`, `<del>`, `<s>` and `<ins>` used to show their raw tags in nodes. They now display as bold, italic, strikethrough and underline, and the tags stay hidden while you edit. The note's text isn't changed. Select the text and apply the same format again to remove it, or use "Clear formatting".
 - **Formatted text no longer disappears with "Hide format tags in notes" on**: when the cursor was next to colored, highlighted, underlined or bold tags and you then clicked the mind map, that text vanished from the note view (the file itself was fine). It now stays visible.
 

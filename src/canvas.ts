@@ -208,6 +208,9 @@ import {
   clozeSelector,
   isReciteBold,
   setReciteBold,
+  edgeNbspToSpaces,
+  edgeSpacesToNbsp,
+  mapLines,
 } from "./inline";
 import { togglePunct, unwrapPunct, wrapPunct } from "./recite-punct";
 import { baseThemeOf, BRANCH_COLOR_COUNT, EdgeOptions, EdgeStyle, isThemeName, isUnderlineAt, resolveTheme, ThemeId, themeIds, themeLabel, themeShortLabel } from "./theme";
@@ -8248,7 +8251,7 @@ export class MindMapCanvas {
     let topic = start.summary.topic;
     if (!topic) {
       const oldSum = start.summary;
-      topic = createNode({ parent: start.parent, text: unquoteMarkerHtml(oldSum.text) || t("canvas.summaryDefault") });
+      topic = createNode({ parent: start.parent, text: mapLines(unquoteMarkerHtml(oldSum.text), this.opts.keepEdgeSpaces?.() ? edgeSpacesToNbsp : (l) => l.trim()) || t("canvas.summaryDefault") });
       if (oldSum.rels?.length) topic.rels = oldSum.rels;
       if (oldSum.anchor && this.isAnchorTargeted(oldSum.anchor)) {
         const nextId = this.newRelId("r");
@@ -8283,7 +8286,7 @@ export class MindMapCanvas {
     const g = start.summary;
     const topic = g?.topic;
     if (!this.opts.editable || !g || !topic || topic.children.length || topic.note || topic.callout !== undefined) return;
-    const next: Summary = { span: g.span, raw: g.raw, text: summaryToMarker(topic.text), width: topic.width };
+    const next: Summary = { span: g.span, raw: g.raw, text: summaryToMarker(mapLines(topic.text, edgeNbspToSpaces)), width: topic.width };
     const targeted = !!topic.anchor && this.isAnchorTargeted(topic.anchor);
     if (topic.rels?.length || targeted) {
       const sumId = this.newRelId("_sum");

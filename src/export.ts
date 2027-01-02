@@ -265,8 +265,8 @@ export async function buildSvg(canvas: MindMapCanvas, opts: ExportOptions = {}):
   });
   clone.querySelectorAll(".mm-frame-shield").forEach((x) => x.remove());
   // 单行标签禁止换行：导出环境的字体若略宽，宁可溢出也不要多出一行
-  const origLabels = nodes.querySelectorAll<HTMLElement>(".mm-label");
-  const cloneLabels = clone.querySelectorAll<HTMLElement>(".mm-label");
+  const origLabels = nodes.querySelectorAll<HTMLElement>(".mm-label, .mm-summary-text");
+  const cloneLabels = clone.querySelectorAll<HTMLElement>(".mm-label, .mm-summary-text");
   origLabels.forEach((label, i) => {
     const lh = parseFloat(getComputedStyle(label).lineHeight) || 20;
     const h = label.getBoundingClientRect().height / (scale || 1);
