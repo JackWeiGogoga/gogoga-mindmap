@@ -117,6 +117,22 @@ function touched(view: EditorView, from: number, to: number): boolean {
   return view.state.selection.ranges.some((r) => r.from <= to && r.to >= from);
 }
 
+/**
+ * Obsidian 是不是正把这一整段画成一块（它的部件在状态里，不是函数）。编辑器没有焦点时（在脑图里选节点，光标跟到这一行），
+ * 光标就算贴着这段它也照样画；只藏标签的话，剩下的字会被它那一块盖掉，整段消失（用户 2027-01-02 遇到）
+ */
+function drawnByObsidian(view: EditorView, from: number, to: number): boolean {
+  let hit = false;
+  for (const set of view.state.facet(EditorView.decorations)) {
+    if (typeof set === "function") continue;
+    set.between(from, to, (a, b, v) => {
+      if (a <= from && b >= to && (v.spec as { widget?: unknown }).widget) hit = true;
+    });
+    if (hit) break;
+  }
+  return hit;
+}
+
 function build(view: EditorView): { deco: DecorationSet; atomic: DecorationSet } {
   const deco: Range<Decoration>[] = [];
   const atomic: Range<Decoration>[] = [];
@@ -136,7 +152,7 @@ function build(view: EditorView): { deco: DecorationSet; atomic: DecorationSet }
         const drawn: FormatSpan[] = [];
         for (const span of spans) {
           if (spans.some((o) => o !== span && o.from <= span.from && o.to >= span.to && (o.from < span.from || o.to > span.to))) continue;
-          if (touched(view, span.from, span.to)) continue;
+          if (touched(view, span.from, span.to) && !drawnByObsidian(view, span.from, span.to)) continue;
           drawn.push(span);
           deco.push(Decoration.replace({ widget: new TagsWidget(view.state.sliceDoc(span.from, span.to)) }).range(span.from, span.to));
         }
@@ -169,7 +185,9 @@ const tagsPlugin = ViewPlugin.fromClass(
       ({ deco: this.deco, atomic: this.atomic } = build(view));
     }
     update(u: ViewUpdate) {
-      if (u.docChanged || u.viewportChanged || u.selectionSet || livePreview(u.state) !== livePreview(u.startState)) {
+      // 得到、失去焦点时 Obsidian 会重新决定画不画它那一块（状态里的装饰跟着变），这里也要重算
+      const redrawn = u.startState.facet(EditorView.decorations) !== u.state.facet(EditorView.decorations);
+      if (u.docChanged || u.viewportChanged || u.selectionSet || redrawn || livePreview(u.state) !== livePreview(u.startState)) {
         ({ deco: this.deco, atomic: this.atomic } = build(u.view));
       }
     }

@@ -10,6 +10,7 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 
 ### Fixed
 - **`<strong>` in a node shows as bold**: `<strong>`, `<b>`, `<em>`, `<i>`, `<del>`, `<s>` and `<ins>` used to show their raw tags in nodes. They now display as bold, italic, strikethrough and underline, and the tags stay hidden while you edit. The note's text isn't changed. Select the text and apply the same format again to remove it, or use "Clear formatting".
+- **Formatted text no longer disappears with "Hide format tags in notes" on**: when the cursor was next to colored, highlighted, underlined or bold tags and you then clicked the mind map, that text vanished from the note view (the file itself was fine). It now stays visible.
 
 ## [1.63.0] - 2027-01-02
 
