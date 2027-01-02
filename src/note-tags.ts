@@ -1,6 +1,6 @@
 /**
  * 「在笔记里隐藏格式标签」（设置，默认关）：Markdown 笔记的实时预览里，把脑图写进文字的格式标签
- * （文字颜色 <span style="color:…">、荧光笔 <mark style="background:…">、<mark>、下划线 <u>）藏起来，
+ * （文字颜色 <span style="color:…">、荧光笔 <mark style="background:…">、<mark>、下划线 <u>、<strong> 这些）藏起来，
  * 直接显示成效果，和脑图节点编辑框里一样。认标签的规则和节点渲染共用（formatSpans），脑图里能显示的这里都能藏。
  * 源码模式、代码块、行内代码、公式、frontmatter 里不动（行内代码、公式由 formatSpans 的分词自然跳过）。藏起来的标签是原子范围，删字、打字只动看得见的字，标签保持成对
  *
@@ -23,6 +23,11 @@ import { noteBreaks } from "./note-breaks";
 const HIDE = Decoration.replace({});
 const U = Decoration.mark({ class: "mm-note-u" });
 const MARK = Decoration.mark({ class: "mm-note-mark" });
+const FORMAT = {
+  strong: Decoration.mark({ class: "mm-note-strong" }),
+  em: Decoration.mark({ class: "mm-note-em" }),
+  del: Decoration.mark({ class: "mm-note-del" }),
+};
 
 const livePreview = (state: EditorState) => state.field(editorLivePreviewField, false) ?? false;
 
@@ -46,6 +51,7 @@ function contentMark(span: FormatSpan): Decoration {
   if (span.kind === "bg") return Decoration.mark({ class: "mm-note-mark", attributes: { style: `background: ${span.color}` } });
   // 带别的样式的标签：style 已经过 safeStyle
   if (span.kind === "styled" || span.kind === "styledMark") return Decoration.mark({ class: span.kind === "styledMark" ? "mm-note-mark" : undefined, attributes: { style: span.style ?? "" } });
+  if (span.kind === "strong" || span.kind === "em" || span.kind === "del") return FORMAT[span.kind];
   return span.kind === "u" ? U : MARK;
 }
 

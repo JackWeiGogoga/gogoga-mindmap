@@ -37,6 +37,12 @@ function tagBody(name: string): string {
   return `(${body}+|.+?)</${name}>`;
 }
 
+/** 和 Markdown 格式同义的 HTML 标签，顺序就是 TOKEN_RE 里从 HTML_FORMAT_GROUP 开始的分组顺序 */
+export const HTML_FORMAT_TAGS = ["strong", "b", "em", "i", "del", "s", "ins"] as const;
+/** 它们各自显示成哪种格式 */
+export const HTML_FORMAT_KIND = { strong: "strong", b: "strong", em: "em", i: "em", del: "del", s: "del", ins: "u" } as const;
+export const HTML_FORMAT_GROUP = 37;
+
 export const TOKEN_RE = new RegExp(
   String.raw`!\[\[([^\]|]+)(?:\|([^\]]+))?\]\]` +
     String.raw`|!\[([^\]]*)\]\(([^)\s]+)\)` +
@@ -70,7 +76,9 @@ export const TOKEN_RE = new RegExp(
     `|<sub>${tagBody("sub")}` +
     // 只读兼容 <font color="…">、<font style="…">（如 Editing Toolbar 写入的文字颜色）
     `|${FONT_COLOR_OPEN_SRC}${tagBody("font")}` +
-    `|${STYLED_FONT_OPEN_SRC}${tagBody("font")}`,
+    `|${STYLED_FONT_OPEN_SRC}${tagBody("font")}` +
+    // 加粗、斜体、删除线、下划线的 HTML 写法（群友反馈：<strong> 露成源码）。只认不带属性的；每个标签一组，收尾的长度才是固定的
+    HTML_FORMAT_TAGS.map((t) => `|<${t}>${tagBody(t)}`).join(""),
   "gu",
 );
 
@@ -79,3 +87,4 @@ export const TOKEN_RE = new RegExp(
 // 20 被反斜杠转义的标点  21-22 文字颜色  23-24 荧光笔颜色  25 <mark> 高亮  26 <u> 下划线
 // 27-28 带别的样式的 <span>（style 串、文字）  29-30 带别的样式的 <mark>  31 <sup> 上标  32 <sub> 下标
 // 33-34 <font color="…">（颜色值、文字）  35-36 <font style="…">（style 串、文字）
+// 37-43 依次是 HTML_FORMAT_TAGS 里的标签

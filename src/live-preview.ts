@@ -5,7 +5,7 @@
  */
 
 import { highlightColor, safeColor, safeStyle, type HighlightColor } from "./format";
-import { TOKEN_RE } from "./tokens";
+import { HTML_FORMAT_GROUP, HTML_FORMAT_KIND, HTML_FORMAT_TAGS, TOKEN_RE } from "./tokens";
 
 export type SpanKind = "strong" | "em" | "mark" | "del" | "code" | "color" | "bg" | "u" | "styled" | "styledMark";
 
@@ -23,7 +23,7 @@ export interface FormatSpan {
   style?: string;
   /** ==🔴文字== 的高亮颜色（emoji 算在开头的标记符里） */
   highlight?: HighlightColor;
-  /** 标记是 HTML 标签（颜色、<mark>、<u>）：很长，露出来会把排版整个挤开，编辑时始终藏着 */
+  /** 标记是 HTML 标签（颜色、<mark>、<u>、<strong> 这些）：很长，露出来会把排版整个挤开，编辑时始终藏着 */
   html?: boolean;
 }
 
@@ -44,6 +44,7 @@ const GROUPS: { group: number; kind: SpanKind; close: number; nested: boolean; c
   { group: 30, kind: "styledMark", close: "</mark>".length, nested: true, styleGroup: 29, html: true },
   { group: 34, kind: "color", close: "</font>".length, nested: true, colorGroup: 33, html: true },
   { group: 36, kind: "styled", close: "</font>".length, nested: true, styleGroup: 35, html: true },
+  ...HTML_FORMAT_TAGS.map((t, i) => ({ group: HTML_FORMAT_GROUP + i, kind: HTML_FORMAT_KIND[t], close: `</${t}>`.length, nested: true, html: true })),
 ];
 
 /** 编辑框文字（换行是 \n）里所有带格式的段落，外层在前 */
@@ -267,7 +268,9 @@ export function balancedSlice(text: string, from: number, to: number): string {
 /** 收尾写法一样、不能直接套在一起的算一类：<span>、<mark>（带不带颜色）、<u>、粗体、斜体…… */
 function slotOf(s: FormatSpan): string {
   if (!s.html) return s.kind;
-  return s.kind === "color" || s.kind === "styled" ? "<span>" : s.kind === "u" ? "<u>" : "<mark>";
+  if (s.kind === "color" || s.kind === "styled") return "<span>";
+  // <strong> 和 <b> 这种同义的算一类
+  return s.kind === "strong" || s.kind === "em" || s.kind === "del" || s.kind === "u" ? `<${s.kind}>` : "<mark>";
 }
 
 /** 两段同类的格式看起来一样 */

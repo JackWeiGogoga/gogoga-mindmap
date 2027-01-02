@@ -239,7 +239,7 @@ The `<!-- gogoga-table: {...} -->` line right under the table is [gogoga Table](
 
 Obsidian's inline syntax works in node text:
 
-- `**bold**`, `*italic*`, `~~strikethrough~~`, `<u>underline</u>`, `==highlight==`
+- `**bold**`, `*italic*`, `~~strikethrough~~`, `<u>underline</u>`, `==highlight==`; the HTML forms `<strong>` / `<b>`, `<em>` / `<i>`, `<del>` / `<s>` and `<ins>` (without attributes) display as bold, italic, strikethrough and underline
 - `[[Note]]` links, `[text](https://…)`, `#tags`, `$E=mc^2$` math
 - `![[image.png|160]]` images (the number is the width), `![[clip.mp4|400]]` and `![[clip.mp3]]` players
 - Colored text `<span style="color:#e03e3e">text</span>`, colored highlight `<mark style="background:#ffd43b99">text</mark>`, and Obsidian's `==🔴text==` (🔴🟠🟡🟢🔵🟣 or 🟥🟧🟨🟩🟦🟪)

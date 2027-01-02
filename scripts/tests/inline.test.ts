@@ -107,7 +107,7 @@ test("只认 iframe，别的标签当普通文字", () => {
   // <script> 不会变成 token，标签本身原样显示（renderInline 从不写 innerHTML，不存在执行风险）；
   // 里面的地址跟正文里的裸链一样会成链，仅此而已
   assert.deepEqual(tokens('<script src="https://a.cn/x.js"></script>'), [[URL_GROUP, "https://a.cn/x.js"]]);
-  assert.deepEqual(tokens("<b>粗</b>"), []);
+  assert.deepEqual(tokens("<video>片</video>"), []);
   assert.deepEqual(tokens("<iframe>没有属性</iframe>"), []);
 });
 
@@ -313,4 +313,21 @@ test("font 颜色和 style 只读识别：属性值里的色号不误认成 #标
     assert.ok(!tokens(bad).some(([g]) => g === 33 || g === 35), bad);
   }
   assert.equal(plainText('前<font color=" #125db3 ">文字</font>和<font style="color: #ef1234">红字</font>后'), "前文字和红字后");
+});
+
+test("<strong>、<b>、<em>、<i>、<del>、<s>、<ins>：认成加粗、斜体、删除线、下划线，笔记里提到的标签不误伤", async () => {
+  const { carryAcrossBreaks, plainText, TOKEN_RE } = await import("../../src/inline");
+  const { HTML_FORMAT_GROUP, HTML_FORMAT_TAGS } = await import("../../src/tokens");
+  HTML_FORMAT_TAGS.forEach((t, i) => {
+    const m = [...`二者是<${t}>交叉**关**系</${t}>，不是`.matchAll(TOKEN_RE)];
+    assert.equal(m.length, 1, t);
+    assert.equal(m[0][HTML_FORMAT_GROUP + i], "交叉**关**系", t);
+    assert.equal(plainText(`二者是<${t}>交叉关系</${t}>，不是`), "二者是交叉关系，不是", t);
+    assert.deepEqual(carryAcrossBreaks([`前<${t}>甲`, `乙</${t}>后`]), [`前<${t}>甲</${t}>`, `<${t}>乙</${t}>后`], t);
+  });
+  // 行内代码里的、只提到没收尾的、不是标签的小于号
+  assert.equal(plainText("用 `<b>` 加粗"), "用 `<b>` 加粗".replace(/`/g, ""));
+  assert.deepEqual(carryAcrossBreaks(["用 `<b>` 加粗", "第二行 `</b>`"]), ["用 `<b>` 加粗", "第二行 `</b>`"]);
+  assert.deepEqual(carryAcrossBreaks(["用 <b> 加粗", "第二行"]), ["用 <b> 加粗", "第二行"]);
+  assert.equal(plainText("a <b && c> d"), "a <b && c> d");
 });

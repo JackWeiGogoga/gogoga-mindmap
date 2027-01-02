@@ -14,9 +14,35 @@ export function applyFormat(text: string, start: number, end: number, fmt: Inlin
     if (s >= e) return { text, start, end };
     [start, end] = [s, e];
   }
-  const r = fmt.kind === "clear" ? clearFormat(text, start, end) : applyInlineFormat(text, start, end, fmt);
+  const r = fmt.kind === "clear" ? clearFormat(text, start, end) : (unwrapHtml(text, start, end, fmt) ?? applyInlineFormat(text, start, end, fmt));
   // 格式本来就交错、嵌套乱了的文字，算位置可能切进标签里。会拆坏标签就不改：没反应也比改坏笔记好
   return tagScraps(r.text) > tagScraps(text) ? { text, start, end } : r;
+}
+
+const HTML_KIND: Partial<Record<InlineFormat["kind"], FormatSpan["kind"]>> = { bold: "strong", italic: "em", strike: "del", underline: "u" };
+
+/**
+ * 选中的正好是 <strong>文字</strong> 这种标签写的格式，再点一次同样的格式：去掉标签。编辑时标签藏着，
+ * 不管的话会在里面再包一层 **，怎么点都取消不了。中间隔着紧贴的别的格式（<strong><u>字</u></strong>）也认。不是这种情况返回 null
+ */
+function unwrapHtml(text: string, start: number, end: number, fmt: InlineFormat): FormatResult | null {
+  const kind = HTML_KIND[fmt.kind];
+  if (!kind) return null;
+  const spans = formatSpans(text);
+  let [a, b] = start === end ? [0, text.length] : [start, end];
+  for (let n = 0; n <= spans.length; n++) {
+    const whole: FormatSpan | undefined = spans.find((x) => x.html && x.kind === kind && x.from === a && x.to === b);
+    const around: FormatSpan | undefined = whole ?? spans.find((x) => x.innerFrom === a && x.innerTo === b);
+    if (!around) return null;
+    if (around.html && around.kind === kind) {
+      const { from, to, innerFrom, innerTo } = around;
+      const at = (p: number) => (p <= from ? p : p <= innerTo ? Math.max(from, p - (innerFrom - from)) : innerTo - (innerFrom - from));
+      const [s, e] = start === end ? [0, text.length] : [start, end];
+      return { text: text.slice(0, from) + text.slice(innerFrom, innerTo) + text.slice(to), start: at(s), end: at(e) };
+    }
+    [a, b] = [around.from, around.to];
+  }
+  return null;
 }
 
 /**

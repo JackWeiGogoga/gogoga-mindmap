@@ -57,3 +57,20 @@ test("applyFormat：clear 走清除格式，别的照旧", () => {
   assert.equal(applyFormat("**甲**", 2, 3, { kind: "clear" }).text, "甲");
   assert.equal(applyFormat("甲", 0, 1, { kind: "bold" }).text, "**甲**");
 });
+
+test("<strong> 这类标签：再点一次同样的格式去掉，清除格式也去掉", () => {
+  const cut = (text: string, word: string, kind: "bold" | "italic" | "strike" | "underline" | "clear") => {
+    const at = text.indexOf(word);
+    const r = applyFormat(text, at, at + word.length, { kind });
+    assert.equal(r.text.slice(r.start, r.end), word, text);
+    return r.text;
+  };
+  for (const [t, kind] of [["strong", "bold"], ["b", "bold"], ["em", "italic"], ["i", "italic"], ["del", "strike"], ["s", "strike"], ["ins", "underline"], ["u", "underline"]] as const) {
+    assert.equal(cut(`前<${t}>文字</${t}>后`, "文字", kind), "前文字后", t);
+    assert.equal(cut(`前<${t}>文字</${t}>后`, "文字", "clear"), "前文字后", t);
+  }
+  assert.equal(cut("前<strong><u>文字</u></strong>后", "文字", "bold"), "前<u>文字</u>后");
+  assert.equal(applyFormat("<strong>文字</strong>", 0, 0, { kind: "bold" }).text, "文字");
+  // 别的格式照旧加在里面
+  assert.equal(cut("前<strong>文字</strong>后", "文字", "italic"), "前<strong>*文字*</strong>后");
+});

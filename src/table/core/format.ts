@@ -318,7 +318,7 @@ const LEADING_TAG = new RegExp(`^(?:${ANY_TAG})`);
 const TRAILING_TAG = new RegExp(`(?:${ANY_TAG})$`);
 
 /** 会写进文字里的标签，完整的一个 */
-const WHOLE_TAG = new RegExp(`${ANY_TAG}|${STYLED_SPAN_OPEN_SRC}|${STYLED_MARK_OPEN_SRC}|${FONT_COLOR_OPEN_SRC}|${STYLED_FONT_OPEN_SRC}|</font>|</?u>|<mark>|<br\\s*/?>`, "g");
+const WHOLE_TAG = new RegExp(`${ANY_TAG}|${STYLED_SPAN_OPEN_SRC}|${STYLED_MARK_OPEN_SRC}|${FONT_COLOR_OPEN_SRC}|${STYLED_FONT_OPEN_SRC}|</font>|</?(?:u|strong|b|em|i|del|s|ins)>|<mark>|<br\\s*/?>`, "g");
 
 /** 文字里有几处残缺的标签：去掉完整的标签以后还剩下的半截，加上开头和收尾对不上的个数 */
 export function tagScraps(text: string): number {

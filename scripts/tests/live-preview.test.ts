@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatSpans, guardHiddenMarks, revealed, type TextEdit } from "../../src/live-preview";
+import { formatSpans, guardHiddenMarks, mergePaste, revealed, type TextEdit } from "../../src/live-preview";
 
 /** 每段写成「种类:中间的文字」，方便看 */
 const show = (text: string) => formatSpans(text).map((s) => `${s.kind}:${text.slice(s.innerFrom, s.innerTo)}${s.color ? `@${s.color}` : ""}${s.style ? `{${s.style}}` : ""}`);
@@ -220,4 +220,14 @@ test("font 颜色只读预览：保留偏移、嵌套和跨行，只取安全样
   const ft1 = '前<font color=" #125db3 ">文</font>后';
   const fEnd1 = ft1.indexOf("后");
   assert.equal(edit(ft1, { from: fEnd1 - "</font>".length, to: fEnd1, insert: "" }, true, true), "前后");
+});
+
+test("<strong> 这类标签：编辑时藏着，同义的粘在一起只留外层", () => {
+  const text = "二者是<strong>交叉<i>关</i>系</strong>，不是";
+  const spans = formatSpans(text);
+  assert.deepEqual(spans.map((s) => [s.kind, text.slice(s.innerFrom, s.innerTo), s.html]), [["strong", "交叉<i>关</i>系", true], ["em", "关", true]]);
+  assert.equal(revealed(spans[0], [{ from: spans[0].innerFrom, to: spans[0].innerFrom }]), false);
+  assert.equal(formatSpans("<ins>甲\n乙</ins>")[0].kind, "u");
+  const m = mergePaste("<strong>甲乙</strong>", 9, "<b>丙</b>");
+  assert.equal(m?.insert, "丙");
 });

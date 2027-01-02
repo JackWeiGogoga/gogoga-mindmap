@@ -7,6 +7,9 @@ All notable changes to gogoga Mind Map are listed here. The format follows [Keep
 ### Improved
 - **The note window grows with the map**: when you zoom in, the note window opened from ≡ scales up with its text and tables, up to 2× and never past the canvas. When you zoom out it keeps its normal size, so it stays readable. It also grows when you raise "Node text size". Viewing and editing use the same scale.
 
+### Fixed
+- **`<strong>` in a node shows as bold**: `<strong>`, `<b>`, `<em>`, `<i>`, `<del>`, `<s>` and `<ins>` used to show their raw tags in nodes. They now display as bold, italic, strikethrough and underline, and the tags stay hidden while you edit. The note's text isn't changed. Select the text and apply the same format again to remove it, or use "Clear formatting".
+
 ## [1.63.0] - 2027-01-02
 
 ### Added

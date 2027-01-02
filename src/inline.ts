@@ -6,7 +6,7 @@
 
 import { highlightColor, safeColor, safeStyle } from "./format";
 import { t } from "./i18n";
-import { TOKEN_RE } from "./tokens";
+import { HTML_FORMAT_GROUP, HTML_FORMAT_KIND, HTML_FORMAT_TAGS, TOKEN_RE } from "./tokens";
 import { formatSpans } from "./live-preview";
 import { linkDestination, linkableLabel, parseWikilink, wikilinkLabelable } from "./paste-link";
 
@@ -238,8 +238,11 @@ export function applyTask(texts: string[], op: "add" | "remove" | "done"): strin
 
 const WIKILINK_ONLY = /^\s*\[\[([^\]|]+)(?:\|([^\]]+))?\]\]\s*$/;
 
+/** 节点里当格式认的 HTML 标签名，拼正则用；<strong>、<b> 这些只认不带属性的（和 TOKEN_RE 一致） */
+const TAG_NAMES = `span|mark|font|u|sup|sub|(?:${HTML_FORMAT_TAGS.join("|")})(?=>)`;
+
 /** 格式记号：颜色、荧光笔、下划线的标签，换行，加粗、斜体、高亮、删除线的符号 */
-const MARKUP_RE = /(<\/?(?:span|mark|font|u|sup|sub)\b[^>]*>|<br\s*\/?>|\*\*|\*|==(?:🔴|🟠|🟡|🟢|🔵|🟣)?|~~)/u;
+const MARKUP_RE = new RegExp(String.raw`(</?(?:${TAG_NAMES})\b[^>]*>|<br\s*/?>|\*\*|\*|==(?:🔴|🟠|🟡|🟢|🔵|🟣)?|~~)`, "u");
 const WIKILINK_G = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
 /** Markdown 链接 [文字](地址)：文字里可以有转义的方括号 */
 const MDLINK_G = /\[((?:\\.|[^\]\\])+)\]\(([^)\s]+)\)/g;
@@ -316,7 +319,11 @@ function linkPlain(text: string, target: string): string {
     .join("");
 }
 
-const HTML_TAG = /<(span|mark|font|u|sup|sub)\b[^>]*>|<\/(span|mark|font|u|sup|sub)>/gi;
+const HTML_TAG = new RegExp(String.raw`<(${TAG_NAMES})\b[^>]*>|</(${TAG_NAMES})>`, "gi");
+
+const EMPTY_TAG = new RegExp(String.raw`<(${TAG_NAMES})\b[^>]*></\1>`, "gi");
+const HAS_TAG = new RegExp(String.raw`<(?:${TAG_NAMES})\b`, "i");
+const CODE_OR_TAG = new RegExp(String.raw`(\x60[^\x60]+\x60)|</?(?:${TAG_NAMES})\b[^>]*>`, "gi");
 
 /**
  * 把一段文字做成指向 target 的链接，保留格式：
@@ -374,7 +381,7 @@ export function linkRange(text: string, from: number, to: number, target: string
   const linked = outer.length ? `[${escLabel(outerOpens + part + outerCloses)}](${mdHref(target)})` : linkWholeText(part, target);
   const joined = text.slice(0, from) + leftCloses + outerCloses + linked + outerOpens + rightOpens + text.slice(to);
   // 断开时两头可能留下空的标签对：<span …></span>
-  return joined.replace(/<(span|mark|font|u|sup|sub)\b[^>]*><\/\1>/gi, "");
+  return joined.replace(EMPTY_TAG, "");
 }
 
 /**
@@ -398,7 +405,7 @@ export function pasteLinkRange(doc: string, from: number, to: number, clip: stri
     return null;
   }
   const touchesHtml =
-    formatSpans(doc).some((s) => s.html && s.from < to && s.to > from) || /<(?:span|mark|font|u|sup|sub)\b/i.test(selected);
+    formatSpans(doc).some((s) => s.html && s.from < to && s.to > from) || HAS_TAG.test(selected);
   if (!touchesHtml) {
     if (dest) {
       const insert = `[${selected}](${dest})`;
@@ -427,7 +434,6 @@ export function unlinkText(text: string, target: string): string {
 
 const BR_RE = /<br\s*\/?>/i;
 
-const TAG_RE = /<(span|mark|font|u|sup|sub)\b[^>]*>|<\/(span|mark|font|u|sup|sub)>/gi;
 const MD_DELIMS = ["**", "==", "~~"];
 
 /**
@@ -438,11 +444,20 @@ export function carryAcrossBreaks(segments: string[]): string[] {
   if (segments.length < 2) return segments;
   const open: { name: string; tag: string }[] = [];
   const md = new Set<string>();
-  return segments.map((seg) => {
+  // 行内代码里的标签是给人看的字，先盖掉（长度不变）
+  const tags = segments.map((seg) => [...seg.replace(/`[^`]+`/g, (c) => " ".repeat(c.length)).matchAll(HTML_TAG)]);
+  // 「用 <b> 标签<br>下一行」这种后面没有收尾的，是文字里提到标签，不往下接
+  const mentioned = (m: RegExpMatchArray, line: number) => {
+    const name = m[1].toLowerCase();
+    if (!(HTML_FORMAT_TAGS as readonly string[]).includes(name)) return false;
+    return !tags.some((ms, j) => j >= line && ms.some((x) => x[2]?.toLowerCase() === name && (j > line || x.index > (m.index ?? 0))));
+  };
+  return segments.map((seg, line) => {
     const prefix = open.map((o) => o.tag).join("") + MD_DELIMS.filter((d) => md.has(d)).join("");
-    for (const m of seg.matchAll(TAG_RE)) {
-      if (m[1]) open.push({ name: m[1].toLowerCase(), tag: m[0] });
-      else {
+    for (const m of tags[line]) {
+      if (m[1]) {
+        if (!mentioned(m, line)) open.push({ name: m[1].toLowerCase(), tag: m[0] });
+      } else {
         const name = m[2].toLowerCase();
         for (let i = open.length - 1; i >= 0; i--) {
           if (open[i].name === name) {
@@ -525,6 +540,7 @@ function renderSegment(el: HTMLElement, text: string, opts: InlineOptions, neste
     const idx = m.index ?? 0;
     if (idx > last) el.appendChild(plainNode(rest.slice(last, idx)));
     last = idx + m[0].length;
+    const htmlTag = HTML_FORMAT_TAGS.findIndex((_, i) => m[HTML_FORMAT_GROUP + i] !== undefined);
     if (m[1] !== undefined || m[3] !== undefined) {
       // Obsidian 的 Markdown 图片用 ![alt|宽度](url) 表示尺寸
       const [alt, param] = m[1] !== undefined ? [m[1], m[2]] : splitAltParam(m[3]);
@@ -564,6 +580,8 @@ function renderSegment(el: HTMLElement, text: string, opts: InlineOptions, neste
       el.appendChild(nest("mark", m[25], opts));
     } else if (m[26] !== undefined) {
       el.appendChild(nest("u", m[26], opts));
+    } else if (htmlTag >= 0) {
+      el.appendChild(nest(HTML_FORMAT_KIND[HTML_FORMAT_TAGS[htmlTag]], m[HTML_FORMAT_GROUP + htmlTag], opts));
     } else if (m[31] !== undefined || m[32] !== undefined) {
       el.appendChild(nest(m[31] !== undefined ? "sup" : "sub", m[31] ?? m[32], opts));
     } else if (m[15] !== undefined || m[16] !== undefined) {
@@ -1026,7 +1044,8 @@ export function plainText(text: string): string {
   return text
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/&nbsp;/gi, " ")
-    .replace(/<\/?(?:span|mark|font|u|sup|sub)\b[^>]*>/gi, "")
+    // 行内代码里写的标签是要给人看的字，留着
+    .replace(CODE_OR_TAG, (_all: string, code?: string) => code ?? "")
     .replace(/!\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g, "$1")
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
     .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_: string, a: string, b?: string) => b ?? a)
